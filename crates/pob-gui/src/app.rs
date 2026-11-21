@@ -3,8 +3,11 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use std::collections::BTreeMap;
+
 use eframe::egui;
 use pob_data::GameData;
+use pob_tree::{PassiveSpec, TreeGraph};
 
 use crate::debug::DebugHooks;
 use crate::tabs;
@@ -53,28 +56,29 @@ impl Tab {
 pub struct Build {
     /// Passive tree version, e.g. `3_30`.
     pub tree_version: String,
-    /// Index into the tree's class list.
-    pub class: usize,
-    /// Index into the class's ascendancies (`None` = no ascendancy).
-    pub ascendancy: Option<usize>,
+    /// Class, ascendancy and allocated nodes.
+    pub spec: PassiveSpec,
     pub level: u32,
     pub notes: String,
 }
 
 impl Build {
-    pub fn new(data: &GameData) -> Self {
-        Self {
-            tree_version: data.trees.keys().next_back().cloned().unwrap_or_default(),
-            class: 0,
-            ascendancy: None,
-            level: 1,
-            notes: String::new(),
-        }
+    pub fn new(data: &GameData, graphs: &BTreeMap<String, TreeGraph>) -> Self {
+        let tree_version = data.trees.keys().next_back().cloned().unwrap_or_default();
+        let spec = graphs.get(&tree_version).map(|g| PassiveSpec::new(g, 0)).unwrap_or_default();
+        Self { tree_version, spec, level: 1, notes: String::new() }
     }
+}
+
+/// Passive points available at a level (upstream: level - 1, plus 22 from quests at level 1+;
+/// shown as a guide until bandits and other sources are modelled).
+fn available_points(level: u32) -> u32 {
+    level.saturating_sub(1) + 22
 }
 
 pub struct App {
     pub data: Arc<GameData>,
+    pub graphs: BTreeMap<String, TreeGraph>,
     pub build: Build,
     tab: Tab,
     tree_view: tabs::tree::TreeView,
@@ -86,11 +90,31 @@ pub struct App {
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, data: Arc<GameData>, started: Instant) -> Self {
         cc.egui_ctx.set_theme(egui::Theme::Dark);
-        let build = Build::new(&data);
+        let graphs: BTreeMap<String, TreeGraph> =
+            data.trees.iter().map(|(v, t)| (v.clone(), TreeGraph::from_raw(t))).collect();
+        let mut build = Build::new(&data, &graphs);
+        // Debug hook (see debug.rs): start with an imported tree link.
+        if let (Ok(url), Some(graph)) =
+            (std::env::var("POB_GUI_TREE_URL"), graphs.get(&build.tree_version))
+        {
+            match PassiveSpec::decode_url(graph, &url) {
+                Ok(spec) => build.spec = spec,
+                Err(e) => eprintln!("POB_GUI_TREE_URL: {e}"),
+            }
+        }
         let tree_view = tabs::tree::TreeView::new(&data, &build.tree_version);
         let tab =
             std::env::var("POB_GUI_TAB").ok().and_then(|t| Tab::from_name(&t)).unwrap_or(Tab::Tree);
-        Self { data, build, tab, tree_view, started, startup: None, debug: DebugHooks::from_env() }
+        Self {
+            data,
+            graphs,
+            build,
+            tab,
+            tree_view,
+            started,
+            startup: None,
+            debug: DebugHooks::from_env(),
+        }
     }
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
@@ -111,47 +135,73 @@ impl App {
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
-        let Some(tree) = self.data.trees.get(&self.build.tree_version) else { return };
+        let (Some(tree), Some(graph)) = (
+            self.data.trees.get(&self.build.tree_version),
+            self.graphs.get(&self.build.tree_version),
+        ) else {
+            return;
+        };
+        let spec = &mut self.build.spec;
         ui.heading("Character");
         egui::Grid::new("character").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
             ui.label("Class");
-            let class_name = tree.classes.get(self.build.class).map_or("?", |c| c.name.as_str());
+            let mut class = spec.class_id as usize;
+            let class_name = tree.classes.get(class).map_or("?", |c| c.name.as_str());
             egui::ComboBox::from_id_salt("class").selected_text(class_name).show_ui(ui, |ui| {
                 for (i, c) in tree.classes.iter().enumerate() {
-                    if ui.selectable_value(&mut self.build.class, i, &c.name).changed() {
-                        self.build.ascendancy = None;
-                    }
+                    ui.selectable_value(&mut class, i, &c.name);
                 }
             });
+            if class != spec.class_id as usize {
+                spec.select_class(graph, class as u8);
+            }
             ui.end_row();
 
             ui.label("Ascendancy");
-            let ascendancies = tree
-                .classes
-                .get(self.build.class)
-                .map(|c| c.ascendancies.as_slice())
-                .unwrap_or(&[]);
-            let asc_name = self
-                .build
-                .ascendancy
+            let ascendancies =
+                tree.classes.get(class).map(|c| c.ascendancies.as_slice()).unwrap_or(&[]);
+            let mut ascend = spec.ascend_id as usize;
+            let asc_name = ascend
+                .checked_sub(1)
                 .and_then(|i| ascendancies.get(i))
                 .map_or("None", |a| a.name.as_str());
             egui::ComboBox::from_id_salt("ascendancy").selected_text(asc_name).show_ui(ui, |ui| {
-                ui.selectable_value(&mut self.build.ascendancy, None, "None");
+                ui.selectable_value(&mut ascend, 0, "None");
                 for (i, a) in ascendancies.iter().enumerate() {
-                    ui.selectable_value(&mut self.build.ascendancy, Some(i), &a.name);
+                    ui.selectable_value(&mut ascend, i + 1, &a.name);
                 }
             });
+            if ascend != spec.ascend_id as usize {
+                spec.select_ascend(graph, ascend as u8);
+            }
             ui.end_row();
 
             ui.label("Level");
             ui.add(egui::DragValue::new(&mut self.build.level).range(1..=100));
             ui.end_row();
 
+            let (used, asc_used) = spec.count_alloc(graph);
+            let available = available_points(self.build.level);
+            ui.label("Points");
+            let text = format!("{used} / {available}");
+            if used > available {
+                ui.colored_label(egui::Color32::from_rgb(0xff, 0x70, 0x60), text);
+            } else {
+                ui.label(text);
+            }
+            ui.end_row();
+
+            ui.label("Ascendancy points");
+            ui.label(format!("{asc_used} / {}", tree.points.ascendancy_points));
+            ui.end_row();
+
             ui.label("Tree");
             ui.label(self.build.tree_version.replace('_', "."));
             ui.end_row();
         });
+        if ui.button("Reset tree").clicked() {
+            spec.reset_nodes(graph);
+        }
         ui.separator();
         ui.heading("Stats");
         ui.weak(
@@ -176,15 +226,9 @@ impl eframe::App for App {
             .show(ui, |ui| self.sidebar(ui));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| match self.tab {
             Tab::Tree => {
-                let asc_id = self
-                    .data
-                    .trees
-                    .get(&self.build.tree_version)
-                    .and_then(|t| t.classes.get(self.build.class))
-                    .and_then(|c| self.build.ascendancy.and_then(|i| c.ascendancies.get(i)))
-                    .map(|a| a.id.clone());
-                let selection = tabs::tree::Selection { ascendancy_id: asc_id.as_deref() };
-                self.tree_view.ui(ui, &selection)
+                if let Some(graph) = self.graphs.get(&self.build.tree_version) {
+                    self.tree_view.ui(ui, graph, &mut self.build.spec);
+                }
             }
             Tab::Notes => tabs::padded(ui, |ui| tabs::notes::ui(ui, &mut self.build.notes)),
             other => tabs::padded(ui, |ui| tabs::placeholder(ui, other)),

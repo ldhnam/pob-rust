@@ -237,22 +237,24 @@ fn constant_list(tree: &RawTree, key: &str) -> Vec<f64> {
         .unwrap_or_default()
 }
 
-fn is_legacy_alternate(raw: &RawTreeNode) -> bool {
+pub(crate) fn is_legacy_alternate(raw: &RawTreeNode) -> bool {
     raw.ascendancy_name.as_deref().is_some_and(|a| LEGACY_ALTERNATE_ASCENDANCIES.contains(&a))
 }
 
-fn node_kind(raw: &RawTreeNode) -> NodeKind {
+/// Node type, with upstream's precedence (PassiveTree.lua): class start, ascendancy start,
+/// mastery, socket, keystone, notable, normal.
+pub(crate) fn node_kind(raw: &RawTreeNode) -> NodeKind {
     let yes = |b: Option<bool>| b == Some(true);
     if raw.class_start_index.is_some() {
         NodeKind::ClassStart
     } else if yes(raw.is_ascendancy_start) {
         NodeKind::AscendancyStart
-    } else if yes(raw.is_keystone) {
-        NodeKind::Keystone
     } else if yes(raw.is_mastery) {
         NodeKind::Mastery
     } else if yes(raw.is_jewel_socket) {
         NodeKind::JewelSocket
+    } else if yes(raw.is_keystone) {
+        NodeKind::Keystone
     } else if yes(raw.is_notable) {
         NodeKind::Notable
     } else {

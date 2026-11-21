@@ -5,6 +5,7 @@
 //! - `POB_GUI_BENCH=1`: redraw continuously for 5 s (after 2 s of loading), print the frame rate,
 //!   then quit.
 //! - `POB_GUI_TAB=<name>`: start on a tab (e.g. `skills`).
+//! - `POB_GUI_TREE_URL=<tree link>`: start with that tree allocated.
 //! - `POB_GUI_TREE_VIEW=<x>,<y>,<zoom>`: start the tree view centred on a tree position.
 
 use std::sync::Arc;
