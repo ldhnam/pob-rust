@@ -125,7 +125,7 @@ Upstream's GUI only runs on Windows, so each task is checked against that code p
   - Done when: positions and sizes follow `Build.lua`; every existing feature is still reachable.
 - [x] **T9.12** Tree tab per `TreeTab.lua`: bottom control bar (tree selector, Reset Tree, Version, Search, Find Timeless Jewel, Show Node Power); controls that need missing features are shown disabled.
   - Done when: layout follows `TreeTab.lua`; search, reset and tree link export still work.
-- [ ] **T9.13** Skills tab per `SkillsTab.lua`.
+- [x] **T9.13** Skills tab per `SkillsTab.lua`.
 - [ ] **T9.14** Items tab per `ItemsTab.lua`.
 - [ ] **T9.15** Import/Export, Notes and Configuration tabs per `ImportTab.lua`, `NotesTab.lua`, `ConfigTab.lua`.
 

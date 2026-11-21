@@ -183,6 +183,10 @@ impl App {
         if let Some(path) = open_path {
             app.import_export.set_path(&path);
             app.open_file(&path);
+            // Debug hook: POB_GUI_TAB wins over the tab saved in the file.
+            if let Some(tab) = std::env::var("POB_GUI_TAB").ok().and_then(|t| Tab::from_name(&t)) {
+                app.tab = tab;
+            }
         }
         // Debug hook (see debug.rs): import a code or link at startup.
         if let Ok(text) = std::env::var("POB_GUI_IMPORT") {
@@ -781,7 +785,13 @@ impl App {
                 }
             }
             Tab::Notes => tabs::padded(ui, |ui| tabs::notes::ui(ui, &mut self.build.notes)),
-            Tab::Skills => self.skills_tab.ui(ui, &mut self.build.skills),
+            Tab::Skills => self.skills_tab.ui(
+                ui,
+                &self.data,
+                &mut self.build.skills,
+                &mut self.build.main_socket_group,
+                self.build.level,
+            ),
             Tab::Items => self.items_tab.ui(ui, &self.data, &mut self.build.items),
             Tab::ImportExport => {
                 let action = tabs::padded(ui, |ui| self.import_export.ui(ui));

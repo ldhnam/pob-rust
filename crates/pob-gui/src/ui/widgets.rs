@@ -150,6 +150,48 @@ pub fn edit(
     text: &mut String,
     hint: &str,
 ) -> Response {
+    edit_coloured(ui, rect, id_salt, prompt, text, hint, Color32::WHITE)
+}
+
+/// A number box (upstream `EditControl` with the `%D` filter): digits only, at most `max_len`,
+/// clamped to `range`. While focused the typed text is kept, so it can be cleared and retyped.
+pub fn edit_number(
+    ui: &mut Ui,
+    rect: Rect,
+    id_salt: &str,
+    prompt: &str,
+    value: &mut u32,
+    max_len: usize,
+    range: std::ops::RangeInclusive<u32>,
+) -> Response {
+    let id = egui::Id::unique(("edit_number", id_salt));
+    let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| value.to_string());
+    let resp = edit(ui, rect, id_salt, prompt, &mut text, "");
+    if resp.changed() {
+        text.retain(|c| c.is_ascii_digit());
+        text.truncate(max_len);
+        if let Ok(v) = text.parse::<u32>() {
+            *value = v.clamp(*range.start(), *range.end());
+        }
+    }
+    if resp.has_focus() {
+        ui.data_mut(|d| d.insert_temp(id, text));
+    } else {
+        ui.data_mut(|d| d.remove::<String>(id));
+    }
+    resp
+}
+
+/// [`edit`] with a text colour (upstream colours gem names by their attribute).
+pub fn edit_coloured(
+    ui: &mut Ui,
+    rect: Rect,
+    id_salt: &str,
+    prompt: &str,
+    text: &mut String,
+    hint: &str,
+    colour: Color32,
+) -> Response {
     let font = font_for(rect.height());
     let mut text_left = rect.left() + 4.0;
     if !prompt.is_empty() {
@@ -169,6 +211,7 @@ pub fn edit(
             .id_salt(id_salt)
             .frame(egui::Frame::NONE)
             .font(font.clone())
+            .text_color(colour)
             .hint_text(hint)
             .align(Align2::LEFT_CENTER)
             .desired_width(inner.width()),
@@ -235,4 +278,45 @@ pub fn checkbox(ui: &mut Ui, rect: Rect, label: &str, value: &mut bool, enabled:
         );
     }
     resp
+}
+
+/// A titled box (upstream `SectionControl`).
+pub fn section(ui: &Ui, rect: Rect, title: &str) {
+    let p = ui.painter();
+    p.rect_filled(rect, 0.0, grey(0.66));
+    p.rect_filled(rect.shrink(2.0), 0.0, grey(0.1));
+    let font = FontId::proportional(TEXT_SIZE - 1.0);
+    let w = text_width(ui, title, font.clone());
+    let tab = Rect::from_min_size(rect.min + vec2(6.0, -8.0), vec2(w + 6.0, 18.0));
+    p.rect_filled(tab, 0.0, grey(0.66));
+    p.rect_filled(tab.shrink(1.0), 0.0, Color32::BLACK);
+    p.text(
+        pos2(tab.left() + 3.0, tab.center().y),
+        Align2::LEFT_CENTER,
+        title,
+        font,
+        Color32::WHITE,
+    );
+}
+
+/// Draws one list row like upstream `ListControl` (selected: white border, 0.33 fill;
+/// hovered: 0.8 border).
+pub fn list_row(ui: &Ui, rect: Rect, selected: bool, hovered: bool) {
+    if !(selected || hovered) {
+        return;
+    }
+    let border = if selected { Color32::WHITE } else { grey(0.8) };
+    frame_box(ui, rect, border, FILL_HOT);
+}
+
+/// Colour-coded text (upstream `^7`, `^xRRGGBB`) at `pos`, vertically centred, clipped to `clip`.
+pub fn coded_text(ui: &Ui, pos: egui::Pos2, text: &str, size: f32, clip: Rect) {
+    let painter = ui.painter().with_clip_rect(clip);
+    let mut x = pos.x;
+    for (colour, run) in crate::text::parse(text) {
+        let g = painter.layout_no_wrap(run, FontId::proportional(size), colour);
+        let size = g.size();
+        painter.galley(pos2(x, pos.y - size.y / 2.0), g, colour);
+        x += size.x;
+    }
 }
