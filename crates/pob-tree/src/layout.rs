@@ -41,6 +41,10 @@ pub struct TreeNode {
     pub is_blighted: bool,
     /// Angle on its orbit (radians, clockwise from up), as upstream's `node.angle`.
     pub angle: f64,
+    /// Whether upstream shows and uses this node (it's in `PassiveSpec.nodes`). False for proxy
+    /// nodes, nodes in proxy groups and cluster jewel sub-sockets, which only appear inside a
+    /// socketed cluster jewel. Hidden nodes are positioned but not drawn.
+    pub in_spec: bool,
 }
 
 /// A node group (a cluster of nodes sharing a centre).
@@ -126,6 +130,9 @@ impl TreeLayout {
                 inactive_icon: raw.inactive_icon.clone(),
                 is_blighted: raw.is_blighted == Some(true),
                 angle: *angle,
+                in_spec: raw.is_proxy != Some(true)
+                    && group.is_proxy != Some(true)
+                    && raw.expansion_jewel.as_ref().is_none_or(|e| e.parent.is_none()),
             });
         }
         nodes.sort_by_key(|n| n.id);
@@ -140,7 +147,11 @@ impl TreeLayout {
                 };
                 let i = index[&n.id];
                 let (a, b) = (i.min(j), i.max(j));
-                if a != b && is_drawn_connection(&nodes[a], &nodes[b]) {
+                if a != b
+                    && nodes[a].in_spec
+                    && nodes[b].in_spec
+                    && is_drawn_connection(&nodes[a], &nodes[b])
+                {
                     edges.push((a, b));
                 }
             }
@@ -153,7 +164,7 @@ impl TreeLayout {
             |(x0, y0, x1, y1), n| (x0.min(n.x), y0.min(n.y), x1.max(n.x), y1.max(n.y)),
         );
         let mut groups: BTreeMap<u32, TreeGroup> = BTreeMap::new();
-        for n in &nodes {
+        for n in nodes.iter().filter(|n| n.in_spec) {
             let raw = &tree.groups[&n.group.to_string()];
             let g = groups.entry(n.group).or_insert_with(|| TreeGroup {
                 id: n.group,

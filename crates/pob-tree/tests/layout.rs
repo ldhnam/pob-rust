@@ -62,3 +62,25 @@ fn connectors_follow_orbits() {
     assert!(arcs > 500, "most in-group connections are arcs ({arcs})");
     assert!(layout.groups.values().any(|g| g.is_ascendancy_start && g.ascendancy.is_some()));
 }
+
+/// The nodes we draw are exactly the nodes upstream's PassiveSpec uses (and our allocation graph
+/// has): proxy nodes and cluster jewel sub-sockets are hidden.
+#[test]
+fn drawn_nodes_match_spec_nodes() {
+    for ver in pob_data::raw::TREE_VERSIONS {
+        let tree = pob_data::raw::load_tree(&root().join("../../data/poe1"), ver).unwrap();
+        let layout = TreeLayout::from_raw(&tree);
+        let graph = pob_tree::TreeGraph::from_raw(&tree);
+        let mut drawn: Vec<u32> = layout.nodes.iter().filter(|n| n.in_spec).map(|n| n.id).collect();
+        let mut spec: Vec<u32> = graph.nodes.keys().copied().collect();
+        drawn.sort_unstable();
+        spec.sort_unstable();
+        assert_eq!(drawn, spec, "{ver}");
+        for &(a, b) in &layout.edges {
+            assert!(
+                layout.nodes[a].in_spec && layout.nodes[b].in_spec,
+                "{ver}: edge to a hidden node"
+            );
+        }
+    }
+}

@@ -216,7 +216,8 @@ impl TreeView {
         for (i, n) in layout.nodes.iter().enumerate() {
             let p = view.to_screen(n.x, n.y);
             let r = hit_radius(n.kind) * view.zoom;
-            if !view.visible(p, r) {
+            // Hidden nodes (proxies, cluster jewel sub-sockets) aren't drawn, as upstream.
+            if !n.in_spec || !view.visible(p, r) {
                 continue;
             }
             draw_node(&painter, &view, n, art, state(n.id));
@@ -232,7 +233,7 @@ impl TreeView {
             }
         }
         if !query.is_empty() {
-            let count = layout.nodes.iter().filter(|n| matches(n)).count();
+            let count = layout.nodes.iter().filter(|n| n.in_spec && matches(n)).count();
             painter.text(
                 rect.left_top() + vec2(10.0, 10.0),
                 egui::Align2::LEFT_TOP,
@@ -593,6 +594,7 @@ fn node_at(layout: &TreeLayout, x: f64, y: f64) -> Option<usize> {
         .nodes
         .iter()
         .enumerate()
+        .filter(|(_, n)| n.in_spec)
         .map(|(i, n)| (i, (n.x - x).powi(2) + (n.y - y).powi(2), hit_radius(n.kind) as f64))
         .filter(|(_, d2, r)| *d2 <= r * r)
         .min_by(|a, b| a.1.total_cmp(&b.1))
