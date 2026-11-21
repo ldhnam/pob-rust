@@ -568,7 +568,7 @@ fn draw_groups(
         }
         if let Some(asc) = &g.ascendancy {
             if g.is_ascendancy_start {
-                if let Some(s) = art.sprite("ascendancy", &format!("Classes{asc}")) {
+                if let Some(s) = art.sprite_any("ascendancy", &format!("Classes{asc}")) {
                     let selected = selected_ascendancy == Some(asc.as_str());
                     let tint =
                         if selected { Color32::WHITE } else { Color32::from_white_alpha(128) };
@@ -655,6 +655,13 @@ fn draw_node(
     };
     let icon = n.icon.as_deref().unwrap_or_default();
     let asc = n.ascendancy.is_some();
+    // Bloodline nodes use their bloodline sheet's frames (upstream `bloodlineSpritePrefixes`).
+    let asc_cat = n
+        .ascendancy
+        .as_deref()
+        .and_then(bloodline_sprite_type)
+        .filter(|c| art.has_category(c))
+        .unwrap_or("ascendancy");
     let active = state == NodeState::Allocated;
     // Frame name suffixes per state, as in upstream's nodeOverlay (alloc / path / unalloc).
     let pick = |alloc: &'static str, path: &'static str, unalloc: &'static str| match state {
@@ -667,7 +674,7 @@ fn draw_node(
             art.sprite(if active { "normalActive" } else { "normalInactive" }, icon),
             if asc {
                 art.sprite(
-                    "ascendancy",
+                    asc_cat,
                     pick(
                         "AscendancyFrameSmallAllocated",
                         "AscendancyFrameSmallCanAllocate",
@@ -685,7 +692,7 @@ fn draw_node(
             art.sprite(if active { "notableActive" } else { "notableInactive" }, icon),
             if asc {
                 art.sprite(
-                    "ascendancy",
+                    asc_cat,
                     pick(
                         "AscendancyFrameLargeAllocated",
                         "AscendancyFrameLargeCanAllocate",
@@ -734,7 +741,7 @@ fn draw_node(
             ),
         ),
         NodeKind::ClassStart => (art.sprite("startNode", "PSStartNodeBackgroundInactive"), None),
-        NodeKind::AscendancyStart => (None, art.sprite("ascendancy", "AscendancyMiddle")),
+        NodeKind::AscendancyStart => (None, art.sprite(asc_cat, "AscendancyMiddle")),
     };
     // Unallocated masteries are dimmed, allocated ones shown at full brightness.
     let tint = if n.kind == NodeKind::Mastery && !active {
@@ -815,4 +822,23 @@ fn tooltip(node: &TreeNode) -> String {
         s.push_str(&format!("\n^9{r}"));
     }
     s
+}
+
+/// Upstream `bloodlineSpriteTypes` (`PassiveTree.lua`): bloodlines whose nodes use frames from
+/// their own sprite sheet.
+fn bloodline_sprite_type(ascendancy: &str) -> Option<&'static str> {
+    Some(match ascendancy {
+        "Trialmaster" => "trialmasterBloodline",
+        "Oshabi" => "oshabiBloodline",
+        "Olroth" => "olrothBloodline",
+        "Lycia" => "lyciaBloodline",
+        "KingInTheMists" => "kingInTheMistsBloodline",
+        "Farrul" => "farrulBloodline",
+        "Delirious" => "deliriousBloodline",
+        "Catarina" => "catarinaBloodline",
+        "Breachlord" => "breachlordBloodline",
+        "Aul" => "aulBloodline",
+        "Azmeri" => "azmeriBloodline",
+        _ => return None,
+    })
 }

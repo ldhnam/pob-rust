@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, channel};
 
 use eframe::egui::{self, ColorImage, Rect, TextureHandle, TextureId, pos2};
 
-/// Sprite categories the tree view draws (others, e.g. bloodlines, come later).
+/// Sprite categories the tree view draws, besides the `*Bloodline` sheets.
 const CATEGORIES: &[&str] = &[
     "frame",
     "groupBackground",
@@ -121,6 +121,26 @@ impl TreeArt {
         })
     }
 
+    /// Whether a sprite category is known.
+    pub fn has_category(&self, category: &str) -> bool {
+        self.categories.contains_key(category)
+    }
+
+    /// Looks up a sprite by name in any sheet, preferring `category` (upstream keeps one
+    /// `spriteMap` by name; e.g. `ClassesAbyssal` is only in the bloodline sheet).
+    pub fn sprite_any(&self, category: &str, name: &str) -> Option<Sprite> {
+        self.sprite(category, name).or_else(|| {
+            let mut cats: Vec<&String> = self
+                .categories
+                .iter()
+                .filter(|(_, c)| c.coords.contains_key(name))
+                .map(|(k, _)| k)
+                .collect();
+            cats.sort();
+            cats.first().and_then(|c| self.sprite(c, name))
+        })
+    }
+
     /// Looks up a sprite by category and name (e.g. `"frame"`, `"PSSkillFrame"`).
     pub fn sprite(&self, category: &str, name: &str) -> Option<Sprite> {
         let cat = self.categories.get(category)?;
@@ -160,8 +180,15 @@ fn load_sheets(version: &str, read: impl Fn(&str) -> Result<Vec<u8>, String>, tx
 fn parse_categories(json: &[u8]) -> HashMap<String, Category> {
     let mut categories = HashMap::new();
     let Ok(json) = serde_json::from_slice::<serde_json::Value>(json) else { return categories };
-    for name in CATEGORIES {
-        let Some(entry) = json["sprites"].get(*name) else { continue };
+    // The fixed categories plus every bloodline sheet (upstream loads all of `sprites`).
+    let bloodlines: Vec<String> = json["sprites"]
+        .as_object()
+        .map(|m| m.keys().filter(|k| k.ends_with("Bloodline")).cloned().collect())
+        .unwrap_or_default();
+    let names = CATEGORIES.iter().map(|s| s.to_string()).chain(bloodlines);
+    for name in names {
+        let name = name.as_str();
+        let Some(entry) = json["sprites"].get(name) else { continue };
         let url = entry["filename"].as_str().unwrap_or_default();
         let file =
             url.split('?').next().unwrap_or(url).rsplit('/').next().unwrap_or(url).to_string();
@@ -177,7 +204,7 @@ fn parse_categories(json: &[u8]) -> HashMap<String, Category> {
             })
             .unwrap_or_default();
         categories.insert(
-            (*name).to_string(),
+            name.to_string(),
             Category {
                 file,
                 sheet_w: entry["w"].as_f64().unwrap_or(1.0) as f32,
