@@ -4,6 +4,7 @@
 //! environment upstream uses: the same globals (`ModFlag`, `KeywordFlag`, `SkillType`, ...) and the
 //! same mod constructor functions. See docs/03-data-pipeline.md.
 
+mod assets;
 mod codegen;
 mod datasets;
 mod normalize;
@@ -34,6 +35,12 @@ enum Command {
         #[arg(long, value_delimiter = ',')]
         only: Vec<String>,
         /// Don't write; fail if the exported files are out of date (for CI).
+        #[arg(long)]
+        check: bool,
+    },
+    /// Copy passive tree sprite sheets into assets/tree/<version>/ (for the GUI).
+    Assets {
+        /// Don't write; fail if assets are missing or differ (for CI).
         #[arg(long)]
         check: bool,
     },
@@ -79,6 +86,7 @@ fn main() -> Result<()> {
             let path = datasets::write_or_check("manifest.json", &manifest, check)?;
             eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
         }
+        Command::Assets { check } => assets::copy_tree_assets(check)?,
         Command::Codegen { check } => {
             let flags = codegen::render_flags(&global_enums(&vm)?, &pin.tag, &pin.commit)?;
             let path = codegen::write_or_check(codegen::FLAGS_PATH, &flags, check)?;

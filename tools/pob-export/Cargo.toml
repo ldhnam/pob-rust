@@ -19,3 +19,4 @@ pob-lua-host = { workspace = true }
 pob-upstream = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
+pob-data = { workspace = true }

@@ -440,6 +440,7 @@ dependencies = [
  "anyhow",
  "clap",
  "mlua",
+ "pob-data",
  "pob-lua-host",
  "pob-upstream",
  "serde_json",
