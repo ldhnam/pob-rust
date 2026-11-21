@@ -4,6 +4,10 @@ Effort sizes are **rough, for one experienced Rust developer working full time**
 and an AI pair. Treat them as relative sizing, not commitments. Milestones are sequential unless
 marked parallelizable (∥).
 
+> **Order change (2026-11-22):** the GUI MVP (M9) runs right after M1, before the calc engine, so
+> the app is usable early for everything that doesn't need calculations (tree, skills, items, build
+> files). Stats and the Calcs tab follow once M6 lands. Detailed tasks are in [TASKS.md](../TASKS.md).
+
 ## Phase 0 — Foundations
 
 ### M0 · Repo and oracle (≈1–2 weeks)

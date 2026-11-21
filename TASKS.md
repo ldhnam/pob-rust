@@ -74,6 +74,30 @@ Status: `- [ ]` todo · `- [x]` done · `⛔` blocked · `🚧` in progress
   - Done when: loads everything in < 500 ms (release). Test asserts counts.
   - Note: `data/poe1/manifest.json` (upstream pin, export format, SHA-256 + size for all 71 files) is rebuilt on every export and checked by `--check`. `GameData::load` loads everything with counts asserted by a test; a test also re-hashes every file against the manifest. Release load: ~97 ms from JSON, ~53 ms from the MessagePack cache. Switched postcard → MessagePack (docs updated): the raw types need a self-describing format.
 
+## M9 · GUI MVP: moved ahead of M2 (UI first, decided 2026-11-22)
+
+Built before the calc engine, so the app shows everything that doesn't need calculations (tree,
+skills, items, build files). The stats sidebar and Calcs tab are placeholders until M6.
+
+- [ ] **T9.0** GUI toolkit trial: build the same small prototype in **egui** (eframe) and **GPUI Kit**: window with a tab bar, the 3.30 passive tree drawn from `data/poe1` (connections + nodes, zoom/pan, hover tooltip with PoB color codes), and a sortable gem table.
+  - Done when: both prototypes run on macOS; comparison (frame rate at full zoom-out, code size, wasm build, effort, look) recorded in ADR-005 with the decision.
+- [ ] **T9.1** Tree art assets: `pob-export` copies the sprite sheets referenced by `tree/<version>/sprites.json` into `assets/tree/<version>/`.
+  - Done when: every sprite sheet the sprite metadata references exists in `assets/`, checked by a test.
+- [ ] **T9.2** App shell in `pob-gui`: loads `GameData` (MessagePack cache), top tabs (Tree, Skills, Items, Calcs, Configuration, Import/Export, Notes), left sidebar (class, level, main skill; stats placeholder pointing to M6), dark theme.
+  - Done when: `cargo run -p pob-gui` opens the window, every tab is reachable, startup < 1 s.
+- [ ] **T9.3** Passive tree view: real sprites (group backgrounds, node frames by node type, connectors incl. orbit arcs), zoom/pan with culling, hover tooltip (name, stats, reminder text), search highlight, class and ascendancy picker. Applies upstream's load filters (see T4.1).
+  - Done when: 3.30 tree matches upstream's rendering side by side; smooth (60 fps) at full zoom-out.
+- [ ] **T9.4** Tree allocation (pulls the needed parts of T4.1/T4.2 into `pob-tree`): allocate/deallocate with shortest-path preview, points counter, passive tree URL import/export.
+  - Done when: tree URLs from the corpus decode and re-encode identically, and allocation paths match upstream for test cases.
+- [ ] **T9.5** Skills tab: socket groups (add/remove/enable/label), gem picker with search by name and tag from `gems.json`, level/quality/enabled per gem. No DPS yet.
+  - Done when: the corpus builds' skill setups can be recreated by hand in the UI.
+- [ ] **T9.6** Items tab: equipment slots, item list, paste item text (keep the text, show rarity/name/base), unique browser with search, base browser.
+  - Done when: uniques and pasted items can be equipped into slots.
+- [ ] **T9.7** Build files (pulls T5.1/T5.2 forward): open/save PoB build XML and share codes for the parts the UI uses (tree, skills, items, config, notes), preserving everything else.
+  - Done when: every corpus build opens and shows its tree/skills/items; save → reopen round-trips; share codes work both ways with upstream.
+- [ ] **T9.8** Web build: `pob-gui` running in the browser (wasm), data fetched as a MessagePack blob.
+  - Done when: the app runs in a local browser with the tree view working.
+
 ## M2 · Mod system
 
 - [ ] **T2.1** `pob-types`: interned `ModName`/`StatKey`/`Var`, ids, `ModType`.
@@ -116,8 +140,8 @@ Status: `- [ ]` todo · `- [x]` done · `⛔` blocked · `🚧` in progress
 
 ## M5 · Build I/O + CLI v0 *(break down when reached)*
 
-- [ ] **T5.1** Build XML load/save with unknown-node preservation and legacy migrations. Reject DOCTYPE, cap depth/counts, fuzz target (docs/10 §2.1).
-- [ ] **T5.2** Build share codes (encode/decode, interoperable with upstream). Decompressed-size cap against zip bombs, fuzz target.
+- [ ] **T5.1** (basic load/save pulled into T9.7; this task completes legacy migrations, limits and fuzzing) Build XML load/save with unknown-node preservation and legacy migrations. Reject DOCTYPE, cap depth/counts, fuzz target (docs/10 §2.1).
+- [ ] **T5.2** (pulled into T9.7; this task adds the fuzz target if not already done) Build share codes (encode/decode, interoperable with upstream). Decompressed-size cap against zip bombs, fuzz target.
 - [ ] **T5.3** ConfigOptions definitions via codegen.
 - [ ] **T5.4** `pob-cli`: `decode`, `encode`, `inspect`, `export-data`. 100% corpus XML round-trip.
 
@@ -141,14 +165,6 @@ Status: `- [ ]` todo · `- [x]` done · `⛔` blocked · `🚧` in progress
 ## M8 · Library and CLI 1.0 *(break down when reached)*
 
 - [ ] **T8.1** Stable public API + docs. wasm package (`calc(build_code) -> JSON`). CLI release binaries. Corpus ≥ 98%.
-
-## M9 · GUI MVP *(break down when reached)*
-
-- [ ] **T9.0** GUI toolkit trial (1–2 weeks): passive tree zoom/pan, item tooltip with color codes, Calcs table in **egui** and **GPUI Kit**. Record decision in ADR-005.
-- [ ] **T9.1** App shell, build list, Import/Export, sidebar stats.
-- [ ] **T9.2** Calcs tab, Config tab.
-- [ ] **T9.3** Skills tab, Items tab.
-- [ ] **T9.4** Tree tab (render, allocate, search, path preview).
 
 ## M10 · GUI depth *(break down when reached)*
 
