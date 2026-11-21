@@ -41,7 +41,12 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "tables", export: export_tables },
     Dataset { name: "minions", export: export_minions },
     Dataset { name: "stat_descriptions", export: export_stat_descriptions },
+    Dataset { name: "trees", export: export_trees },
 ];
+
+/// Passive tree versions to export: the latest and the previous one (T1.8). Older versions are
+/// added when builds that need them enter the parity corpus.
+const TREE_VERSIONS: &[&str] = &["3_29", "3_30"];
 
 /// How a simple data file is shaped and checked.
 #[derive(Clone, Copy, PartialEq)]
@@ -624,6 +629,107 @@ fn shape_descriptor(d: Json) -> Result<Json> {
         .collect::<Result<Vec<_>>>()?;
     obj.insert("variants".into(), Json::Array(variants));
     Ok(d)
+}
+
+/// `TreeData/<version>/tree.lua` and `sprites.lua` → `tree/<version>/{tree,sprites}.json`.
+fn export_trees(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    let mut files = Vec::new();
+    for ver in TREE_VERSIONS {
+        // tree.lua is plain data read with io.open + loadstring upstream (PassiveTree.lua).
+        // Node and group tables are keyed by integer id: stringify the keys so they stay id-keyed
+        // maps in JSON even when the ids happen to be 1..n.
+        let raw: Table = vm.eval(
+            &format!("load TreeData/{ver}/tree.lua"),
+            &format!(
+                r#"local f = assert(io.open("TreeData/{ver}/tree.lua", "rb"))
+                local tree = assert(loadstring(f:read("*a"), "@TreeData/{ver}/tree.lua"))()
+                f:close()
+                local function byId(t)
+                    local r = {{}}
+                    for k, v in pairs(t) do r[tostring(k)] = v end
+                    return r
+                end
+                local out = {{}}
+                for k, v in pairs(tree) do out[k] = v end
+                out.nodes = byId(tree.nodes)
+                out.groups = byId(tree.groups)
+                return __pobexport_strip(out)"#
+            ),
+        )?;
+        let tree = json::table_to_json(&raw)?;
+        if count_function_markers(&tree) > 0 {
+            bail!("tree {ver}: Lua functions in tree data");
+        }
+        let (nodes, groups) = expected_runtime_tree_counts(&tree)?;
+
+        // Compare with upstream's own loader.
+        let (rt_nodes, rt_groups): (usize, usize) = vm
+            .eval(
+                &format!("LoadTree {ver}"),
+                &format!(
+                    r#"local t = main:LoadTree("{ver}")
+                local n, g = 0, 0
+                for _ in pairs(t.nodes) do n = n + 1 end
+                for _ in pairs(t.groups) do g = g + 1 end
+                return {{ n, g }}"#
+                ),
+            )
+            .map(|t: Table| (t.get::<usize>(1).unwrap_or(0), t.get::<usize>(2).unwrap_or(0)))?;
+        if (nodes, groups) != (rt_nodes, rt_groups) {
+            bail!(
+                "tree {ver}: expected {nodes} nodes / {groups} groups after upstream's load filters, \
+                 upstream loaded {rt_nodes} / {rt_groups}"
+            );
+        }
+        let raw_nodes = tree["nodes"].as_object().map_or(0, |m| m.len());
+        eprintln!(
+            "  tree {ver}: {raw_nodes} nodes in file, {nodes} nodes / {groups} groups after upstream's \
+             load filters (matches upstream PassiveTree)"
+        );
+        files.push((format!("tree/{ver}/tree.json"), tree));
+
+        let sprites: Table = vm.eval(
+            &format!("load TreeData/{ver}/sprites.lua"),
+            &format!(
+                r#"local f = assert(io.open("TreeData/{ver}/sprites.lua", "rb"))
+                local s = assert(loadstring(f:read("*a"), "@TreeData/{ver}/sprites.lua"))()
+                f:close()
+                return s"#
+            ),
+        )?;
+        files.push((format!("tree/{ver}/sprites.json"), json::table_to_json(&sprites)?));
+    }
+    Ok(files)
+}
+
+/// Node and group counts upstream's PassiveTree ends up with (PassiveTree.lua):
+/// - when the tree has `alternate_ascendancies`, nodes of the legacy alternate ascendancies
+///   Warden, Warlock and Primalist are removed, along with every group containing such a node;
+/// - the `root` node is removed.
+///
+/// The raw export keeps everything; the Rust tree loader must apply the same filters (T4.1).
+fn expected_runtime_tree_counts(tree: &Json) -> Result<(usize, usize)> {
+    const LEGACY_ALTERNATE_ASCENDANCIES: &[&str] = &["Warden", "Warlock", "Primalist"];
+    let nodes = tree["nodes"].as_object().context("tree.nodes")?;
+    let groups = tree["groups"].as_object().context("tree.groups")?;
+    let filter_legacy = tree.get("alternate_ascendancies").is_some_and(|a| !a.is_null());
+    let mut removed_groups = std::collections::BTreeSet::new();
+    let mut kept_nodes = 0;
+    for (id, node) in nodes {
+        let legacy = filter_legacy
+            && node["ascendancyName"]
+                .as_str()
+                .is_some_and(|a| LEGACY_ALTERNATE_ASCENDANCIES.contains(&a));
+        if legacy {
+            if let Some(g) = node.get("group") {
+                removed_groups.insert(g.to_string());
+            }
+        } else if id != "root" {
+            kept_nodes += 1;
+        }
+    }
+    let kept_groups = groups.keys().filter(|g| !removed_groups.contains(*g)).count();
+    Ok((kept_nodes, kept_groups))
 }
 
 /// Reverse lookup (value → name) for a global id table such as `SkillType`.

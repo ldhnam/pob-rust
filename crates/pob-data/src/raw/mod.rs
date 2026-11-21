@@ -8,6 +8,7 @@ mod monsters;
 mod skills;
 mod stat_descriptions;
 mod tables;
+mod tree;
 
 pub use affixes::{AFFIX_FILES, RawAffix, parse_affix_list, parse_affixes};
 pub use gems::{RawGem, parse_gems};
@@ -23,6 +24,10 @@ pub use stat_descriptions::{
     parse_stat_scope,
 };
 pub use tables::{JSON_TABLES, parse_table};
+pub use tree::{
+    RawAscendancy, RawExpansionJewel, RawMasteryEffect, RawTree, RawTreeClass, RawTreeGroup,
+    RawTreeNode, RawTreePoints, TREE_VERSIONS, parse_tree, parse_tree_sprites,
+};
 
 #[cfg(feature = "fs")]
 pub use affixes::{load_affixes, load_master_mods};
@@ -38,3 +43,5 @@ pub use skills::{load_skill_stat_map, load_skills};
 pub use stat_descriptions::load_stat_descriptions;
 #[cfg(feature = "fs")]
 pub use tables::load_table;
+#[cfg(feature = "fs")]
+pub use tree::{load_tree, load_tree_sprites};

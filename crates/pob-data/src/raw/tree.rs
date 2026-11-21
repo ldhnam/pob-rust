@@ -1,0 +1,184 @@
+//! `data/poe1/tree/<version>/tree.json` (upstream `src/TreeData/<version>/tree.lua`) and
+//! `sprites.json`.
+//!
+//! This is the file as upstream ships it. Upstream's `PassiveTree.lua` then filters it at load:
+//! nodes of the legacy alternate ascendancies (Warden, Warlock, Primalist) and their groups are
+//! removed, and so is the `root` node. The tree model (`pob-tree`) must apply the same filters.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value as Json;
+
+use crate::{DataError, parse_json};
+
+/// Tree versions exported to `data/poe1/tree/`.
+pub const TREE_VERSIONS: &[&str] = &["3_29", "3_30"];
+
+/// A passive tree version.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RawTree {
+    /// Tree name, e.g. "Default".
+    pub tree: String,
+    pub classes: Vec<RawTreeClass>,
+    /// Bloodline / alternate ascendancies (3.25+ trees).
+    #[serde(default, rename = "alternate_ascendancies")]
+    pub alternate_ascendancies: Vec<RawAscendancy>,
+    /// Layout constants: orbit radii, skills per orbit, class ids, attribute ids.
+    pub constants: BTreeMap<String, Json>,
+    /// Groups keyed by group id.
+    pub groups: BTreeMap<String, RawTreeGroup>,
+    /// Nodes keyed by node id (`"root"` is a pseudo node upstream removes).
+    pub nodes: BTreeMap<String, RawTreeNode>,
+    /// Node ids of jewel sockets, in socket order.
+    pub jewel_slots: Vec<u32>,
+    pub points: RawTreePoints,
+    #[serde(rename = "min_x")]
+    pub min_x: f64,
+    #[serde(rename = "min_y")]
+    pub min_y: f64,
+    #[serde(rename = "max_x")]
+    pub max_x: f64,
+    #[serde(rename = "max_y")]
+    pub max_y: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RawTreeClass {
+    pub name: String,
+    #[serde(rename = "base_str")]
+    pub base_str: u32,
+    #[serde(rename = "base_dex")]
+    pub base_dex: u32,
+    #[serde(rename = "base_int")]
+    pub base_int: u32,
+    #[serde(default)]
+    pub ascendancies: Vec<RawAscendancy>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RawAscendancy {
+    pub id: String,
+    pub name: String,
+    pub flavour_text: Option<String>,
+    pub flavour_text_colour: Option<String>,
+    pub flavour_text_rect: Option<BTreeMap<String, f64>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RawTreePoints {
+    pub total_points: u32,
+    pub ascendancy_points: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RawTreeGroup {
+    pub x: f64,
+    pub y: f64,
+    /// Orbit indices used by nodes in this group.
+    #[serde(default)]
+    pub orbits: Vec<u32>,
+    /// Node ids in this group.
+    #[serde(default)]
+    pub nodes: Vec<String>,
+    pub is_proxy: Option<bool>,
+    pub background: Option<BTreeMap<String, Json>>,
+}
+
+/// A passive tree node.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RawTreeNode {
+    /// Node id (same as the map key, except for `root`).
+    pub skill: Option<u32>,
+    pub name: Option<String>,
+    pub icon: Option<String>,
+    pub group: Option<u32>,
+    pub orbit: Option<u32>,
+    pub orbit_index: Option<u32>,
+    /// Stat lines granted by the node (parsed by ModParser).
+    #[serde(default)]
+    pub stats: Vec<String>,
+    #[serde(default)]
+    pub reminder_text: Vec<String>,
+    #[serde(default)]
+    pub flavour_text: Vec<String>,
+    /// Connected node ids.
+    #[serde(default, rename = "in")]
+    pub in_nodes: Vec<String>,
+    #[serde(default)]
+    pub out: Vec<String>,
+    pub is_notable: Option<bool>,
+    pub is_keystone: Option<bool>,
+    pub is_mastery: Option<bool>,
+    pub is_jewel_socket: Option<bool>,
+    pub is_ascendancy_start: Option<bool>,
+    pub is_multiple_choice: Option<bool>,
+    pub is_multiple_choice_option: Option<bool>,
+    pub is_blighted: Option<bool>,
+    pub is_bloodline: Option<bool>,
+    pub is_proxy: Option<bool>,
+    pub ascendancy_name: Option<String>,
+    /// Class index for class start nodes.
+    pub class_start_index: Option<u32>,
+    pub granted_strength: Option<u32>,
+    pub granted_dexterity: Option<u32>,
+    pub granted_intelligence: Option<u32>,
+    pub granted_passive_points: Option<u32>,
+    #[serde(default)]
+    pub mastery_effects: Vec<RawMasteryEffect>,
+    pub expansion_jewel: Option<RawExpansionJewel>,
+    /// Blight anointment recipe (oil names).
+    #[serde(default)]
+    pub recipe: Vec<String>,
+    pub proxy_key: Option<String>,
+    pub active_icon: Option<String>,
+    pub inactive_icon: Option<String>,
+    pub active_effect_image: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RawMasteryEffect {
+    pub effect: u32,
+    pub stats: Vec<String>,
+    #[serde(default)]
+    pub reminder_text: Vec<String>,
+}
+
+/// Cluster jewel socket info.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RawExpansionJewel {
+    pub size: u32,
+    pub index: u32,
+    pub proxy: String,
+    pub parent: Option<String>,
+}
+
+pub fn parse_tree(version: &str, json: &str) -> Result<RawTree, DataError> {
+    parse_json(&format!("tree/{version}/tree.json"), json)
+}
+
+/// Sprite sheet metadata for the GUI (kept as JSON until the GUI milestone).
+pub fn parse_tree_sprites(version: &str, json: &str) -> Result<Json, DataError> {
+    parse_json(&format!("tree/{version}/sprites.json"), json)
+}
+
+#[cfg(feature = "fs")]
+pub fn load_tree(data_dir: &std::path::Path, version: &str) -> Result<RawTree, DataError> {
+    parse_tree(version, &crate::read_file(data_dir, &format!("tree/{version}/tree.json"))?)
+}
+
+#[cfg(feature = "fs")]
+pub fn load_tree_sprites(data_dir: &std::path::Path, version: &str) -> Result<Json, DataError> {
+    parse_tree_sprites(
+        version,
+        &crate::read_file(data_dir, &format!("tree/{version}/sprites.json"))?,
+    )
+}

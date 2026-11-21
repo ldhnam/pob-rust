@@ -186,3 +186,29 @@ fn stat_descriptions() {
         }
     }
 }
+
+#[test]
+fn trees() {
+    // (version, nodes in file, nodes after upstream's load filters, groups after filters):
+    // counts from upstream v2.68.1; pob-export checks them against upstream's PassiveTree.
+    for (ver, file_nodes, nodes, groups) in [("3_29", 3397, 3352, 798), ("3_30", 3469, 3424, 870)] {
+        let tree = raw::load_tree(&data_dir(), ver).unwrap();
+        assert_eq!(tree.nodes.len(), file_nodes, "{ver}");
+        // Same filters as upstream PassiveTree.lua (documented on RawTree).
+        let legacy = ["Warden", "Warlock", "Primalist"];
+        let removed: Vec<&raw::RawTreeNode> = tree
+            .nodes
+            .values()
+            .filter(|n| n.ascendancy_name.as_deref().is_some_and(|a| legacy.contains(&a)))
+            .collect();
+        let removed_groups: std::collections::BTreeSet<u32> =
+            removed.iter().filter_map(|n| n.group).collect();
+        let kept = tree.nodes.len() - removed.len() - usize::from(tree.nodes.contains_key("root"));
+        assert_eq!(kept, nodes, "{ver} nodes after filters");
+        let kept_groups =
+            tree.groups.keys().filter(|g| !removed_groups.contains(&g.parse().unwrap())).count();
+        assert_eq!(kept_groups, groups, "{ver} groups after filters");
+        assert_eq!(tree.classes.len(), 7);
+        raw::load_tree_sprites(&data_dir(), ver).unwrap();
+    }
+}

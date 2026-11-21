@@ -64,8 +64,9 @@ Status: `- [ ]` todo · `- [x]` done · `⛔` blocked · `🚧` in progress
 - [x] **T1.7** Export minions/spectres and stat descriptions. ✅ 2026-11-22
   - Done when: counts match.
   - Note: `minions.json` + `spectres.json` (332 monsters, matches upstream `data.minions`, which merges both). 22 stat description scopes in `stat_descriptions/` (14,859 descriptors), reshaped to `{parent, descriptions, index}` with every index entry checked. Found quirk Q5: a stat id literally named "0".
-- [ ] **T1.8** Export passive trees (latest + previous version) and `sprites.lua` metadata.
+- [x] **T1.8** Export passive trees (latest + previous version) and `sprites.lua` metadata. ✅ 2026-11-22
   - Done when: node/group counts match upstream for both versions.
+  - Note: Trees 3_29 and 3_30 (+ sprite metadata) in `tree/<version>/`. The raw files hold more than upstream uses: `PassiveTree.lua` drops the legacy alternate ascendancies (Warden/Warlock/Primalist: 45 nodes, 6 groups) and the `root` node at load. The export check applies those filters and then matches upstream exactly (3,352/798 and 3,424/870 nodes/groups); added to T4.1. Node and group ids are kept as id-keyed maps.
 - [ ] **T1.9** Export `ModCache.lua` → `crates/pob-modparser/tests/fixtures/modcache.json`.
   - Done when: entry count matches.
 - [ ] **T1.10** `manifest.json` (upstream commit, tool version, file hashes) + `pob-data` typed `GameData::load()` + postcard cache.
@@ -105,7 +106,7 @@ Status: `- [ ]` todo · `- [x]` done · `⛔` blocked · `🚧` in progress
 
 ## M4 · Tree, items, skills models *(break down when reached)*
 
-- [ ] **T4.1** `pob-tree`: graph + node positions, allocation, pathing, deallocation dependencies.
+- [ ] **T4.1** `pob-tree`: graph + node positions, allocation, pathing, deallocation dependencies. Apply upstream's load filters (drop Warden/Warlock/Primalist alternate ascendancy nodes + their groups, drop `root`; see `RawTree` docs).
 - [ ] **T4.2** Tree URL encode/decode (all formats upstream accepts), masteries, ascendancy/bloodline.
 - [ ] **T4.3** Jewel radius, cluster jewel subgraph generation, timeless jewel LUT.
 - [ ] **T4.4** `pob-items`: item text parse/serialize, variants, ranges, influences, local/global mods. All uniques round-trip. Input size limits + fuzz target (docs/10 §2.1).
