@@ -45,10 +45,14 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "modcache", export: export_modcache },
     Dataset { name: "tree_positions", export: export_tree_positions },
     Dataset { name: "tree_spec", export: export_tree_spec },
+    Dataset { name: "modstore", export: export_modstore },
 ];
 
 /// Where the ModParser conformance fixture goes (relative to the workspace root, not `data/`).
 const MODCACHE_FIXTURE: &str = "crates/pob-modparser/tests/fixtures/modcache.json";
+
+/// Where the mod store conformance fixture goes (relative to the workspace root).
+const MODSTORE_FIXTURE: &str = "crates/pob-mods/tests/fixtures/modstore.json";
 
 /// Passive tree versions to export: the latest and the previous one (T1.8). Older versions are
 /// added when builds that need them enter the parity corpus.
@@ -790,6 +794,160 @@ fn export_modcache(vm: &UpstreamVm) -> Result<ExportedFiles> {
     );
     Ok(vec![(MODCACHE_FIXTURE.into(), cache)])
 }
+
+/// Mod store conformance cases (T2.3–T2.5): upstream's `MatchKeywordFlags` over many flag pairs,
+/// and sequences of `ModList`/`ModDB` operations with the resulting contents, computed by
+/// upstream's own classes. `pob-mods` replays the same operations and must get the same result.
+fn export_modstore(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    let raw: Table = vm.eval("modstore cases", MODSTORE_LUA)?;
+    let fixture = json::table_to_json(&raw)?;
+    let kw = fixture["keyword_flags"].as_array().map_or(0, Vec::len);
+    let ops = fixture["store_ops"].as_array().map_or(0, Vec::len);
+    eprintln!("  modstore: {kw} keyword flag cases, {ops} store operation cases");
+    Ok(vec![(MODSTORE_FIXTURE.into(), fixture)])
+}
+
+/// Builds the mod store cases inside upstream's VM. Ops are data (see `pob-mods`
+/// `tests/modstore.rs`), so the Rust side can replay them exactly.
+const MODSTORE_LUA: &str = r##"
+local band, bor = bit.band, bit.bor
+
+-- Keyword flag pairs: none, each flag, adjacent pairs, and the same with MatchAll.
+local singles = {}
+for name, v in pairs(KeywordFlag) do
+    if v ~= KeywordFlag.MatchAll and v ~= 0 then singles[#singles + 1] = v end
+end
+table.sort(singles)
+local values = { 0, KeywordFlag.MatchAll }
+for i, v in ipairs(singles) do
+    values[#values + 1] = v
+    values[#values + 1] = bor(v, KeywordFlag.MatchAll)
+    if singles[i + 1] then
+        local pair = bor(v, singles[i + 1])
+        values[#values + 1] = pair
+        values[#values + 1] = bor(pair, KeywordFlag.MatchAll)
+    end
+end
+local kw = {}
+for _, q in ipairs(values) do
+    for _, m in ipairs(values) do
+        kw[#kw + 1] = { q, m, MatchKeywordFlags(q, m) and 1 or 0 }
+    end
+end
+
+-- Store operation cases.
+local function M(name, type, value, source, extra)
+    local m = { name = name, type = type, value = value, flags = 0, keywordFlags = 0, source = source }
+    for k, v in pairs(extra or {}) do m[k] = v end
+    return m
+end
+local cond = { type = "Condition", var = "LowLife" }
+local cases = {
+    { name = "db replace once, then again", kind = "ModDB", ops = {
+        { op = "add", mod = M("Life", "BASE", 10, "Tree:1") },
+        { op = "replace", mod = M("Life", "BASE", 20, "Tree:1") },
+        { op = "replace", mod = M("Life", "BASE", 30, "Tree:1") },
+    } },
+    { name = "list replace twice", kind = "ModList", ops = {
+        { op = "add", mod = M("Life", "BASE", 10, "Tree:1") },
+        { op = "replace", mod = M("Life", "BASE", 20, "Tree:1") },
+        { op = "replace", mod = M("Life", "BASE", 30, "Tree:1") },
+    } },
+    { name = "replace needs the same source and flags", kind = "ModDB", ops = {
+        { op = "add", mod = M("Life", "BASE", 10, "Tree:1") },
+        { op = "replace", mod = M("Life", "BASE", 20, "Tree:2") },
+        { op = "replace", mod = M("Life", "BASE", 30, "Tree:1", { flags = ModFlag.Attack }) },
+        { op = "replace", mod = M("Life", "INC", 40, "Tree:1") },
+    } },
+    { name = "db convert moves buckets", kind = "ModDB", ops = {
+        { op = "add", mod = M("Mana", "BASE", 5, "Item:1:Ring") },
+        { op = "add", mod = M("Mana", "BASE", 6, "Item:1:Ring") },
+        { op = "convert", old = "Mana", mod = M("Life", "BASE", 7, "Item:1:Ring") },
+        { op = "convert", old = "Mana", mod = M("Life", "BASE", 8, "Item:1:Ring") },
+        { op = "convert", old = "Mana", mod = M("Life", "BASE", 9, "Item:1:Ring") },
+    } },
+    { name = "list convert", kind = "ModList", ops = {
+        { op = "add", mod = M("Mana", "BASE", 5, "Item:1:Ring") },
+        { op = "convert", old = "Mana", mod = M("Life", "BASE", 7, "Item:1:Ring") },
+        { op = "convert", old = "Mana", mod = M("Life", "BASE", 8, "Item:1:Ring") },
+    } },
+    { name = "list merge", kind = "ModList", ops = {
+        { op = "add", mod = M("Life", "BASE", 10, "Tree:1") },
+        { op = "merge", mod = M("Life", "BASE", 5, "Tree:9") },
+        { op = "merge", mod = M("Life", "INC", 3, "Tree:1") },
+        { op = "merge", mod = M("Life", "INC", 4, "Tree:2") },
+        { op = "merge", mod = M("Life", "BASE", 1, "Tree:1", { flags = ModFlag.Spell }) },
+        { op = "merge", mod = M("Life", "FLAG", true, "Tree:1") },
+        { op = "merge", mod = M("Life", "OVERRIDE", 1, "Tree:1"), skip = true },
+        { op = "merge", mod = M("Life", "MORE", 10, "Tree:1", { [1] = cond }) },
+        { op = "merge", mod = M("Life", "MORE", 5, "Tree:1", { [1] = cond }) },
+        { op = "merge", mod = M("Life", "MORE", 5, "Tree:1") },
+    } },
+    { name = "replace falls through to the parent", kind = "ModDB", parent = "ModDB", ops = {
+        { op = "parent_add", mod = M("Life", "BASE", 10, "Tree:1") },
+        { op = "add", mod = M("Life", "BASE", 1, "Tree:2") },
+        { op = "replace", mod = M("Life", "BASE", 20, "Tree:1") },
+        { op = "replace", mod = M("Life", "BASE", 30, "Tree:3") },
+    } },
+    { name = "convert falls through to the parent", kind = "ModList", parent = "ModDB", ops = {
+        { op = "parent_add", mod = M("Mana", "BASE", 10, "Tree:1") },
+        { op = "convert", old = "Mana", mod = M("Life", "BASE", 20, "Tree:1") },
+        { op = "convert", old = "Mana", mod = M("Life", "BASE", 30, "Tree:1") },
+    } },
+}
+
+local function dumpMod(m)
+    return { name = m.name, type = m.type, value = m.value, flags = m.flags,
+        keywordFlags = m.keywordFlags, source = m.source,
+        replaced = m.replaced and true or false, converted = m.converted and true or false,
+        tagCount = #m }
+end
+local function dumpStore(store)
+    local out = {}
+    if store._className == "ModDB" then
+        local names = {}
+        for name, list in pairs(store.mods) do
+            if #list > 0 then names[#names + 1] = name end
+        end
+        table.sort(names)
+        for _, name in ipairs(names) do
+            for _, m in ipairs(store.mods[name]) do out[#out + 1] = dumpMod(m) end
+        end
+    else
+        for _, m in ipairs(store) do out[#out + 1] = dumpMod(m) end
+    end
+    return out
+end
+local function copy(m)
+    local c = {}
+    for k, v in pairs(m) do c[k] = v end
+    return c
+end
+
+for _, case in ipairs(cases) do
+    local function make(kind, parentStore)
+        local obj = new(kind)
+        return obj[kind](obj, parentStore)
+    end
+    local parent = case.parent and make(case.parent) or nil
+    local store = make(case.kind, parent)
+    for _, op in ipairs(case.ops) do
+        local m = op.mod and copy(op.mod)
+        if op.op == "add" then store:AddMod(m)
+        elseif op.op == "parent_add" then parent:AddMod(m)
+        elseif op.op == "replace" then
+            if not store:ReplaceModInternal(m) then store:AddMod(m) end
+        elseif op.op == "convert" then
+            if not store:ConvertModInternal(op.old, m) then store:AddMod(m) end
+        elseif op.op == "merge" then store:MergeMod(m, op.skip)
+        else error("unknown op " .. op.op) end
+    end
+    case.result = dumpStore(store)
+    case.parentResult = parent and dumpStore(parent) or nil
+end
+
+return { keyword_flags = kw, store_ops = cases }
+"##;
 
 /// Bump when the export format changes (it's recorded in the manifest).
 pub const EXPORT_FORMAT_VERSION: u32 = 1;

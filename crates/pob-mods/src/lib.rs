@@ -1,8 +1,9 @@
-//! Mods (upstream `modLib.createMod` tables), their tags and values, and (later) `ModList`,
-//! `ModDb` and the query engine.
+//! Mods (upstream `modLib.createMod` tables), their tags and values, `ModList`/`ModDb` storage,
+//! and (from T2.4) the query engine.
 
 mod lua;
 mod source;
+mod store;
 mod tag;
 mod value;
 
@@ -11,6 +12,10 @@ use serde::Deserialize;
 
 pub use lua::ActorRef;
 pub use source::ModSource;
+pub use store::{
+    ModCfg, ModDb, ModList, ModStorage, ModStorageDyn, convert_mod_chain, match_keyword_flags,
+    replace_mod_chain,
+};
 pub use tag::{Sockets, SocketsName, Tag};
 pub use value::{
     AscendancyNode, ConqueredBy, Conqueror, ConquerorId, DataValue, Explode, ItemRequirement,
@@ -30,6 +35,11 @@ pub struct Mod {
     pub keyword_flags: KeywordFlags,
     pub source: ModSource,
     pub tags: Vec<Tag>,
+    /// Upstream sets `mod.replaced` on a mod put in by `ModDB:ReplaceMod`, and `mod.converted`
+    /// on one put in by `ModDB:ConvertMod`; such mods aren't matched by later replaces/converts
+    /// in the same store (quirk Q12).
+    pub(crate) replaced: bool,
+    pub(crate) converted: bool,
 }
 
 /// A mod as upstream writes it.
@@ -92,6 +102,8 @@ impl TryFrom<ModRepr> for Mod {
             keyword_flags: r.keyword_flags,
             source: r.source.as_deref().map_or(ModSource::Unset, ModSource::parse),
             tags,
+            replaced: false,
+            converted: false,
         })
     }
 }
