@@ -23,8 +23,6 @@ pub struct TreeView {
     center: Vec2,
     fitted: bool,
     search: String,
-    /// Tree URL import box.
-    url_input: String,
     message: Option<(String, bool)>,
     /// Paths for the last seen allocation (recomputed when the spec changes).
     paths_cache: Option<(PassiveSpec, Paths)>,
@@ -53,7 +51,6 @@ impl TreeView {
             center: Vec2::ZERO,
             fitted: false,
             search: String::new(),
-            url_input: String::new(),
             message: None,
             paths_cache: None,
         };
@@ -87,8 +84,8 @@ impl TreeView {
         &cache.as_ref().expect("just set").1
     }
 
-    /// Toolbar above the tree: search, URL import, copy URL.
-    fn toolbar(&mut self, ui: &mut egui::Ui, graph: &TreeGraph, spec: &mut PassiveSpec) {
+    /// Toolbar above the tree: search and copy tree link.
+    fn toolbar(&mut self, ui: &mut egui::Ui, graph: &TreeGraph, spec: &PassiveSpec) {
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.search)
@@ -96,20 +93,6 @@ impl TreeView {
                     .desired_width(220.0),
             );
             ui.separator();
-            ui.add(
-                egui::TextEdit::singleline(&mut self.url_input)
-                    .hint_text("Paste a passive tree link")
-                    .desired_width(320.0),
-            );
-            if ui.button("Import tree").clicked() {
-                match PassiveSpec::decode_url(graph, self.url_input.trim()) {
-                    Ok(new_spec) => {
-                        *spec = new_spec;
-                        self.message = Some(("Tree imported".into(), false));
-                    }
-                    Err(e) => self.message = Some((e.to_string(), true)),
-                }
-            }
             if ui.button("Copy tree link").clicked() {
                 let url = format!(
                     "https://www.pathofexile.com/passive-skill-tree/{}",
