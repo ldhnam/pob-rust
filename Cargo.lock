@@ -2814,6 +2814,7 @@ dependencies = [
  "eframe",
  "image",
  "pob-data",
+ "pob-items",
  "pob-skills",
  "pob-tree",
  "sha2",

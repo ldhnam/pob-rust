@@ -97,8 +97,9 @@ skills, items, build files). The stats sidebar and Calcs tab are placeholders un
 - [ ] 🚧 **T9.5** Skills tab: socket groups (add/remove/enable/label), gem picker with search by name and tag from `gems.json`, level/quality/enabled per gem. No DPS yet.
   - Done when: the corpus builds' skill setups can be recreated by hand in the UI.
   - Note: Implemented (2026-11-22): `pob-skills` model (SkillSet / SocketGroup / GemInstance, fields mirror upstream's `<Skill>`/`<Gem>` XML), Skills tab with group list, group editor (label, slot, enabled, full DPS), gem rows (level, quality, enabled, remove), gem picker searching name and tags, main skill selector in the sidebar. Done-when needs the corpus builds loaded (T9.7) to check against; check off then.
-- [ ] **T9.6** Items tab: equipment slots, item list, paste item text (keep the text, show rarity/name/base), unique browser with search, base browser.
+- [ ] 🚧 **T9.6** Items tab: equipment slots, item list, paste item text (keep the text, show rarity/name/base), unique browser with search, base browser.
   - Done when: uniques and pasted items can be equipped into slots.
+  - Note: Implemented (2026-11-22): `pob-items` header parser (rarity/name/base, PoB `{tag}` prefixes, game Ctrl+C format) and slot rules; Items tab with 15 equipment slots (only fitting items offered), item list with delete and rarity-coloured tooltips, paste box, unique browser (1,344 uniques) and base browser. Check off with T9.5 once T9.7 loads corpus builds.
 - [ ] **T9.7** Build files (pulls T5.1/T5.2 forward): open/save PoB build XML and share codes for the parts the UI uses (tree, skills, items, config, notes), preserving everything else.
   - Done when: every corpus build opens and shows its tree/skills/items; save → reopen round-trips; share codes work both ways with upstream.
 - [ ] **T9.8** Web build: `pob-gui` running in the browser (wasm), data fetched as a MessagePack blob.

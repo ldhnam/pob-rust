@@ -64,6 +64,7 @@ pub struct Build {
     pub skills: SkillSet,
     /// Index of the main socket group (upstream `mainSocketGroup`, 0-based here).
     pub main_socket_group: usize,
+    pub items: tabs::items::BuildItems,
 }
 
 impl Build {
@@ -77,6 +78,7 @@ impl Build {
             notes: String::new(),
             skills: SkillSet { id: 1, ..Default::default() },
             main_socket_group: 0,
+            items: Default::default(),
         }
     }
 }
@@ -94,6 +96,7 @@ pub struct App {
     tab: Tab,
     tree_view: tabs::tree::TreeView,
     skills_tab: tabs::skills::SkillsTab,
+    items_tab: tabs::items::ItemsTab,
     started: Instant,
     startup: Option<Duration>,
     debug: DebugHooks,
@@ -116,6 +119,7 @@ impl App {
         }
         let tree_view = tabs::tree::TreeView::new(&data, &build.tree_version);
         let skills_tab = tabs::skills::SkillsTab::new(&data);
+        let items_tab = tabs::items::ItemsTab::new(&data);
         let tab =
             std::env::var("POB_GUI_TAB").ok().and_then(|t| Tab::from_name(&t)).unwrap_or(Tab::Tree);
         Self {
@@ -125,6 +129,7 @@ impl App {
             tab,
             tree_view,
             skills_tab,
+            items_tab,
             started,
             startup: None,
             debug: DebugHooks::from_env(),
@@ -265,6 +270,7 @@ impl eframe::App for App {
             }
             Tab::Notes => tabs::padded(ui, |ui| tabs::notes::ui(ui, &mut self.build.notes)),
             Tab::Skills => self.skills_tab.ui(ui, &mut self.build.skills),
+            Tab::Items => self.items_tab.ui(ui, &self.data, &mut self.build.items),
             other => tabs::padded(ui, |ui| tabs::placeholder(ui, other)),
         });
         self.debug.frame(ui.ctx());

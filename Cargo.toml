@@ -50,6 +50,7 @@ pob-types = { path = "crates/pob-types" }
 pob-data = { path = "crates/pob-data" }
 pob-tree = { path = "crates/pob-tree" }
 pob-skills = { path = "crates/pob-skills" }
+pob-items = { path = "crates/pob-items" }
 pob-upstream = { path = "tools/pob-upstream" }
 pob-lua-host = { path = "tools/pob-lua-host" }
 anyhow = "1"
