@@ -79,8 +79,9 @@ Status: `- [ ]` todo · `- [x]` done · `⛔` blocked · `🚧` in progress
 Built before the calc engine, so the app shows everything that doesn't need calculations (tree,
 skills, items, build files). The stats sidebar and Calcs tab are placeholders until M6.
 
-- [ ] **T9.0** GUI toolkit trial: build the same small prototype in **egui** (eframe) and **GPUI Kit**: window with a tab bar, the 3.30 passive tree drawn from `data/poe1` (connections + nodes, zoom/pan, hover tooltip with PoB color codes), and a sortable gem table.
+- [x] **T9.0** GUI toolkit trial: build the same small prototype in **egui** (eframe) and **GPUI Kit**: window with a tab bar, the 3.30 passive tree drawn from `data/poe1` (connections + nodes, zoom/pan, hover tooltip with PoB color codes), and a sortable gem table. ✅ 2026-11-22
   - Done when: both prototypes run on macOS; comparison (frame rate at full zoom-out, code size, wasm build, effort, look) recorded in ADR-005 with the decision.
+  - Note: Decision: **egui** (ADR-005). Both prototypes ran the full tree at the 120 Hz display cap, but at 10× stress egui held ~117 fps while GPUI dropped below 1 fps (its path rendering doesn't scale for the tree). Added `pob-tree::layout` (node positions + connections), verified against upstream's positions for every node. GPUI prototype deleted; egui prototype kept until T9.2/T9.3.
 - [ ] **T9.1** Tree art assets: `pob-export` copies the sprite sheets referenced by `tree/<version>/sprites.json` into `assets/tree/<version>/`.
   - Done when: every sprite sheet the sprite metadata references exists in `assets/`, checked by a test.
 - [ ] **T9.2** App shell in `pob-gui`: loads `GameData` (MessagePack cache), top tabs (Tree, Skills, Items, Calcs, Configuration, Import/Export, Notes), left sidebar (class, level, main skill; stats placeholder pointing to M6), dark theme.

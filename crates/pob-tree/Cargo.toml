@@ -11,3 +11,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+pob-data = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

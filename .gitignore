@@ -6,3 +6,4 @@
 
 # Local clone of upstream PoB (Lua) for tools and searching; never committed (ADR-009)
 /upstream/
+/prototypes/target

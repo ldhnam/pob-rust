@@ -28,13 +28,23 @@ Cheaper, includes PoB's manual curation, and is versioned by the upstream commit
 however long it takes them to export after a patch (usually hours to days). Direct GGPK export is an
 optional later milestone.
 
-### ADR-005 · GUI toolkit: egui/eframe, GPUI Kit as alternative — *Proposed*
-See [06](06-ui.md) §1. egui is the default: mature, proven on web, and its immediate mode suits the
-passive tree canvas and upstream's UI loop. **GPUI Kit** (`gpui-kit`, on Zed's GPUI) is the alternative if
-desktop polish becomes the priority (data tables, docking, native feel), at the cost of pre-1.0 API churn
-and newer wasm support. **Final choice after a 1–2 week trial at M9** (task T9.0 in [TASKS.md](../TASKS.md)):
-build the passive tree with zoom/pan, an item tooltip with PoB color codes, and the Calcs stat table in both.
-The engine is UI-agnostic, so the cost of switching stays bounded.
+### ADR-005 · GUI toolkit: egui/eframe — *Accepted* (2026-11-22, after trial T9.0)
+Same prototype built in both toolkits (tab bar, 3.30 passive tree with zoom/pan and colour-coded
+tooltips, sortable gem table; code in `prototypes/`), measured in release on an Apple Silicon Mac
+(120 Hz display):
+
+| Measure | egui 0.37 | GPUI Kit 0.10 |
+|---------|-----------|---------------|
+| Full tree, 1× (3,022 nodes, 2,971 connections) | ~118 fps (display cap) | ~120 fps (display cap) |
+| Tree drawn 10× per frame | ~117 fps | under 1 fps; a single huge path took 31 s/frame, chunked paths still didn't finish a 20 s run |
+| Tree drawn 30× per frame | ~78 fps | not measurable |
+| Prototype size | 288 lines | 420 lines |
+
+**Decision: egui.** The passive tree (thousands of lines and nodes, redrawn while panning) is the
+app's hardest view, and egui has large headroom there while GPUI's path rendering doesn't. egui's
+web (wasm) support is also proven. GPUI Kit's strengths (rich tables, docking, native look) matter
+less than the tree, and egui's tables were adequate in the prototype. The GPUI prototype was deleted;
+the egui prototype stays in `prototypes/egui-trial` until its code moves into `pob-gui` (T9.2/T9.3).
 
 ### ADR-006 · Exact Lua pattern engine instead of regex translation — *Proposed*
 About 4k ModParser patterns plus item parsing rely on Lua pattern semantics (`-` lazy quantifier, `%f`, `%b`,

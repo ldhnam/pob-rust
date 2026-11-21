@@ -43,6 +43,7 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "stat_descriptions", export: export_stat_descriptions },
     Dataset { name: "trees", export: export_trees },
     Dataset { name: "modcache", export: export_modcache },
+    Dataset { name: "tree_positions", export: export_tree_positions },
 ];
 
 /// Where the ModParser conformance fixture goes (relative to the workspace root, not `data/`).
@@ -826,6 +827,31 @@ pub fn build_manifest(tag: &str, commit: &str) -> Result<Json> {
         "exportFormat": EXPORT_FORMAT_VERSION,
         "files": files,
     }))
+}
+
+/// Test fixture for `pob-tree`'s layout: upstream PassiveTree's computed node positions
+/// (`node.x`, `node.y`, rounded to 1e-3) per exported tree version.
+fn export_tree_positions(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    let mut files = Vec::new();
+    for ver in TREE_VERSIONS {
+        let raw: Table = vm.eval(
+            &format!("positions {ver}"),
+            &format!(
+                r#"local t = main:LoadTree("{ver}")
+                local out = {{}}
+                for id, node in pairs(t.nodes) do
+                    if node.x and node.y then
+                        out[tostring(id)] = {{ math.floor(node.x * 1000 + 0.5) / 1000, math.floor(node.y * 1000 + 0.5) / 1000 }}
+                    end
+                end
+                return out"#
+            ),
+        )?;
+        let v = json::table_to_json(&raw)?;
+        eprintln!("  tree positions {ver}: {} nodes", v.as_object().map_or(0, |m| m.len()));
+        files.push((format!("crates/pob-tree/tests/fixtures/node_positions_{ver}.json"), v));
+    }
+    Ok(files)
 }
 
 /// Reverse lookup (value → name) for a global id table such as `SkillType`.

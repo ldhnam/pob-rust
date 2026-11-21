@@ -1,0 +1,10 @@
+[package]
+name = "trial-common"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "Shared, toolkit-independent parts of the GUI trial prototypes"
+
+[dependencies]
+pob-data = { workspace = true }
+pob-tree = { workspace = true }

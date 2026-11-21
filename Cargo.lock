@@ -492,6 +492,10 @@ version = "0.1.0"
 [[package]]
 name = "pob-tree"
 version = "0.1.0"
+dependencies = [
+ "pob-data",
+ "serde_json",
+]
 
 [[package]]
 name = "pob-types"

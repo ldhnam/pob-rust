@@ -1,5 +1,7 @@
 [workspace]
 resolver = "3"
+# GUI toolkit trial prototypes (T9.0) have their own workspace; see prototypes/README.md.
+exclude = ["prototypes"]
 members = [
     "crates/pob-lua-pattern",
     "crates/pob-types",

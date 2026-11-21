@@ -1,0 +1,13 @@
+[package]
+name = "egui-trial"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "GUI toolkit trial (T9.0): egui/eframe prototype"
+
+[dependencies]
+eframe = "0.37"
+egui_extras = "0.37"
+image = { version = "0.25", default-features = false, features = ["png"] }
+pob-tree = { workspace = true }
+trial-common = { workspace = true }

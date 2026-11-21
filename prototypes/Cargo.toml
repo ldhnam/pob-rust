@@ -1,0 +1,18 @@
+# GUI toolkit trial (task T9.0): egui won (ADR-005). This prototype stays until its code moves
+# into crates/pob-gui (T9.2/T9.3). Separate workspace so GUI dependencies stay out of the main
+# build and CI.
+[workspace]
+resolver = "3"
+members = ["trial-common", "egui-trial"]
+
+[workspace.package]
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+pob-data = { path = "../crates/pob-data" }
+pob-tree = { path = "../crates/pob-tree" }
+trial-common = { path = "trial-common" }
+
+[profile.release]
+debug = "line-tables-only"

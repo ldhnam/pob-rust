@@ -1,3 +1,8 @@
-//! Passive tree graph, allocation, pathing, jewels, URL codec.
+//! Passive tree: layout, graph, allocation, pathing, jewels, URL codec.
 //!
-//! Placeholder crate. See `docs/02-architecture.md` for its planned responsibilities.
+//! Implemented so far: [`layout`] (node positions and connections, as upstream's
+//! `PassiveTree.lua` computes them).
+
+pub mod layout;
+
+pub use layout::{NodeKind, TreeLayout, TreeNode};
