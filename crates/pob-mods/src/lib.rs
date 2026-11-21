@@ -1,7 +1,11 @@
 //! Mods (upstream `modLib.createMod` tables), their tags and values, `ModList`/`ModDb` storage,
 //! and (from T2.4) the query engine.
 
+mod eval;
+mod generated;
 mod lua;
+pub mod precision;
+mod query;
 mod source;
 mod store;
 mod tag;
@@ -11,6 +15,7 @@ use pob_types::{KeywordFlags, ModFlags, ModName, ModType};
 use serde::Deserialize;
 
 pub use lua::ActorRef;
+pub use query::{Combined, GlobalLimits, ModQuery, ModRead, TabulateRow};
 pub use source::ModSource;
 pub use store::{
     ModCfg, ModDb, ModList, ModStorage, ModStorageDyn, convert_mod_chain, match_keyword_flags,

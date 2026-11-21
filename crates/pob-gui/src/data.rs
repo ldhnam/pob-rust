@@ -48,7 +48,8 @@ pub async fn fetch_resource(path: &str) -> Result<Vec<u8>, String> {
 }
 
 /// Loads game data from the cache when it matches the current manifest, else from JSON (and then
-/// writes the cache). The cache key is the SHA-256 of `manifest.json`, which covers every file.
+/// writes the cache). The cache key is the SHA-256 of `manifest.json` (which covers every file)
+/// plus a parser version.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn load_game_data() -> Result<Arc<GameData>, String> {
     use sha2::{Digest, Sha256};
@@ -57,8 +58,13 @@ pub fn load_game_data() -> Result<Arc<GameData>, String> {
         .unwrap_or_else(|| root().join("data/poe1"));
     let manifest = std::fs::read(dir.join("manifest.json"))
         .map_err(|e| format!("reading {}: {e}", dir.join("manifest.json").display()))?;
-    let key: String =
-        Sha256::digest(&manifest).iter().take(12).map(|b| format!("{b:02x}")).collect();
+    // Bump PARSE_VERSION when JSON parsing changes the decoded values (v2: exact float parsing,
+    // serde_json `float_roundtrip`), so old caches are rebuilt.
+    const PARSE_VERSION: &[u8] = b"parse-v2";
+    let mut hasher = Sha256::new();
+    hasher.update(&manifest);
+    hasher.update(PARSE_VERSION);
+    let key: String = hasher.finalize().iter().take(12).map(|b| format!("{b:02x}")).collect();
     let cache = directories::ProjectDirs::from("", "", "pob-rust")
         .map(|d| d.cache_dir().join(format!("gamedata-{key}.msgpack")));
 

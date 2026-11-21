@@ -803,7 +803,12 @@ fn export_modstore(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let fixture = json::table_to_json(&raw)?;
     let kw = fixture["keyword_flags"].as_array().map_or(0, Vec::len);
     let ops = fixture["store_ops"].as_array().map_or(0, Vec::len);
-    eprintln!("  modstore: {kw} keyword flag cases, {ops} store operation cases");
+    let queries: usize = fixture["queries"]
+        .as_array()
+        .map_or(0, |q| q.iter().map(|l| l["results"].as_array().map_or(0, Vec::len)).sum());
+    eprintln!(
+        "  modstore: {kw} keyword flag cases, {ops} store operation cases, {queries} queries"
+    );
     Ok(vec![(MODSTORE_FIXTURE.into(), fixture)])
 }
 
@@ -946,7 +951,119 @@ for _, case in ipairs(cases) do
     case.parentResult = parent and dumpStore(parent) or nil
 end
 
-return { keyword_flags = kw, store_ops = cases }
+-- Query cases (T2.4): untagged mods, every query type, a grid of cfgs.
+local A, Me, H, Sp = ModFlag.Attack, ModFlag.Melee, ModFlag.Hit, ModFlag.Spell
+local KH, KA, KS = KeywordFlag.Hit, KeywordFlag.Attack, KeywordFlag.Spell
+local queryMods = {
+    M("Life", "BASE", 10, "Tree:1"), M("Life", "BASE", 5.5, "Item:2:Ring"),
+    M("Life", "INC", 12, "Tree:3"), M("Life", "MORE", 10, "Tree:4"),
+    M("Life", "BASE", 7, "Tree:5", { flags = A }),
+    M("Damage", "INC", 20, "Tree:6", { flags = A }),
+    M("Damage", "INC", 15, "Item:1:Sword", { flags = bor(A, Me) }),
+    M("Damage", "INC", 30, "Tree:7", { keywordFlags = KH }),
+    M("Damage", "INC", 25, "Tree:8", { keywordFlags = bor(KA, KS) }),
+    M("Damage", "INC", 40, "Tree:9", { keywordFlags = bor(KA, KS, KeywordFlag.MatchAll) }),
+    M("Damage", "MORE", 33.333, "Tree:10"), M("Damage", "MORE", -7, "Item:3:Gloves"),
+    M("Damage", "MORE", 10, "Tree:11", { flags = Sp }),
+    M("SupportManaMultiplier", "MORE", 15.5, "Skill:Support1"),
+    M("SupportManaMultiplier", "MORE", 23.33, "Skill:Support2"),
+    M("CritChance", "BASE", 0.33, "Tree:12"),
+    M("Condition:Onslaught", "FLAG", true, "Config"), M("Condition:Fortified", "FLAG", false, "Config"),
+    M("Condition:Leeching", "FLAG", true, "Tree:13", { flags = A }),
+    M("Multiplier:Rage", "BASE", 10, "Tree:14"), M("Multiplier:Rage", "BASE", 5, "Item:4:Belt"),
+    M("Multiplier:Frenzy", "OVERRIDE", 0, "Config"),
+    M("Speed", "OVERRIDE", 0, "Config", { flags = A }), M("Speed", "OVERRIDE", 50, "Tree:15"),
+    M("Cap", "MAX", -5, "Tree:16"), M("Cap", "MAX", 0, "Tree:17"), M("Cap", "MAX", 3, "Tree:18"),
+    M("Cap", "MAX", 7, "Tree:19", { flags = A }),
+    M("NegCap", "MAX", -5, "Tree:20"), M("NegCap", "MAX", -1, "Tree:21"),
+    M("Floor", "MIN", 4, "Tree:22"), M("Floor", "MIN", -2, "Tree:23", { flags = A }), M("Floor", "MIN", 9, "Tree:24"),
+    M("Keystone", "LIST", "Resolute Technique", "Tree:25"), M("Keystone", "LIST", "Iron Reflexes", "Item:5:Armour"),
+    M("Chance", "CHANCE", 0.25, "Tree:26"), M("Chance", "CHANCE", 0.5, "Tree:27", { flags = A }),
+    M("Zero", "BASE", 0, "Tree:28"), M("Zero", "OVERRIDE", 0, "Tree:29"),
+}
+local cfgs = {
+    false,
+    { flags = A }, { flags = bor(A, Me, H) }, { flags = Sp },
+    { keywordFlags = KH }, { keywordFlags = KA }, { keywordFlags = bor(KA, KS) },
+    { flags = bor(A, Me), keywordFlags = bor(KH, KA) },
+    { source = "Tree" }, { source = "Item" }, { source = "Skill" }, { flags = A, source = "Item" },
+}
+local calls = {
+    { fn = "Sum", type = "BASE", names = { "Life" } }, { fn = "Sum", type = "INC", names = { "Life", "Damage" } },
+    { fn = "Sum", type = "BASE", names = { "CritChance", "Zero", "Missing" } },
+    { fn = "Sum", type = "CHANCE", names = { "Chance" } },
+    { fn = "More", names = { "Damage" } }, { fn = "More", names = { "Life", "Damage" } },
+    { fn = "More", names = { "SupportManaMultiplier" } },
+    { fn = "More", names = { "SupportManaMultiplier", "Damage" } }, { fn = "More", names = { "Damage", "SupportManaMultiplier" } },
+    { fn = "Flag", names = { "Condition:Onslaught" } }, { fn = "Flag", names = { "Condition:Fortified" } },
+    { fn = "Flag", names = { "Condition:Leeching" } }, { fn = "Flag", names = { "Condition:Fortified", "Condition:Leeching" } },
+    { fn = "Override", names = { "Speed" } }, { fn = "Override", names = { "Multiplier:Frenzy" } }, { fn = "Override", names = { "Missing" } },
+    { fn = "List", names = { "Keystone" } },
+    { fn = "Tabulate", type = "INC", names = { "Damage" } }, { fn = "Tabulate", names = { "Zero", "Life" } },
+    { fn = "Max", names = { "Cap" } }, { fn = "Max", names = { "NegCap" } }, { fn = "Min", names = { "Floor" } },
+    { fn = "HasMod", type = "BASE", names = { "Life" } }, { fn = "HasMod", type = "FLAG", names = { "Condition:Leeching" } },
+    { fn = "GetCondition", var = "Onslaught" }, { fn = "GetCondition", var = "Fortified" }, { fn = "GetCondition", var = "Leeching" },
+    { fn = "GetCondition", var = "SetOnStore" }, { fn = "GetCondition", var = "SetOnParent" },
+    { fn = "GetMultiplier", var = "Rage" }, { fn = "GetMultiplier", var = "Frenzy" }, { fn = "GetMultiplier", var = "Stored" },
+}
+local layouts = {
+    { name = "db", kind = "ModDB" },
+    { name = "list", kind = "ModList" },
+    { name = "db with db parent", kind = "ModDB", parent = "ModDB" },
+    { name = "list with db parent", kind = "ModList", parent = "ModDB" },
+}
+
+local function tabRows(rows)
+    local out = {}
+    for _, r in ipairs(rows) do out[#out + 1] = { value = r.value, name = r.mod.name, source = r.mod.source } end
+    return out
+end
+local queries = {}
+for _, layout in ipairs(layouts) do
+    local parent = layout.parent and (function() local o = new(layout.parent); return o[layout.parent](o) end)() or nil
+    local store = new(layout.kind)
+    store = store[layout.kind](store, parent)
+    -- With a parent, odd mods go to the parent.
+    for i, m in ipairs(queryMods) do
+        if parent and i % 2 == 1 then parent:AddMod(copy(m)) else store:AddMod(copy(m)) end
+    end
+    store.conditions["SetOnStore"] = true
+    store.multipliers["Stored"] = 3
+    if parent then
+        parent.conditions["SetOnParent"] = true
+        parent.multipliers["Stored"] = 4
+    end
+    local results = {}
+    for ci, cfg in ipairs(cfgs) do
+        local c = cfg or nil
+        for _, call in ipairs(calls) do
+            local r
+            local names = call.names and { unpack(call.names) }
+            if call.fn == "Sum" then r = store:Sum(call.type, c, unpack(names))
+            elseif call.fn == "More" then r = store:More(c, unpack(names))
+            elseif call.fn == "Flag" then r = store:Flag(c, unpack(names)) or false
+            elseif call.fn == "Override" then r = store:Override(c, unpack(names))
+            elseif call.fn == "List" then r = store:List(c, unpack(names))
+            elseif call.fn == "Tabulate" then r = tabRows(store:Tabulate(call.type, c, unpack(names)))
+            elseif call.fn == "Max" then r = store:Max(c, unpack(names))
+            elseif call.fn == "Min" then r = store:Min(c, unpack(names))
+            elseif call.fn == "HasMod" then
+                -- ModList has no HasModInternal upstream; only ask ModDB chains.
+                if layout.kind == "ModDB" and (not parent or layout.parent == "ModDB") then
+                    r = store:HasMod(call.type, c, unpack(names))
+                else
+                    r = "skip"
+                end
+            elseif call.fn == "GetCondition" then r = store:GetCondition(call.var, c) or false
+            elseif call.fn == "GetMultiplier" then r = store:GetMultiplier(call.var, c)
+            end
+            results[#results + 1] = { cfg = ci, call = call, result = r == nil and "nil" or r }
+        end
+    end
+    queries[#queries + 1] = { name = layout.name, kind = layout.kind, parent = layout.parent, results = results }
+end
+
+return { keyword_flags = kw, store_ops = cases, query_mods = queryMods, query_cfgs = cfgs, queries = queries }
 "##;
 
 /// Bump when the export format changes (it's recorded in the manifest).

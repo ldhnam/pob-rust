@@ -91,6 +91,18 @@ fn main() -> Result<()> {
             let flags = codegen::render_flags(&global_enums(&vm)?, &pin.tag, &pin.commit)?;
             let path = codegen::write_or_check(codegen::FLAGS_PATH, &flags, check)?;
             eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
+            let data: Table = vm.lua().globals().get("data").context("global table `data`")?;
+            let table: Table = data.get("highPrecisionMods").context("data.highPrecisionMods")?;
+            let default: u64 =
+                data.get("defaultHighPrecision").context("data.defaultHighPrecision")?;
+            let precision = codegen::render_precision(
+                &json::table_to_json(&table)?,
+                default,
+                &pin.tag,
+                &pin.commit,
+            )?;
+            let path = codegen::write_or_check(codegen::PRECISION_PATH, &precision, check)?;
+            eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
         }
     }
     Ok(())

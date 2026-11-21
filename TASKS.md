@@ -143,8 +143,9 @@ Upstream's GUI only runs on Windows, so each task is checked against that code p
 - [x] **T2.3** `ModList` + `ModDb` storage, `ModCfg`, flag/keyword-flag matching. ✅ 2026-11-22
   - Done when: unit tests for flag matching are ported from upstream semantics.
   - Note: besides unit tests, a new `modstore` export runs upstream's own `MatchKeywordFlags` (13,456 flag pairs) and `ModList`/`ModDB` operations (replace, convert, merge, parent fall-through) into `crates/pob-mods/tests/fixtures/modstore.json`; `pob-mods` replays them and matches exactly. Parents aren't owned: replace/convert walk a child-to-parent chain. New quirk Q12 (a `ModDB` mod is replaced at most once). `ModCfg` holds flags, keyword flags and source for now; T2.5 adds the skill context.
-- [ ] **T2.4** Queries: `sum`, `more`, `flag`, `override`, `list`, `tabulate`, `max`, `min`, `has_mod`, parent layering via `ModQuery`.
+- [x] **T2.4** Queries: `sum`, `more`, `flag`, `override`, `list`, `tabulate`, `max`, `min`, `has_mod`, parent layering via `ModQuery`. ✅ 2026-11-22
   - Done when: unit tests pass. Property test shows ModDb and ModList give equal results.
+  - Note: `ModQuery` is a read-only view over a child-to-parent chain; also `combine`, `get_condition`, `get_multiplier`. The `modstore` fixture now has 1,536 upstream query results (4 store layouts × 12 cfgs × 32 calls), all matched exactly; the property test compares ModDb and ModList on 300 random stores × 20 queries. `data.highPrecisionMods` is generated into `pob-mods` (`codegen`). Found that serde_json's default float parser can be 1 ulp off: enabled `float_roundtrip` workspace-wide (game data loads exactly now; the GUI cache key gained a parser version). Tagged mods still evaluate to their plain value until T2.5. New quirk Q13.
 - [ ] **T2.5** `EvalMod`: all tag types + global limits + `scale_add_mod`.
   - Done when: one test per tag type, translated from upstream `ModStore.lua` logic.
 
