@@ -111,3 +111,47 @@ fn uniques() {
     assert!(uniques["generated"].iter().any(|u| u.contains("Forbidden Shako")));
     assert!(uniques["sword"].iter().any(|u| u.contains("Ahn's Might")));
 }
+
+#[test]
+fn affixes() {
+    let tables = raw::load_affixes(&data_dir()).unwrap();
+    let counts: Vec<(&str, usize)> = tables.iter().map(|(k, v)| (k.as_str(), v.len())).collect();
+    // Counts from upstream v2.68.1 (pob-export verifies them against upstream's runtime tables).
+    let expected = [
+        ("corrupted", 372),
+        ("delve", 275),
+        ("eldritch", 4086),
+        ("explicit", 4222),
+        ("flask", 246),
+        ("foulborn", 365),
+        ("graft", 485),
+        ("item_exclusive", 9510),
+        ("jewel", 425),
+        ("jewel_abyss", 721),
+        ("jewel_charm", 242),
+        ("jewel_cluster", 557),
+        ("mercenary", 28),
+        ("necropolis", 51),
+        ("scourge", 1251),
+        ("synthesis", 1344),
+        ("tincture", 66),
+        ("veiled", 311),
+        ("watchers_eye", 145),
+    ];
+    assert_eq!(counts, expected);
+    let strength = &tables["explicit"]["Strength1"];
+    assert_eq!(strength.lines, ["+(8-12) to Strength"]);
+    assert_eq!(strength.affix_type.as_deref(), Some("Suffix"));
+    assert_eq!(strength.weight_key.len(), strength.weight_val.len());
+    assert_eq!(raw::load_master_mods(&data_dir()).unwrap().len(), 748);
+}
+
+#[test]
+fn json_tables() {
+    for file in raw::JSON_TABLES {
+        let v = raw::load_table(&data_dir(), file).unwrap();
+        assert!(v.is_object() || v.is_array(), "{file}");
+    }
+    let rares = raw::load_table(&data_dir(), "rares.json").unwrap();
+    assert_eq!(rares.as_array().unwrap().len(), 205);
+}

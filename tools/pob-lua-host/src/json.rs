@@ -34,18 +34,18 @@ fn convert_table(t: &Table, seen: &mut HashSet<usize>, path: &mut Vec<String>) -
     if !seen.insert(id) {
         return Ok(Json::String("<cycle>".into()));
     }
-    let mut entries: Vec<(Value, Json)> = Vec::new();
+    // Keys are converted to plain Rust values right away: holding mlua handles for every key of a
+    // large table (tens of thousands of affixes) would exhaust the Lua stack.
+    let mut entries: Vec<(Key, Json)> = Vec::new();
     for pair in t.pairs::<Value, Value>() {
         let (k, v) = pair?;
-        let key = match key_string(&k) {
-            Some(key) => key,
-            None => continue,
-        };
-        path.push(key);
+        let Some(key) = Key::from_lua(&k) else { continue };
+        drop(k);
+        path.push(key.to_string());
         let converted = convert_value(&v, seen, path)?;
         path.pop();
         if let Some(j) = converted {
-            entries.push((k, j));
+            entries.push((key, j));
         }
     }
     seen.remove(&id);
@@ -55,31 +55,48 @@ fn convert_table(t: &Table, seen: &mut HashSet<usize>, path: &mut Vec<String>) -
     }
     let mut map = Map::new();
     for (k, j) in entries {
-        map.insert(key_string(&k).expect("filtered above"), j);
+        map.insert(k.to_string(), j);
     }
     Ok(Json::Object(map))
 }
 
-fn key_string(k: &Value) -> Option<String> {
-    Some(match k {
-        Value::String(s) => s.to_string_lossy(),
-        Value::Integer(i) => i.to_string(),
-        Value::Number(n) => format_number_key(*n),
-        Value::Boolean(b) => b.to_string(),
-        _ => return None,
-    })
+/// A table key, detached from the Lua state.
+enum Key {
+    Index(i64),
+    Name(String),
+}
+
+impl Key {
+    fn from_lua(k: &Value) -> Option<Key> {
+        Some(match k {
+            Value::String(s) => Key::Name(s.to_string_lossy()),
+            Value::Integer(i) => Key::Index(*i),
+            Value::Number(n) if n.fract() == 0.0 && n.abs() < 9.007_199_254_740_992e15 => {
+                Key::Index(*n as i64)
+            }
+            Value::Number(n) => Key::Name(n.to_string()),
+            Value::Boolean(b) => Key::Name(b.to_string()),
+            _ => return None,
+        })
+    }
+}
+
+impl std::fmt::Display for Key {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Key::Index(i) => write!(f, "{i}"),
+            Key::Name(s) => f.write_str(s),
+        }
+    }
 }
 
 /// If every key is an integer and together they are exactly `1..=n`, returns the values in order.
-fn as_sequence(entries: &[(Value, Json)]) -> Option<Vec<Json>> {
+fn as_sequence(entries: &[(Key, Json)]) -> Option<Vec<Json>> {
     let n = entries.len();
     let mut slots: Vec<Option<&Json>> = vec![None; n];
     for (k, j) in entries {
-        let idx = match k {
-            Value::Integer(i) => *i,
-            Value::Number(f) if f.fract() == 0.0 => *f as i64,
-            _ => return None,
-        };
+        let Key::Index(idx) = k else { return None };
+        let idx = *idx;
         if idx < 1 || idx as usize > n || slots[idx as usize - 1].is_some() {
             return None;
         }
@@ -121,14 +138,6 @@ fn number(n: f64) -> Json {
         Json::Number(Number::from(n as i64))
     } else {
         Number::from_f64(n).map_or(Json::Null, Json::Number)
-    }
-}
-
-fn format_number_key(n: f64) -> String {
-    if n.fract() == 0.0 && n.abs() < 9.007_199_254_740_992e15 {
-        (n as i64).to_string()
-    } else {
-        n.to_string()
     }
 }
 

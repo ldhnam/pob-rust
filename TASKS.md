@@ -58,8 +58,9 @@ Status: `- [ ]` todo · `- [x]` done · `⛔` blocked · `🚧` in progress
 - [x] **T1.5** Export item bases (`Data/Bases/*.lua`) and uniques (text) (`Data/Uniques/**`). ✅ 2026-11-22
   - Done when: counts match upstream.
   - Note: 1,271 bases (`bases.json`, matches upstream `data.itemBases`) and 1,344 unique texts (`uniques.json`, from upstream's runtime `data.uniques`, so the 15 uniques generated at load time by `Uniques/Special/Generated.lua` are included; per-type lists are checked identical to the raw files). Watcher's Eye mods belong with the affix tables (T1.6).
-- [ ] **T1.6** Export affix tables (`Data/Mod*.lua`), cluster jewels, essences, misc tables (`Misc.lua`, `Costs.lua`, `Pantheons.lua`, `Bosses.lua`, `Rares.lua`).
+- [x] **T1.6** Export affix tables (`Data/Mod*.lua`), cluster jewels, essences, misc tables (`Misc.lua`, `Costs.lua`, `Pantheons.lua`, `Bosses.lua`, `Rares.lua`). ✅ 2026-11-22
   - Done when: counts match. No unhandled closures reported.
+  - Note: 29 tables via one table-driven exporter: 20 affix tables in `mods/` (~25k affixes, strict `RawAffix`), map mods, enchantments, essences, cluster jewels, pantheons, costs, bosses, rares, misc. Every count matches upstream's runtime tables. Only `mods/map.json` has Lua functions (41 `apply` closures, exported as markers); any function in another file fails the export. Smaller tables stay as JSON in `pob-data` until the calc port first uses them. Not exported yet (not needed so far): Crucible, BeastCraft, ModScalability, FlavourText, Viscera, TattooPassives. Fixed the JSON converter overflowing the Lua stack on very large tables.
 - [ ] **T1.7** Export minions/spectres and stat descriptions.
   - Done when: counts match.
 - [ ] **T1.8** Export passive trees (latest + previous version) and `sprites.lua` metadata.

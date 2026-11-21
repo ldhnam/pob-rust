@@ -38,6 +38,112 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "skill_stat_map", export: export_skill_stat_map },
     Dataset { name: "bases", export: export_bases },
     Dataset { name: "uniques", export: export_uniques },
+    Dataset { name: "tables", export: export_tables },
+];
+
+/// How a simple data file is shaped and checked.
+#[derive(Clone, Copy, PartialEq)]
+enum Shape {
+    /// Affix table: entries are mixed tables whose positional part is the mod lines.
+    Affixes,
+    /// Plain data, exported as-is.
+    Plain,
+}
+
+/// A data file that upstream loads with a plain `LoadModule(path)` and stores in `data`.
+struct SimpleTable {
+    /// Output path relative to `data/poe1`.
+    out: &'static str,
+    /// Lua expression producing the fresh raw table.
+    load: &'static str,
+    /// Lua expression for upstream's runtime copy (top-level entry counts must match).
+    runtime: &'static str,
+    shape: Shape,
+    /// Whether Lua functions are expected (exported as markers). Otherwise one is an error.
+    allow_functions: bool,
+}
+
+const fn affixes(out: &'static str, load: &'static str, runtime: &'static str) -> SimpleTable {
+    SimpleTable { out, load, runtime, shape: Shape::Affixes, allow_functions: false }
+}
+
+const fn plain(out: &'static str, load: &'static str, runtime: &'static str) -> SimpleTable {
+    SimpleTable { out, load, runtime, shape: Shape::Plain, allow_functions: false }
+}
+
+/// Affix tables, enchantments, essences, cluster jewels and misc tables (T1.6).
+const SIMPLE_TABLES: &[SimpleTable] = &[
+    affixes("mods/explicit.json", r#"LoadModule("Data/ModExplicit")"#, "data.itemMods.Explicit"),
+    affixes(
+        "mods/item_exclusive.json",
+        r#"LoadModule("Data/ModItemExclusive")"#,
+        "data.itemMods.ItemExclusive",
+    ),
+    affixes("mods/corrupted.json", r#"LoadModule("Data/ModCorrupted")"#, "data.itemMods.Corrupted"),
+    affixes("mods/delve.json", r#"LoadModule("Data/ModDelve")"#, "data.itemMods.Delve"),
+    affixes("mods/synthesis.json", r#"LoadModule("Data/ModSynthesis")"#, "data.itemMods.Synthesis"),
+    affixes("mods/scourge.json", r#"LoadModule("Data/ModScourge")"#, "data.itemMods.Scourge"),
+    affixes("mods/eldritch.json", r#"LoadModule("Data/ModEldritch")"#, "data.itemMods.Eldritch"),
+    affixes("mods/flask.json", r#"LoadModule("Data/ModFlask")"#, "data.itemMods.Flask"),
+    affixes("mods/tincture.json", r#"LoadModule("Data/ModTincture")"#, "data.itemMods.Tincture"),
+    affixes("mods/graft.json", r#"LoadModule("Data/ModGraft")"#, "data.itemMods.Graft"),
+    affixes("mods/jewel.json", r#"LoadModule("Data/ModJewel")"#, "data.itemMods.Jewel"),
+    affixes(
+        "mods/jewel_abyss.json",
+        r#"LoadModule("Data/ModJewelAbyss")"#,
+        "data.itemMods.JewelAbyss",
+    ),
+    affixes(
+        "mods/jewel_cluster.json",
+        r#"LoadModule("Data/ModJewelCluster")"#,
+        "data.itemMods.JewelCluster",
+    ),
+    affixes(
+        "mods/jewel_charm.json",
+        r#"LoadModule("Data/ModJewelCharm")"#,
+        "data.itemMods.JewelCharm",
+    ),
+    affixes("mods/foulborn.json", r#"LoadModule("Data/ModFoulborn")"#, "data.itemMods.Foulborn"),
+    affixes("mods/mercenary.json", r#"LoadModule("Data/ModMercenary")"#, "data.itemMods.Mercenary"),
+    affixes("mods/master.json", r#"LoadModule("Data/ModMaster")"#, "data.masterMods"),
+    affixes("mods/veiled.json", r#"LoadModule("Data/ModVeiled")"#, "data.veiledMods"),
+    affixes("mods/necropolis.json", r#"LoadModule("Data/ModNecropolis")"#, "data.necropolisMods"),
+    affixes(
+        "mods/watchers_eye.json",
+        r#"LoadModule("Data/Uniques/Special/WatchersEye")"#,
+        "data.itemMods.WatchersEye",
+    ),
+    // Map mods carry `apply` functions (they modify the enemy through code).
+    SimpleTable {
+        out: "mods/map.json",
+        load: r#"LoadModule("Data/ModMap")"#,
+        runtime: "data.mapMods",
+        shape: Shape::Plain,
+        allow_functions: true,
+    },
+    // Only the 7 source files; upstream derives per-weapon-type entries from "Weapon" at load.
+    plain(
+        "enchantments.json",
+        r#"{ Helmet = LoadModule("Data/EnchantmentHelmet"), Boots = LoadModule("Data/EnchantmentBoots"),
+            Gloves = LoadModule("Data/EnchantmentGloves"), Belt = LoadModule("Data/EnchantmentBelt"),
+            ["Body Armour"] = LoadModule("Data/EnchantmentBody"), Weapon = LoadModule("Data/EnchantmentWeapon"),
+            UtilityFlask = LoadModule("Data/EnchantmentFlask") }"#,
+        r#"{ Helmet = data.enchantments.Helmet, Boots = data.enchantments.Boots, Gloves = data.enchantments.Gloves,
+            Belt = data.enchantments.Belt, ["Body Armour"] = data.enchantments["Body Armour"],
+            Weapon = data.enchantments.Weapon, UtilityFlask = data.enchantments.UtilityFlask }"#,
+    ),
+    plain("essences.json", r#"LoadModule("Data/Essence")"#, "data.essences"),
+    plain("cluster_jewels.json", r#"LoadModule("Data/ClusterJewels")"#, "data.clusterJewels"),
+    plain("pantheons.json", r#"LoadModule("Data/Pantheons")"#, "data.pantheons"),
+    plain("costs.json", r#"LoadModule("Data/Costs")"#, "data.costs"),
+    plain("bosses.json", r#"LoadModule("Data/Bosses")"#, "data.bosses"),
+    plain("rares.json", r#"LoadModule("Data/Rares")"#, "data.rares"),
+    // Misc.lua's fields are copied into `data` itself, so compare against a table of those keys.
+    plain(
+        "misc.json",
+        r#"LoadModule("Data/Misc")"#,
+        r#"(function() local t = {} for k in pairs(LoadModule("Data/Misc")) do t[k] = data[k] end return t end)()"#,
+    ),
 ];
 
 /// Item type file names, in the order upstream's Data.lua loads them (`itemTypes` list there).
@@ -321,6 +427,67 @@ fn export_uniques(vm: &UpstreamVm) -> Result<ExportedFiles> {
     }
     eprintln!("  uniques: {total} item texts in {} groups", groups.len());
     Ok(vec![("uniques.json".into(), uniques)])
+}
+
+/// Exports every [`SIMPLE_TABLES`] entry.
+fn export_tables(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    let mut files = Vec::new();
+    for t in SIMPLE_TABLES {
+        let count_expr =
+            |expr: &str| format!("local n = 0 for _ in pairs({expr}) do n = n + 1 end return n");
+        let raw: Table = vm.eval(t.out, &format!("return __pobexport_strip({})", t.load))?;
+        let mut value = json::table_to_json(&raw)?;
+
+        let functions = count_function_markers(&value);
+        if functions > 0 && !t.allow_functions {
+            bail!(
+                "{}: {functions} Lua function(s) in a pure data file; needs a porting plan",
+                t.out
+            );
+        }
+        if t.shape == Shape::Affixes {
+            normalize_affixes(&mut value).with_context(|| t.out)?;
+        }
+
+        let fresh: usize = vm.eval(t.out, &count_expr(t.load))?;
+        let runtime: usize = vm.eval(t.out, &count_expr(t.runtime))?;
+        if fresh != runtime {
+            bail!(
+                "{}: {fresh} entries in the file but {runtime} in upstream's {}",
+                t.out,
+                t.runtime
+            );
+        }
+        let note =
+            if functions > 0 { format!(", {functions} function markers") } else { String::new() };
+        eprintln!("  {}: {fresh} entries (matches upstream){note}", t.out);
+        files.push((t.out.to_string(), value));
+    }
+    Ok(files)
+}
+
+/// Affix entries `{ type=, affix=, "line 1", "line 2", statOrder=, ... }` get their positional
+/// mod lines moved into `lines`. Works for tables keyed by mod id and for plain lists.
+fn normalize_affixes(table: &mut Json) -> Result<()> {
+    let entries: Vec<&mut Json> = match table {
+        Json::Object(obj) => obj.values_mut().collect(),
+        Json::Array(items) => items.iter_mut().collect(),
+        other => bail!("affix table is not a table: {other}"),
+    };
+    for entry in entries {
+        let taken = std::mem::take(entry);
+        *entry = normalize::positional_to_field(taken, "lines")?;
+    }
+    Ok(())
+}
+
+fn count_function_markers(v: &Json) -> usize {
+    match v {
+        Json::String(s) => usize::from(s.starts_with("<function ")),
+        Json::Array(items) => items.iter().map(count_function_markers).sum(),
+        Json::Object(obj) => obj.values().map(count_function_markers).sum(),
+        _ => 0,
+    }
 }
 
 /// Reverse lookup (value → name) for a global id table such as `SkillType`.
