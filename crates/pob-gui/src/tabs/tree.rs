@@ -44,10 +44,7 @@ impl TreeView {
         let layouts =
             data.trees.iter().map(|(v, t)| (v.clone(), TreeLayout::from_raw(t))).collect();
         let mut art = BTreeMap::new();
-        art.insert(
-            version.to_string(),
-            TreeArt::load(crate::data::data_dir(), crate::data::assets_dir(), version),
-        );
+        art.insert(version.to_string(), TreeArt::load(version));
         let mut view = Self {
             layouts,
             art,
@@ -136,9 +133,7 @@ impl TreeView {
         if self.version != version {
             // Another tree version (a loaded build): load its art on first use and refit.
             self.version = version.to_string();
-            self.art.entry(version.to_string()).or_insert_with(|| {
-                TreeArt::load(crate::data::data_dir(), crate::data::assets_dir(), version)
-            });
+            self.art.entry(version.to_string()).or_insert_with(|| TreeArt::load(version));
             self.fitted = false;
             self.paths_cache = None;
         }

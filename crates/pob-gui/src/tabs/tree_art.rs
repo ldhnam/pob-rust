@@ -2,7 +2,8 @@
 //! `assets/tree/<v>/`, decoded on a background thread and uploaded as egui textures.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::mpsc::Sender;
 use std::sync::mpsc::{Receiver, channel};
 
 use eframe::egui::{self, ColorImage, Rect, TextureHandle, TextureId, pos2};
@@ -46,80 +47,64 @@ pub struct TreeArt {
     categories: HashMap<String, Category>,
     textures: HashMap<String, TextureHandle>,
     pending: usize,
-    rx: Option<Receiver<(String, Option<ColorImage>)>>,
+    rx: Option<Receiver<Loaded>>,
+}
+
+/// Messages from the background loader.
+enum Loaded {
+    Meta(HashMap<String, Category>),
+    Image(String, Option<ColorImage>),
+    Done,
 }
 
 impl TreeArt {
-    /// Reads the sprite metadata and starts decoding the sheets in the background.
-    pub fn load(data_dir: PathBuf, assets_dir: PathBuf, version: &str) -> TreeArt {
-        let mut categories = HashMap::new();
-        if let Ok(json) = pob_data::raw::load_tree_sprites(&data_dir, version) {
-            for name in CATEGORIES {
-                let Some(entry) = json["sprites"].get(*name) else { continue };
-                let url = entry["filename"].as_str().unwrap_or_default();
-                let file = url
-                    .split('?')
-                    .next()
-                    .unwrap_or(url)
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or(url)
-                    .to_string();
-                let coords = entry["coords"]
-                    .as_object()
-                    .map(|m| {
-                        m.iter()
-                            .map(|(k, c)| {
-                                let f = |key: &str| c[key].as_f64().unwrap_or(0.0) as f32;
-                                (k.clone(), [f("x"), f("y"), f("w"), f("h")])
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                categories.insert(
-                    (*name).to_string(),
-                    Category {
-                        file,
-                        sheet_w: entry["w"].as_f64().unwrap_or(1.0) as f32,
-                        sheet_h: entry["h"].as_f64().unwrap_or(1.0) as f32,
-                        coords,
-                    },
-                );
-            }
-        }
-        let mut files: Vec<String> = categories.values().map(|c| c.file.clone()).collect();
-        files.sort();
-        files.dedup();
+    /// Starts loading the sprite metadata and sheets for a tree version in the background
+    /// (a thread natively, an async task in the browser).
+    pub fn load(version: &str) -> TreeArt {
         let (tx, rx) = channel();
-        let dir = assets_dir.join("tree").join(version);
-        let pending = files.len();
+        let version = version.to_string();
+        #[cfg(not(target_arch = "wasm32"))]
         std::thread::spawn(move || {
-            for file in files {
-                let image = image::open(dir.join(&file)).ok().map(|img| {
-                    let rgba = img.to_rgba8();
-                    let size = [rgba.width() as usize, rgba.height() as usize];
-                    ColorImage::from_rgba_unmultiplied(size, rgba.as_raw())
-                });
-                if tx.send((file, image)).is_err() {
-                    return;
-                }
-            }
+            let read = |path: &str| crate::data::read_resource(path);
+            load_sheets(&version, read, &tx);
         });
-        TreeArt { categories, textures: HashMap::new(), pending, rx: Some(rx) }
+        #[cfg(target_arch = "wasm32")]
+        wasm_bindgen_futures::spawn_local(async move {
+            let meta_path = format!("data/poe1/tree/{version}/sprites.json");
+            let Ok(meta) = crate::data::fetch_resource(&meta_path).await else {
+                let _ = tx.send(Loaded::Done);
+                return;
+            };
+            let categories = parse_categories(&meta);
+            let files = sheet_files(&categories);
+            let _ = tx.send(Loaded::Meta(categories));
+            for file in files {
+                let bytes = crate::data::fetch_resource(&format!("assets/tree/{version}/{file}"))
+                    .await
+                    .ok();
+                let _ = tx.send(Loaded::Image(file, bytes.and_then(|b| decode(&b))));
+            }
+            let _ = tx.send(Loaded::Done);
+        });
+        TreeArt { categories: HashMap::new(), textures: HashMap::new(), pending: 1, rx: Some(rx) }
     }
 
     /// Uploads sheets that finished decoding. Returns true while some are still loading.
     pub fn poll(&mut self, ctx: &egui::Context) -> bool {
         if let Some(rx) = &self.rx {
-            while let Ok((file, image)) = rx.try_recv() {
-                self.pending = self.pending.saturating_sub(1);
-                if let Some(image) = image {
-                    let tex = ctx.load_texture(
-                        format!("tree/{file}"),
-                        image,
-                        egui::TextureOptions::LINEAR,
-                    );
-                    self.textures.insert(file, tex);
+            while let Ok(msg) = rx.try_recv() {
+                match msg {
+                    Loaded::Meta(categories) => self.categories = categories,
+                    Loaded::Image(file, Some(image)) => {
+                        let tex = ctx.load_texture(
+                            format!("tree/{file}"),
+                            image,
+                            egui::TextureOptions::LINEAR,
+                        );
+                        self.textures.insert(file, tex);
+                    }
+                    Loaded::Image(_, None) => {}
+                    Loaded::Done => self.pending = 0,
                 }
             }
             if self.pending == 0 {
@@ -151,4 +136,68 @@ impl TreeArt {
             height: h,
         })
     }
+}
+
+/// Native loader body: metadata, then each sheet.
+#[cfg(not(target_arch = "wasm32"))]
+fn load_sheets(version: &str, read: impl Fn(&str) -> Result<Vec<u8>, String>, tx: &Sender<Loaded>) {
+    if let Ok(meta) = read(&format!("data/poe1/tree/{version}/sprites.json")) {
+        let categories = parse_categories(&meta);
+        let files = sheet_files(&categories);
+        let _ = tx.send(Loaded::Meta(categories));
+        for file in files {
+            let image =
+                read(&format!("assets/tree/{version}/{file}")).ok().and_then(|b| decode(&b));
+            if tx.send(Loaded::Image(file, image)).is_err() {
+                return;
+            }
+        }
+    }
+    let _ = tx.send(Loaded::Done);
+}
+
+/// Parses the sprite metadata JSON into the categories the view uses.
+fn parse_categories(json: &[u8]) -> HashMap<String, Category> {
+    let mut categories = HashMap::new();
+    let Ok(json) = serde_json::from_slice::<serde_json::Value>(json) else { return categories };
+    for name in CATEGORIES {
+        let Some(entry) = json["sprites"].get(*name) else { continue };
+        let url = entry["filename"].as_str().unwrap_or_default();
+        let file =
+            url.split('?').next().unwrap_or(url).rsplit('/').next().unwrap_or(url).to_string();
+        let coords = entry["coords"]
+            .as_object()
+            .map(|m| {
+                m.iter()
+                    .map(|(k, c)| {
+                        let f = |key: &str| c[key].as_f64().unwrap_or(0.0) as f32;
+                        (k.clone(), [f("x"), f("y"), f("w"), f("h")])
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        categories.insert(
+            (*name).to_string(),
+            Category {
+                file,
+                sheet_w: entry["w"].as_f64().unwrap_or(1.0) as f32,
+                sheet_h: entry["h"].as_f64().unwrap_or(1.0) as f32,
+                coords,
+            },
+        );
+    }
+    categories
+}
+
+fn sheet_files(categories: &HashMap<String, Category>) -> Vec<String> {
+    let mut files: Vec<String> = categories.values().map(|c| c.file.clone()).collect();
+    files.sort();
+    files.dedup();
+    files
+}
+
+fn decode(bytes: &[u8]) -> Option<ColorImage> {
+    let rgba = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let size = [rgba.width() as usize, rgba.height() as usize];
+    Some(ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()))
 }

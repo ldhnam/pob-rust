@@ -17,7 +17,7 @@ use eframe::egui;
 pub struct DebugHooks {
     bench: Option<Bench>,
     screenshot: Option<String>,
-    started: Option<std::time::Instant>,
+    started: Option<web_time::Instant>,
     requested: bool,
     done: Arc<AtomicBool>,
 }
@@ -40,8 +40,8 @@ impl DebugHooks {
             ctx.request_repaint();
         }
         let Some(path) = self.screenshot.clone() else { return };
-        let started = *self.started.get_or_insert_with(std::time::Instant::now);
-        if !self.requested && started.elapsed() > std::time::Duration::from_secs(2) {
+        let started = *self.started.get_or_insert_with(web_time::Instant::now);
+        if !self.requested && started.elapsed() > web_time::Duration::from_secs(2) {
             self.requested = true;
             let done = self.done.clone();
             let repaint = ctx.clone();
@@ -74,8 +74,8 @@ impl DebugHooks {
 /// Frame-rate measurement for `POB_GUI_BENCH`.
 #[derive(Default)]
 struct Bench {
-    start: Option<std::time::Instant>,
-    measuring_since: Option<std::time::Instant>,
+    start: Option<web_time::Instant>,
+    measuring_since: Option<web_time::Instant>,
     frames: u32,
     reported: bool,
 }
@@ -83,9 +83,9 @@ struct Bench {
 impl Bench {
     /// Returns true when the measurement is done (and printed).
     fn tick(&mut self) -> bool {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let start = *self.start.get_or_insert(now);
-        if now - start < std::time::Duration::from_secs(2) {
+        if now - start < web_time::Duration::from_secs(2) {
             return false;
         }
         let since = *self.measuring_since.get_or_insert(now);

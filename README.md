@@ -6,9 +6,9 @@ the offline build planner for *Path of Exile*.
 The goal is the same numbers as upstream PoB, with a faster engine that also runs as a library, a CLI,
 and in the browser (wasm).
 
-> **Status: early development.** The planning docs, workspace, and the upstream oracle (the tool that
-> computes reference numbers with the original Lua PoB) are in place. The calculation engine isn't
-> written yet. Progress is tracked in [TASKS.md](TASKS.md).
+> **Status: early development.** Game data is exported from upstream, and the GUI (desktop and web)
+> shows and edits the passive tree, skills, items and build files. The calculation engine isn't
+> written yet, so there are no stats or DPS numbers. Progress is tracked in [TASKS.md](TASKS.md).
 
 ## How it works
 
@@ -37,6 +37,20 @@ cargo xtask fetch-upstream
 # Compute reference outputs with upstream PoB
 cargo run -p parity -- oracle --new-build              # default level 1 character, printed as JSON
 cargo run -p parity -- oracle tests/corpus             # all corpus builds, cached in target/parity-cache/
+```
+
+Run the desktop app (optionally opening a build file):
+
+```sh
+cargo run --release -p pob-gui                                   # empty build
+cargo run --release -p pob-gui -- tests/corpus/hand/06-witch-tree.xml
+```
+
+Run it in the browser (needs `cargo install wasm-bindgen-cli --version 0.2.130`):
+
+```sh
+cargo xtask web
+python3 -m http.server -d target/web 8080      # then open http://localhost:8080
 ```
 
 Optional dev tools: `cargo install cargo-deny --locked` for `cargo deny check`.

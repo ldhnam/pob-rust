@@ -1,7 +1,7 @@
 //! The application: top tabs, left sidebar, and the open build's state.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 use std::collections::BTreeMap;
 

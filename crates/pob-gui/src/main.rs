@@ -1,4 +1,4 @@
-//! Path of Building in Rust: desktop GUI (egui/eframe, see ADR-005).
+//! Path of Building in Rust: GUI (egui/eframe, see ADR-005), native and web.
 
 mod app;
 mod data;
@@ -6,8 +6,9 @@ mod debug;
 mod tabs;
 mod text;
 
-use std::time::Instant;
+use web_time::Instant;
 
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result<()> {
     let started = Instant::now();
     let data = match data::load_game_data() {
@@ -31,4 +32,39 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(move |cc| Ok(Box::new(app::App::new(cc, data, started, open_path)))),
     )
+}
+
+/// Web entry: load the data, then run the app on the page's `<canvas id="pob_canvas">`.
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    use wasm_bindgen::JsCast;
+    wasm_bindgen_futures::spawn_local(async {
+        let started = Instant::now();
+        let document = web_sys::window().and_then(|w| w.document()).expect("browser document");
+        let status = document.get_element_by_id("status");
+        let data = match data::load_game_data().await {
+            Ok(d) => d,
+            Err(e) => {
+                if let Some(s) = status {
+                    s.set_text_content(Some(&format!("Couldn't load game data: {e}")));
+                }
+                return;
+            }
+        };
+        if let Some(s) = &status {
+            s.remove();
+        }
+        let canvas = document
+            .get_element_by_id("pob_canvas")
+            .and_then(|c| c.dyn_into::<web_sys::HtmlCanvasElement>().ok())
+            .expect("<canvas id=\"pob_canvas\">");
+        eframe::WebRunner::new()
+            .start(
+                canvas,
+                eframe::WebOptions::default(),
+                Box::new(move |cc| Ok(Box::new(app::App::new(cc, data, started, None)))),
+            )
+            .await
+            .expect("starting the app");
+    });
 }

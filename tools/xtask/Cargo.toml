@@ -13,4 +13,5 @@ workspace = true
 
 [dependencies]
 anyhow = { workspace = true }
+pob-data = { workspace = true }
 pob-upstream = { workspace = true }

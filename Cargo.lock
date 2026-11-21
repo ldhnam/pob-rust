@@ -2822,12 +2822,18 @@ dependencies = [
  "directories",
  "eframe",
  "image",
+ "js-sys",
  "pob-build",
  "pob-data",
  "pob-items",
  "pob-skills",
  "pob-tree",
+ "serde_json",
  "sha2",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
 ]
 
 [[package]]
@@ -4737,6 +4743,7 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "pob-data",
  "pob-upstream",
 ]
 
