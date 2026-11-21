@@ -84,6 +84,28 @@ upstream/        local clone of upstream PoB (gitignored, created by `cargo xtas
    `cargo test --workspace`, `cargo deny check`.
 3. Ported code notes its upstream source (`upstream: CalcOffence.lua calcs.offence`).
 4. Follow the per-PR checklist in [docs/10-security.md](docs/10-security.md#3-secure-development-checklist-per-pr).
+5. Write commit messages in the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
+   format (see below).
+
+### Commit messages
+
+```
+<type>(<scope>): <summary in the imperative, lower case, no final period> (<task id>)
+
+<optional body: what changed and why, wrapped at 72 columns>
+```
+
+- **type:** `feat` (new behaviour), `fix` (bug fix), `docs`, `test`, `refactor` (no behaviour change),
+  `perf`, `build` (Cargo, dependencies), `ci`, `chore` (setup, tooling, prototypes), `style`.
+- **scope** (optional): the area changed, usually the crate without `pob-`: `gui`, `tree`, `build`,
+  `import`, `items`, `skills`, `data`, `export`, `types`, `modparser`, `calc`, `parity`, `xtask`,
+  `assets`.
+- **summary:** at most 72 characters including the prefix, e.g.
+  `feat(gui): lay out the Skills tab like SkillsTab.lua (T9.13)`.
+- **task id:** add the [TASKS.md](TASKS.md) id at the end when the commit finishes a task; mark
+  unfinished work `(T9.9, WIP)`.
+- **breaking changes:** add `!` after the type or scope (`feat(build)!: ...`) and explain in the body
+  with a `BREAKING CHANGE:` footer.
 
 Security issues: see [SECURITY.md](SECURITY.md). Please don't open public issues for them.
 

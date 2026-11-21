@@ -8,6 +8,9 @@ The working checklist for pob-rust. Milestones come from [docs/08-roadmap.md](do
 2. A task is done only when its **Done when** check passes (tests green, command works). Then:
    - change `- [ ]` to `- [x]` and add the date, e.g. `- [x] **T0.1** … ✅ 2026-11-22`
    - add a short note under the task if anything surprising came up or a decision was made
+   - commit the task (code plus the TASKS.md update) with a
+     [Conventional Commits](README.md#commit-messages) message, e.g.
+     `feat(gui): add the Tree tab control bar from TreeTab.lua (T9.12)`
    - move to the next task
 3. If a task turns out too big, split it into sub-tasks (`T3.4a`, `T3.4b`) right here before starting.
 4. If a task is blocked, mark it `- [ ] ⛔ blocked: <reason>` and continue with the next unblocked one.
@@ -119,15 +122,15 @@ Rebuild the GUI to look and lay out like upstream PoB, using upstream's own layo
 (control positions/sizes in `Build.lua` and the `*Tab.lua` files, colours in the `*Control.lua` files).
 Upstream's GUI only runs on Windows, so each task is checked against that code plus a screenshot.
 
-- [x] **T9.10** Upstream widget style: colours and borders of upstream's Button/DropDown/Edit/CheckBox controls (1 px border: grey 0.5, white on hover/selected; black fill, 0.33 hovered), square corners, 20 px controls, Vera-style font (DejaVu Sans, a free superset of upstream's Bitstream Vera Sans).
+- [x] **T9.10** Upstream widget style: colours and borders of upstream's Button/DropDown/Edit/CheckBox controls (1 px border: grey 0.5, white on hover/selected; black fill, 0.33 hovered), square corners, 20 px controls, Vera-style font (DejaVu Sans, a free superset of upstream's Bitstream Vera Sans). ✅ 2026-11-22
   - Done when: widgets use upstream's colours and sizes; fonts are bundled (work on web too).
-- [x] **T9.11** Build screen frame per `Build.lua`: 28 px top bar (grey 0.2, 4 px light rule, centre divider) with Back / Save / Save As / build name on the left and points, level (Auto/Manual + Level), class, ascendancy, bloodline on the right; 300 px sidebar (grey 0.1) with upstream's mode buttons (Import/Export Build, Notes, Configuration / Tree, Skills, Items, Calcs / Party, Compare), "Main Skill:" dropdowns and the stat box area.
+- [x] **T9.11** Build screen frame per `Build.lua`: 28 px top bar (grey 0.2, 4 px light rule, centre divider) with Back / Save / Save As / build name on the left and points, level (Auto/Manual + Level), class, ascendancy, bloodline on the right; 300 px sidebar (grey 0.1) with upstream's mode buttons (Import/Export Build, Notes, Configuration / Tree, Skills, Items, Calcs / Party, Compare), "Main Skill:" dropdowns and the stat box area. ✅ 2026-11-22
   - Done when: positions and sizes follow `Build.lua`; every existing feature is still reachable.
-- [x] **T9.12** Tree tab per `TreeTab.lua`: bottom control bar (tree selector, Reset Tree, Version, Search, Find Timeless Jewel, Show Node Power); controls that need missing features are shown disabled.
+- [x] **T9.12** Tree tab per `TreeTab.lua`: bottom control bar (tree selector, Reset Tree, Version, Search, Find Timeless Jewel, Show Node Power); controls that need missing features are shown disabled. ✅ 2026-11-22
   - Done when: layout follows `TreeTab.lua`; search, reset and tree link export still work.
-- [x] **T9.13** Skills tab per `SkillsTab.lua`.
-- [x] **T9.14** Items tab per `ItemsTab.lua`.
-- [x] **T9.15** Import/Export, Notes and Configuration tabs per `ImportTab.lua`, `NotesTab.lua`, `ConfigTab.lua`.
+- [x] **T9.13** Skills tab per `SkillsTab.lua`. ✅ 2026-11-22
+- [x] **T9.14** Items tab per `ItemsTab.lua`. ✅ 2026-11-22
+- [x] **T9.15** Import/Export, Notes and Configuration tabs per `ImportTab.lua`, `NotesTab.lua`, `ConfigTab.lua`. ✅ 2026-11-22
 
 ## M2 · Mod system
 

@@ -15,6 +15,30 @@ env:
 # Engine crates must stay pure (no IO) and compile to wasm (docs/02-architecture.md §1).
 # pob-import (network) and the binaries are excluded.
 jobs:
+  # Commit subjects follow Conventional Commits (README.md "Commit messages").
+  commit-messages:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check commit subjects
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          pattern='^(feat|fix|docs|test|refactor|perf|build|ci|chore|style|revert)(\([a-z0-9-]+\))?!?: .+'
+          bad=0
+          while IFS= read -r subject; do
+            if ! printf '%s\n' "$subject" | grep -qE "$pattern"; then
+              echo "::error::Not a Conventional Commit subject: $subject"; bad=1
+            elif [ ${#subject} -gt 72 ]; then
+              echo "::error::Subject longer than 72 characters: $subject"; bad=1
+            fi
+          done < <(git log --no-merges --format=%s "$BASE..$HEAD")
+          exit $bad
+
   fmt:
     runs-on: ubuntu-latest
     steps:
