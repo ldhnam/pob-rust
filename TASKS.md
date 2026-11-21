@@ -61,8 +61,9 @@ Status: `- [ ]` todo · `- [x]` done · `⛔` blocked · `🚧` in progress
 - [x] **T1.6** Export affix tables (`Data/Mod*.lua`), cluster jewels, essences, misc tables (`Misc.lua`, `Costs.lua`, `Pantheons.lua`, `Bosses.lua`, `Rares.lua`). ✅ 2026-11-22
   - Done when: counts match. No unhandled closures reported.
   - Note: 29 tables via one table-driven exporter: 20 affix tables in `mods/` (~25k affixes, strict `RawAffix`), map mods, enchantments, essences, cluster jewels, pantheons, costs, bosses, rares, misc. Every count matches upstream's runtime tables. Only `mods/map.json` has Lua functions (41 `apply` closures, exported as markers); any function in another file fails the export. Smaller tables stay as JSON in `pob-data` until the calc port first uses them. Not exported yet (not needed so far): Crucible, BeastCraft, ModScalability, FlavourText, Viscera, TattooPassives. Fixed the JSON converter overflowing the Lua stack on very large tables.
-- [ ] **T1.7** Export minions/spectres and stat descriptions.
+- [x] **T1.7** Export minions/spectres and stat descriptions. ✅ 2026-11-22
   - Done when: counts match.
+  - Note: `minions.json` + `spectres.json` (332 monsters, matches upstream `data.minions`, which merges both). 22 stat description scopes in `stat_descriptions/` (14,859 descriptors), reshaped to `{parent, descriptions, index}` with every index entry checked. Found quirk Q5: a stat id literally named "0".
 - [ ] **T1.8** Export passive trees (latest + previous version) and `sprites.lua` metadata.
   - Done when: node/group counts match upstream for both versions.
 - [ ] **T1.9** Export `ModCache.lua` → `crates/pob-modparser/tests/fixtures/modcache.json`.

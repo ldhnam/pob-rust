@@ -39,6 +39,8 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "bases", export: export_bases },
     Dataset { name: "uniques", export: export_uniques },
     Dataset { name: "tables", export: export_tables },
+    Dataset { name: "minions", export: export_minions },
+    Dataset { name: "stat_descriptions", export: export_stat_descriptions },
 ];
 
 /// How a simple data file is shaped and checked.
@@ -488,6 +490,140 @@ fn count_function_markers(v: &Json) -> usize {
         Json::Object(obj) => obj.values().map(count_function_markers).sum(),
         _ => 0,
     }
+}
+
+/// `Data/Minions.lua` and `Data/Spectres.lua`: monster data keyed by monster id.
+/// Upstream merges spectres into `data.minions` at load (adding `limit`); we keep two files.
+fn export_minions(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    let mut files = Vec::new();
+    let mut total = 0;
+    for (file, out) in [("Minions", "minions.json"), ("Spectres", "spectres.json")] {
+        let raw: Table = vm.eval(
+            &format!("load Data/{file}"),
+            &format!(
+                r#"return __pobexport_strip(LoadModule("Data/{file}")(__pobexport_mod, __pobexport_flag))"#
+            ),
+        )?;
+        let mut v = json::table_to_json(&raw)?;
+        normalize::normalize_mods(&mut v)?;
+        let functions = count_function_markers(&v);
+        if functions > 0 {
+            bail!("{out}: {functions} Lua function(s) in monster data; needs a porting plan");
+        }
+        total += v.as_object().with_context(|| format!("{file} is not a table"))?.len();
+        files.push((out.to_string(), v));
+    }
+    let runtime: usize = vm.eval(
+        "count data.minions",
+        "local n = 0 for _ in pairs(data.minions) do n = n + 1 end return n",
+    )?;
+    if runtime != total {
+        bail!("monster count mismatch: files have {total}, upstream data.minions has {runtime}");
+    }
+    eprintln!("  minions + spectres: {total} (matches upstream data.minions)");
+    Ok(files)
+}
+
+/// `Data/StatDescriptions/*.lua`: stat description scopes, one output file per scope.
+///
+/// Upstream's table mixes three things: `scope[i]` = descriptor, `scope[statId]` = i, and
+/// `scope.parent`. Each descriptor is `{ [1] = { variant, ... }, stats = { ... } }` and each variant
+/// is `{ limit = ..., text = ..., [1..] = { k = formatter, v = stat index } }`. We export
+/// `{ parent, descriptions: [{ stats, variants: [{ limit, text, special: [...] }] }], index }`.
+fn export_stat_descriptions(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    let dir = std::path::Path::new("Data/StatDescriptions");
+    let mut scopes: Vec<String> = std::fs::read_dir(dir)
+        .with_context(|| format!("listing {}", dir.display()))?
+        .filter_map(|e| e.ok()?.file_name().to_str()?.strip_suffix(".lua").map(str::to_string))
+        .collect();
+    scopes.sort();
+    let mut files = Vec::new();
+    let mut total = 0;
+    for scope in &scopes {
+        // Split integer keys (descriptors) from string keys (stat index) in Lua, where key types
+        // are still distinct: one stat id is literally the string "0".
+        let raw: Table = vm.eval(
+            &format!("load Data/StatDescriptions/{scope}"),
+            &format!(
+                r#"local s = LoadModule("Data/StatDescriptions/{scope}")
+                local d, idx = {{}}, {{}}
+                for k, v in pairs(s) do
+                    if type(k) == "number" then d[k] = v elseif k ~= "parent" then idx[k] = v end
+                end
+                return {{ parent = s.parent, descriptions = d, index = idx }}"#
+            ),
+        )?;
+        let v = json::table_to_json(&raw)?;
+        let shaped = shape_stat_scope(v).with_context(|| format!("scope {scope}"))?;
+        total += shaped["descriptions"].as_array().map_or(0, Vec::len);
+        files.push((format!("stat_descriptions/{scope}.json"), shaped));
+    }
+    eprintln!("  stat descriptions: {total} descriptors in {} scopes", files.len());
+    Ok(files)
+}
+
+fn shape_stat_scope(v: Json) -> Result<Json> {
+    let mut obj = match v {
+        Json::Object(obj) => obj,
+        other => bail!("not a table: {other}"),
+    };
+    let parent = obj.remove("parent").unwrap_or(Json::Null);
+    let index = match obj.remove("index") {
+        Some(Json::Object(m)) => m,
+        Some(Json::Array(a)) if a.is_empty() => serde_json::Map::new(),
+        other => bail!("stat index is not a map: {other:?}"),
+    };
+    let descriptors: BTreeMap<usize, Json> = match obj.remove("descriptions") {
+        Some(Json::Array(items)) => {
+            items.into_iter().enumerate().map(|(i, d)| (i + 1, d)).collect()
+        }
+        Some(Json::Object(m)) => m
+            .into_iter()
+            .map(|(k, d)| Ok((k.parse().with_context(|| format!("descriptor key `{k}`"))?, d)))
+            .collect::<Result<_>>()?,
+        other => bail!("descriptors are not a table: {other:?}"),
+    };
+    let max = descriptors.keys().next_back().copied().unwrap_or(0);
+    let mut list = vec![Json::Null; max];
+    for (i, d) in descriptors {
+        list[i - 1] = shape_descriptor(d).with_context(|| format!("descriptor {i}"))?;
+    }
+    // Every index entry must point at an existing descriptor.
+    for (stat, i) in &index {
+        let i = i.as_u64().with_context(|| format!("index for `{stat}` is not a number"))? as usize;
+        if i == 0 || i > list.len() || list[i - 1].is_null() {
+            bail!("index for `{stat}` points at missing descriptor {i}");
+        }
+    }
+    let mut out = serde_json::Map::new();
+    if !parent.is_null() {
+        out.insert("parent".into(), parent);
+    }
+    out.insert("descriptions".into(), Json::Array(list));
+    out.insert("index".into(), Json::Object(index));
+    Ok(Json::Object(out))
+}
+
+fn shape_descriptor(d: Json) -> Result<Json> {
+    let mut d = normalize::positional_to_field(d, "langs")?;
+    let obj = d.as_object_mut().context("descriptor is not a table")?;
+    let langs = obj.remove("langs").unwrap_or(Json::Array(vec![]));
+    let langs = langs.as_array().context("descriptor languages")?;
+    if langs.len() > 1 {
+        bail!("descriptor has {} language lists; only one is expected", langs.len());
+    }
+    let variants = match langs.first() {
+        Some(Json::Array(vs)) => vs.clone(),
+        Some(Json::Object(o)) if o.is_empty() => vec![],
+        Some(other) => bail!("variant list is not a list: {other}"),
+        None => vec![],
+    };
+    let variants = variants
+        .into_iter()
+        .map(|v| normalize::positional_to_field(v, "special"))
+        .collect::<Result<Vec<_>>>()?;
+    obj.insert("variants".into(), Json::Array(variants));
+    Ok(d)
 }
 
 /// Reverse lookup (value → name) for a global id table such as `SkillType`.

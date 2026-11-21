@@ -155,3 +155,34 @@ fn json_tables() {
     let rares = raw::load_table(&data_dir(), "rares.json").unwrap();
     assert_eq!(rares.as_array().unwrap().len(), 205);
 }
+
+#[test]
+fn monsters() {
+    let (minions, spectres) = raw::load_monsters(&data_dir()).unwrap();
+    assert_eq!(minions.len() + spectres.len(), 332, "upstream v2.68.1 data.minions count");
+    let zombie = &minions["RaisedZombie"];
+    assert_eq!(zombie.name, "Raised Zombie");
+    assert_eq!(zombie.limit.as_deref(), Some("ActiveZombieLimit"));
+    assert!(zombie.skill_list.iter().any(|s| s == "ZombieSlam"));
+}
+
+#[test]
+fn stat_descriptions() {
+    let scopes = raw::load_stat_descriptions(&data_dir()).unwrap();
+    assert_eq!(scopes.len(), 22);
+    let total: usize = scopes.values().map(|s| s.descriptions.len()).sum();
+    assert_eq!(total, 14859);
+    let skill = &scopes["skill_stat_descriptions"];
+    assert!(skill.parent.is_some());
+    // Index entries are 1-based pointers into `descriptions` (incl. the stat literally named "0").
+    for (stat, &i) in &skill.index {
+        assert!(skill.descriptions[i - 1].stats.contains(stat), "{stat} -> {i}");
+    }
+    assert!(skill.index.contains_key("0"));
+    // Every parent scope exists.
+    for (name, s) in &scopes {
+        if let Some(p) = &s.parent {
+            assert!(scopes.contains_key(p), "{name}: missing parent {p}");
+        }
+    }
+}

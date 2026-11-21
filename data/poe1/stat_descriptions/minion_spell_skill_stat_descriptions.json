@@ -1,0 +1,97 @@
+{
+  "descriptions": [
+    {
+      "name": "cast_speed_incr",
+      "stats": ["base_cast_speed_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% increased Cast Speed"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions have {0}% reduced Cast Speed"
+        }
+      ]
+    },
+    {
+      "name": "cast_speed_incr_on_low_life",
+      "stats": ["cast_speed_+%_when_on_low_life"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextLowLife"}],
+          "text": "This Spell and Minions have {0}% increased Cast Speed when on Low Life"
+        },
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1},{"k":"reminderstring","v":"ReminderTextLowLife"}],
+          "text": "This Spell and Minions have {0}% reduced Cast Speed when on Low Life"
+        }
+      ]
+    },
+    {
+      "name": "multicast_cast_speed_incr",
+      "stats": ["support_multicast_cast_speed_+%_final"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% more Cast Speed"},
+        {"limit":[["#",-1]],"special":[{"k":"negate","v":1}],"text":"This Spell and Minions have {0}% less Cast Speed"}
+      ]
+    },
+    {
+      "name": "totem_cast_speed",
+      "stats": ["support_spell_totem_cast_speed_+%_final"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% more Cast Speed"},
+        {"limit":[["#",-1]],"special":[{"k":"negate","v":1}],"text":"This Spell and Minions have {0}% less Cast Speed"}
+      ]
+    },
+    {
+      "name": "melee_splash_fire_only",
+      "stats": ["summon_raging_spirit_melee_splash_fire_damage_only"],
+      "variants": [{"limit":[["#","#"]],"text":"Minion's Melee Strike Skills deal Fire-only Splash Damage to Surrounding Targets"}]
+    },
+    {
+      "name": "chance_for_1_additional_trap_mine",
+      "stats": ["support_additional_trap_mine_%_chance_for_1_additional_trap_mine"],
+      "variants": [
+        {
+          "limit": [["#","#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextMultipleMines"}],
+          "text": "This Skill and Minions have {0}% chance to throw up to 1 additional Trap or Mine"
+        }
+      ]
+    },
+    {
+      "name": "chance_for_2_additional_trap_mine",
+      "stats": ["support_additional_trap_mine_%_chance_for_2_additional_trap_mine"],
+      "variants": [
+        {
+          "limit": [["#","#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextMultipleMines"}],
+          "text": "This Skill and Minions have {0}% chance to throw up to 2 additional Traps or Mines"
+        }
+      ]
+    },
+    {
+      "name": "chance_for_3_additional_trap_mine",
+      "stats": ["support_additional_trap_mine_%_chance_for_3_additional_trap_mine"],
+      "variants": [
+        {
+          "limit": [["#","#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextMultipleMines"}],
+          "text": "This Skill and Minions have {0}% chance to throw up to 3 additional Traps or Mines"
+        }
+      ]
+    }
+  ],
+  "index": {
+    "base_cast_speed_+%": 1,
+    "cast_speed_+%_when_on_low_life": 2,
+    "summon_raging_spirit_melee_splash_fire_damage_only": 5,
+    "support_additional_trap_mine_%_chance_for_1_additional_trap_mine": 6,
+    "support_additional_trap_mine_%_chance_for_2_additional_trap_mine": 7,
+    "support_additional_trap_mine_%_chance_for_3_additional_trap_mine": 8,
+    "support_multicast_cast_speed_+%_final": 3,
+    "support_spell_totem_cast_speed_+%_final": 4
+  },
+  "parent": "minion_skill_stat_descriptions"
+}

@@ -1,0 +1,1184 @@
+{
+  "descriptions": [
+    {
+      "name": "buff_duration",
+      "stats": ["buff_effect_duration"],
+      "variants": [{"limit":[[1,"#"]],"special":[{"k":"milliseconds_to_seconds_2dp","v":1}],"text":"Debuff Lasts {0} seconds"}]
+    },
+    {
+      "name": "critical_strike_chance_incr",
+      "stats": ["critical_strike_chance_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% increased Critical Strike Chance"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions have {0}% reduced Critical Strike Chance"
+        }
+      ]
+    },
+    {
+      "name": "controlled_destruction_critical_strike_chance",
+      "stats": ["support_controlled_destruction_critical_strike_chance_+%_final"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% more Critical Strike Chance"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions have {0}% less Critical Strike Chance"
+        }
+      ]
+    },
+    {
+      "name": "critical_strike_multiplier_incr",
+      "stats": ["base_critical_strike_multiplier_+"],
+      "variants": [{"limit":[["#","#"]],"text":"This Spell and Minions have {0:+d}% to Critical Strike Multiplier"}]
+    },
+    {
+      "name": "life_leech_from_any",
+      "stats": ["life_leech_from_any_damage_permyriad"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"divide_by_one_hundred","v":1},{"k":"reminderstring","v":"ReminderTextLifeLeech"}],
+          "text": "This Spell and Minions Leech {0}% of Damage as Life"
+        }
+      ]
+    },
+    {
+      "name": "energy_shield_leech_from_any",
+      "stats": ["energy_shield_leech_from_any_damage_permyriad"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"divide_by_one_hundred","v":1},{"k":"reminderstring","v":"ReminderTextEnergyShieldLeech"}],
+          "text": "This Spell and Minions Leech {0}% of Damage as Energy Shield"
+        }
+      ]
+    },
+    {
+      "name": "knockback_chance",
+      "stats": ["base_global_chance_to_knockback_%"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextKnockback"}],
+          "text": "This Spell and Minions have an additional {0}% chance to Knock Enemies Back on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextKnockback"}],
+          "text": "This Spell and Minions knock Enemies Back on Hit"
+        }
+      ]
+    },
+    {
+      "name": "knockback_distance",
+      "stats": ["knockback_distance_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% increased Knockback Distance"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions have {0}% reduced Knockback Distance"
+        }
+      ]
+    },
+    {
+      "name": "stun_threshold_reduction_incr",
+      "stats": ["base_stun_threshold_reduction_+%"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextStunThreshold"}],
+          "text": "This Spell and Minions have {0}% reduced Enemy Stun Threshold"
+        },
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1},{"k":"reminderstring","v":"ReminderTextStunThreshold"}],
+          "text": "This Spell and Minions have {0}% increased Enemy Stun Threshold"
+        }
+      ]
+    },
+    {
+      "name": "killed_monster_dropped_item_rarity_incr",
+      "stats": ["killed_monster_dropped_item_rarity_+%"],
+      "variants": [{"limit":[["#","#"]],"text":"{0:+d}% to Rarity of Items Dropped by enemies Slain by this Spell or Minions"}]
+    },
+    {
+      "name": "killed_monster_dropped_item_quantity_incr",
+      "stats": ["killed_monster_dropped_item_quantity_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"{0}% increased Quantity of Items Dropped by enemies Slain by this Spell or Minions"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "{0}% reduced Quantity of Items Dropped by enemies Slain by this Spell or Minions"
+        }
+      ]
+    },
+    {
+      "name": "freeze_chance",
+      "stats": ["base_chance_to_freeze_%","always_freeze"],
+      "variants": [
+        {
+          "limit": [["#","#"],[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextFreeze"}],
+          "text": "This Spell and Minions always Freeze Enemies"
+        },
+        {
+          "limit": [[100,"#"],[0,0]],
+          "special": [{"k":"reminderstring","v":"ReminderTextFreeze"}],
+          "text": "This Spell and Minions always Freeze Enemies"
+        },
+        {
+          "limit": [[1,99],[0,0]],
+          "special": [{"k":"reminderstring","v":"ReminderTextFreeze"}],
+          "text": "This Spell and Minions have {0}% chance to Freeze enemies"
+        }
+      ]
+    },
+    {
+      "name": "shock_chance",
+      "stats": ["base_chance_to_shock_%"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextShock"}],
+          "text": "This Spell and Minions have {0}% chance to Shock enemies"
+        }
+      ]
+    },
+    {
+      "name": "burn_chance",
+      "stats": ["base_chance_to_ignite_%"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextIgnite"}],
+          "text": "This Spell and Minions have {0}% chance to Ignite enemies"
+        }
+      ]
+    },
+    {
+      "name": "chance_to_flee",
+      "stats": ["global_hit_causes_monster_flee_%"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextFlee"}],
+          "text": "This Spell and Minions have {0}% chance to cause Monsters to Flee on Hit"
+        }
+      ]
+    },
+    {
+      "name": "area_of_effect_incr",
+      "stats": ["base_skill_area_of_effect_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% increased Area of Effect"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions have {0}% reduced Area of Effect"
+        }
+      ]
+    },
+    {
+      "name": "concentrated_area_of_effect",
+      "stats": ["support_concentrated_effect_skill_area_of_effect_+%_final"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% more Area of Effect"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions have {0}% less Area of Effect"
+        }
+      ]
+    },
+    {
+      "name": "stun_duration_incr",
+      "stats": ["base_stun_duration_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% increased Stun Duration on enemies"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions have {0}% reduced Stun Duration on enemies"
+        }
+      ]
+    },
+    {
+      "name": "chill_effect",
+      "stats": ["chill_effect_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"{0}% increased Effect of Chill inflicted by this Spell or Minions"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "{0}% reduced Effect of Chill inflicted by this Spell or Minions"
+        }
+      ]
+    },
+    {
+      "name": "shock_effect",
+      "stats": ["shock_effect_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% increased Shock Effect"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions have {0}% reduced Shock Effect"
+        }
+      ]
+    },
+    {
+      "name": "burn_duration",
+      "stats": ["ignite_duration_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% increased Ignite Duration"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions have {0}% reduced Ignite Duration"
+        }
+      ]
+    },
+    {
+      "name": "chill_duration",
+      "stats": ["chill_duration_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% increased Chill Duration"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions have {0}% reduced Chill Duration"
+        }
+      ]
+    },
+    {
+      "name": "freeze_duration",
+      "stats": ["freeze_duration_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% increased Freeze Duration"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions have {0}% reduced Freeze Duration"
+        }
+      ]
+    },
+    {
+      "name": "shock_duration",
+      "stats": ["shock_duration_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% increased Shock Duration"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions have {0}% reduced Shock Duration"
+        }
+      ]
+    },
+    {
+      "name": "elemental_status_aura",
+      "stats": ["elemental_status_effect_aura_radius"],
+      "variants": [
+        {
+          "limit": [["#","#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextElementalAilments"}],
+          "text": "Elemental Ailments caused by this Spell or Minions also spread to nearby enemies"
+        }
+      ]
+    },
+    {
+      "name": "ignite_aura",
+      "stats": ["support_ignite_proliferation_radius"],
+      "variants": [{"limit":[["#","#"]],"text":"Ignites caused by this Spell or Minions spread to other nearby Enemies"}]
+    },
+    {
+      "name": "additional_poisons_vs_non_poisoned_enemies",
+      "stats": ["additional_poisons_+_to_apply_vs_non_poisoned_enemies"],
+      "variants": [
+        {
+          "limit": [[1,1]],
+          "special": [{"k":"reminderstring","v":"ReminderTextPoison"}],
+          "text": "This Spell and Minions that Poison non-Poisoned Enemies inflict an additional Poison"
+        },
+        {
+          "limit": [["#","#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextPoison"}],
+          "text": "This Spell and Minions that Poison non-Poisoned Enemies inflict {0} additional Poisons"
+        }
+      ]
+    },
+    {
+      "name": "support_lethal_dose_poison_damage",
+      "stats": ["support_lethal_dose_poison_damage_+%_final"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions deal {0}% more Damage with Poison"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions deal {0}% less Damage with Poison"
+        }
+      ]
+    },
+    {
+      "name": "physical_damage_to_convert_to_lightning",
+      "stats": ["skill_physical_damage_%_to_convert_to_lightning"],
+      "variants": [{"limit":[[1,"#"]],"text":"This Spell and Minions Convert {0}% of Physical Damage to Lightning Damage"}]
+    },
+    {
+      "name": "chance_to_blind",
+      "stats": ["virtual_chance_to_blind_on_hit_%"],
+      "variants": [{"limit":[["#","#"]],"text":"This Spell and Minions have {0}% chance to Blind on Hit"}]
+    },
+    {
+      "name": "blind_duration_incr",
+      "stats": ["blind_duration_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% increased Blinding duration"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions have {0}% reduced Blinding duration"
+        }
+      ]
+    },
+    {
+      "name": "fire_penetration",
+      "stats": ["base_reduce_enemy_fire_resistance_%"],
+      "variants": [{"limit":[[1,"#"]],"text":"This Spell and Minions Penetrate {0}% Fire Resistance"}]
+    },
+    {
+      "name": "cold_penetration",
+      "stats": ["base_reduce_enemy_cold_resistance_%"],
+      "variants": [{"limit":[[1,"#"]],"text":"This Spell and Minions Penetrate {0}% Cold Resistance"}]
+    },
+    {
+      "name": "elemental_penetration",
+      "stats": ["reduce_enemy_elemental_resistance_%"],
+      "variants": [{"limit":[[1,"#"]],"text":"This Spell and Minions Penetrate {0}% Elemental Resistances"}]
+    },
+    {
+      "name": "lightning_penetration",
+      "stats": ["base_reduce_enemy_lightning_resistance_%"],
+      "variants": [{"limit":[[1,"#"]],"text":"This Spell and Minions Penetrate {0}% Lightning Resistance"}]
+    },
+    {
+      "name": "base_multicast",
+      "stats": ["base_spell_repeat_count"],
+      "variants": [
+        {"limit":[[1,1]],"text":"This Spell and Minion's Spells Repeat an additional time"},
+        {"limit":[[2,"#"]],"text":"This Spell and Minion's Spells Repeat an additional {0} times"}
+      ]
+    },
+    {
+      "name": "cruelty_duration_incr",
+      "stats": ["cruelty_duration_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% increased Duration of Cruelty"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions have {0}% reduced Duration of Cruelty"
+        }
+      ]
+    },
+    {
+      "name": "power_charge_on_crit_chance",
+      "stats": ["add_power_charge_on_critical_strike_%"],
+      "variants": [
+        {"limit":[[1,99]],"text":"This Spell and Minions have {0}% chance to gain a Power Charge on Critical Strike"},
+        {"limit":[[100,"#"]],"text":"This Spell and Minions gain a Power Charge on Critical Strike"}
+      ]
+    },
+    {
+      "name": "freeze_chance_vs_chilled",
+      "stats": ["additional_chance_to_freeze_chilled_enemies_%"],
+      "variants": [
+        {
+          "limit": [["#","#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextFreeze"}],
+          "text": "This Spell and Minions have {0:d}% chance to Freeze Enemies which are Chilled"
+        }
+      ]
+    },
+    {
+      "name": "hypothermia_damage",
+      "stats": ["support_hypothermia_damage_+%_vs_chilled_enemies_final"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextDamagingAilments"}],
+          "text": "This Spell and Minions deal {0}% more Damage with Hits and Ailments against Chilled Enemies"
+        },
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1},{"k":"reminderstring","v":"ReminderTextDamagingAilments"}],
+          "text": "This Spell and Minions deal {0}% less Damage with Hits and Ailments against Chilled Enemies"
+        }
+      ]
+    },
+    {
+      "name": "cannot_inflict_ailments",
+      "stats": ["cannot_inflict_status_ailments"],
+      "variants": [
+        {
+          "limit": [["#","#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextElementalAilments"}],
+          "text": "This Spell and Minions cannot inflict Elemental Ailments"
+        }
+      ]
+    },
+    {
+      "name": "cannot_crit",
+      "stats": ["global_cannot_crit"],
+      "variants": [{"limit":[["#","#"]],"text":"This Spell and Minions never deal Critical Strikes"}]
+    },
+    {
+      "name": "poison_on_hit",
+      "stats": ["global_poison_on_hit"],
+      "variants": [
+        {
+          "limit": [["#","#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextPoison"}],
+          "text": "This Spell and Minions Poison Enemies on Hit"
+        }
+      ]
+    },
+    {
+      "name": "poison_duration",
+      "stats": ["base_poison_duration_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% increased Poison Duration"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions have {0}% reduced Poison Duration"
+        }
+      ]
+    },
+    {
+      "name": "additional_crit",
+      "stats": ["additional_base_critical_strike_chance"],
+      "variants": [
+        {
+          "limit": [["#","#"]],
+          "special": [{"k":"divide_by_one_hundred","v":1}],
+          "text": "This Spell and Minions have {0:+d}% to Critical Strike Chance"
+        }
+      ]
+    },
+    {
+      "name": "ailment_duration_incr",
+      "stats": ["base_all_ailment_duration_+%"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextAilments"}],
+          "text": "{0}% increased Duration of Ailments inflicted with this Spell or by Minions"
+        },
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1},{"k":"reminderstring","v":"ReminderTextAilments"}],
+          "text": "{0}% reduced Duration of Ailments inflicted with this Spell or by Minions"
+        }
+      ]
+    },
+    {
+      "name": "poison_chance",
+      "stats": ["base_chance_to_poison_on_hit_%"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextPoison"}],
+          "text": "This Spell and Minions have {0}% chance to Poison on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextPoison"}],
+          "text": "This Spell and Minions always Poison on Hit"
+        }
+      ]
+    },
+    {
+      "name": "inflict_cold_exposure_on_hit_chance",
+      "stats": ["base_inflict_cold_exposure_on_hit_%_chance"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextColdExposure"}],
+          "text": "This Spell and Minions have {0}% chance to inflict Cold Exposure on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextColdExposure"}],
+          "text": "This Spell and Minions inflict Cold Exposure on Hit"
+        }
+      ]
+    },
+    {
+      "name": "inflict_fire_exposure_on_hit_chance",
+      "stats": ["base_inflict_fire_exposure_on_hit_%_chance"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextFireExposure"}],
+          "text": "This Spell and Minions have {0}% chance to inflict Fire Exposure on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextFireExposure"}],
+          "text": "This Spell and Minions inflict Fire Exposure on Hit"
+        }
+      ]
+    },
+    {
+      "name": "inflict_lightning_exposure_on_hit_chance",
+      "stats": ["base_inflict_lightning_exposure_on_hit_%_chance"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextLightningExposure"}],
+          "text": "This Spell and Minions have {0}% chance to inflict Lightning Exposure on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextLightningExposure"}],
+          "text": "This Spell and Minions inflict Lightning Exposure on Hit"
+        }
+      ]
+    },
+    {
+      "name": "life_leech_from_chaos_damage",
+      "stats": ["base_life_leech_from_chaos_damage_permyriad"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"divide_by_one_hundred","v":1},{"k":"reminderstring","v":"ReminderTextLifeLeech"}],
+          "text": "This Spell and Minions have {0}% of Chaos Damage Leeched as Life"
+        }
+      ]
+    },
+    {
+      "name": "cold_ailment_effect_incr",
+      "stats": ["cold_ailment_effect_+%"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextColdAilments"}],
+          "text": "This Spell and Minions Have {0}% increased Effect of Cold Ailments"
+        },
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1},{"k":"reminderstring","v":"ReminderTextColdAilments"}],
+          "text": "This Spell and Minions Have {0}% reduced Effect of Cold Ailments"
+        }
+      ]
+    },
+    {
+      "name": "critical_strike_chance_incr_vs_blinded_enemies",
+      "stats": ["critical_strike_chance_+%_vs_blinded_enemies"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "text": "This Spell and Minions have {0}% increased Critical Strike Chance against Blinded Enemies"
+        },
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions have {0}% reduced Critical Strike Chance against Blinded Enemies"
+        }
+      ]
+    },
+    {
+      "name": "cruelty_effect_incr",
+      "stats": ["cruelty_effect_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"{0}% increased Effect of Cruelty gained by this Spell or Minions"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "{0}% reduced Effect of Cruelty gained by this Spell or Minions"
+        }
+      ]
+    },
+    {
+      "name": "damage_if_consumed_corpse_recently",
+      "stats": ["damage_+%_if_you_have_consumed_a_corpse_recently"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextRecently"}],
+          "text": "{0}% increased Damage if you have Consumed a corpse Recently\nMinions deal {0}% increased Damage if they have Consumed a corpse Recently"
+        },
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1},{"k":"reminderstring","v":"ReminderTextRecently"}],
+          "text": "{0}% reduced Damage if you have Consumed a corpse Recently\nMinions deal {0}% reduced Damage if they have Consumed a corpse Recently"
+        }
+      ]
+    },
+    {
+      "name": "damage_incr_per_ailment",
+      "stats": ["damage_+%_vs_enemies_per_freeze_shock_ignite"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextDamagingAilments"}],
+          "text": "This Spell and Minions deal {0}% increased Damage with Hits and Ailments per Freeze, Shock or Ignite on Enemy"
+        },
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1},{"k":"reminderstring","v":"ReminderTextDamagingAilments"}],
+          "text": "This Spell and Minions deal {0}% reduced Damage with Hits and Ailments  per Freeze, Shock or Ignite on Enemy"
+        }
+      ]
+    },
+    {
+      "name": "damage_while_es_leeching",
+      "stats": ["damage_+%_while_es_leeching"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions deal {0}% increased Damage while Leeching Energy Shield"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions deal {0}% reduced Damage while Leeching Energy Shield"
+        }
+      ]
+    },
+    {
+      "name": "damage_while_life_leeching",
+      "stats": ["damage_+%_while_life_leeching"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions deal {0}% increased Damage while Leeching Life"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions deal {0}% reduced Damage while Leeching Life"
+        }
+      ]
+    },
+    {
+      "name": "damage_while_mana_leeching",
+      "stats": ["damage_+%_while_mana_leeching"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions deal {0}% increased Damage while Leeching Mana"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions deal {0}% reduced Damage while Leeching Mana"
+        }
+      ]
+    },
+    {
+      "name": "damage_per_enemy_curse_incr",
+      "stats": ["damage_vs_cursed_enemies_per_enemy_curse_+%"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextDamagingAilments"}],
+          "text": "This Spell and Minions deal {0}% increased Damage with Hits and Ailments per Curse on Enemy"
+        },
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1},{"k":"reminderstring","v":"ReminderTextDamagingAilments"}],
+          "text": "This Spell and Minions deal {0}% reduced Damage with Hits and Ailments per Curse on Enemy"
+        }
+      ]
+    },
+    {
+      "name": "damage_vs_enemies_on_low_life_incr",
+      "stats": ["damage_vs_enemies_on_low_life_+%"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "text": "This Spell and Minions deal {0}% increased Damage with Hits against Enemies that are on Low Life"
+        }
+      ]
+    },
+    {
+      "name": "damaging_ailments_deal_damage_faster",
+      "stats": ["damaging_ailments_deal_damage_+%_faster"],
+      "variants": [
+        {
+          "limit": [["#","#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextDamagingAilments"}],
+          "text": "Damaging Ailments inflicted with this Spell or by Minions deal damage {0}% faster"
+        }
+      ]
+    },
+    {
+      "name": "decay_on_hit",
+      "stats": ["deal_chaos_damage_per_second_for_10_seconds_on_hit"],
+      "variants": [
+        {
+          "limit": [["#","#"]],
+          "text": "This Spell and Minions inflict Decay on Hit, dealing {0} Chaos Damage per second for 8 seconds"
+        }
+      ]
+    },
+    {
+      "name": "shocked_movement_speed",
+      "stats": ["enemies_you_shock_movement_speed_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Enemies Shocked by this Spell or Minions have {0}% increased Movement Speed"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1},{"k":"canonical_line","v":true}],
+          "text": "Enemies Shocked by this Spell or Minions have {0}% reduced Movement Speed"
+        }
+      ]
+    },
+    {
+      "name": "enemies_explode_random_element_on_killing_blow",
+      "stats": ["explode_enemies_for_10%_life_as_random_element_on_killing_blow_chance_%"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "text": "This Spell and Minion's Killing Blows cause Enemies to have a {0}% chance to Explode, dealing a tenth of their maximum Life as Damage of a Random Element"
+        },
+        {
+          "limit": [[100,"#"]],
+          "text": "This Spell and Minion's Killing Blows cause Enemies to Explode, dealing a tenth of their maximum Life as Damage of a Random Element"
+        }
+      ]
+    },
+    {
+      "name": "gain_power_charge_on_kill_chance",
+      "stats": ["gain_power_charge_on_kill_with_hit_%"],
+      "variants": [{"limit":[[1,"#"]],"text":"This Spell and Minions have {0}% chance to gain a Power Charge on Killing Blow"}]
+    },
+    {
+      "name": "hits_cannot_kill",
+      "stats": ["hits_cannot_kill_enemies"],
+      "variants": [{"limit":[["#","#"]],"text":"This Spell and Minion Hits cannot kill Enemies"}]
+    },
+    {
+      "name": "hits_grant_cruelty",
+      "stats": ["hits_grant_cruelty"],
+      "variants": [
+        {
+          "limit": [["#","#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextCruelty"}],
+          "text": "This Spell and Minions gain Cruelty on Hit"
+        }
+      ]
+    },
+    {
+      "name": "ignites_apply_fire_res",
+      "stats": ["ignites_apply_fire_resistance_+"],
+      "variants": [{"limit":[["#","#"]],"text":"Enemies Ignited by this Spell or Minions have {0:+d}% to Fire Resistance"}]
+    },
+    {
+      "name": "inflict_all_exposure_on_hit",
+      "stats": ["inflict_all_exposure_on_hit"],
+      "variants": [
+        {
+          "limit": [["#","#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextAll3Exposures"}],
+          "text": "This Spell and Minions inflict Fire, Cold, and Lightning Exposure on Hit"
+        }
+      ]
+    },
+    {
+      "name": "support_inflict_equivalent_chill_on_shock",
+      "stats": ["inflict_equivalent_chill_on_inflicting_shock_with_hits"],
+      "variants": [
+        {
+          "limit": [["#","#"]],
+          "text": "Chill enemies when they are Shocked by Hits from this Spell or Minion, reducing Action Speed by Shock Effect"
+        }
+      ]
+    },
+    {
+      "name": "support_inflict_equivalent_shock_on_chill",
+      "stats": ["inflict_equivalent_shock_on_inflicting_chill_with_hits"],
+      "variants": [
+        {
+          "limit": [["#","#"]],
+          "text": "Shock enemies when they are Chilled by Hits from this Spell or Minion, increasing Damage taken by Chill Effect"
+        }
+      ]
+    },
+    {
+      "name": "normal_or_magic_enemy_cull",
+      "stats": ["kill_normal_or_magic_enemy_on_hit_if_under_x%_life"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "text": "Your Spells and Minions kill Normal and Magic Rarity Enemies that have {0}% Life or lower when Hit"
+        }
+      ]
+    },
+    {
+      "name": "killing_blow_consume_corpse_add_flat_life",
+      "stats": ["killing_blow_consumes_corpse_restore_x_life","killing_blow_consumes_corpse_restore_x_mana"],
+      "variants": [
+        {
+          "limit": [[1,"#"],[1,"#"]],
+          "text": "Killing Blows Consume corpses to Recover {0} Life and {1} Mana\nMinions Consume corpses on Killing Blow to Recover {0} Life and {1} Mana"
+        },
+        {
+          "limit": [[1,"#"],[0,0]],
+          "text": "Killing Blows Consume corpses to Recover {0} Life\nMinions Consume corpses on Killing Blow to Recover {0} Life"
+        },
+        {
+          "limit": [[0,0],[1,"#"]],
+          "text": "Killing Blows Consume corpses to Recover {1} Mana\nMinions Consume corpses on Killing Blow to Recover {1} Mana"
+        }
+      ]
+    },
+    {
+      "name": "close_range_knockback",
+      "stats": ["knockback_chance_%_at_close_range"],
+      "variants": [
+        {
+          "limit": [["#","#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextCloseRange"}],
+          "text": "This Spell and Minions have {0}% chance to Knock Enemies Back with Hits at Close Range"
+        }
+      ]
+    },
+    {
+      "name": "lightning_ailment_effect_incr",
+      "stats": ["lightning_ailment_effect_+%"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextLightningAilments"}],
+          "text": "This Spell and Minions have {0}% increased Effect of Lightning Ailments"
+        },
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1},{"k":"reminderstring","v":"ReminderTextLightningAilments"}],
+          "text": "This Spell and Minions have {0}% reduced Effect of Lightning Ailments"
+        }
+      ]
+    },
+    {
+      "name": "ailment_non_damaging_incr_effect",
+      "stats": ["non_damaging_ailment_effect_+%"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextNonDamagingAilments"}],
+          "text": "This Spell and Minions have {0}% increased Effect of non-Damaging Ailments"
+        },
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1},{"k":"reminderstring","v":"ReminderTextNonDamagingAilments"}],
+          "text": "This Spell and Minions have {0}% reduced Effect of non-Damaging Ailments"
+        }
+      ]
+    },
+    {
+      "name": "chaos_penetration",
+      "stats": ["reduce_enemy_chaos_resistance_%"],
+      "variants": [{"limit":[[1,"#"]],"text":"This Spell and Minions Penetrate {0}% Chaos Resistance"}]
+    },
+    {
+      "name": "critical_shock_effect",
+      "stats": ["shock_effect_+%_with_critical_strikes"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"{0}% increased Effect of Shocks this Spell or Minions inflict with Critical Strikes"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "{0}% reduced Effect of Shocks this Spell or Minions inflict with Critical Strikes"
+        }
+      ]
+    },
+    {
+      "name": "skill_and_damaging_ailment_duration_incr",
+      "stats": ["skill_effect_and_damaging_ailment_duration_+%"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextDamagingAilments"}],
+          "text": "{0}% increased Duration of Damaging Ailments\nMinions have {0}% increased Duration of Skills and Damaging Ailments"
+        },
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1},{"k":"reminderstring","v":"ReminderTextDamagingAilments"}],
+          "text": "{0}% reduced Duration of Damaging Ailments\nMinions have {0}% reduced Duration of Skills and Damaging Ailments"
+        }
+      ]
+    },
+    {
+      "name": "support_chills_incr_cold_dot_taken",
+      "stats": ["support_chills_also_grant_cold_damage_taken_per_minute_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Enemies Chilled by this Spell or Minions take {0}% increased Cold Damage over Time"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Enemies Chilled by this Spell or Minions take {0}% reduced Cold Damage over Time"
+        }
+      ]
+    },
+    {
+      "name": "support_chills_incr_cold_damage_taken",
+      "stats": ["support_chills_also_grant_cold_damage_taken_+%_equal_to_slow_amount"],
+      "variants": [
+        {
+          "limit": [["#","#"]],
+          "text": "Enemies Chilled by this Spell or Minions have Cold Damage taken increased by Chill Effect"
+        }
+      ]
+    },
+    {
+      "name": "support_damage_full_es_incr",
+      "stats": ["support_energy_shield_leech_damage_+%_on_full_energy_shield_final"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions deal {0}% more Damage while on Full Energy Shield"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions deal {0}% less Damage while on Full Energy Shield"
+        }
+      ]
+    },
+    {
+      "name": "damage_while_es_leeching_more",
+      "stats": ["support_energy_shield_leech_damage_+%_while_leeching_energy_shield_final"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions deal {0}% more Damage while Leeching Energy Shield"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions deal {0}% less Damage while Leeching Energy Shield"
+        }
+      ]
+    },
+    {
+      "name": "support_faster_ailments_duration",
+      "stats": ["support_faster_ailments_ailment_duration_+%_final"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextAilments"}],
+          "text": "{0}% more Duration of Ailments inflicted with This Spell or by Minions"
+        },
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1},{"k":"reminderstring","v":"ReminderTextAilments"}],
+          "text": "{0}% less Duration of Ailments inflicted with This Spell or by Minions"
+        }
+      ]
+    },
+    {
+      "name": "impotence_less_damage",
+      "stats": ["support_impotence_damage_+%_final"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions deal {0}% more Damage"},
+        {"limit":[["#",-1]],"special":[{"k":"negate","v":1}],"text":"This Spell and Minions deal {0}% less Damage"}
+      ]
+    },
+    {
+      "name": "added_fire_against_burning",
+      "stats": ["global_minimum_added_fire_damage_vs_burning_enemies","global_maximum_added_fire_damage_vs_burning_enemies"],
+      "variants": [
+        {
+          "limit": [["#","#"],["#","#"]],
+          "text": "This Spell and Minions deal {0} to {1} added Fire Damage against Burning Enemies"
+        }
+      ]
+    },
+    {
+      "name": "pure_shock_less_damage",
+      "stats": ["support_pure_shock_damage_+%_final"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions deal {0}% more Damage"},
+        {"limit":[["#",-1]],"special":[{"k":"negate","v":1}],"text":"This Spell and Minions deal {0}% less Damage"}
+      ]
+    },
+    {
+      "name": "support_shock_with_more_damage",
+      "stats": ["support_pure_shock_shock_as_though_damage_+%_final"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"This Spell and Minions Shock Enemies as though dealing {0}% more Damage"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "This Spell and Minions Shock Enemies as though dealing {0}% less Damage"
+        }
+      ]
+    },
+    {
+      "name": "spell_echo_final_repeat_damage",
+      "stats": ["support_spell_echo_final_repeat_damage_+%_final"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Final Repeat of this Spell or Minion's Spells deals {0}% more Damage"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Final Repeat of this Spell or Minion's Spells deals {0}% less Damage"
+        }
+      ]
+    },
+    {
+      "name": "ailment_damage_incr",
+      "stats": ["support_unbound_ailments_ailment_damage_+%_final"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextDamagingAilments"}],
+          "text": "This Spell and Minions deal {0}% more Damage with Ailments"
+        },
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1},{"k":"reminderstring","v":"ReminderTextDamagingAilments"}],
+          "text": "This Spell and Minions deal {0}% less Damage with Ailments"
+        }
+      ]
+    },
+    {
+      "name": "withered_support_base_duration",
+      "stats": ["support_withered_base_duration_ms"],
+      "variants": [
+        {
+          "limit": [[1000,1000]],
+          "special": [{"k":"milliseconds_to_seconds","v":1}],
+          "text": "Withered inflicted by this Spell or Minions has a base duration of {0} second"
+        },
+        {
+          "limit": [["#","#"]],
+          "special": [{"k":"milliseconds_to_seconds","v":1}],
+          "text": "Withered inflicted by this Spell or Minions has a base duration of {0} seconds"
+        }
+      ]
+    },
+    {
+      "name": "invert_elemental_resistance",
+      "stats": ["treat_enemy_resistances_as_negated_on_elemental_damage_hit_%_chance"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "text": "Hits from this Spell and Minions have {0}% chance to treat Enemy Monster Elemental Resistance values as inverted"
+        },
+        {
+          "limit": [[100,"#"]],
+          "text": "Hits from this Spell and Minions treat Enemy Monster Elemental Resistance values as inverted"
+        }
+      ]
+    },
+    {
+      "name": "withered_on_hit_chance",
+      "stats": ["withered_on_hit_chance_%"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextWithered"}],
+          "text": "This Spell and Minions have {0}% chance to inflict Withered on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextWithered"}],
+          "text": "This Spell and Minions inflict Withered on Hit"
+        }
+      ]
+    }
+  ],
+  "index": {
+    "add_power_charge_on_critical_strike_%": 38,
+    "additional_base_critical_strike_chance": 45,
+    "additional_chance_to_freeze_chilled_enemies_%": 39,
+    "additional_poisons_+_to_apply_vs_non_poisoned_enemies": 27,
+    "always_freeze": 12,
+    "base_all_ailment_duration_+%": 46,
+    "base_chance_to_freeze_%": 12,
+    "base_chance_to_ignite_%": 14,
+    "base_chance_to_poison_on_hit_%": 47,
+    "base_chance_to_shock_%": 13,
+    "base_critical_strike_multiplier_+": 4,
+    "base_global_chance_to_knockback_%": 7,
+    "base_inflict_cold_exposure_on_hit_%_chance": 48,
+    "base_inflict_fire_exposure_on_hit_%_chance": 49,
+    "base_inflict_lightning_exposure_on_hit_%_chance": 50,
+    "base_life_leech_from_chaos_damage_permyriad": 51,
+    "base_poison_duration_+%": 44,
+    "base_reduce_enemy_cold_resistance_%": 33,
+    "base_reduce_enemy_fire_resistance_%": 32,
+    "base_reduce_enemy_lightning_resistance_%": 35,
+    "base_skill_area_of_effect_+%": 16,
+    "base_spell_repeat_count": 36,
+    "base_stun_duration_+%": 18,
+    "base_stun_threshold_reduction_+%": 9,
+    "blind_duration_+%": 31,
+    "buff_effect_duration": 1,
+    "cannot_inflict_status_ailments": 41,
+    "chill_duration_+%": 22,
+    "chill_effect_+%": 19,
+    "cold_ailment_effect_+%": 52,
+    "critical_strike_chance_+%": 2,
+    "critical_strike_chance_+%_vs_blinded_enemies": 53,
+    "cruelty_duration_+%": 37,
+    "cruelty_effect_+%": 54,
+    "damage_+%_if_you_have_consumed_a_corpse_recently": 55,
+    "damage_+%_vs_enemies_per_freeze_shock_ignite": 56,
+    "damage_+%_while_es_leeching": 57,
+    "damage_+%_while_life_leeching": 58,
+    "damage_+%_while_mana_leeching": 59,
+    "damage_vs_cursed_enemies_per_enemy_curse_+%": 60,
+    "damage_vs_enemies_on_low_life_+%": 61,
+    "damaging_ailments_deal_damage_+%_faster": 62,
+    "deal_chaos_damage_per_second_for_10_seconds_on_hit": 63,
+    "elemental_status_effect_aura_radius": 25,
+    "enemies_you_shock_movement_speed_+%": 64,
+    "energy_shield_leech_from_any_damage_permyriad": 6,
+    "explode_enemies_for_10%_life_as_random_element_on_killing_blow_chance_%": 65,
+    "freeze_duration_+%": 23,
+    "gain_power_charge_on_kill_with_hit_%": 66,
+    "global_cannot_crit": 42,
+    "global_hit_causes_monster_flee_%": 15,
+    "global_maximum_added_fire_damage_vs_burning_enemies": 87,
+    "global_minimum_added_fire_damage_vs_burning_enemies": 87,
+    "global_poison_on_hit": 43,
+    "hits_cannot_kill_enemies": 67,
+    "hits_grant_cruelty": 68,
+    "ignite_duration_+%": 21,
+    "ignites_apply_fire_resistance_+": 69,
+    "inflict_all_exposure_on_hit": 70,
+    "inflict_equivalent_chill_on_inflicting_shock_with_hits": 71,
+    "inflict_equivalent_shock_on_inflicting_chill_with_hits": 72,
+    "kill_normal_or_magic_enemy_on_hit_if_under_x%_life": 73,
+    "killed_monster_dropped_item_quantity_+%": 11,
+    "killed_monster_dropped_item_rarity_+%": 10,
+    "killing_blow_consumes_corpse_restore_x_life": 74,
+    "killing_blow_consumes_corpse_restore_x_mana": 74,
+    "knockback_chance_%_at_close_range": 75,
+    "knockback_distance_+%": 8,
+    "life_leech_from_any_damage_permyriad": 5,
+    "lightning_ailment_effect_+%": 76,
+    "non_damaging_ailment_effect_+%": 77,
+    "reduce_enemy_chaos_resistance_%": 78,
+    "reduce_enemy_elemental_resistance_%": 34,
+    "shock_duration_+%": 24,
+    "shock_effect_+%": 20,
+    "shock_effect_+%_with_critical_strikes": 79,
+    "skill_effect_and_damaging_ailment_duration_+%": 80,
+    "skill_physical_damage_%_to_convert_to_lightning": 29,
+    "support_chills_also_grant_cold_damage_taken_+%_equal_to_slow_amount": 82,
+    "support_chills_also_grant_cold_damage_taken_per_minute_+%": 81,
+    "support_concentrated_effect_skill_area_of_effect_+%_final": 17,
+    "support_controlled_destruction_critical_strike_chance_+%_final": 3,
+    "support_energy_shield_leech_damage_+%_on_full_energy_shield_final": 83,
+    "support_energy_shield_leech_damage_+%_while_leeching_energy_shield_final": 84,
+    "support_faster_ailments_ailment_duration_+%_final": 85,
+    "support_hypothermia_damage_+%_vs_chilled_enemies_final": 40,
+    "support_ignite_proliferation_radius": 26,
+    "support_impotence_damage_+%_final": 86,
+    "support_lethal_dose_poison_damage_+%_final": 28,
+    "support_pure_shock_damage_+%_final": 88,
+    "support_pure_shock_shock_as_though_damage_+%_final": 89,
+    "support_spell_echo_final_repeat_damage_+%_final": 90,
+    "support_unbound_ailments_ailment_damage_+%_final": 91,
+    "support_withered_base_duration_ms": 92,
+    "treat_enemy_resistances_as_negated_on_elemental_damage_hit_%_chance": 93,
+    "virtual_chance_to_blind_on_hit_%": 30,
+    "withered_on_hit_chance_%": 94
+  },
+  "parent": "minion_spell_skill_stat_descriptions"
+}

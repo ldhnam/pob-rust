@@ -1,0 +1,1010 @@
+{
+  "descriptions": [
+    {
+      "stats": ["brequel_resource_gained_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"{0}% increased Graftblood gained"},
+        {"limit":[["#",-1]],"special":[{"k":"negate","v":1}],"text":"{0}% reduced Graftblood gained"}
+      ]
+    },
+    {
+      "stats": ["local_maximum_brequel_resource_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"{0}% increased Graftblood stored"},
+        {"limit":[["#",-1]],"special":[{"k":"negate","v":1}],"text":"{0}% reduced Graftblood stored"}
+      ]
+    },
+    {
+      "stats": ["brequel_currency_fruit_found_chance_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"{0}% increased chance to find Lavish Wombgifts"},
+        {"limit":[["#",-1]],"special":[{"k":"negate","v":1}],"text":"{0}% reduced chance to find Lavish Wombgifts"}
+      ]
+    },
+    {
+      "stats": ["brequel_equipment_fruit_found_chance_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"{0}% increased chance to find Provisioning Wombgifts"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "{0}% reduced chance to find Provisioning Wombgifts"
+        }
+      ]
+    },
+    {
+      "stats": ["brequel_graft_fruit_found_chance_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"{0}% increased chance to find Growing Wombgifts"},
+        {"limit":[["#",-1]],"special":[{"k":"negate","v":1}],"text":"{0}% reduced chance to find Growing Wombgifts"}
+      ]
+    },
+    {
+      "stats": ["brequel_misc_fruit_found_chance_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"{0}% increased chance to find Mysterious Wombgifts"},
+        {"limit":[["#",-1]],"special":[{"k":"negate","v":1}],"text":"{0}% reduced chance to find Mysterious Wombgifts"}
+      ]
+    },
+    {
+      "stats": ["brequel_unique_fruit_found_chance_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"{0}% increased chance to find Ancient Wombgifts"},
+        {"limit":[["#",-1]],"special":[{"k":"negate","v":1}],"text":"{0}% reduced chance to find Ancient Wombgifts"}
+      ]
+    },
+    {
+      "stats": ["graft_granted_minimum_base_lightning_damage","graft_granted_maximum_base_lightning_damage"],
+      "variants": [
+        {
+          "limit": [[1,"#"],[1,"#"]],
+          "text": "Radiant Ground created by Skills from this Graft grants Allies on it an additional {0} to {1} added Lightning Damage"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_all_ailment_duration_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Ailments inflicted by Skills used by this Graft have {0}% increased duration"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Ailments inflicted by Skills used by this Graft have {0}% reduced duration"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_area_of_effect_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft have {0}% increased Area of Effect"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Skills used by this Graft have {0}% reduced Area of Effect"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_attack_speed_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft have {0}% increased Attack Speed"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Skills used by this Graft have {0}% reduced Attack Speed"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_chaining_range_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft have {0}% increased Chaining range"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Skills used by this Graft have {0}% reduced Chaining range"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_chance_to_freeze_%"],
+      "variants": [
+        {"limit":[[1,99]],"text":"Skills used by this Graft have {0}% chance to Freeze"},
+        {"limit":[[100,"#"]],"text":"Skills used by this Graft Freeze"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_chance_to_ignite_%"],
+      "variants": [
+        {"limit":[[1,99]],"text":"Skills used by this Graft have {0}% chance to Ignite"},
+        {"limit":[[100,"#"]],"text":"Skills used by this Graft Ignite"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_chance_to_unnerve_on_hit_%"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextUnnerve"}],
+          "text": "Skills used by this Graft have {0}% chance to Unnerve on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextUnnerve"}],
+          "text": "Skills used by this Graft Unnerve on Hit"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_cold_damage_%_to_add_as_chaos"],
+      "variants": [{"limit":[[1,"#"]],"text":"Skills used by this Graft Gain {0}% of Cold Damage as Extra Chaos Damage"}]
+    },
+    {
+      "stats": ["graft_skill_conductivity_on_hit_chance_%"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextCurseConductivity"}],
+          "text": "Skills used by this Graft have {0}% chance to inflict Conductivity on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextCurseConductivity"}],
+          "text": "Skills used by this Graft inflict Conductivity on Hit"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_cooldown_speed_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft have {0}% increased Cooldown Recovery Rate"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Skills used by this Graft have {0}% reduced Cooldown Recovery Rate"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_cover_in_ash_on_hit_%"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextCoveredInAsh"}],
+          "text": "Skills used by this Graft have {0}% chance to Cover Enemies in Ash on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextCoveredInAsh"}],
+          "text": "Skills used by this Graft Cover Enemies in Ash on Hit"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_cover_in_frost_on_hit_%"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextCoveredInFrost"}],
+          "text": "Skills used by this Graft have {0}% chance to Cover Enemies in Frost on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextCoveredInFrost"}],
+          "text": "Skills used by this Graft Cover Enemies in Frost on Hit"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_critical_strike_chance_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft have {0}% increased Critical Strike Chance"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Skills used by this Graft have {0}% reduced Critical Strike Chance"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_critical_strike_multiplier_+"],
+      "variants": [{"limit":[["#","#"]],"text":"Skills used by this Graft have {0:+d}% to Critical Strike Multiplier"}]
+    },
+    {
+      "stats": ["graft_skill_crush_on_hit_chance_%"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextCrushed"}],
+          "text": "Skills used by this Graft have {0}% chance to Crush on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextCrushed"}],
+          "text": "Skills used by this Graft Crush on Hit"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_curse_with_punishment_on_hit_%"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextCursePunishment"}],
+          "text": "Skills used by this Graft have {0}% chance to inflict Punishment on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextCursePunishment"}],
+          "text": "Skills used by this Graft inflict Punishment on Hit"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_damage_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft deal {0}% increased Damage"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Skills used by this Graft deal {0}% reduced Damage"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_damage_+%_vs_ignited_enemies"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft deal {0}% increased Damage against Ignited Enemies"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Skills used by this Graft deal {0}% reduced Damage against Ignited Enemies"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_damaging_ailments_deal_damage_+%_faster"],
+      "variants": [
+        {
+          "limit": [["#","#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextDamagingAilments"}],
+          "text": "Damaging Ailments inflicted by Skills used by this Graft deal Damage {0}% Faster"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_duration_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft have {0}% increased Skill Effect Duration"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Skills used by this Graft have {0}% reduced Skill Effect Duration"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_esh_jolt_damage_taken_+%_to_grant"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Jolt granted by this Graft grants {0:+d}% increased Damage taken"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Jolt granted by this Graft grants {0:+d}% reduced Damage taken"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_esh_jolt_maximum_attack_damage_+%_final_to_grant"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Jolt granted by this Graft grants {0:+d}% more Maximum Attack Damage"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Jolt granted by this Graft grants {0:+d}% less Maximum Attack Damage"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_esh_lightning_bolts_number_of_bolts"],
+      "variants": [
+        {"limit":[[1,1]],"text":"Skills used by this Graft cause an additional lightning bolt strike"},
+        {"limit":[[2,"#"]],"text":"Skills used by this Graft cause {0} additional lightning bolt strikes"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_esh_lightning_hands_number_of_hands_spawned"],
+      "variants": [
+        {"limit":[[1,1]],"text":"Enervating Grasp used by this Graft creates {0} additional Hand"},
+        {"limit":[[2,"#"]],"text":"Enervating Grasp used by this Graft creates {0} additional Hands"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_fire_damage_%_to_add_as_chaos"],
+      "variants": [{"limit":[[1,"#"]],"text":"Skills used by this Graft Gain {0}% of Fire Damage as Extra Chaos Damage"}]
+    },
+    {
+      "stats": ["graft_skill_frostbite_on_hit_chance_%"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextCurseFrostbite"}],
+          "text": "Skills used by this Graft have {0}% chance to inflict Frostbite on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextCurseFrostbite"}],
+          "text": "Skills used by this Graft inflict Frostbite on Hit"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_ignore_enemy_physical_damage_reduction_chance_%"],
+      "variants": [
+        {"limit":[[1,99]],"text":"Skills used by this Graft have {0}% chance to ignore Enemy Physical Damage Reduction"},
+        {"limit":[[100,"#"]],"text":"Skills used by this Graft ignore Enemy Physical Damage Reduction"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_impale_debuff_effect_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft have {0}% increased Impale Effect"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Skills used by this Graft have {0}% reduced Impale Effect"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_inflict_fire_exposure_on_hit_%_chance"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextFireExposure"}],
+          "text": "Skills used by this Graft have {0}% chance to inflict Fire Exposure on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextFireExposure"}],
+          "text": "Skills used by this Graft inflict Fire Exposure on Hit"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_inflict_lightning_exposure_on_hit_%_chance"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextLightningExposure"}],
+          "text": "Skills used by this Graft have {0}% chance to inflict Lightning Exposure on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextLightningExposure"}],
+          "text": "Skills used by this Graft inflict Lightning Exposure on Hit"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_intimidate_on_hit_chance_%"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextIntimidate"}],
+          "text": "Skills used by this Graft have {0}% chance to Intimidate on Hit"
+        },
+        {
+          "limit": [["#","#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextIntimidate"}],
+          "text": "Skills used by this Graft Intimidate on Hit"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_jolt_buff_critical_strike_chance_+%_to_grant"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Jolt granted by this Graft grants {0}% increased Critical Strike Chance"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Jolt granted by this Graft grants {0:+d}% reduced Critical Strike Chance"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_jolt_buff_critical_strike_multiplier_+_to_grant"],
+      "variants": [{"limit":[[1,"#"]],"text":"Jolt granted by this Graft grants {0:+d}% to Critical Strike Multiplier"}]
+    },
+    {
+      "stats": ["graft_skill_jolt_buff_maximum_buff_count"],
+      "variants": [{"limit":[[1,"#"]],"text":"Overcharged Sinews used by this Graft can apply {0:+d} maximum Jolt Buffs"}]
+    },
+    {
+      "stats": ["graft_skill_jolt_buff_movement_velocity_+%_to_grant"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Jolt granted by this Graft grants {0}% increased Movement Speed"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Jolt granted by this Graft grants {0:+d}% reduced Movement Speed"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_level_+"],
+      "variants": [{"limit":[[1,"#"]],"text":"{0:+d} to level of Skills used by this Graft"}]
+    },
+    {
+      "stats": ["graft_skill_lightning_damage_%_to_add_as_chaos"],
+      "variants": [{"limit":[[1,"#"]],"text":"Skills used by this Graft Gain {0}% of Lightning Damage as Extra Chaos Damage"}]
+    },
+    {
+      "stats": ["graft_skill_minion_attack_speed_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Minions summoned by this Graft have {0}% increased Attack Speed"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Minions summoned by this Graft have {0}% reduced Attack Speed"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_minion_attacks_chance_to_taunt_on_hit_%"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextTaunt"}],
+          "text": "Minions summoned by this Graft have {0}% chance to Taunt on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextTaunt"}],
+          "text": "Minions summoned by this Graft Taunt on Hit"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_minion_damage_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Minions summoned by this Graft deal {0}% increased Damage"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Minions summoned by this Graft deal {0}% reduced Damage"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_minion_maximum_life_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Minions summoned by this Graft have {0}% increased Life"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Minions summoned by this Graft have {0}% reduced Life"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_minion_physical_damage_%_to_add_as_cold"],
+      "variants": [{"limit":[[1,"#"]],"text":"Minions summoned by this Graft gain {0}% of Physical Damage as Extra Cold Damage"}]
+    },
+    {
+      "stats": ["graft_skill_minions_%_chance_to_blind_on_hit"],
+      "variants": [
+        {"limit":[[1,99]],"text":"Minions summoned by this Graft have {0}% chance to Blind on Hit"},
+        {"limit":[[100,"#"]],"text":"Minions summoned by this Graft Blind on Hit"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_non_damaging_ailment_effect_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft have {0}% increased effect of Non-Damaging Ailments"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Skills used by this Graft have {0}% reduced effect of Non-Damaging Ailments"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_number_of_additional_projectiles"],
+      "variants": [
+        {"limit":[[1,1]],"text":"Skills used by this Graft fire an additional Projectile"},
+        {"limit":[[2,"#"]],"text":"Skills used by this Graft fire {0} additional Projectiles"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_projectile_damage_+%_final_if_pierced_enemy"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Projectiles created by this Graft that have Pierced deal {0}% more Damage"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Projectiles created by this Graft that have Pierced deal {0}% less Damage"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_projectile_speed_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft have {0}% increased Projectile Speed"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Skills used by this Graft have {0}% reduced Projectile Speed"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_reduce_enemy_cold_resistance_%"],
+      "variants": [{"limit":[[1,"#"]],"text":"Skills used by this Graft penetrate {0}% Enemy Cold Resistance"}]
+    },
+    {
+      "stats": ["graft_skill_reduce_enemy_fire_resistance_%"],
+      "variants": [{"limit":[[1,"#"]],"text":"Skills used by this Graft penetrate {0}% Enemy Fire Resistance"}]
+    },
+    {
+      "stats": ["graft_skill_reduce_enemy_lightning_resistance_%"],
+      "variants": [{"limit":[[1,"#"]],"text":"Skills used by this Graft penetrate {0}% Enemy Lightning Resistance"}]
+    },
+    {
+      "stats": ["graft_skill_shock_as_though_dealing_damage_+%_final"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft Shock Enemies as though dealing {0}% more Damage"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Skills used by this Graft Shock Enemies as though dealing {0}% less Damage"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_shock_chance_%"],
+      "variants": [
+        {"limit":[[1,99]],"text":"Skills used by this Graft have {0}% chance to Shock"},
+        {"limit":[[100,"#"]],"text":"Skills used by this Graft Shock"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_skip_cooldown_chance_%"],
+      "variants": [
+        {"limit":[[1,99]],"text":"Skills used by this Graft have {0}% chance to not consume a Cooldown on use"},
+        {"limit":[[100,"#"]],"text":"Skills used by this Graft do not consume a Cooldown on use"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_spells_chance_to_hinder_on_hit_%"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextHinder"}],
+          "text": "Spells used by this Graft have {0}% chance to Hinder Enemies on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextHinder"}],
+          "text": "Spells used by this Graft Hinder Enemies on Hit"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_stun_duration_+%"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft have {0}% increased Stun Duration"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Skills used by this Graft have {0}% reduced Stun Duration"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_tul_aegis_%_elemental_resistance_to_grant"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "text": "Preserving Stillness used by this Graft also grants {0:+d}% to all Elemental Resistances"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_tul_aegis_additional_maximum_all_elemental_resistances_%_to_grant"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextMaximumResistance"}],
+          "text": "Preserving Stillness used by this Graft also grants {0:+d}% to all maximum Elemental Resistances"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_tul_aegis_aegis_shield_amount_granted_on_applying_exposure"],
+      "variants": [{"limit":[[1,"#"]],"text":"Preserving Stillness used by this Graft can take {0} additional Damage"}]
+    },
+    {
+      "stats": ["graft_skill_tul_mortar_damage_+%_final_vs_frozen_enemies"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft deal {0}% more Damage to Frozen Enemies"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Skills used by this Graft deal {0}% less Damage to Frozen Enemies"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_tul_mortars_maximum_mortars_fired_per_volley"],
+      "variants": [
+        {"limit":[[1,1]],"text":"Falling Crystals used by this Graft fires up to {0:d} additional mortar"},
+        {"limit":[[2,"#"]],"text":"Falling Crystals used by this Graft fires up to {0:d} additional mortars"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_tul_tornado_damage_+%_final"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft deal {0}% more Damage"},
+        {"limit":[["#",-1]],"special":[{"k":"negate","v":1}],"text":"Skills used by this Graft deal {0}% less Damage"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_tul_tornado_number_additional_tornados"],
+      "variants": [
+        {"limit":[[1,1]],"text":"Dance in the White used by this Graft creates an additional Tornado"},
+        {"limit":[[2,"#"]],"text":"Dance in the White used by this Graft creates {0} additional Tornados"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_tul_tornado_number_of_tornados_allowed"],
+      "variants": [{"limit":[[1,"#"]],"text":"Dance in the White used by this Graft has {0:+d} to maximum Tornados"}]
+    },
+    {
+      "stats": ["graft_skill_uulnetol_bone_spires_num_of_spires_to_create"],
+      "variants": [
+        {"limit":[[1,1]],"text":"Seize the Flesh used by this Graft creates {0:+d} Spire"},
+        {"limit":[[2,"#"]],"text":"Seize the Flesh used by this Graft creates {0:+d} Spires"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_uulnetol_hand_slam_damage_for_cdr_damage_+%_final"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft deal {0}% more Damage"},
+        {"limit":[["#",-1]],"special":[{"k":"negate","v":1}],"text":"Skills used by this Graft deal {0}% less Damage"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_uulnetol_impale_buff_additional_impales_to_grant"],
+      "variants": [
+        {"limit":[[1,1]],"text":"Violent Desire used by this Graft grants {0:+d} additional Impale"},
+        {"limit":[[2,"#"]],"text":"Violent Desire used by this Graft grants {0:+d} additional Impales"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_uulnetol_impale_buff_attack_area_of_effect_+%_to_grant"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "text": "Violent Desire used by this Graft also grants {0}% increased Area of Effect with Attacks"
+        },
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Violent Desire used by this Graft also grants {0}% reduced Area of Effect with Attacks"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_uulnetol_impale_buff_attack_speed_+%_to_grant"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Violent Desire used by this Graft also grants {0}% increased Attack Speed"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Violent Desire used by this Graft also grants {0}% reduced Attack Speed"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_uulnetol_impale_buff_hits_ignore_enemy_monster_physical_damage_reduction_%_chance_to_grant"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "text": "Violent Desire used by this Graft also grants Hits have {0}% chance to ignore Enemy Physical Damage Reduction"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_uulnetol_impale_buff_impale_effect_%_to_grant"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextImpale"}],
+          "text": "Violent Desire used by this Graft grants {0:+d}% increased effect of Impale"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_vulnerability_on_hit_chance_%"],
+      "variants": [
+        {
+          "limit": [[1,99]],
+          "special": [{"k":"reminderstring","v":"ReminderTextCurseVulnerability"}],
+          "text": "Skills used by this Graft have {0}% chance to inflict Vulnerability on Hit"
+        },
+        {
+          "limit": [[100,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextCurseVulnerability"}],
+          "text": "Skills used by this Graft inflict Vulnerability on Hit"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_xoph_ailment_buff_%_of_physical_damage_gained_as_element_to_grant"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "text": "The Grey Wind Howls used by this Graft grants {0:+d}% additional Physical Damage gained as Extra Elemental Damage"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_xoph_ailment_buff_also_grants_%_elemental_resistance"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "text": "The Grey Wind Howls used by this Graft also grants {0:+d}% to all Elemental Resistances"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_xoph_ailment_buff_also_grants_%_of_elemental_damage_added_as_chaos"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "text": "The Grey Wind Howls used by this Graft also grants {0}% of Elemental Damage gained as Extra Chaos Damage"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_xoph_ailment_buff_also_grants_avoid_all_elemental_status_%"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"reminderstring","v":"ReminderTextElementalAilments"}],
+          "text": "The Grey Wind Howls used by this Graft also grants {0}% chance to Avoid Elemental Ailments"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_xoph_flame_pillars_number_of_pillars"],
+      "variants": [
+        {"limit":[[1,1]],"text":"Call the Pyre used by this Graft creates {0:+d} Ashen Pillar"},
+        {"limit":[[2,"#"]],"text":"Call the Pyre used by this Graft creates {0:+d} Ashen Pillars"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_xoph_geyser_explosion_number_of_geysers_to_spawn"],
+      "variants": [
+        {"limit":[[1,1]],"text":"His Burning Message used by this Graft creates an additional geyser"},
+        {"limit":[[2,"#"]],"text":"His Burning Message used by this Graft creates {0} additional geysers"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_xoph_geyser_explosion_number_of_projectiles_to_erupt"],
+      "variants": [
+        {"limit":[[1,1]],"text":"Geysers created by this Graft fire {0} additional Projectile when you Warcry"},
+        {"limit":[[2,"#"]],"text":"Geysers created by this Graft fire {0} additional Projectiles when you Warcry"}
+      ]
+    },
+    {
+      "stats": ["graft_skill_xoph_molten_shell_absorb_limit"],
+      "variants": [{"limit":[[1,"#"]],"text":"Heart of Flame Buff used by this Graft can take an additional {0} Damage"}]
+    },
+    {
+      "stats": ["graft_skill_xoph_molten_shell_additional_%_armour_during_buff"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Heart of Flame Buff used by this Graft grants {0}% increased Armour"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Heart of Flame Buff used by this Graft grants {0}% reduced Armour"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_xoph_molten_shell_damage_absorbed_%"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "text": "An additional {0}% of Damage from Hits is taken from Heart of Flame Buff used by this Graft before Life or Energy Shield"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_xoph_molten_shell_shield_amount_+%_final"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Heart of Flame Buff used by this Graft can take {0}% more Damage"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Heart of Flame Buff used by this Graft can take {0}% less Damage"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_uulnetol_attack_block_chance_+_to_grant_on_reaching_low_life"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "text": "Buff granted by Tender Embrace used by this Graft grants {0:+d}% chance to Block Attack Damage"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_uulnetol_life_leech_permyriad_to_grant_on_reaching_low_life"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "special": [{"k":"divide_by_one_hundred","v":1},{"k":"reminderstring","v":"ReminderTextLifeLeech"}],
+          "text": "Buff granted by Tender Embrace used by this Graft grants {0}% of Damage Leeched as Life"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_uulnetol_life_recovery_rate_+%_final_to_grant_on_reaching_low_life"],
+      "variants": [
+        {
+          "limit": [[1,"#"]],
+          "text": "Buff granted by Tender Embrace used by this Graft grants {0}% more Life Recovery Rate"
+        },
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Buff granted by Tender Embrace used by this Graft grants {0}% less Life Recovery Rate"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_uulnetol_number_of_endurance_charges_to_grant_on_reaching_low_life"],
+      "variants": [
+        {
+          "limit": [[1,1]],
+          "text": "Buff granted by Tender Embrace used by this Graft grants {0:+d} Endurance Charge when gained"
+        },
+        {
+          "limit": [[2,"#"]],
+          "text": "Buff granted by Tender Embrace used by this Graft grants {0:+d} Endurance Charges when gained"
+        }
+      ]
+    },
+    {
+      "stats": ["item_found_rarity_+%_from_brequel_monsters"],
+      "variants": [{"limit":[["#","#"]],"text":"{0:+d}% to Item Rarity from Hiveborn Monsters"}]
+    },
+    {
+      "stats": ["graft_skill_uulnetol_hand_slam_speed_for_AOE_area_of_effect_+%_final"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft have {0}% more Area of Effect"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Skills used by this Graft have {0}% less Area of Effect"
+        }
+      ]
+    },
+    {
+      "stats": ["graft_skill_uulnetol_hand_slam_speed_for_AOE_attack_speed_+%_final"],
+      "variants": [
+        {"limit":[[1,"#"]],"text":"Skills used by this Graft have {0}% more Attack Speed"},
+        {
+          "limit": [["#",-1]],
+          "special": [{"k":"negate","v":1}],
+          "text": "Skills used by this Graft have {0}% less Attack Speed"
+        }
+      ]
+    }
+  ],
+  "index": {
+    "brequel_currency_fruit_found_chance_+%": 3,
+    "brequel_equipment_fruit_found_chance_+%": 4,
+    "brequel_graft_fruit_found_chance_+%": 5,
+    "brequel_misc_fruit_found_chance_+%": 6,
+    "brequel_resource_gained_+%": 1,
+    "brequel_unique_fruit_found_chance_+%": 7,
+    "graft_granted_maximum_base_lightning_damage": 8,
+    "graft_granted_minimum_base_lightning_damage": 8,
+    "graft_skill_all_ailment_duration_+%": 9,
+    "graft_skill_area_of_effect_+%": 10,
+    "graft_skill_attack_speed_+%": 11,
+    "graft_skill_chaining_range_+%": 12,
+    "graft_skill_chance_to_freeze_%": 13,
+    "graft_skill_chance_to_ignite_%": 14,
+    "graft_skill_chance_to_unnerve_on_hit_%": 15,
+    "graft_skill_cold_damage_%_to_add_as_chaos": 16,
+    "graft_skill_conductivity_on_hit_chance_%": 17,
+    "graft_skill_cooldown_speed_+%": 18,
+    "graft_skill_cover_in_ash_on_hit_%": 19,
+    "graft_skill_cover_in_frost_on_hit_%": 20,
+    "graft_skill_critical_strike_chance_+%": 21,
+    "graft_skill_critical_strike_multiplier_+": 22,
+    "graft_skill_crush_on_hit_chance_%": 23,
+    "graft_skill_curse_with_punishment_on_hit_%": 24,
+    "graft_skill_damage_+%": 25,
+    "graft_skill_damage_+%_vs_ignited_enemies": 26,
+    "graft_skill_damaging_ailments_deal_damage_+%_faster": 27,
+    "graft_skill_duration_+%": 28,
+    "graft_skill_esh_jolt_damage_taken_+%_to_grant": 29,
+    "graft_skill_esh_jolt_maximum_attack_damage_+%_final_to_grant": 30,
+    "graft_skill_esh_lightning_bolts_number_of_bolts": 31,
+    "graft_skill_esh_lightning_hands_number_of_hands_spawned": 32,
+    "graft_skill_fire_damage_%_to_add_as_chaos": 33,
+    "graft_skill_frostbite_on_hit_chance_%": 34,
+    "graft_skill_ignore_enemy_physical_damage_reduction_chance_%": 35,
+    "graft_skill_impale_debuff_effect_+%": 36,
+    "graft_skill_inflict_fire_exposure_on_hit_%_chance": 37,
+    "graft_skill_inflict_lightning_exposure_on_hit_%_chance": 38,
+    "graft_skill_intimidate_on_hit_chance_%": 39,
+    "graft_skill_jolt_buff_critical_strike_chance_+%_to_grant": 40,
+    "graft_skill_jolt_buff_critical_strike_multiplier_+_to_grant": 41,
+    "graft_skill_jolt_buff_maximum_buff_count": 42,
+    "graft_skill_jolt_buff_movement_velocity_+%_to_grant": 43,
+    "graft_skill_level_+": 44,
+    "graft_skill_lightning_damage_%_to_add_as_chaos": 45,
+    "graft_skill_minion_attack_speed_+%": 46,
+    "graft_skill_minion_attacks_chance_to_taunt_on_hit_%": 47,
+    "graft_skill_minion_damage_+%": 48,
+    "graft_skill_minion_maximum_life_+%": 49,
+    "graft_skill_minion_physical_damage_%_to_add_as_cold": 50,
+    "graft_skill_minions_%_chance_to_blind_on_hit": 51,
+    "graft_skill_non_damaging_ailment_effect_+%": 52,
+    "graft_skill_number_of_additional_projectiles": 53,
+    "graft_skill_projectile_damage_+%_final_if_pierced_enemy": 54,
+    "graft_skill_projectile_speed_+%": 55,
+    "graft_skill_reduce_enemy_cold_resistance_%": 56,
+    "graft_skill_reduce_enemy_fire_resistance_%": 57,
+    "graft_skill_reduce_enemy_lightning_resistance_%": 58,
+    "graft_skill_shock_as_though_dealing_damage_+%_final": 59,
+    "graft_skill_shock_chance_%": 60,
+    "graft_skill_skip_cooldown_chance_%": 61,
+    "graft_skill_spells_chance_to_hinder_on_hit_%": 62,
+    "graft_skill_stun_duration_+%": 63,
+    "graft_skill_tul_aegis_%_elemental_resistance_to_grant": 64,
+    "graft_skill_tul_aegis_additional_maximum_all_elemental_resistances_%_to_grant": 65,
+    "graft_skill_tul_aegis_aegis_shield_amount_granted_on_applying_exposure": 66,
+    "graft_skill_tul_mortar_damage_+%_final_vs_frozen_enemies": 67,
+    "graft_skill_tul_mortars_maximum_mortars_fired_per_volley": 68,
+    "graft_skill_tul_tornado_damage_+%_final": 69,
+    "graft_skill_tul_tornado_number_additional_tornados": 70,
+    "graft_skill_tul_tornado_number_of_tornados_allowed": 71,
+    "graft_skill_uulnetol_bone_spires_num_of_spires_to_create": 72,
+    "graft_skill_uulnetol_hand_slam_damage_for_cdr_damage_+%_final": 73,
+    "graft_skill_uulnetol_hand_slam_speed_for_AOE_area_of_effect_+%_final": 96,
+    "graft_skill_uulnetol_hand_slam_speed_for_AOE_attack_speed_+%_final": 97,
+    "graft_skill_uulnetol_impale_buff_additional_impales_to_grant": 74,
+    "graft_skill_uulnetol_impale_buff_attack_area_of_effect_+%_to_grant": 75,
+    "graft_skill_uulnetol_impale_buff_attack_speed_+%_to_grant": 76,
+    "graft_skill_uulnetol_impale_buff_hits_ignore_enemy_monster_physical_damage_reduction_%_chance_to_grant": 77,
+    "graft_skill_uulnetol_impale_buff_impale_effect_%_to_grant": 78,
+    "graft_skill_vulnerability_on_hit_chance_%": 79,
+    "graft_skill_xoph_ailment_buff_%_of_physical_damage_gained_as_element_to_grant": 80,
+    "graft_skill_xoph_ailment_buff_also_grants_%_elemental_resistance": 81,
+    "graft_skill_xoph_ailment_buff_also_grants_%_of_elemental_damage_added_as_chaos": 82,
+    "graft_skill_xoph_ailment_buff_also_grants_avoid_all_elemental_status_%": 83,
+    "graft_skill_xoph_flame_pillars_number_of_pillars": 84,
+    "graft_skill_xoph_geyser_explosion_number_of_geysers_to_spawn": 85,
+    "graft_skill_xoph_geyser_explosion_number_of_projectiles_to_erupt": 86,
+    "graft_skill_xoph_molten_shell_absorb_limit": 87,
+    "graft_skill_xoph_molten_shell_additional_%_armour_during_buff": 88,
+    "graft_skill_xoph_molten_shell_damage_absorbed_%": 89,
+    "graft_skill_xoph_molten_shell_shield_amount_+%_final": 90,
+    "graft_uulnetol_attack_block_chance_+_to_grant_on_reaching_low_life": 91,
+    "graft_uulnetol_life_leech_permyriad_to_grant_on_reaching_low_life": 92,
+    "graft_uulnetol_life_recovery_rate_+%_final_to_grant_on_reaching_low_life": 93,
+    "graft_uulnetol_number_of_endurance_charges_to_grant_on_reaching_low_life": 94,
+    "item_found_rarity_+%_from_brequel_monsters": 95,
+    "local_maximum_brequel_resource_+%": 2
+  },
+  "parent": "stat_descriptions"
+}
