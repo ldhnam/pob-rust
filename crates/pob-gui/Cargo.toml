@@ -16,5 +16,6 @@ directories = { workspace = true }
 eframe = { workspace = true }
 image = { workspace = true }
 pob-data = { workspace = true }
+pob-skills = { workspace = true }
 pob-tree = { workspace = true }
 sha2 = { workspace = true }

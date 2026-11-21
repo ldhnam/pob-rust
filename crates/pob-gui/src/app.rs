@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use eframe::egui;
 use pob_data::GameData;
+use pob_skills::SkillSet;
 use pob_tree::{PassiveSpec, TreeGraph};
 
 use crate::debug::DebugHooks;
@@ -60,13 +61,23 @@ pub struct Build {
     pub spec: PassiveSpec,
     pub level: u32,
     pub notes: String,
+    pub skills: SkillSet,
+    /// Index of the main socket group (upstream `mainSocketGroup`, 0-based here).
+    pub main_socket_group: usize,
 }
 
 impl Build {
     pub fn new(data: &GameData, graphs: &BTreeMap<String, TreeGraph>) -> Self {
         let tree_version = data.trees.keys().next_back().cloned().unwrap_or_default();
         let spec = graphs.get(&tree_version).map(|g| PassiveSpec::new(g, 0)).unwrap_or_default();
-        Self { tree_version, spec, level: 1, notes: String::new() }
+        Self {
+            tree_version,
+            spec,
+            level: 1,
+            notes: String::new(),
+            skills: SkillSet { id: 1, ..Default::default() },
+            main_socket_group: 0,
+        }
     }
 }
 
@@ -82,6 +93,7 @@ pub struct App {
     pub build: Build,
     tab: Tab,
     tree_view: tabs::tree::TreeView,
+    skills_tab: tabs::skills::SkillsTab,
     started: Instant,
     startup: Option<Duration>,
     debug: DebugHooks,
@@ -103,6 +115,7 @@ impl App {
             }
         }
         let tree_view = tabs::tree::TreeView::new(&data, &build.tree_version);
+        let skills_tab = tabs::skills::SkillsTab::new(&data);
         let tab =
             std::env::var("POB_GUI_TAB").ok().and_then(|t| Tab::from_name(&t)).unwrap_or(Tab::Tree);
         Self {
@@ -111,6 +124,7 @@ impl App {
             build,
             tab,
             tree_view,
+            skills_tab,
             started,
             startup: None,
             debug: DebugHooks::from_env(),
@@ -203,6 +217,25 @@ impl App {
             spec.reset_nodes(graph);
         }
         ui.separator();
+        ui.heading("Main skill");
+        let options = tabs::skills::main_skill_options(&self.data, &self.build.skills);
+        if options.is_empty() {
+            ui.weak("Add a socket group with an active gem on the Skills tab.");
+        } else {
+            let current = options
+                .iter()
+                .find(|(i, _)| *i == self.build.main_socket_group)
+                .map_or_else(|| options[0].1.clone(), |(_, n)| n.clone());
+            egui::ComboBox::from_id_salt("main_skill").selected_text(current).width(220.0).show_ui(
+                ui,
+                |ui| {
+                    for (i, name) in &options {
+                        ui.selectable_value(&mut self.build.main_socket_group, *i, name);
+                    }
+                },
+            );
+        }
+        ui.separator();
         ui.heading("Stats");
         ui.weak(
             "Stats need the calculation engine (milestone M6). Until then this panel stays empty.",
@@ -231,6 +264,7 @@ impl eframe::App for App {
                 }
             }
             Tab::Notes => tabs::padded(ui, |ui| tabs::notes::ui(ui, &mut self.build.notes)),
+            Tab::Skills => self.skills_tab.ui(ui, &mut self.build.skills),
             other => tabs::padded(ui, |ui| tabs::placeholder(ui, other)),
         });
         self.debug.frame(ui.ctx());

@@ -1,3 +1,125 @@
-//! Gem and skill instances, socket groups, support matching.
-//!
-//! Placeholder crate. See `docs/02-architecture.md` for its planned responsibilities.
+//! Gems and socket groups: the skill setup of a build (upstream `SkillsTab`; fields mirror the
+//! `<Skill>` / `<Gem>` elements of PoB build XML).
+
+/// Item slots a socket group can be in (upstream slot names; empty = not in an item).
+pub const SLOTS: &[&str] = &[
+    "",
+    "Weapon 1",
+    "Weapon 2",
+    "Helmet",
+    "Body Armour",
+    "Gloves",
+    "Boots",
+    "Amulet",
+    "Ring 1",
+    "Ring 2",
+    "Belt",
+    "Weapon 1 Swap",
+    "Weapon 2 Swap",
+];
+
+/// One gem in a socket group.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GemInstance {
+    /// Gem id (metadata path), e.g. `Metadata/Items/Gems/SkillGemFireball`.
+    pub gem_id: String,
+    /// Granted effect id, e.g. `Fireball`.
+    pub skill_id: String,
+    /// Display name as written in the build (`nameSpec`).
+    pub name_spec: String,
+    pub level: u32,
+    pub quality: u32,
+    /// Quality type (`Default` for regular quality).
+    pub quality_id: String,
+    pub enabled: bool,
+    /// Whether the gem's first/second granted effect is enabled (Vaal gems have two).
+    pub enable_global1: bool,
+    pub enable_global2: bool,
+    /// Number of copies (e.g. for minion counts); upstream defaults to 1.
+    pub count: u32,
+}
+
+impl GemInstance {
+    pub fn new(gem_id: &str, skill_id: &str, name: &str, level: u32) -> Self {
+        Self {
+            gem_id: gem_id.to_string(),
+            skill_id: skill_id.to_string(),
+            name_spec: name.to_string(),
+            level,
+            quality: 0,
+            quality_id: "Default".into(),
+            enabled: true,
+            enable_global1: true,
+            enable_global2: true,
+            count: 1,
+        }
+    }
+}
+
+/// A socket group (upstream `<Skill>`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SocketGroup {
+    pub label: String,
+    /// One of [`SLOTS`].
+    pub slot: String,
+    pub enabled: bool,
+    pub include_in_full_dps: bool,
+    pub gems: Vec<GemInstance>,
+    /// 1-based index of the main active skill within the group (upstream `mainActiveSkill`).
+    pub main_active_skill: usize,
+}
+
+impl Default for SocketGroup {
+    fn default() -> Self {
+        Self {
+            label: String::new(),
+            slot: String::new(),
+            enabled: true,
+            include_in_full_dps: false,
+            gems: Vec::new(),
+            main_active_skill: 1,
+        }
+    }
+}
+
+impl SocketGroup {
+    /// Display name: the label, else the gem names joined with " + ", else "<No gems>".
+    pub fn display_name(&self) -> String {
+        if !self.label.trim().is_empty() {
+            return self.label.clone();
+        }
+        if self.gems.is_empty() {
+            return "<No gems>".into();
+        }
+        self.gems.iter().map(|g| g.name_spec.as_str()).collect::<Vec<_>>().join(" + ")
+    }
+}
+
+/// A set of socket groups (upstream `<SkillSet>`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SkillSet {
+    pub id: u32,
+    pub title: String,
+    pub groups: Vec<SocketGroup>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn display_names() {
+        let mut g = SocketGroup::default();
+        assert_eq!(g.display_name(), "<No gems>");
+        g.gems.push(GemInstance::new(
+            "Metadata/Items/Gems/SkillGemFireball",
+            "Fireball",
+            "Fireball",
+            20,
+        ));
+        g.gems.push(GemInstance::new("x", "SupportAddedFireDamage", "Added Fire Damage", 20));
+        assert_eq!(g.display_name(), "Fireball + Added Fire Damage");
+        g.label = "Main".into();
+        assert_eq!(g.display_name(), "Main");
+    }
+}
