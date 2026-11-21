@@ -85,7 +85,7 @@ impl TreeView {
     }
 
     /// Toolbar above the tree: search and copy tree link.
-    fn toolbar(&mut self, ui: &mut egui::Ui, graph: &TreeGraph, spec: &PassiveSpec) {
+    fn toolbar(&mut self, ui: &mut egui::Ui, graph: &TreeGraph, spec: &mut PassiveSpec) {
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.search)
@@ -93,6 +93,9 @@ impl TreeView {
                     .desired_width(220.0),
             );
             ui.separator();
+            if ui.button("Reset Tree").clicked() {
+                spec.reset_nodes(graph);
+            }
             if ui.button("Copy tree link").clicked() {
                 let url = format!(
                     "https://www.pathofexile.com/passive-skill-tree/{}",

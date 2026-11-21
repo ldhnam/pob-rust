@@ -113,6 +113,22 @@ skills, items, build files). The stats sidebar and Calcs tab are placeholders un
   - Done when: link parsing is unit tested, and a real pobb.in and a real poe.ninja link import into the app.
   - Note: Implemented (2026-11-22): `pob-import` (link parsing with upstream's URL rules incl. `pob://` links; downloads limited to https://pobb.in and https://poe.ninja, every redirect re-checked, 20 s timeout, 4 MB cap, User-Agent `pob-rust/<version>`); Import/Export box takes a code or a link, downloads off the UI thread; the web build says links aren't supported there yet. Live: 3 public pobb.in builds import correctly (CLI example and in the GUI). poe.ninja: endpoints verified (raw URL answers 404 for unknown ids, share links redirect `/pob/<id>` to `/poe1/pob/<id>`), but no public poe.ninja PoB link was found to test end to end; check off once one imports. Also exported tree 3.28 (the pobb.in builds use it) and found quirk Q8.
 
+## M9b · Upstream-style UI (requested 2026-11-22)
+
+Rebuild the GUI to look and lay out like upstream PoB, using upstream's own layout code as the spec
+(control positions/sizes in `Build.lua` and the `*Tab.lua` files, colours in the `*Control.lua` files).
+Upstream's GUI only runs on Windows, so each task is checked against that code plus a screenshot.
+
+- [x] **T9.10** Upstream widget style: colours and borders of upstream's Button/DropDown/Edit/CheckBox controls (1 px border: grey 0.5, white on hover/selected; black fill, 0.33 hovered), square corners, 20 px controls, Vera-style font (DejaVu Sans, a free superset of upstream's Bitstream Vera Sans).
+  - Done when: widgets use upstream's colours and sizes; fonts are bundled (work on web too).
+- [x] **T9.11** Build screen frame per `Build.lua`: 28 px top bar (grey 0.2, 4 px light rule, centre divider) with Back / Save / Save As / build name on the left and points, level (Auto/Manual + Level), class, ascendancy, bloodline on the right; 300 px sidebar (grey 0.1) with upstream's mode buttons (Import/Export Build, Notes, Configuration / Tree, Skills, Items, Calcs / Party, Compare), "Main Skill:" dropdowns and the stat box area.
+  - Done when: positions and sizes follow `Build.lua`; every existing feature is still reachable.
+- [ ] **T9.12** Tree tab per `TreeTab.lua`: bottom control bar (tree selector, Reset Tree, Version, Search, Find Timeless Jewel, Show Node Power); controls that need missing features are shown disabled.
+  - Done when: layout follows `TreeTab.lua`; search, reset and tree link export still work.
+- [ ] **T9.13** Skills tab per `SkillsTab.lua`.
+- [ ] **T9.14** Items tab per `ItemsTab.lua`.
+- [ ] **T9.15** Import/Export, Notes and Configuration tabs per `ImportTab.lua`, `NotesTab.lua`, `ConfigTab.lua`.
+
 ## M2 · Mod system
 
 - [ ] **T2.1** `pob-types`: interned `ModName`/`StatKey`/`Var`, ids, `ModType`.

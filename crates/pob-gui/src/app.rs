@@ -5,7 +5,7 @@ use web_time::{Duration, Instant};
 
 use std::collections::BTreeMap;
 
-use eframe::egui;
+use eframe::egui::{self, Color32, Rect};
 use pob_build::{BuildData, BuildFile, TreeSpecData};
 use pob_data::GameData;
 use pob_skills::SkillSet;
@@ -122,6 +122,13 @@ pub struct App {
     /// A build link being downloaded in the background: (site label, result channel).
     #[cfg(not(target_arch = "wasm32"))]
     download: Option<(&'static str, std::sync::mpsc::Receiver<Result<String, String>>)>,
+    /// Upstream `buildName`: the file name, or "Unnamed build".
+    build_name: String,
+    /// Where Save writes (the opened or last saved file).
+    save_path: Option<String>,
+    /// Level box text and upstream's Auto/Manual level mode.
+    level_text: String,
+    level_auto: bool,
     started: Instant,
     startup: Option<Duration>,
     debug: DebugHooks,
@@ -135,6 +142,7 @@ impl App {
         open_path: Option<String>,
     ) -> Self {
         cc.egui_ctx.set_theme(egui::Theme::Dark);
+        crate::ui::style::install(&cc.egui_ctx);
         let graphs: BTreeMap<String, TreeGraph> =
             data.trees.iter().map(|(v, t)| (v.clone(), TreeGraph::from_raw(t))).collect();
         let mut build = Build::new(&data, &graphs);
@@ -164,6 +172,10 @@ impl App {
             file: BuildFile::new_empty(),
             #[cfg(not(target_arch = "wasm32"))]
             download: None,
+            build_name: "Unnamed build".into(),
+            save_path: None,
+            level_text: String::new(),
+            level_auto: false,
             started,
             startup: None,
             debug: DebugHooks::from_env(),
@@ -254,6 +266,14 @@ impl App {
         }
     }
 
+    /// Remembers the build's file: Save writes there and the name shows in the top bar.
+    fn set_file_path(&mut self, path: &str) {
+        self.save_path = Some(path.to_string());
+        self.build_name = std::path::Path::new(path)
+            .file_stem()
+            .map_or_else(|| path.to_string(), |s| s.to_string_lossy().into_owned());
+    }
+
     fn open_file(&mut self, path: &str) {
         let result = std::fs::read_to_string(path)
             .map_err(|e| e.to_string())
@@ -265,6 +285,7 @@ impl App {
                 let tab = Tab::from_view_mode(&data.view_mode);
                 self.load_build(file, data);
                 self.tab = tab;
+                self.set_file_path(path);
             }
             Err(e) => {
                 self.import_export.message = Some((format!("Couldn't open {path}: {e}"), true))
@@ -280,7 +301,10 @@ impl App {
                 let data = self.build_data();
                 let xml = self.file.to_xml(&data, &self.data);
                 self.import_export.message = Some(match std::fs::write(&path, xml) {
-                    Ok(()) => (format!("Saved {path}"), false),
+                    Ok(()) => {
+                        self.set_file_path(&path);
+                        (format!("Saved {path}"), false)
+                    }
                     Err(e) => (format!("Couldn't save {path}: {e}"), true),
                 });
             }
@@ -331,6 +355,8 @@ impl App {
             Ok((file, data)) => {
                 self.import_export.message = Some((success.to_string(), false));
                 self.load_build(file, data);
+                self.build_name = "Unnamed build".into();
+                self.save_path = None;
                 // Like upstream (ImportTab.lua): after an import, show the tree.
                 self.tab = Tab::Tree;
             }
@@ -365,120 +391,290 @@ impl App {
         }
     }
 
-    fn top_bar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            for tab in Tab::ALL {
-                ui.selectable_value(&mut self.tab, tab, tab.label());
+    /// Saves to the build's file, or asks for a path on the Import/Export tab.
+    fn save(&mut self, ctx: &egui::Context) {
+        match self.save_path.clone() {
+            Some(path) => {
+                self.handle_import_export(tabs::import_export::Action::SaveFile(path), ctx)
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if let Some(t) = self.startup {
-                    ui.weak(format!(
-                        "data {} · started in {} ms",
-                        self.data.manifest.upstream.tag,
-                        t.as_millis()
-                    ));
-                }
-            });
-        });
+            None => self.save_as(),
+        }
     }
 
-    fn sidebar(&mut self, ui: &mut egui::Ui) {
-        let (Some(tree), Some(graph)) = (
+    fn save_as(&mut self) {
+        self.tab = Tab::ImportExport;
+        self.import_export.message =
+            Some(("Enter a file path and press Save to save the build.".into(), false));
+    }
+
+    /// The top bar (upstream `Build.lua` "Controls: top bar"). Returns the y where the
+    /// sidebar's controls start (upstream moves the build name below the bar on narrow windows).
+    fn top_bar(&mut self, ui: &mut egui::Ui, screen: Rect) -> f32 {
+        use crate::ui::widgets as w;
+        let o = screen.min;
+        let at = |x: f32, y: f32, width: f32, height: f32| {
+            Rect::from_min_size(o + egui::vec2(x, y), egui::vec2(width, height))
+        };
+        let ctx = ui.ctx().clone();
+
+        // Left side.
+        w::button(ui, at(4.0, 4.0, 60.0, 20.0), "<< Back", false, false)
+            .on_disabled_hover_text("The build list isn't available yet.");
+        if w::button(ui, at(72.0, 4.0, 50.0, 20.0), "Save", true, false).clicked() {
+            self.save(&ctx);
+        }
+        if w::button(ui, at(130.0, 4.0, 70.0, 20.0), "Save As", true, false).clicked() {
+            self.save_as();
+        }
+
+        // Right side, anchored at the centre line.
+        let anchor = screen.width() / 2.0 + 6.0;
+        let narrow = anchor < 800.0;
+        let (tree, graph) = (
             self.data.trees.get(&self.build.tree_version),
             self.graphs.get(&self.build.tree_version),
-        ) else {
-            return;
-        };
-        let spec = &mut self.build.spec;
-        ui.heading("Character");
-        egui::Grid::new("character").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
-            ui.label("Class");
-            let mut class = spec.class_id as usize;
-            let class_name = tree.classes.get(class).map_or("?", |c| c.name.as_str());
-            egui::ComboBox::from_id_salt("class").selected_text(class_name).show_ui(ui, |ui| {
-                for (i, c) in tree.classes.iter().enumerate() {
-                    ui.selectable_value(&mut class, i, &c.name);
-                }
-            });
-            if class != spec.class_id as usize {
-                spec.select_class(graph, class as u8);
-            }
-            ui.end_row();
-
-            ui.label("Ascendancy");
-            let ascendancies =
-                tree.classes.get(class).map(|c| c.ascendancies.as_slice()).unwrap_or(&[]);
-            let mut ascend = spec.ascend_id as usize;
-            let asc_name = ascend
-                .checked_sub(1)
-                .and_then(|i| ascendancies.get(i))
-                .map_or("None", |a| a.name.as_str());
-            egui::ComboBox::from_id_salt("ascendancy").selected_text(asc_name).show_ui(ui, |ui| {
-                ui.selectable_value(&mut ascend, 0, "None");
-                for (i, a) in ascendancies.iter().enumerate() {
-                    ui.selectable_value(&mut ascend, i + 1, &a.name);
-                }
-            });
-            if ascend != spec.ascend_id as usize {
-                spec.select_ascend(graph, ascend as u8);
-            }
-            ui.end_row();
-
-            ui.label("Level");
-            ui.add(egui::DragValue::new(&mut self.build.level).range(1..=100));
-            ui.end_row();
-
-            let (used, asc_used) = spec.count_alloc(graph);
-            let available = available_points(self.build.level);
-            ui.label("Points");
-            let text = format!("{used} / {available}");
-            if used > available {
-                ui.colored_label(egui::Color32::from_rgb(0xff, 0x70, 0x60), text);
-            } else {
-                ui.label(text);
-            }
-            ui.end_row();
-
-            ui.label("Ascendancy points");
-            ui.label(format!("{asc_used} / {}", tree.points.ascendancy_points));
-            ui.end_row();
-
-            ui.label("Tree");
-            ui.label(self.build.tree_version.replace('_', "."));
-            ui.end_row();
-        });
-        if ui.button("Reset tree").clicked() {
-            spec.reset_nodes(graph);
-        }
-        ui.separator();
-        ui.heading("Main skill");
-        let options = tabs::skills::main_skill_options(&self.data, &self.build.skills);
-        if options.is_empty() {
-            ui.weak("Add a socket group with an active gem on the Skills tab.");
-        } else {
-            let current = options
-                .iter()
-                .find(|(i, _)| *i == self.build.main_socket_group)
-                .map_or_else(|| options[0].1.clone(), |(_, n)| n.clone());
-            egui::ComboBox::from_id_salt("main_skill").selected_text(current).width(220.0).show_ui(
-                ui,
-                |ui| {
-                    for (i, name) in &options {
-                        ui.selectable_value(&mut self.build.main_socket_group, *i, name);
-                    }
-                },
-            );
-        }
-        ui.separator();
-        ui.heading("Stats");
-        ui.weak(
-            "Stats need the calculation engine (milestone M6). Until then this panel stays empty.",
         );
+        let (used, asc_used) = graph.map_or((0, 0), |g| self.build.spec.count_alloc(g));
+        let used_max = available_points(self.build.level);
+        let asc_max = tree.map_or(8, |t| t.points.ascendancy_points);
+        let mono = egui::FontId::monospace(crate::ui::style::TEXT_SIZE);
+        let points_text = format!("{used:3} / {used_max:3}   {asc_used} / {asc_max}");
+        let pd_width = w::text_width(ui, &points_text, mono.clone()) + 8.0;
+        let pd_x = anchor - (23.0 + pd_width + 50.0 + 106.0);
+        let pd = at(pd_x, 4.0, pd_width + 2.0, 20.0);
+        w::frame_box(ui, pd, Color32::WHITE, Color32::BLACK);
+        let ok = |over: bool| if over { crate::ui::style::NEGATIVE } else { Color32::WHITE };
+        let mut job = egui::text::LayoutJob::default();
+        let fmt = |c| egui::TextFormat::simple(mono.clone(), c);
+        job.append(&format!("{used:3} / {used_max:3}   "), 0.0, fmt(ok(used > used_max)));
+        job.append(&format!("{asc_used} / {asc_max}"), 0.0, fmt(ok(asc_used > asc_max)));
+        let galley = ui.painter().layout_job(job);
+        ui.painter().galley(
+            egui::pos2(pd.left() + 4.0, pd.center().y - galley.size().y / 2.0),
+            galley,
+            Color32::WHITE,
+        );
+        let required = (used + 1).saturating_sub(22).clamp(1, 100);
+        ui.interact(pd, ui.scope_id().with("points"), egui::Sense::hover()).on_hover_text(format!(
+            "Required Level: {required}\nPassive points: {used} used of {used_max}\nAscendancy points: {asc_used} used of {asc_max}"
+        ));
+        let auto_x = pd.left() + pd_width + 7.0;
+        let auto_label = if self.level_auto { "Auto" } else { "Manual" };
+        if w::button(ui, at(auto_x, 4.0, 50.0, 20.0), auto_label, true, false)
+            .on_hover_text("Auto: set the character level from the passive points used.")
+            .clicked()
+        {
+            self.level_auto = !self.level_auto;
+        }
+        if self.level_auto {
+            self.build.level = required;
+        }
+        let level_rect = at(auto_x + 55.0, 4.0, 106.0, 20.0);
+        let resp = w::edit(ui, level_rect, "level", "Level", &mut self.level_text, "");
+        if resp.changed() {
+            self.level_text.retain(|c| c.is_ascii_digit());
+            self.level_text.truncate(3);
+            if let Ok(level) = self.level_text.parse::<u32>() {
+                self.build.level = level.clamp(1, 100);
+                self.level_auto = false;
+            }
+        }
+        if !resp.has_focus() {
+            self.level_text = self.build.level.to_string();
+        }
+
+        // Class, ascendancy, bloodline and loadout drop-downs.
+        let mut x = level_rect.right() + 10.0;
+        if let (Some(tree), Some(graph)) = (tree, graph) {
+            let spec = &mut self.build.spec;
+            let classes: Vec<&str> = tree.classes.iter().map(|c| c.name.as_str()).collect();
+            if let Some(i) = w::dropdown(
+                ui,
+                at(x, 4.0, 85.0, 20.0),
+                "class",
+                &classes,
+                Some(spec.class_id as usize),
+                true,
+            ) && i != spec.class_id as usize
+            {
+                spec.select_class(graph, i as u8);
+            }
+            x += 85.0 + 4.0;
+            let ascendancies = tree
+                .classes
+                .get(spec.class_id as usize)
+                .map(|c| c.ascendancies.as_slice())
+                .unwrap_or(&[]);
+            let names: Vec<&str> = std::iter::once("None")
+                .chain(ascendancies.iter().map(|a| a.name.as_str()))
+                .collect();
+            if let Some(i) = w::dropdown(
+                ui,
+                at(x, 4.0, 120.0, 20.0),
+                "ascend",
+                &names,
+                Some(spec.ascend_id as usize),
+                true,
+            ) && i != spec.ascend_id as usize
+            {
+                spec.select_ascend(graph, i as u8);
+            }
+            x += 120.0 + 4.0;
+            let names: Vec<&str> = std::iter::once("None")
+                .chain(tree.alternate_ascendancies.iter().map(|a| a.name.as_str()))
+                .collect();
+            if let Some(i) = w::dropdown(
+                ui,
+                at(x, 4.0, 160.0, 20.0),
+                "secondary_ascend",
+                &names,
+                Some(spec.secondary_ascend_id as usize),
+                !tree.alternate_ascendancies.is_empty(),
+            ) && i != spec.secondary_ascend_id as usize
+            {
+                spec.select_secondary_ascend(graph, i as u8);
+            }
+            x += 160.0 + 4.0;
+        }
+        w::dropdown(ui, at(x, 4.0, 190.0, 20.0), "loadouts", &["No Loadouts"], Some(0), false);
+
+        // Build name: in the top bar, or below it on narrow windows (upstream `buildNameConditional`).
+        let font = egui::FontId::proportional(crate::ui::style::TEXT_SIZE);
+        let label = "Current build:  ";
+        let label_w = w::text_width(ui, label, font.clone());
+        let name_w = w::text_width(ui, &self.build_name, font.clone());
+        let limit = if narrow { 203.0 } else { (pd.left() - 208.0 - label_w - 16.0).max(40.0) };
+        let str_w = name_w.min(limit);
+        let (bx, by) = if narrow { (4.0, 36.0) } else { (208.0, 4.0) };
+        let name_box = at(bx + label_w - 3.0, by, str_w + 6.0, 20.0);
+        w::frame_box(ui, name_box, crate::ui::style::BORDER, Color32::BLACK);
+        let text_clip =
+            Rect::from_min_max(o + egui::vec2(bx, by), name_box.max - egui::vec2(2.0, 0.0));
+        ui.painter().with_clip_rect(text_clip).text(
+            o + egui::vec2(bx, by + 10.0),
+            egui::Align2::LEFT_CENTER,
+            format!("{label}{}", self.build_name),
+            font,
+            Color32::WHITE,
+        );
+        let hover = match &self.save_path {
+            Some(path) => Some(path.clone()),
+            None if name_w > limit => Some(self.build_name.clone()),
+            None => None,
+        };
+        if let Some(text) = hover {
+            ui.interact(name_box, ui.scope_id().with("build_name"), egui::Sense::hover())
+                .on_hover_text(text);
+        }
+        if narrow { 60.0 } else { 36.0 }
+    }
+
+    /// The sidebar (upstream `Build.lua` "Controls: Side bar").
+    fn sidebar(&mut self, ui: &mut egui::Ui, screen: Rect, top: f32) {
+        use crate::ui::widgets as w;
+        let o = screen.min + egui::vec2(4.0, top);
+        let at = |x: f32, y: f32, width: f32, height: f32| {
+            Rect::from_min_size(o + egui::vec2(x, y), egui::vec2(width, height))
+        };
+        let modes: [(Tab, &str, Rect); 7] = [
+            (Tab::ImportExport, "Import/Export Build", at(0.0, 0.0, 134.0, 20.0)),
+            (Tab::Notes, "Notes", at(138.0, 0.0, 58.0, 20.0)),
+            (Tab::Config, "Configuration", at(200.0, 0.0, 100.0, 20.0)),
+            (Tab::Tree, "Tree", at(0.0, 26.0, 72.0, 20.0)),
+            (Tab::Skills, "Skills", at(76.0, 26.0, 72.0, 20.0)),
+            (Tab::Items, "Items", at(152.0, 26.0, 72.0, 20.0)),
+            (Tab::Calcs, "Calcs", at(228.0, 26.0, 72.0, 20.0)),
+        ];
+        for (tab, label, rect) in modes {
+            if w::button(ui, rect, label, true, self.tab == tab).clicked() {
+                self.tab = tab;
+            }
+        }
+        w::button(ui, at(0.0, 52.0, 72.0, 20.0), "Party", false, false)
+            .on_disabled_hover_text("Party play isn't available yet.");
+        w::button(ui, at(76.0, 52.0, 72.0, 20.0), "Compare", false, false)
+            .on_disabled_hover_text("Build comparison isn't available yet.");
+
+        w::label(ui, o + egui::vec2(0.0, 80.0), "^7Main Skill:", crate::ui::style::TEXT_SIZE);
+        let options = tabs::skills::main_skill_options(&self.data, &self.build.skills);
+        let names: Vec<&str> = options.iter().map(|(_, n)| n.as_str()).collect();
+        let selected = options.iter().position(|(i, _)| *i == self.build.main_socket_group);
+        let group_rect = at(0.0, 98.0, 300.0, 18.0);
+        if options.is_empty() {
+            w::dropdown(
+                ui,
+                group_rect,
+                "main_socket_group",
+                &["<No skills added yet>"],
+                Some(0),
+                false,
+            );
+        } else if let Some(i) = w::dropdown(
+            ui,
+            group_rect,
+            "main_socket_group",
+            &names,
+            Some(selected.unwrap_or(0)),
+            true,
+        ) {
+            self.build.main_socket_group = options[i].0;
+        }
+        // The group's active skills (upstream `mainSkill`).
+        let group_index = options
+            .iter()
+            .find(|(i, _)| *i == self.build.main_socket_group)
+            .or(options.first())
+            .map(|(i, _)| *i);
+        let skill_rect = at(0.0, 118.0, 300.0, 18.0);
+        let data = &self.data;
+        match group_index.and_then(|i| self.build.skills.groups.get_mut(i)) {
+            Some(group) => {
+                let active: Vec<String> = group
+                    .gems
+                    .iter()
+                    .filter(|g| {
+                        g.enabled
+                            && !data
+                                .skills
+                                .get(&g.skill_id)
+                                .and_then(|s| s.support)
+                                .unwrap_or(false)
+                    })
+                    .map(|g| g.display_name().to_string())
+                    .collect();
+                let current =
+                    group.main_active_skill.saturating_sub(1).min(active.len().saturating_sub(1));
+                if let Some(i) = w::dropdown(
+                    ui,
+                    skill_rect,
+                    "main_skill",
+                    &active,
+                    Some(current),
+                    active.len() > 1,
+                ) {
+                    group.main_active_skill = i + 1;
+                }
+            }
+            None => {
+                w::dropdown::<&str>(ui, skill_rect, "main_skill", &[], None, false);
+            }
+        }
+
+        // Stat box (upstream `statBox`): needs the calculation engine (milestone M6).
+        let stats = at(0.0, 142.0, 300.0, 0.0);
+        let mut y = stats.top();
+        for line in
+            ["^8Stats need the calculation engine,", "^8which isn't written yet (milestone M6)."]
+        {
+            w::label(ui, egui::pos2(stats.left(), y), line, crate::ui::style::TEXT_SIZE);
+            y += 18.0;
+        }
     }
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        use crate::ui::style;
         if self.startup.is_none() {
             let t = self.started.elapsed();
             self.startup = Some(t);
@@ -488,12 +684,69 @@ impl eframe::App for App {
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_download(ui.ctx());
-        egui::Panel::top("tabs").show(ui, |ui| self.top_bar(ui));
-        egui::Panel::left("sidebar")
-            .resizable(true)
-            .default_size(260.0)
-            .show(ui, |ui| self.sidebar(ui));
-        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| match self.tab {
+
+        // Layout from upstream `buildMode:OnFrame`: tab contents right of a 312 px sidebar and
+        // below a 32 px top bar; bars are drawn over the contents.
+        let screen = ui.max_rect();
+        let side = style::SIDE_BAR_WIDTH;
+        let bar = style::TOP_BAR_HEIGHT + style::RULE_WIDTH;
+        let content = Rect::from_min_max(screen.min + egui::vec2(side, bar), screen.max);
+        ui.painter().rect_filled(screen, 0.0, style::MAIN);
+        let mut content_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(content)
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        content_ui.set_clip_rect(content);
+        self.tab_contents(&mut content_ui);
+
+        let p = ui.painter();
+        p.rect_filled(
+            Rect::from_min_size(screen.min, egui::vec2(screen.width(), style::TOP_BAR_HEIGHT)),
+            0.0,
+            style::TOP_BAR,
+        );
+        p.rect_filled(
+            Rect::from_min_size(
+                screen.min + egui::vec2(0.0, style::TOP_BAR_HEIGHT),
+                egui::vec2(screen.width(), style::RULE_WIDTH),
+            ),
+            0.0,
+            style::RULE,
+        );
+        p.rect_filled(
+            Rect::from_min_size(
+                screen.min + egui::vec2(screen.width() / 2.0 - 2.0, 0.0),
+                egui::vec2(style::RULE_WIDTH, style::TOP_BAR_HEIGHT),
+            ),
+            0.0,
+            style::RULE,
+        );
+        p.rect_filled(
+            Rect::from_min_max(
+                screen.min + egui::vec2(0.0, bar),
+                egui::pos2(screen.min.x + side - style::RULE_WIDTH, screen.max.y),
+            ),
+            0.0,
+            style::SIDE_BAR,
+        );
+        p.rect_filled(
+            Rect::from_min_max(
+                screen.min + egui::vec2(side - style::RULE_WIDTH, bar),
+                egui::pos2(screen.min.x + side, screen.max.y),
+            ),
+            0.0,
+            style::RULE,
+        );
+        let top = self.top_bar(ui, screen);
+        self.sidebar(ui, screen, top);
+        self.debug.frame(ui.ctx());
+    }
+}
+
+impl App {
+    fn tab_contents(&mut self, ui: &mut egui::Ui) {
+        match self.tab {
             Tab::Tree => {
                 if let Some(graph) = self.graphs.get(&self.build.tree_version) {
                     self.tree_view.ui(ui, &self.build.tree_version, graph, &mut self.build.spec);
@@ -509,7 +762,6 @@ impl eframe::App for App {
                 }
             }
             other => tabs::padded(ui, |ui| tabs::placeholder(ui, other)),
-        });
-        self.debug.frame(ui.ctx());
+        }
     }
 }
