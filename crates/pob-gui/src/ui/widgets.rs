@@ -121,13 +121,18 @@ pub fn dropdown_with<R>(
     down_arrow(ui, pos2(rect.right() - h / 2.0, rect.center().y), h / 2.0, colour);
     let text_rect =
         Rect::from_min_max(rect.min + vec2(3.0, 0.0), pos2(rect.right() - h, rect.bottom()));
-    ui.painter().with_clip_rect(text_rect).text(
-        pos2(text_rect.left(), rect.center().y),
-        Align2::LEFT_CENTER,
-        text,
-        font_for(h),
-        text_colour(enabled),
-    );
+    if enabled {
+        coded_text(ui, pos2(text_rect.left(), rect.center().y), text, font_for(h).size, text_rect);
+    } else {
+        let plain: String = crate::text::parse(text).into_iter().map(|(_, run)| run).collect();
+        ui.painter().with_clip_rect(text_rect).text(
+            pos2(text_rect.left(), rect.center().y),
+            Align2::LEFT_CENTER,
+            plain,
+            font_for(h),
+            BORDER_OFF,
+        );
+    }
     if !enabled {
         return None;
     }
@@ -318,5 +323,76 @@ pub fn coded_text(ui: &Ui, pos: egui::Pos2, text: &str, size: f32, clip: Rect) {
         let size = g.size();
         painter.galley(pos2(x, pos.y - size.y / 2.0), g, colour);
         x += size.x;
+    }
+}
+
+/// What happened in a [`list`] this frame.
+pub struct ListResult {
+    pub response: Response,
+    pub hovered: Option<usize>,
+    pub clicked: Option<usize>,
+    pub double_clicked: Option<usize>,
+    pub secondary_clicked: Option<usize>,
+}
+
+/// A scrolling list (upstream `ListControl`): 1 px border, `row_h` rows of colour-coded text,
+/// selected and hovered rows highlighted, scrolled by whole rows with the mouse wheel.
+pub fn list(
+    ui: &mut Ui,
+    rect: Rect,
+    id_salt: &str,
+    len: usize,
+    row_h: f32,
+    selected: Option<usize>,
+    row_text: impl Fn(usize) -> String,
+) -> ListResult {
+    let id = egui::Id::unique(("list", id_salt));
+    frame_box(ui, rect, BORDER, Color32::BLACK);
+    let response = ui.interact(rect, id, Sense::click());
+    let inner = rect.shrink(2.0);
+    let visible = (inner.height() / row_h).floor().max(1.0) as usize;
+    let (mut scroll, mut scroll_px) =
+        ui.data(|d| d.get_temp::<(usize, f32)>(id)).unwrap_or((0, 0.0));
+    if response.hovered() {
+        scroll_px -= ui.input(|i| i.smooth_scroll_delta.y);
+        let rows = (scroll_px / row_h) as isize;
+        scroll_px -= rows as f32 * row_h;
+        scroll = scroll.saturating_add_signed(rows);
+    }
+    scroll = scroll.min(len.saturating_sub(visible));
+    ui.data_mut(|d| d.insert_temp(id, (scroll, scroll_px)));
+    let scrollbar = len > visible;
+    let text_w = inner.width() - if scrollbar { 14.0 } else { 0.0 };
+    let hovered = response
+        .hover_pos()
+        .filter(|p| p.x < inner.left() + text_w)
+        .map(|p| ((p.y - inner.top()) / row_h).max(0.0) as usize + scroll)
+        .filter(|i| *i < len);
+    for i in scroll..len.min(scroll + visible) {
+        let row = Rect::from_min_size(
+            pos2(inner.left(), inner.top() + (i - scroll) as f32 * row_h),
+            vec2(text_w, row_h),
+        );
+        list_row(ui, row, Some(i) == selected, Some(i) == hovered);
+        coded_text(ui, pos2(row.left() + 2.0, row.center().y), &row_text(i), row_h - 3.0, row);
+    }
+    if scrollbar {
+        let track = Rect::from_min_max(pos2(inner.right() - 12.0, inner.top()), inner.max);
+        frame_box(ui, track, BORDER, Color32::BLACK);
+        let h = (track.height() * visible as f32 / len as f32).max(12.0);
+        let top = track.top() + (track.height() - h) * scroll as f32 / (len - visible) as f32;
+        ui.painter().rect_filled(
+            Rect::from_min_size(pos2(track.left() + 2.0, top), vec2(track.width() - 4.0, h))
+                .shrink2(vec2(0.0, 1.0)),
+            0.0,
+            BORDER,
+        );
+    }
+    ListResult {
+        hovered,
+        clicked: hovered.filter(|_| response.clicked()),
+        double_clicked: hovered.filter(|_| response.double_clicked()),
+        secondary_clicked: hovered.filter(|_| response.secondary_clicked()),
+        response,
     }
 }

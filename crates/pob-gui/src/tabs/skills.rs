@@ -23,9 +23,6 @@ pub struct SkillsTab {
     choices: Vec<GemChoice>,
     /// Selected socket group (upstream `displayGroup`).
     selected: usize,
-    /// Socket group list scroll offset, in rows.
-    list_scroll: usize,
-    list_scroll_px: f32,
     /// Gem name being typed into a gem slot: (slot index, text) (upstream `GemSelectControl`).
     gem_edit: Option<(usize, String)>,
     /// Upstream gem options.
@@ -69,8 +66,6 @@ impl SkillsTab {
         Self {
             choices,
             selected: 0,
-            list_scroll: 0,
-            list_scroll_px: 0.0,
             gem_edit: None,
             default_level: 0,
             default_quality: 0,
@@ -248,54 +243,26 @@ impl SkillsTab {
             self.gem_edit = None;
         }
 
-        w::frame_box(ui, rect, style::BORDER, Color32::BLACK);
-        let resp = ui.interact(rect, ui.scope_id().with("group_list"), Sense::click());
-        let row_h = 16.0;
-        let visible = ((rect.height() - 4.0) / row_h) as usize;
-        if resp.hovered() {
-            // Whole rows, like upstream's list scrolling.
-            self.list_scroll_px -= ui.input(|i| i.smooth_scroll_delta.y);
-            let rows = (self.list_scroll_px / row_h) as isize;
-            self.list_scroll_px -= rows as f32 * row_h;
-            self.list_scroll = self.list_scroll.saturating_add_signed(rows);
-        }
-        self.list_scroll = self.list_scroll.min(skills.groups.len().saturating_sub(visible));
-        let inner = rect.shrink(2.0);
-        let hover_row = resp
-            .hover_pos()
-            .map(|p| ((p.y - inner.top()) / row_h) as usize + self.list_scroll)
-            .filter(|i| *i < skills.groups.len());
-        if let Some(i) = hover_row {
-            let ctrl = ui.input(|inp| inp.modifiers.command);
-            if resp.clicked() {
-                if ctrl {
-                    skills.groups[i].enabled = !skills.groups[i].enabled;
-                } else {
-                    self.selected = i;
-                    self.gem_edit = None;
-                }
-            }
-            if resp.secondary_clicked() {
-                if ctrl {
-                    skills.groups[i].include_in_full_dps = !skills.groups[i].include_in_full_dps;
-                } else {
-                    *main = i;
-                }
+        let rows: Vec<String> =
+            skills.groups.iter().enumerate().map(|(i, g)| group_row_text(g, i == *main)).collect();
+        let selected = Some(self.selected).filter(|i| *i < rows.len());
+        let res =
+            w::list(ui, rect, "socket_groups", rows.len(), 16.0, selected, |i| rows[i].clone());
+        let ctrl = ui.input(|inp| inp.modifiers.command);
+        if let Some(i) = res.clicked {
+            if ctrl {
+                skills.groups[i].enabled = !skills.groups[i].enabled;
+            } else {
+                self.selected = i;
+                self.gem_edit = None;
             }
         }
-        for (i, g) in skills.groups.iter().enumerate().skip(self.list_scroll).take(visible) {
-            let row = Rect::from_min_size(
-                pos2(inner.left(), inner.top() + (i - self.list_scroll) as f32 * row_h),
-                vec2(inner.width(), row_h),
-            );
-            w::list_row(ui, row, i == self.selected, Some(i) == hover_row);
-            w::coded_text(
-                ui,
-                pos2(row.left() + 2.0, row.center().y),
-                &group_row_text(g, i == *main),
-                row_h - 3.0,
-                row,
-            );
+        if let Some(i) = res.secondary_clicked {
+            if ctrl {
+                skills.groups[i].include_in_full_dps = !skills.groups[i].include_in_full_dps;
+            } else {
+                *main = i;
+            }
         }
     }
 

@@ -183,15 +183,15 @@ impl App {
         if let Some(path) = open_path {
             app.import_export.set_path(&path);
             app.open_file(&path);
-            // Debug hook: POB_GUI_TAB wins over the tab saved in the file.
-            if let Some(tab) = std::env::var("POB_GUI_TAB").ok().and_then(|t| Tab::from_name(&t)) {
-                app.tab = tab;
-            }
         }
         // Debug hook (see debug.rs): import a code or link at startup.
         if let Ok(text) = std::env::var("POB_GUI_IMPORT") {
             app.import_export.set_code(&text);
             app.import_text(&text);
+        }
+        // Debug hook: POB_GUI_TAB wins over the tab an opened or imported build picks.
+        if let Some(tab) = std::env::var("POB_GUI_TAB").ok().and_then(|t| Tab::from_name(&t)) {
+            app.tab = tab;
         }
         app
     }
