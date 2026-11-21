@@ -28,6 +28,7 @@ pub struct RawGem {
     pub secondary_effect_name: Option<String>,
     pub vaal_gem: Option<bool>,
     /// Gem tags as a set (`tag -> true` in upstream).
+    #[serde(deserialize_with = "crate::serde_util::map_or_empty")]
     pub tags: BTreeMap<String, bool>,
     /// Tags as displayed, e.g. "Projectile, Spell, AoE, Fire".
     pub tag_string: String,

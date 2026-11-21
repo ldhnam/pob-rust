@@ -1,0 +1,2826 @@
+{
+  "AbsolutionMinion": {
+    "baseEffectiveness": 1.9819999933243,
+    "baseFlags": {"area":true,"duration":true,"spell":true},
+    "castTime": 0.75,
+    "color": 1,
+    "constantStats": [["spell_maximum_action_distance_+%",-50],["active_skill_area_of_effect_radius_+%_final",-25]],
+    "description": "Damages enemies in an area, applying a debuff for a short duration. If a non-unique enemy dies while affected by the debuff, the corpse will be consumed to summon a Sentinel of Absolution for a secondary duration, or to refresh the duration and life of an existing one instead if you have the maximum number of them.",
+    "hidden": true,
+    "incrementalEffectiveness": 0.045299999415874,
+    "levels": [
+      {
+        "critChance": 6,
+        "damageEffectiveness": 1.8,
+        "level": 1,
+        "levelRequirement": 12,
+        "statInterpolation": [3,3],
+        "values": [0.80000001192093,1.2000000476837]
+      }
+    ],
+    "name": "Absolution",
+    "notMinionStat": ["spell_minimum_base_physical_damage","spell_maximum_base_physical_damage"],
+    "skillTypes": [
+      "Spell",
+      "Minion",
+      "Damage",
+      "Area",
+      "Duration",
+      "Trappable",
+      "Totemable",
+      "Mineable",
+      "MinionsCanExplode",
+      "Multicastable",
+      "Physical",
+      "Lightning",
+      "Triggerable",
+      "Cascadable",
+      "CanRapidFire",
+      "CreatesMinion",
+      "CreatesSentinelMinion"
+    ],
+    "statDescriptionScope": "minion_spell_damage_skill_stat_descriptions",
+    "stats": ["spell_minimum_base_physical_damage","spell_maximum_base_physical_damage","is_area_damage"]
+  },
+  "AbsolutionMinionEmpowered": {
+    "baseEffectiveness": 2.0815000534058,
+    "baseFlags": {"area":true,"duration":true,"spell":true},
+    "castTime": 0.75,
+    "color": 1,
+    "constantStats": [
+      ["spell_maximum_action_distance_+%",-50],
+      ["absolution_blast_shockwave_every_x_beams",1],
+      ["active_skill_area_of_effect_radius_+%_final",-10]
+    ],
+    "description": "Damages enemies in an area, applying a debuff for a short duration. If a non-unique enemy dies while affected by the debuff, the corpse will be consumed to summon a Sentinel of Absolution for a secondary duration, or to refresh the duration and life of an existing one instead if you have the maximum number of them.",
+    "hidden": true,
+    "incrementalEffectiveness": 0.045299999415874,
+    "levels": [
+      {
+        "cooldown": 6,
+        "critChance": 6,
+        "damageEffectiveness": 1.8,
+        "level": 1,
+        "levelRequirement": 0,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837]
+      }
+    ],
+    "name": "Empowered Absolution",
+    "notMinionStat": ["spell_minimum_base_physical_damage","spell_maximum_base_physical_damage"],
+    "skillTypes": [
+      "Spell",
+      "Minion",
+      "Damage",
+      "Area",
+      "Duration",
+      "Trappable",
+      "Totemable",
+      "Mineable",
+      "MinionsCanExplode",
+      "Multicastable",
+      "Physical",
+      "Lightning",
+      "Triggerable",
+      "Cascadable",
+      "CanRapidFire",
+      "CreatesMinion",
+      "CreatesSentinelMinion"
+    ],
+    "statDescriptionScope": "minion_spell_damage_skill_stat_descriptions",
+    "stats": ["spell_minimum_base_physical_damage","spell_maximum_base_physical_damage","is_area_damage"]
+  },
+  "AbsolutionMinionVaal": {
+    "baseEffectiveness": 0.92720001935959,
+    "baseFlags": {"area":true,"duration":true,"spell":true},
+    "castTime": 1.5,
+    "color": 1,
+    "constantStats": [["active_skill_area_of_effect_radius_+%_final",-35]],
+    "description": "Damages enemies in an area, applying a debuff for a short duration. If a non-unique enemy dies while affected by the debuff, the corpse will be consumed to summon a Sentinel of Absolution for a secondary duration, or to refresh the duration and life of an existing one instead if you have the maximum number of them.",
+    "hidden": true,
+    "incrementalEffectiveness": 0.045299999415874,
+    "levels": [
+      {
+        "critChance": 6,
+        "damageEffectiveness": 1.8,
+        "level": 1,
+        "levelRequirement": 0,
+        "statInterpolation": [3,3],
+        "values": [0.80000001192093,1.2000000476837]
+      }
+    ],
+    "name": "Absolution",
+    "notMinionStat": ["spell_minimum_base_physical_damage","spell_maximum_base_physical_damage"],
+    "skillTypes": [
+      "Spell",
+      "Minion",
+      "Damage",
+      "Area",
+      "Duration",
+      "Trappable",
+      "Totemable",
+      "Mineable",
+      "MinionsCanExplode",
+      "Multicastable",
+      "Physical",
+      "Lightning",
+      "Triggerable",
+      "Cascadable",
+      "CanRapidFire",
+      "CreatesMinion",
+      "CreatesSentinelMinion"
+    ],
+    "statDescriptionScope": "minion_spell_damage_skill_stat_descriptions",
+    "stats": ["spell_minimum_base_physical_damage","spell_maximum_base_physical_damage","is_area_damage"]
+  },
+  "AbsolutionMinionVaalCascade": {
+    "baseEffectiveness": 1.4026999473572,
+    "baseFlags": {"area":true,"duration":true,"spell":true},
+    "castTime": 1.5,
+    "color": 1,
+    "constantStats": [["support_spell_cascade_number_of_cascades_per_side",1],["active_skill_area_of_effect_radius_+%_final",-10]],
+    "description": "Damages enemies in an area, applying a debuff for a short duration. If a non-unique enemy dies while affected by the debuff, the corpse will be consumed to summon a Sentinel of Absolution for a secondary duration, or to refresh the duration and life of an existing one instead if you have the maximum number of them.",
+    "hidden": true,
+    "incrementalEffectiveness": 0.045299999415874,
+    "levels": [
+      {
+        "critChance": 6,
+        "damageEffectiveness": 2.4,
+        "level": 1,
+        "levelRequirement": 0,
+        "statInterpolation": [3,3],
+        "values": [0.80000001192093,1.2000000476837]
+      }
+    ],
+    "name": "Absolution Cascade",
+    "notMinionStat": ["spell_minimum_base_physical_damage","spell_maximum_base_physical_damage"],
+    "skillTypes": [
+      "Spell",
+      "Minion",
+      "Damage",
+      "Area",
+      "Duration",
+      "Trappable",
+      "Totemable",
+      "Mineable",
+      "MinionsCanExplode",
+      "Multicastable",
+      "Physical",
+      "Lightning",
+      "Triggerable",
+      "Cascadable",
+      "CanRapidFire",
+      "CreatesMinion",
+      "CreatesSentinelMinion"
+    ],
+    "statDescriptionScope": "minion_spell_damage_skill_stat_descriptions",
+    "stats": [
+      "spell_minimum_base_physical_damage",
+      "spell_maximum_base_physical_damage",
+      "support_spell_cascade_sideways",
+      "is_area_damage"
+    ]
+  },
+  "AbyssalFiendEnfeebleAura": {
+    "baseFlags": {"area":true,"curse":true,"duration":true,"spell":true},
+    "castTime": 0.5,
+    "color": 3,
+    "constantStats": [
+      ["accuracy_rating_+%",-19],
+      ["enfeeble_damage_+%_final",-29],
+      ["enfeeble_damage_+%_vs_rare_or_unique_final",-18],
+      ["active_skill_area_of_effect_radius_+%_final",100],
+      ["support_aura_duration_base_buff_duration",8000],
+      ["number_of_additional_curses_allowed",20]
+    ],
+    "description": "Curses all targets in an area, reducing their accuracy and making them deal less damage.",
+    "hidden": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Enfeeble",
+    "skillTypes": [
+      "Spell",
+      "Area",
+      "Duration",
+      "Trappable",
+      "Totemable",
+      "Mineable",
+      "Multicastable",
+      "Triggerable",
+      "Cascadable",
+      "AppliesCurse",
+      "CanRapidFire",
+      "AreaSpell",
+      "InstantNoRepeatWhenHeld",
+      "InstantShiftAttackForLeftMouse",
+      "Hex"
+    ],
+    "statDescriptionScope": "curse_skill_stat_descriptions",
+    "statMap": {
+      "accuracy_rating_+%": {
+        "mods": [
+          {
+            "flags": 0,
+            "keywordFlags": 0,
+            "name": "Accuracy",
+            "tags": [{"effectType":"Curse","type":"GlobalEffect"}],
+            "type": "INC"
+          }
+        ]
+      },
+      "enfeeble_damage_+%_final": {
+        "mods": [
+          {
+            "flags": 0,
+            "keywordFlags": 0,
+            "name": "Damage",
+            "tags": [{"effectType":"Curse","type":"GlobalEffect"},{"neg":true,"type":"Condition","var":"RareOrUnique"}],
+            "type": "MORE"
+          }
+        ]
+      },
+      "enfeeble_damage_+%_vs_rare_or_unique_final": {
+        "mods": [
+          {
+            "flags": 0,
+            "keywordFlags": 0,
+            "name": "Damage",
+            "tags": [{"effectType":"Curse","type":"GlobalEffect"},{"type":"Condition","var":"RareOrUnique"}],
+            "type": "MORE"
+          }
+        ]
+      }
+    },
+    "stats": ["base_deal_no_damage","curse_apply_as_aura","infinite_skill_effect_duration","base_skill_is_instant"]
+  },
+  "AbyssalFiendPunishmentAura": {
+    "baseFlags": {"area":true,"curse":true,"duration":true,"hex":true,"spell":true},
+    "castTime": 0.5,
+    "color": 1,
+    "constantStats": [
+      ["damage_taken_+%_on_low_life",58],
+      ["debilitate_self_for_x_milliseconds_on_hit",2000],
+      ["active_skill_area_of_effect_radius_+%_final",100],
+      ["support_aura_duration_base_buff_duration",8000],
+      ["number_of_additional_curses_allowed",20]
+    ],
+    "description": "Curses all targets in an area, causing them to be debilitated when they hit enemies and increasing damage they take while on low life.",
+    "hidden": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Punishment",
+    "skillTypes": [
+      "Spell",
+      "Area",
+      "Duration",
+      "Trappable",
+      "Totemable",
+      "Mineable",
+      "Multicastable",
+      "Triggerable",
+      "Cascadable",
+      "AppliesCurse",
+      "CanRapidFire",
+      "AreaSpell",
+      "InstantNoRepeatWhenHeld",
+      "InstantShiftAttackForLeftMouse",
+      "Hex"
+    ],
+    "statDescriptionScope": "curse_skill_stat_descriptions",
+    "statMap": {
+      "damage_taken_+%_on_low_life": {
+        "mods": [
+          {
+            "flags": 0,
+            "keywordFlags": 0,
+            "name": "DamageTaken",
+            "tags": [{"effectType":"Curse","type":"GlobalEffect"},{"type":"Condition","var":"LowLife"}],
+            "type": "INC"
+          }
+        ]
+      }
+    },
+    "stats": ["base_deal_no_damage","curse_apply_as_aura","infinite_skill_effect_duration","base_skill_is_instant"]
+  },
+  "AbyssalFiendTemporalChainsAura": {
+    "baseFlags": {"area":true,"curse":true,"duration":true,"spell":true},
+    "castTime": 0.5,
+    "color": 4,
+    "constantStats": [
+      ["temporal_chains_action_speed_+%_final",-29],
+      ["buff_time_passed_+%_other_than_temporal_chains",-25],
+      ["temporal_chains_action_speed_+%_vs_rare_or_unique_final",-18],
+      ["active_skill_area_of_effect_radius_+%_final",100],
+      ["support_aura_duration_base_buff_duration",8000],
+      ["number_of_additional_curses_allowed",20]
+    ],
+    "description": "Curses all enemies in an area, lowering their action speed and making other effects on them expire more slowly.",
+    "hidden": true,
+    "levels": [{"level":1,"levelRequirement":0}],
+    "name": "Temporal Chains",
+    "skillTypes": [
+      "Spell",
+      "Area",
+      "Duration",
+      "Trappable",
+      "Totemable",
+      "Mineable",
+      "Multicastable",
+      "Triggerable",
+      "Cascadable",
+      "AppliesCurse",
+      "CanRapidFire",
+      "AreaSpell",
+      "InstantNoRepeatWhenHeld",
+      "InstantShiftAttackForLeftMouse",
+      "Hex"
+    ],
+    "statDescriptionScope": "curse_skill_stat_descriptions",
+    "statMap": {
+      "buff_time_passed_+%_other_than_temporal_chains": {
+        "mods": [
+          {
+            "flags": 0,
+            "keywordFlags": 0,
+            "name": "BuffExpireFaster",
+            "tags": [{"effectType":"Curse","type":"GlobalEffect"}],
+            "type": "MORE"
+          }
+        ]
+      },
+      "temporal_chains_action_speed_+%_final": {
+        "mods": [
+          {
+            "flags": 0,
+            "keywordFlags": 0,
+            "name": "TemporalChainsActionSpeed",
+            "tags": [{"effectType":"Curse","type":"GlobalEffect"},{"neg":true,"type":"Condition","var":"RareOrUnique"}],
+            "type": "INC"
+          }
+        ]
+      },
+      "temporal_chains_action_speed_+%_vs_rare_or_unique_final": {
+        "mods": [
+          {
+            "flags": 0,
+            "keywordFlags": 0,
+            "name": "TemporalChainsActionSpeed",
+            "tags": [{"effectType":"Curse","type":"GlobalEffect"},{"type":"Condition","var":"RareOrUnique"}],
+            "type": "INC"
+          }
+        ]
+      }
+    },
+    "stats": ["base_deal_no_damage","curse_apply_as_aura","infinite_skill_effect_duration","base_skill_is_instant"]
+  },
+  "AnimateGuardianSmite": {
+    "baseFlags": {"area":true,"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [
+      ["skill_physical_damage_%_to_convert_to_lightning",50],
+      ["smite_lightning_target_range",70],
+      ["base_smite_number_of_targets",3],
+      ["active_skill_base_area_of_effect_radius",21],
+      ["active_skill_base_secondary_area_of_effect_radius",36],
+      ["active_skill_secondary_area_of_effect_description_mode",4]
+    ],
+    "description": "Performs a melee attack, and causes lightning to strike a nearby enemy, dealing damage in an area. Each target can only be hit once by this skill. Hitting an enemy grants an aura for a duration. Requires a Sword, Axe, Mace, Sceptre, Staff or Unarmed.",
+    "hidden": true,
+    "levels": [{"baseMultiplier":3.25,"damageEffectiveness":3.25,"level":1,"levelRequirement":1}],
+    "name": "Smite",
+    "skillTypes": ["Attack","Buff","Damage","Area","Duration","Melee","MeleeSingleTarget","Multistrikeable","Lightning","Aura"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["visual_hit_effect_elemental_is_holy"],
+    "weaponTypes": {
+      "None": true,
+      "One Handed Axe": true,
+      "One Handed Mace": true,
+      "One Handed Sword": true,
+      "Sceptre": true,
+      "Staff": true,
+      "Thrusting One Handed Sword": true,
+      "Two Handed Axe": true,
+      "Two Handed Mace": true,
+      "Two Handed Sword": true
+    }
+  },
+  "BlinkMirrorArrowMelee": {
+    "baseFlags": {"attack":true,"projectile":true},
+    "castTime": 1,
+    "color": 4,
+    "description": "Strike your foes down with a powerful blow.",
+    "hidden": true,
+    "levels": [{"baseMultiplier":1.75,"damageEffectiveness":1.75,"level":1,"levelRequirement":0}],
+    "name": "Projectile Attack",
+    "skillTypes": [
+      "Attack",
+      "Projectile",
+      "Melee",
+      "MeleeSingleTarget",
+      "Multistrikeable",
+      "RangedAttack",
+      "ProjectilesFromUser",
+      "MirageArcherCanUse"
+    ],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["skill_can_fire_arrows","skill_can_fire_wand_projectiles"]
+  },
+  "BoneGolemCascade": {
+    "baseFlags": {"area":true,"attack":true,"melee":true},
+    "baseMods": [{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"showAverage","value":true}}],
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [["upheaval_number_of_spikes",4],["active_skill_base_radius_+",1]],
+    "hidden": true,
+    "levels": [
+      {
+        "attackSpeedMultiplier": -10,
+        "baseMultiplier": 0.65,
+        "cooldown": 6,
+        "damageEffectiveness": 0.65,
+        "level": 1,
+        "levelRequirement": 1,
+        "storedUses": 1
+      }
+    ],
+    "name": "Cascade",
+    "skillTypes": ["Attack","Area","Melee","Multistrikeable"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["is_area_damage"]
+  },
+  "BoneGolemCascadeEmpowered": {
+    "baseFlags": {"area":true,"attack":true,"melee":true},
+    "baseMods": [{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"showAverage","value":true}}],
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [["upheaval_number_of_spikes",4],["active_skill_area_of_effect_+%_final",100]],
+    "hidden": true,
+    "levels": [{"attackSpeedMultiplier":-10,"baseMultiplier":2.3,"damageEffectiveness":2.3,"level":1,"levelRequirement":1}],
+    "name": "Empowered Cascade",
+    "skillTypes": ["Attack","Area","Melee","Multistrikeable"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["is_area_damage"]
+  },
+  "BoneGolemLeapSlam": {
+    "baseFlags": {"area":true,"attack":true,"melee":true},
+    "baseMods": [{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"showAverage","value":true}}],
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [["active_skill_area_of_effect_radius_+%_final",30],["active_skill_base_area_of_effect_radius",15]],
+    "description": "Jump through the air, damaging and knocking back enemies with your weapon where you land. Enemies you would land on are pushed out of the way. Requires an Axe, Mace, Sceptre, Sword or Staff.",
+    "hidden": true,
+    "levels": [
+      {
+        "attackSpeedMultiplier": -44,
+        "baseMultiplier": 2.25,
+        "cooldown": 4,
+        "damageEffectiveness": 2.25,
+        "level": 1,
+        "levelRequirement": 1,
+        "storedUses": 1
+      }
+    ],
+    "name": "Leap Slam",
+    "skillTypes": ["Attack","Area","Totemable","Melee","Movement","Travel","Slam"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["is_area_damage","disable_attack_repeats"],
+    "weaponTypes": {
+      "One Handed Axe": true,
+      "One Handed Mace": true,
+      "One Handed Sword": true,
+      "Sceptre": true,
+      "Staff": true,
+      "Thrusting One Handed Sword": true,
+      "Two Handed Axe": true,
+      "Two Handed Mace": true,
+      "Two Handed Sword": true
+    }
+  },
+  "BoneGolemMultiAttack": {
+    "baseFlags": {"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [
+      ["bone_golem_attack_speed_+%_final_after_third_combo_index",200],
+      ["bone_golem_damage_+%_final_after_third_combo_index",20]
+    ],
+    "hidden": true,
+    "levels": [{"baseMultiplier":1.6,"damageEffectiveness":1.6,"level":1,"levelRequirement":1}],
+    "name": "Combo Attack",
+    "skillTypes": ["Attack","Melee","MeleeSingleTarget","Multistrikeable"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "statMap": {
+      "bone_golem_attack_speed_+%_final_after_third_combo_index": {"div":1.5,"mods":[{"flags":0,"keywordFlags":65536,"name":"Speed","type":"MORE"}]},
+      "bone_golem_damage_+%_final_after_third_combo_index": {"div":1.5,"mods":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE"}]}
+    },
+    "stats": []
+  },
+  "ChaosElementalCascadeSummoned": {
+    "baseEffectiveness": 1.3650000095367,
+    "baseFlags": {"area":true,"spell":true},
+    "castTime": 0.8,
+    "color": 3,
+    "constantStats": [
+      ["upheaval_number_of_spikes",6],
+      ["skill_physical_damage_%_to_convert_to_chaos",100],
+      ["monster_penalty_against_minions_damage_+%_final_vs_player_minions",-25]
+    ],
+    "description": "Icicles emerge from the ground in a series of small bursts, each damaging enemies caught in the area.",
+    "hidden": true,
+    "incrementalEffectiveness": 0.040600001811981,
+    "levels": [
+      {
+        "cooldown": 3,
+        "critChance": 5,
+        "level": 1,
+        "levelRequirement": 4,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837]
+      }
+    ],
+    "name": "Cascade",
+    "notMinionStat": ["spell_minimum_base_physical_damage","spell_maximum_base_physical_damage"],
+    "skillTypes": [
+      "Spell",
+      "Damage",
+      "Area",
+      "Trappable",
+      "Totemable",
+      "Mineable",
+      "Multicastable",
+      "Physical",
+      "Cold",
+      "Triggerable",
+      "CanRapidFire",
+      "AreaSpell"
+    ],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["spell_minimum_base_physical_damage","spell_maximum_base_physical_damage","is_area_damage"]
+  },
+  "DancingDervishCycloneChannelled": {
+    "baseFlags": {"area":true,"attack":true,"melee":true},
+    "baseMods": [{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"radiusIsWeaponRange","value":true}}],
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [
+      ["cyclone_gain_stage_every_x_ms_while_channelling",170],
+      ["cyclone_melee_weapon_range_+_per_stage",1],
+      ["cyclone_stage_decay_time_ms",330],
+      ["cyclone_max_number_of_stages",6],
+      ["cyclone_area_of_effect_+%_per_additional_melee_range",8]
+    ],
+    "description": "Channel this skill to move towards a targeted location while spinning constantly attacking enemies in an area around you. While channelling this skill, you cannot be knocked back.",
+    "hidden": true,
+    "levels": [{"attackSpeedMultiplier":200,"baseMultiplier":0.65,"damageEffectiveness":0.65,"level":1,"levelRequirement":0}],
+    "name": "Cyclone",
+    "skillTypes": ["Attack","Area","Melee","Movement","Channel"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["is_area_damage","skill_can_add_multiple_charges_per_action"],
+    "weaponTypes": {
+      "Claw": true,
+      "Dagger": true,
+      "None": true,
+      "One Handed Axe": true,
+      "One Handed Mace": true,
+      "One Handed Sword": true,
+      "Sceptre": true,
+      "Staff": true,
+      "Thrusting One Handed Sword": true,
+      "Two Handed Axe": true,
+      "Two Handed Mace": true,
+      "Two Handed Sword": true
+    }
+  },
+  "DeathExplodeIceElementalSummoned": {
+    "baseEffectiveness": 5.4699997901917,
+    "baseFlags": {"area":true,"spell":true},
+    "castTime": 1.33,
+    "color": 4,
+    "hidden": true,
+    "incrementalEffectiveness": 0.034699998795986,
+    "levels": [{"level":1,"levelRequirement":3,"statInterpolation":[3,3],"values":[0.80000001192093,1.2000000476837]}],
+    "name": "Explode",
+    "notMinionStat": ["spell_minimum_base_cold_damage","spell_maximum_base_cold_damage"],
+    "skillTypes": ["Spell","Triggerable"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["spell_minimum_base_cold_damage","spell_maximum_base_cold_damage","is_area_damage"]
+  },
+  "DominatingBlowMinionCharge": {
+    "baseEffectiveness": 0,
+    "baseFlags": {"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [
+      ["shield_charge_scaling_stun_threshold_reduction_+%_at_maximum_range",25],
+      ["base_movement_velocity_+%",400],
+      ["shield_charge_damage_+%_maximum",30],
+      ["active_skill_area_of_effect_radius_+%_final",-40]
+    ],
+    "description": "Charges at a targeted location or enemy, pushing away enemies in your path and repeatedly dealing damage in a small area in front of you. You deal damage in a larger area when you reach the target. The further you travel, the more damage you deal, and the greater your chance of stunning enemies.",
+    "hidden": true,
+    "levels": [{"cooldown":4,"level":1,"levelRequirement":1,"storedUses":1}],
+    "name": "Shield Charge",
+    "skillTypes": ["Attack","Area","RequiresShield","Melee","Movement","Travel"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["ignores_proximity_shield","global_cannot_crit"],
+    "weaponTypes": {
+      "Claw": true,
+      "Dagger": true,
+      "None": true,
+      "One Handed Axe": true,
+      "One Handed Mace": true,
+      "One Handed Sword": true,
+      "Sceptre": true,
+      "Thrusting One Handed Sword": true
+    }
+  },
+  "DropBearSummonedGroundSlam": {
+    "baseEffectiveness": 0,
+    "baseFlags": {"area":true,"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 4,
+    "description": "The character slams the ground in front of them with a Staff, Mace or Sceptre, creating a wave that travels forward and damages enemies with an increased chance to stun.",
+    "hidden": true,
+    "levels": [{"cooldown":3,"level":1,"levelRequirement":1,"storedUses":1}],
+    "name": "Ground Slam",
+    "skillTypes": ["Attack","Area","Totemable","Melee","Multistrikeable","Slam"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["is_area_damage"],
+    "weaponTypes": {"None":true,"One Handed Mace":true,"Sceptre":true,"Staff":true,"Two Handed Mace":true}
+  },
+  "DropBearSummonedRallyingCry": {
+    "baseFlags": {"area":true,"duration":true,"warcry":true},
+    "baseMods": [{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"buffAllies","value":true}}],
+    "castTime": 0.25,
+    "color": 1,
+    "constantStats": [
+      ["damage_+%",25],
+      ["base_skill_effect_duration",4000],
+      ["base_mana_regeneration_rate_per_minute",888],
+      ["active_skill_area_of_effect_radius_+%_final",-25]
+    ],
+    "description": "DNT Unused (replaced)",
+    "hidden": true,
+    "levels": [{"cooldown":5,"level":1,"levelRequirement":1,"storedUses":1}],
+    "name": "[DNT] Old Rallying Cry",
+    "skillTypes": ["Buff","Area","Duration","Warcry","Cooldown"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "statMap": {
+      "damage_+%": {
+        "mods": [{"flags":0,"keywordFlags":0,"name":"Damage","tags":[{"effectType":"Buff","type":"GlobalEffect"}],"type":"INC"}]
+      }
+    },
+    "stats": ["base_deal_no_attack_damage","base_deal_no_spell_damage","base_deal_no_secondary_damage"]
+  },
+  "EGBoneGolemConsumeCorpse": {
+    "baseFlags": [],
+    "castTime": 0,
+    "color": 4,
+    "constantStats": [["spell_maximum_action_distance_+%",-90]],
+    "hidden": true,
+    "levels": [{"cooldown":5,"level":1,"levelRequirement":0,"storedUses":1}],
+    "name": "Consume Corpse",
+    "skillTypes": ["Spell","Triggerable"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": []
+  },
+  "ElderTentacleMinionProjectileDeepcaller": {
+    "baseEffectiveness": 5,
+    "baseFlags": {"projectile":true,"spell":true},
+    "castTime": 1.17,
+    "color": 4,
+    "constantStats": [["monster_projectile_variation",44],["skill_visual_scale_+%",50],["base_chance_to_shock_%",60]],
+    "hidden": true,
+    "incrementalEffectiveness": 0.041000001132488,
+    "levels": [{"critChance":5,"level":1,"levelRequirement":1,"statInterpolation":[3,3],"values":[0.5,1.5]}],
+    "name": "Projectile Spell",
+    "notMinionStat": ["spell_minimum_base_lightning_damage","spell_maximum_base_lightning_damage"],
+    "skillTypes": ["Spell","Projectile","Triggerable","ProjectilesFromUser"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": [
+      "spell_minimum_base_lightning_damage",
+      "spell_maximum_base_lightning_damage",
+      "base_is_projectile",
+      "projectile_uses_contact_position"
+    ]
+  },
+  "ElementalHitCloneShot": {
+    "baseFlags": {"attack":true,"melee":true,"projectile":true},
+    "castTime": 1,
+    "color": 2,
+    "constantStats": [["chance_to_freeze_shock_ignite_%",20],["active_skill_base_area_of_effect_radius",10]],
+    "description": "Each attack with this skill will choose an element at random, and will only be able to deal damage of that element. If the attack hits an enemy, it will deal damage in an area around them, with the radius being larger if that enemy is suffering from an ailment of the chosen element. It will avoid choosing the same element twice in a row.",
+    "hidden": true,
+    "levels": [{"baseMultiplier":5.4,"damageEffectiveness":5.4,"level":1,"levelRequirement":0}],
+    "name": "Elemental Hit",
+    "skillTypes": [
+      "Attack",
+      "Projectile",
+      "Area",
+      "Trappable",
+      "Totemable",
+      "Mineable",
+      "Melee",
+      "MeleeSingleTarget",
+      "Multistrikeable",
+      "Fire",
+      "Cold",
+      "Lightning",
+      "Triggerable",
+      "RangedAttack",
+      "ProjectilesFromUser",
+      "MirageArcherCanUse",
+      "RandomElement"
+    ],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["skill_can_fire_arrows","skill_can_fire_wand_projectiles"]
+  },
+  "FireElementalConeSummoned": {
+    "baseEffectiveness": 2.8845000267029,
+    "baseFlags": {"area":true,"spell":true},
+    "castTime": 0.935,
+    "color": 3,
+    "hidden": true,
+    "incrementalEffectiveness": 0.03999999910593,
+    "levels": [
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 1,
+        "levelRequirement": 34,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 2,
+        "levelRequirement": 36,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 3,
+        "levelRequirement": 38,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 4,
+        "levelRequirement": 40,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 5,
+        "levelRequirement": 42,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 6,
+        "levelRequirement": 44,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 7,
+        "levelRequirement": 46,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 8,
+        "levelRequirement": 48,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 9,
+        "levelRequirement": 50,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 10,
+        "levelRequirement": 52,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 11,
+        "levelRequirement": 54,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 12,
+        "levelRequirement": 56,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 13,
+        "levelRequirement": 58,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 14,
+        "levelRequirement": 60,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 15,
+        "levelRequirement": 62,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 16,
+        "levelRequirement": 64,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 17,
+        "levelRequirement": 66,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 18,
+        "levelRequirement": 68,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 19,
+        "levelRequirement": 69,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 20,
+        "levelRequirement": 70,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 21,
+        "levelRequirement": 72,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 22,
+        "levelRequirement": 74,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 23,
+        "levelRequirement": 76,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 24,
+        "levelRequirement": 78,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 25,
+        "levelRequirement": 80,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 26,
+        "levelRequirement": 82,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 27,
+        "levelRequirement": 84,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 28,
+        "levelRequirement": 86,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 29,
+        "levelRequirement": 88,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      },
+      {
+        "cooldown": 2,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 30,
+        "levelRequirement": 90,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.25]
+      }
+    ],
+    "name": "Flame Wave",
+    "notMinionStat": ["spell_minimum_base_fire_damage","spell_maximum_base_fire_damage"],
+    "skillTypes": [
+      "Spell",
+      "Damage",
+      "Area",
+      "Trappable",
+      "Totemable",
+      "Mineable",
+      "Multicastable",
+      "Fire",
+      "Triggerable",
+      "AreaSpell",
+      "Cooldown"
+    ],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["spell_minimum_base_fire_damage","spell_maximum_base_fire_damage","is_area_damage"]
+  },
+  "FireElementalFlameRedSummoned": {
+    "baseEffectiveness": 1.2546999454498,
+    "baseFlags": {"projectile":true,"spell":true},
+    "castTime": 0.25,
+    "color": 4,
+    "constantStats": [
+      ["active_skill_cast_speed_+%_final",-89],
+      ["spell_maximum_action_distance_+%",-77],
+      ["monster_penalty_against_minions_damage_+%_final_vs_player_minions",-25]
+    ],
+    "description": "Summons a totem that fires a stream of flame at nearby enemies.",
+    "hidden": true,
+    "incrementalEffectiveness": 0.044599998742342,
+    "levels": [
+      {
+        "critChance": 5,
+        "damageEffectiveness": 0.8,
+        "level": 1,
+        "levelRequirement": 3,
+        "statInterpolation": [3,3],
+        "values": [0.80000001192093,1.2000000476837]
+      }
+    ],
+    "name": "Immolate",
+    "notMinionStat": ["spell_minimum_base_fire_damage","spell_maximum_base_fire_damage"],
+    "skillTotemId": 8,
+    "skillTypes": ["Spell","Projectile","Damage","Trappable","Mineable","SummonsTotem","Fire","ProjectilesFromUser"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["spell_minimum_base_fire_damage","spell_maximum_base_fire_damage","base_is_projectile","always_pierce"]
+  },
+  "FireElementalMeteorSummoned": {
+    "baseEffectiveness": 14,
+    "baseFlags": {"area":true,"attack":true},
+    "baseMods": [{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"showAverage","value":true}}],
+    "castTime": 1.5,
+    "color": 4,
+    "constantStats": [
+      ["base_skill_effect_duration",5000],
+      ["skill_physical_damage_%_to_convert_to_fire",100],
+      ["active_skill_area_of_effect_radius_+%_final",80]
+    ],
+    "hidden": true,
+    "incrementalEffectiveness": 0.056000001728535,
+    "levels": [
+      {
+        "baseMultiplier": 6.8,
+        "damageEffectiveness": 6.8,
+        "level": 1,
+        "levelRequirement": 1,
+        "statInterpolation": [3],
+        "values": [21.666666356226]
+      }
+    ],
+    "name": "Meteor",
+    "notMinionStat": ["base_fire_damage_to_deal_per_minute"],
+    "skillTypes": ["Attack","Damage","Area","Duration","DamageOverTime"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["base_fire_damage_to_deal_per_minute","is_area_damage"]
+  },
+  "FireElementalMortarSummoned": {
+    "baseEffectiveness": 3.8238000869751,
+    "baseFlags": {"area":true,"projectile":true,"spell":true},
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [["projectile_spread_radius",15],["spell_maximum_action_distance_+%",-33]],
+    "description": "Generic monster mortar skill. Like Monster Projectile but has an impact effect.",
+    "hidden": true,
+    "incrementalEffectiveness": 0.034600000828505,
+    "levels": [
+      {
+        "cooldown": 6,
+        "critChance": 5,
+        "damageEffectiveness": 2,
+        "level": 1,
+        "levelRequirement": 34,
+        "statInterpolation": [3,3],
+        "storedUses": 3,
+        "values": [0.80000001192093,1.2000000476837]
+      }
+    ],
+    "name": "Magma Ball",
+    "notMinionStat": ["spell_minimum_base_fire_damage","spell_maximum_base_fire_damage"],
+    "skillTypes": [
+      "Spell",
+      "Projectile",
+      "Damage",
+      "Area",
+      "Trappable",
+      "Totemable",
+      "Mineable",
+      "Multicastable",
+      "Triggerable",
+      "ProjectilesFromUser",
+      "AreaSpell"
+    ],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["spell_minimum_base_fire_damage","spell_maximum_base_fire_damage","is_area_damage","base_is_projectile"]
+  },
+  "GASummonReaperComboLeftSlash": {
+    "baseFlags": {"area":true,"attack":true},
+    "castTime": 1,
+    "color": 4,
+    "hidden": true,
+    "levels": [
+      {"level":1,"levelRequirement":28,"statInterpolation":[2],"values":[1]},
+      {"level":2,"levelRequirement":80,"statInterpolation":[2],"values":[60]}
+    ],
+    "name": "Combo Slash",
+    "notMinionStat": ["active_skill_damage_+%_final"],
+    "skillTypes": ["Attack","Triggerable"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["active_skill_damage_+%_final","is_area_damage"]
+  },
+  "GASummonReaperComboWhirl": {
+    "baseFlags": {"area":true,"attack":true},
+    "castTime": 1,
+    "color": 4,
+    "hidden": true,
+    "levels": [
+      {
+        "baseMultiplier": 0.5,
+        "damageEffectiveness": 0.5,
+        "level": 1,
+        "levelRequirement": 28,
+        "statInterpolation": [2],
+        "values": [1]
+      },
+      {
+        "baseMultiplier": 0.5,
+        "damageEffectiveness": 0.5,
+        "level": 2,
+        "levelRequirement": 80,
+        "statInterpolation": [2],
+        "values": [60]
+      }
+    ],
+    "name": "Whirl",
+    "notMinionStat": ["active_skill_damage_+%_final"],
+    "skillTypes": ["Attack","Triggerable"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["active_skill_damage_+%_final","is_area_damage"]
+  },
+  "GASummonReaperUltimateLeftSlash": {
+    "baseFlags": {"area":true,"attack":true},
+    "castTime": 1,
+    "color": 4,
+    "hidden": true,
+    "levels": [
+      {
+        "baseMultiplier": 1.5,
+        "damageEffectiveness": 1.5,
+        "level": 1,
+        "levelRequirement": 28,
+        "statInterpolation": [2],
+        "values": [1]
+      },
+      {
+        "baseMultiplier": 1.5,
+        "damageEffectiveness": 1.5,
+        "level": 2,
+        "levelRequirement": 80,
+        "statInterpolation": [2],
+        "values": [60]
+      }
+    ],
+    "name": "Ultimate Slash",
+    "notMinionStat": ["active_skill_damage_+%_final"],
+    "skillTypes": ["Attack","Triggerable"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["active_skill_damage_+%_final","is_area_damage"]
+  },
+  "GAVaalDominationLargeSlam": {
+    "baseFlags": {"area":true,"attack":true},
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [["melee_range_+",15]],
+    "hidden": true,
+    "levels": [
+      {
+        "attackSpeedMultiplier": -77,
+        "baseMultiplier": 3.5,
+        "cooldown": 7,
+        "damageEffectiveness": 3.5,
+        "level": 1,
+        "levelRequirement": 0,
+        "storedUses": 1
+      }
+    ],
+    "name": "AoE Slam",
+    "skillTypes": ["Attack","Triggerable"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["is_area_damage"]
+  },
+  "GAZombieCorpseGroundImpact": {
+    "baseFlags": {"area":true,"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 4,
+    "hidden": true,
+    "levels": [{"baseMultiplier":2.5,"damageEffectiveness":2.5,"level":1,"levelRequirement":1}],
+    "name": "Falling Slam",
+    "preDamageFunc": "<function Data/Skills/minion.lua:756-758>",
+    "skillTypes": ["Attack","Triggerable"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["is_area_damage","global_always_hit"]
+  },
+  "GuardianSentinelFireAura": {
+    "baseFlags": {"area":true,"spell":true},
+    "baseMods": [
+      {
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "SkillData",
+        "tags": [
+          {"type":"Multiplier","var":"GuardianSentinelFireAuraBaseDamage"},
+          {"percent":1,"stat":"Life","type":"PercentStat"}
+        ],
+        "type": "LIST",
+        "value": {"key":"FireDot","value":1}
+      },
+      {"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"dotIsArea","value":true}},
+      {
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "SkillData",
+        "tags": [{"type":"Multiplier","var":"GuardianSentinelFireAuraRadius"}],
+        "type": "LIST",
+        "value": {"key":"radius","value":1}
+      }
+    ],
+    "color": 4,
+    "hidden": true,
+    "levels": [{"cost":[],"level":1}],
+    "name": "Burning Aura",
+    "qualityStats": [],
+    "skillTypes": ["CausesBurning","DamageOverTime"],
+    "stats": []
+  },
+  "HeraldOfAgonyMinionCleave": {
+    "baseFlags": {"area":true,"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 1,
+    "constantStats": [["active_skill_area_of_effect_radius_+%_final",30]],
+    "description": "The character swings their weapon (or both weapons if dual wielding) in an arc, damaging monsters in an area in front of them. Only works with Axes and Swords.",
+    "hidden": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Cleave",
+    "skillTypes": ["Attack","Area","Melee","Multistrikeable","ThresholdJewelArea"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["is_area_damage","visual_hit_effect_chaos_is_green"],
+    "weaponTypes": {
+      "One Handed Axe": true,
+      "One Handed Sword": true,
+      "Thrusting One Handed Sword": true,
+      "Two Handed Axe": true,
+      "Two Handed Sword": true
+    }
+  },
+  "HeraldOfAgonyMinionMortar": {
+    "baseFlags": {"area":true,"attack":true,"projectile":true},
+    "castTime": 2,
+    "color": 4,
+    "constantStats": [
+      ["projectile_spread_radius",20],
+      ["projectile_minimum_range",10],
+      ["base_number_of_projectiles",6],
+      ["active_skill_attack_speed_+%_final",-35],
+      ["main_hand_base_maximum_attack_distance",50],
+      ["active_skill_area_of_effect_radius_+%_final",20]
+    ],
+    "description": "Generic monster mortar skill. Like Monster Projectile but has an impact effect.",
+    "hidden": true,
+    "levels": [{"baseMultiplier":0.4,"cooldown":7.5,"damageEffectiveness":0.4,"level":1,"levelRequirement":1,"storedUses":1}],
+    "name": "Mortar",
+    "skillTypes": [
+      "Attack",
+      "Projectile",
+      "Damage",
+      "Area",
+      "Trappable",
+      "Totemable",
+      "Mineable",
+      "Multicastable",
+      "Triggerable",
+      "ProjectilesFromUser"
+    ],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": [
+      "is_area_damage",
+      "base_is_projectile",
+      "distribute_projectiles_over_contact_points",
+      "visual_hit_effect_chaos_is_green"
+    ]
+  },
+  "HeraldOfAgonyMinionTailSpike": {
+    "baseFlags": {"attack":true,"projectile":true},
+    "castTime": 1.3,
+    "color": 4,
+    "constantStats": [["monster_projectile_variation",39],["number_of_additional_projectiles",4]],
+    "hidden": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Tail Spike",
+    "skillTypes": ["Attack","Projectile","Damage","Triggerable","RangedAttack","ProjectilesFromUser","MirageArcherCanUse"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["base_is_projectile","visual_hit_effect_chaos_is_green"]
+  },
+  "HeraldOfLightMinionSlam": {
+    "baseFlags": {"area":true,"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [["active_skill_attack_speed_+%_final",-33],["active_skill_area_of_effect_radius_+%_final",100]],
+    "hidden": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Slam",
+    "skillTypes": ["Attack","Area","Triggerable"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["is_area_damage"]
+  },
+  "HolyStrikeMinionAttack": {
+    "baseFlags": {"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 4,
+    "description": "Strike your foes down with a powerful blow.",
+    "hidden": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Default Attack",
+    "skillTypes": [
+      "Attack",
+      "Projectile",
+      "Melee",
+      "MeleeSingleTarget",
+      "Multistrikeable",
+      "RangedAttack",
+      "ProjectilesFromUser",
+      "MirageArcherCanUse"
+    ],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": []
+  },
+  "IceElementalIceCyclone": {
+    "baseEffectiveness": 0.85000002384186,
+    "baseFlags": {"area":true,"attack":true,"melee":true,"movement":true},
+    "baseMods": [{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"dpsMultiplier","value":2}}],
+    "castTime": 1,
+    "color": 2,
+    "constantStats": [["cyclone_movement_speed_+%_final",75],["cyclone_extra_distance",40],["base_skill_effect_duration",4000]],
+    "description": "Damage enemies around you, then perform a spinning series of attacks as you travel to a target location. Cannot be supported by Ruthless or Multistrike.",
+    "hidden": true,
+    "levels": [{"cooldown":6,"level":1,"levelRequirement":1,"storedUses":1}],
+    "name": "Cyclone",
+    "skillTypes": ["Attack","Area","Melee","Movement"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["is_area_damage","cyclone_places_ground_ice"],
+    "weaponTypes": {
+      "Claw": true,
+      "Dagger": true,
+      "None": true,
+      "One Handed Axe": true,
+      "One Handed Mace": true,
+      "One Handed Sword": true,
+      "Sceptre": true,
+      "Staff": true,
+      "Thrusting One Handed Sword": true,
+      "Two Handed Axe": true,
+      "Two Handed Mace": true,
+      "Two Handed Sword": true
+    }
+  },
+  "IceElementalSpearSummoned": {
+    "baseEffectiveness": 2.2813000679016,
+    "baseFlags": {"projectile":true,"spell":true},
+    "castTime": 1,
+    "color": 3,
+    "constantStats": [["monster_reverse_point_blank_damage_-%_at_minimum_range",25]],
+    "hidden": true,
+    "incrementalEffectiveness": 0.034600000828505,
+    "levels": [
+      {
+        "cooldown": 4,
+        "damageEffectiveness": 1.5,
+        "level": 1,
+        "levelRequirement": 3,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837]
+      }
+    ],
+    "name": "Ice Spear",
+    "notMinionStat": ["spell_minimum_base_cold_damage","spell_maximum_base_cold_damage"],
+    "skillTypes": ["Spell","Projectile","Trappable","Totemable","Triggerable","ProjectilesFromUser"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["spell_minimum_base_cold_damage","spell_maximum_base_cold_damage","base_is_projectile"]
+  },
+  "IceElementalSpearSummonedDeathNova": {
+    "baseEffectiveness": 4.5626001358032,
+    "baseFlags": {"area":true,"projectile":true,"spell":true},
+    "castTime": 1,
+    "color": 3,
+    "constantStats": [["monster_reverse_point_blank_damage_-%_at_minimum_range",25],["number_of_additional_projectiles",13]],
+    "hidden": true,
+    "incrementalEffectiveness": 0.034600000828505,
+    "levels": [
+      {
+        "damageEffectiveness": 1.5,
+        "level": 1,
+        "levelRequirement": 0,
+        "statInterpolation": [3,3],
+        "values": [0.80000001192093,1.2000000476837]
+      }
+    ],
+    "name": "Death Nova",
+    "notMinionStat": ["spell_minimum_base_cold_damage","spell_maximum_base_cold_damage"],
+    "skillTypes": ["Spell","Projectile","Trappable","Totemable","Triggerable","ProjectilesFromUser"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["spell_minimum_base_cold_damage","spell_maximum_base_cold_damage","base_is_projectile","projectiles_nova"]
+  },
+  "InfernalLegion": {
+    "baseFlags": {"area":true,"spell":true},
+    "baseMods": [
+      {
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "SkillData",
+        "tags": [{"type":"Multiplier","var":"InfernalLegionBaseDamage"}],
+        "type": "LIST",
+        "value": {"key":"FireDot","value":1}
+      },
+      {"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"dotIsArea","value":true}}
+    ],
+    "color": 4,
+    "hidden": true,
+    "levels": [{"cost":[],"level":1}],
+    "name": "Infernal Legion",
+    "qualityStats": [],
+    "skillTypes": ["CausesBurning","DamageOverTime"],
+    "stats": []
+  },
+  "LightningGolemArcSummoned": {
+    "baseEffectiveness": 0.78420001268387,
+    "baseFlags": {"duration":true,"projectile":true,"spell":true},
+    "castTime": 0.8,
+    "color": 3,
+    "constantStats": [["base_skill_effect_duration",8000]],
+    "hidden": true,
+    "incrementalEffectiveness": 0.028500000014901,
+    "levels": [
+      {
+        "cooldown": 8,
+        "critChance": 6,
+        "damageEffectiveness": 0.6,
+        "level": 1,
+        "levelRequirement": 1,
+        "statInterpolation": [3,3],
+        "storedUses": 2,
+        "values": [0.20000000298023,1.7999999523163]
+      }
+    ],
+    "name": "Storm Orb",
+    "notMinionStat": ["spell_minimum_base_lightning_damage","spell_maximum_base_lightning_damage"],
+    "skillTypes": ["Spell","Projectile","Duration","ProjectileSpeed","Lightning","Triggerable","ProjectilesFromUser"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["spell_minimum_base_lightning_damage","spell_maximum_base_lightning_damage"]
+  },
+  "LightningGolemWrath": {
+    "baseEffectiveness": 0.16249999403954,
+    "baseFlags": {"area":true,"aura":true,"duration":true,"spell":true},
+    "castTime": 0.8,
+    "color": 3,
+    "constantStats": [["base_skill_effect_duration",4000]],
+    "hidden": true,
+    "incrementalEffectiveness": 0.019999999552965,
+    "levels": [
+      {
+        "cooldown": 12,
+        "level": 1,
+        "levelRequirement": 1,
+        "statInterpolation": [3,3,3,3],
+        "storedUses": 1,
+        "values": [0.20000000298023,1.7999999523163,0.11999999731779,1.0800000429153]
+      }
+    ],
+    "name": "Lightning Golem Wrath",
+    "skillTypes": ["Spell","Buff","Area","Duration","Lightning","Aura","AreaSpell"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "statMap": {
+      "attack_maximum_added_lightning_damage": {
+        "mods": [
+          {
+            "flags": 0,
+            "keywordFlags": 65536,
+            "name": "LightningMax",
+            "tags": [{"effectType":"Aura","type":"GlobalEffect"}],
+            "type": "BASE"
+          }
+        ]
+      },
+      "attack_minimum_added_lightning_damage": {
+        "mods": [
+          {
+            "flags": 0,
+            "keywordFlags": 65536,
+            "name": "LightningMin",
+            "tags": [{"effectType":"Aura","type":"GlobalEffect"}],
+            "type": "BASE"
+          }
+        ]
+      },
+      "spell_maximum_added_lightning_damage": {
+        "mods": [
+          {
+            "flags": 0,
+            "keywordFlags": 131072,
+            "name": "LightningMax",
+            "tags": [{"effectType":"Aura","type":"GlobalEffect"}],
+            "type": "BASE"
+          }
+        ]
+      },
+      "spell_minimum_added_lightning_damage": {
+        "mods": [
+          {
+            "flags": 0,
+            "keywordFlags": 131072,
+            "name": "LightningMin",
+            "tags": [{"effectType":"Aura","type":"GlobalEffect"}],
+            "type": "BASE"
+          }
+        ]
+      }
+    },
+    "stats": [
+      "attack_minimum_added_lightning_damage",
+      "attack_maximum_added_lightning_damage",
+      "spell_minimum_added_lightning_damage",
+      "spell_maximum_added_lightning_damage",
+      "base_deal_no_damage"
+    ]
+  },
+  "MPSPhantasmBasicBlood": {
+    "baseEffectiveness": 1.1059999465942,
+    "baseFlags": {"projectile":true,"spell":true},
+    "castTime": 1.17,
+    "color": 4,
+    "constantStats": [["monster_projectile_variation",248],["spell_maximum_action_distance_+%",-40]],
+    "hidden": true,
+    "incrementalEffectiveness": 0.035999998450279,
+    "levels": [{"level":1,"levelRequirement":0,"statInterpolation":[3,3],"values":[0.80000001192093,1.2000000476837]}],
+    "name": "Projectile Spell",
+    "notMinionStat": ["spell_minimum_base_physical_damage","spell_maximum_base_physical_damage"],
+    "skillTypes": ["Spell","Projectile","Triggerable","ProjectilesFromUser"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": [
+      "spell_minimum_base_physical_damage",
+      "spell_maximum_base_physical_damage",
+      "projectile_uses_contact_position",
+      "use_scaled_contact_offset",
+      "maintain_projectile_direction_when_using_contact_position",
+      "base_is_projectile"
+    ]
+  },
+  "MPWExpeditionSummonedArbalestProjectile": {
+    "baseFlags": {"attack":true,"projectile":true},
+    "castTime": 1.5,
+    "color": 4,
+    "constantStats": [["monster_projectile_variation",145]],
+    "hidden": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Projectile Attack",
+    "skillTypes": ["Attack","Projectile","Damage","Triggerable","RangedAttack","ProjectilesFromUser","MirageArcherCanUse"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["base_is_projectile","projectile_uses_contact_position","use_scaled_contact_offset"]
+  },
+  "MeleeAtAnimationSpeedUnique": {
+    "baseEffectiveness": 0,
+    "baseFlags": {"attack":true,"melee":true,"projectile":true},
+    "castTime": 1,
+    "color": 4,
+    "description": "Strike your foes down with a powerful blow.",
+    "hidden": true,
+    "levels": [{"attackSpeedMultiplier":-25,"level":1,"levelRequirement":1}],
+    "name": "Default Attack",
+    "skillTypes": [
+      "Attack",
+      "Projectile",
+      "Melee",
+      "MeleeSingleTarget",
+      "Multistrikeable",
+      "RangedAttack",
+      "ProjectilesFromUser",
+      "MirageArcherCanUse"
+    ],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": [
+      "skill_can_fire_arrows",
+      "skill_can_fire_wand_projectiles",
+      "action_attack_or_cast_time_uses_animation_length",
+      "projectile_uses_contact_position",
+      "use_scaled_contact_offset"
+    ]
+  },
+  "MeleeComboCold": {
+    "baseEffectiveness": 0,
+    "baseFlags": {"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [["skill_physical_damage_%_to_convert_to_cold",100]],
+    "description": "Strike your foes down with a powerful blow.",
+    "hidden": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Default Attack",
+    "skillTypes": [
+      "Attack",
+      "Projectile",
+      "Melee",
+      "MeleeSingleTarget",
+      "Multistrikeable",
+      "RangedAttack",
+      "ProjectilesFromUser",
+      "MirageArcherCanUse"
+    ],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": [
+      "skill_can_fire_arrows",
+      "skill_can_fire_wand_projectiles",
+      "projectile_uses_contact_position",
+      "use_scaled_contact_offset"
+    ]
+  },
+  "MeleePartialChaos": {
+    "baseEffectiveness": 0,
+    "baseFlags": {"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [["skill_physical_damage_%_to_convert_to_chaos",25]],
+    "description": "Strike your foes down with a powerful blow.",
+    "hidden": true,
+    "levels": [{"baseMultiplier":0.75,"level":1,"levelRequirement":1,"statInterpolation":[2],"values":[0]}],
+    "name": "Default Attack",
+    "notMinionStat": ["active_skill_damage_+%_final"],
+    "skillTypes": [
+      "Attack",
+      "Projectile",
+      "Melee",
+      "MeleeSingleTarget",
+      "Multistrikeable",
+      "RangedAttack",
+      "ProjectilesFromUser",
+      "MirageArcherCanUse"
+    ],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": [
+      "active_skill_damage_+%_final",
+      "skill_can_fire_arrows",
+      "skill_can_fire_wand_projectiles",
+      "visual_hit_effect_chaos_is_green"
+    ]
+  },
+  "MinionInstability": {
+    "baseFlags": {"area":true,"cast":true,"fire":true},
+    "baseMods": [
+      {
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "SkillData",
+        "tags": [{"div":3.0303030303030303,"stat":"Life","type":"PerStat"}],
+        "type": "LIST",
+        "value": {"key":"FireMin","value":1}
+      },
+      {
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "SkillData",
+        "tags": [{"div":3.0303030303030303,"stat":"Life","type":"PerStat"}],
+        "type": "LIST",
+        "value": {"key":"FireMax","value":1}
+      },
+      {"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"showAverage","value":true}},
+      {"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"radius","value":22}}
+    ],
+    "color": 4,
+    "hidden": true,
+    "levelMods": [],
+    "levels": [{"cost":[],"level":1}],
+    "name": "Minion Instability",
+    "preDamageFunc": "<function Data/Skills/minion.lua:1756-1758>",
+    "skillTypes": ["Damage","Area"],
+    "stats": []
+  },
+  "MonsterProjectileSpellLightningGolemSummoned": {
+    "baseEffectiveness": 3.2934999465942,
+    "baseFlags": {"projectile":true,"spell":true},
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [
+      ["monster_projectile_variation",11],
+      ["active_skill_cast_speed_+%_final",-15],
+      ["spell_maximum_action_distance_+%",-40]
+    ],
+    "hidden": true,
+    "incrementalEffectiveness": 0.036100000143051,
+    "levels": [
+      {
+        "critChance": 6,
+        "damageEffectiveness": 2.5,
+        "level": 1,
+        "levelRequirement": 1,
+        "statInterpolation": [3,3],
+        "values": [0.20000000298023,1.7999999523163]
+      }
+    ],
+    "name": "Lightning Projectile",
+    "notMinionStat": ["spell_minimum_base_lightning_damage","spell_maximum_base_lightning_damage"],
+    "skillTypes": ["Spell","Projectile","Triggerable","ProjectilesFromUser"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["spell_minimum_base_lightning_damage","spell_maximum_base_lightning_damage","base_is_projectile"]
+  },
+  "RagingSpiritMeleeAttack": {
+    "baseEffectiveness": 0,
+    "baseFlags": {"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 4,
+    "description": "Strike your foes down with a powerful blow.",
+    "hidden": true,
+    "levels": [
+      {"level":1,"levelRequirement":4,"statInterpolation":[1],"values":[76]},
+      {"level":2,"levelRequirement":6,"statInterpolation":[1],"values":[71]},
+      {"level":3,"levelRequirement":9,"statInterpolation":[1],"values":[66]},
+      {"level":4,"levelRequirement":12,"statInterpolation":[1],"values":[61]},
+      {"level":5,"levelRequirement":15,"statInterpolation":[1],"values":[56]},
+      {"level":6,"levelRequirement":19,"statInterpolation":[1],"values":[52]},
+      {"level":7,"levelRequirement":23,"statInterpolation":[1],"values":[47]},
+      {"level":8,"levelRequirement":28,"statInterpolation":[1],"values":[42]},
+      {"level":9,"levelRequirement":33,"statInterpolation":[1],"values":[37]},
+      {"level":10,"levelRequirement":39,"statInterpolation":[1],"values":[32]},
+      {"level":11,"levelRequirement":43,"statInterpolation":[1],"values":[28]},
+      {"level":12,"levelRequirement":46,"statInterpolation":[1],"values":[23]},
+      {"level":13,"levelRequirement":49,"statInterpolation":[1],"values":[18]},
+      {"level":14,"levelRequirement":52,"statInterpolation":[1],"values":[12]},
+      {"level":15,"levelRequirement":55,"statInterpolation":[1],"values":[10]},
+      {"level":16,"levelRequirement":58,"statInterpolation":[1],"values":[7]},
+      {"level":17,"levelRequirement":61,"statInterpolation":[1],"values":[5]},
+      {"level":18,"levelRequirement":64,"statInterpolation":[1],"values":[2]},
+      {"level":19,"levelRequirement":66,"statInterpolation":[1],"values":[0]},
+      {"level":20,"levelRequirement":68,"statInterpolation":[1],"values":[-2]},
+      {"level":21,"levelRequirement":70,"statInterpolation":[1],"values":[-4]},
+      {"level":22,"levelRequirement":72,"statInterpolation":[1],"values":[-7]},
+      {"level":23,"levelRequirement":74,"statInterpolation":[1],"values":[-10]}
+    ],
+    "name": "Default Attack",
+    "notMinionStat": ["active_skill_damage_+%_final"],
+    "skillTypes": [
+      "Attack",
+      "Projectile",
+      "Melee",
+      "MeleeSingleTarget",
+      "Multistrikeable",
+      "RangedAttack",
+      "ProjectilesFromUser",
+      "MirageArcherCanUse"
+    ],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["active_skill_damage_+%_final"]
+  },
+  "RainOfArrowsCloneShot": {
+    "baseFlags": {"area":true,"attack":true,"projectile":true},
+    "baseMods": [
+      {"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"radius","value":10}},
+      {"flags":0,"keywordFlags":0,"name":"OneShotProj","type":"FLAG","value":true}
+    ],
+    "castTime": 1,
+    "color": 2,
+    "constantStats": [["number_of_additional_arrows",10]],
+    "description": "Fires multiple arrows into the air, to land in sequence after a delay, starting at the targeted location and spreading outwards in all directions. Each arrow deals damage in an area around it. Half of the arrows will land directly on targets if there are targets in their range.",
+    "hidden": true,
+    "levels": [{"level":1,"levelRequirement":0}],
+    "name": "Rain of Arrow",
+    "skillTypes": [
+      "Attack",
+      "Area",
+      "ProjectileSpeed",
+      "Trappable",
+      "Totemable",
+      "Mineable",
+      "Triggerable",
+      "RangedAttack",
+      "MirageArcherCanUse",
+      "ProjectileNumber",
+      "Rain"
+    ],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["base_is_projectile","is_area_damage","skill_can_fire_arrows","cannot_pierce"],
+    "weaponTypes": {"Bow":true}
+  },
+  "ReaperConsumeMinionForBuff": {
+    "baseFlags": {"spell":true},
+    "baseMods": [
+      {
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "MinionModifier",
+        "tags": [
+          {"includeTransfigured":true,"skillName":"Summon Reaper","type":"SkillName"},
+          {"effectType":"Buff","type":"GlobalEffect"}
+        ],
+        "type": "LIST",
+        "value": {"mod":{"flags":0,"keywordFlags":0,"name":"Speed","type":"INC","value":40}}
+      },
+      {
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "MinionModifier",
+        "tags": [
+          {"includeTransfigured":true,"skillName":"Summon Reaper","type":"SkillName"},
+          {"effectType":"Buff","type":"GlobalEffect"}
+        ],
+        "type": "LIST",
+        "value": {"mod":{"flags":0,"keywordFlags":0,"name":"MovementSpeed","type":"INC","value":40}}
+      },
+      {
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "MinionModifier",
+        "tags": [
+          {"includeTransfigured":true,"skillName":"Summon Reaper","type":"SkillName"},
+          {"effectType":"Buff","type":"GlobalEffect"}
+        ],
+        "type": "LIST",
+        "value": {"mod":{"flags":0,"keywordFlags":0,"name":"AreaOfEffect","type":"INC","value":30}}
+      },
+      {"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"buffAllies","value":true}}
+    ],
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [["base_skill_effect_duration",6000]],
+    "hidden": true,
+    "levels": [{"cooldown":25,"level":1,"levelRequirement":0,"storedUses":1}],
+    "name": "Consume",
+    "skillTypes": ["Spell"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": []
+  },
+  "RelicTriggeredNova": {
+    "baseEffectiveness": 1.1052000522614,
+    "baseFlags": {"spell":true},
+    "baseMods": [{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"showAverage","value":true}}],
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [["holy_relic_trigger_on_parent_attack_%",100],["base_skill_effect_duration",4000]],
+    "hidden": true,
+    "incrementalEffectiveness": 0.057900000363588,
+    "levels": [
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 1,
+        "levelRequirement": 4,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-24]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 2,
+        "levelRequirement": 6,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-23]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 3,
+        "levelRequirement": 9,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-22]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 4,
+        "levelRequirement": 12,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-20]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 5,
+        "levelRequirement": 16,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-19]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 6,
+        "levelRequirement": 20,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-18]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 7,
+        "levelRequirement": 24,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-17]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 8,
+        "levelRequirement": 28,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-15]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 9,
+        "levelRequirement": 32,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-14]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 10,
+        "levelRequirement": 36,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-13]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 11,
+        "levelRequirement": 40,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-12]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 12,
+        "levelRequirement": 44,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-10]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 13,
+        "levelRequirement": 48,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-9]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 14,
+        "levelRequirement": 52,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-8]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 15,
+        "levelRequirement": 55,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-7]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 16,
+        "levelRequirement": 58,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-5]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 17,
+        "levelRequirement": 61,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-4]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 18,
+        "levelRequirement": 64,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-3]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 19,
+        "levelRequirement": 67,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,-2]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 20,
+        "levelRequirement": 70,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 21,
+        "levelRequirement": 72,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,1]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 22,
+        "levelRequirement": 74,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,3]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 23,
+        "levelRequirement": 76,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,4]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 24,
+        "levelRequirement": 78,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,6]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 25,
+        "levelRequirement": 80,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,7]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 26,
+        "levelRequirement": 82,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,9]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 27,
+        "levelRequirement": 84,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,10]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 28,
+        "levelRequirement": 86,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,12]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 29,
+        "levelRequirement": 88,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,13]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 30,
+        "levelRequirement": 90,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,15]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 31,
+        "levelRequirement": 91,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,16]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 32,
+        "levelRequirement": 92,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,18]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 33,
+        "levelRequirement": 93,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,19]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 34,
+        "levelRequirement": 94,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,21]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 35,
+        "levelRequirement": 95,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,22]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 36,
+        "levelRequirement": 96,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,24]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 37,
+        "levelRequirement": 97,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,25]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 38,
+        "levelRequirement": 98,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,27]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 39,
+        "levelRequirement": 99,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,28]
+      },
+      {
+        "cooldown": 0.3,
+        "critChance": 5,
+        "damageEffectiveness": 2.5,
+        "level": 40,
+        "levelRequirement": 100,
+        "statInterpolation": [3,3,1],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837,30]
+      }
+    ],
+    "name": "Nova",
+    "notMinionStat": [
+      "spell_minimum_base_physical_damage",
+      "spell_maximum_base_physical_damage",
+      "active_skill_area_of_effect_radius_+%_final"
+    ],
+    "skillTypes": ["Spell","Damage","Area","Triggerable","Triggered","InbuiltTrigger","AreaSpell"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": [
+      "spell_minimum_base_physical_damage",
+      "spell_maximum_base_physical_damage",
+      "active_skill_area_of_effect_radius_+%_final"
+    ]
+  },
+  "ReplicaSiegebreakerBurningGround": {
+    "baseFlags": {"area":true,"duration":true},
+    "baseMods": [
+      {
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "SkillData",
+        "tags": [{"percentVar":"SiegebreakerBurningGroundPercent","stat":"Life","type":"PercentStat"}],
+        "type": "LIST",
+        "value": {"key":"FireDot","value":1}
+      },
+      {"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"dotIsArea","value":true}},
+      {"flags":0,"keywordFlags":0,"name":"dotIsBurningGround","type":"FLAG","value":true}
+    ],
+    "color": 4,
+    "hidden": true,
+    "levels": [{"cost":[],"level":1}],
+    "name": "Burning Ground",
+    "qualityStats": [],
+    "skillTypes": ["Spell","Damage","Area","Duration","CausesBurning","Fire","Triggerable","DamageOverTime","AreaSpell"],
+    "stats": []
+  },
+  "RockGolemMinionWhirlingBlades": {
+    "baseEffectiveness": 0,
+    "baseFlags": {"attack":true,"melee":true,"movement":true},
+    "castTime": 1.43,
+    "color": 4,
+    "constantStats": [["skill_sound_variation",1],["active_skill_attack_speed_+%_final",-25],["monster_flurry",1]],
+    "description": "Dive through enemies, dealing weapon damage. If dual wielding attacks with both weapons, dealing the damage of both in one hit. Only works with Daggers, Claws, and One-Handed Swords.",
+    "hidden": true,
+    "levels": [{"cooldown":6,"level":1,"levelRequirement":1,"storedUses":1}],
+    "name": "Roll",
+    "skillTypes": ["Attack","Melee","Movement","Travel"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["cast_time_overrides_attack_duration","ignores_proximity_shield"],
+    "weaponTypes": {"Claw":true,"Dagger":true,"One Handed Sword":true,"Thrusting One Handed Sword":true}
+  },
+  "RockGolemSlam": {
+    "baseEffectiveness": 0,
+    "baseFlags": {"area":true,"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 1,
+    "constantStats": [
+      ["active_skill_attack_speed_+%_final",-20],
+      ["chance_to_taunt_on_hit_%",33],
+      ["active_skill_area_of_effect_radius_+%_final",200]
+    ],
+    "hidden": true,
+    "levels": [{"baseMultiplier":2,"cooldown":4,"damageEffectiveness":2,"level":1,"levelRequirement":1,"storedUses":1}],
+    "name": "Slam",
+    "skillTypes": ["Attack","Area","Triggerable"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["is_area_damage"]
+  },
+  "SandstormChaosElementalSummoned": {
+    "baseEffectiveness": 6.1421999931335,
+    "baseFlags": {"area":true,"duration":true,"spell":true},
+    "baseMods": [{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"dotIsArea","value":true}}],
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [["base_skill_effect_duration",5000],["active_skill_area_of_effect_radius_+%_final",20]],
+    "hidden": true,
+    "incrementalEffectiveness": 0.052099999040365,
+    "levels": [{"cooldown":8,"level":1,"levelRequirement":3,"statInterpolation":[3],"storedUses":1,"values":[16.666667039196]}],
+    "name": "Chaos Aura",
+    "skillTypes": ["Spell","Area","Duration","AreaSpell"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["base_chaos_damage_to_deal_per_minute","is_area_damage","spell_damage_modifiers_apply_to_skill_dot"]
+  },
+  "SandstormChaosElementalSummonedEmpowered": {
+    "baseEffectiveness": 19.89999961853,
+    "baseFlags": {"area":true,"duration":true,"spell":true},
+    "baseMods": [{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"dotIsArea","value":true}}],
+    "castTime": 0.7,
+    "color": 4,
+    "constantStats": [
+      ["base_skill_effect_duration",8000],
+      ["active_skill_area_of_effect_radius_+%_final",50],
+      ["chaos_damage_taken_+%",6],
+      ["wither_expire_speed_+%",-100]
+    ],
+    "hidden": true,
+    "incrementalEffectiveness": 0.052099999040365,
+    "levels": [{"cooldown":8,"level":1,"levelRequirement":3,"statInterpolation":[3],"storedUses":1,"values":[16.666667039196]}],
+    "name": "Empowered Chaos Aura",
+    "skillTypes": ["Spell","Area","Duration","AreaSpell"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": [
+      "base_chaos_damage_to_deal_per_minute",
+      "is_area_damage",
+      "spell_damage_modifiers_apply_to_skill_dot",
+      "sandstorm_applies_withered_to_enemies_within"
+    ]
+  },
+  "SentinelHolySlam": {
+    "baseEffectiveness": 0,
+    "baseFlags": {"area":true,"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 1,
+    "constantStats": [["active_skill_attack_speed_+%_final",-33],["active_skill_area_of_effect_radius_+%_final",130]],
+    "hidden": true,
+    "levels": [{"baseMultiplier":2,"cooldown":5,"damageEffectiveness":2,"level":1,"levelRequirement":0,"storedUses":1}],
+    "name": "Crusade Slam",
+    "skillTypes": ["Attack","Area","Triggerable"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["is_area_damage"]
+  },
+  "SiegebreakerCausticGround": {
+    "baseFlags": {"area":true,"duration":true},
+    "baseMods": [
+      {
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "SkillData",
+        "tags": [{"percentVar":"SiegebreakerCausticGroundPercent","stat":"Life","type":"PercentStat"}],
+        "type": "LIST",
+        "value": {"key":"ChaosDot","value":1}
+      },
+      {"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"dotIsArea","value":true}},
+      {"flags":0,"keywordFlags":0,"name":"dotIsCausticGround","type":"FLAG","value":true}
+    ],
+    "color": 4,
+    "hidden": true,
+    "levels": [{"cost":[],"level":1}],
+    "name": "Caustic Ground",
+    "qualityStats": [],
+    "skillTypes": ["Spell","Damage","Area","Duration","Triggerable","DamageOverTime","Chaos","AreaSpell"],
+    "stats": []
+  },
+  "SkeletonMinionProjectileCold": {
+    "baseEffectiveness": 2.1579999923706,
+    "baseFlags": {"projectile":true,"spell":true},
+    "castTime": 1.2,
+    "color": 4,
+    "constantStats": [["base_chance_to_freeze_%",20]],
+    "hidden": true,
+    "incrementalEffectiveness": 0.040899999439716,
+    "levels": [
+      {
+        "critChance": 5,
+        "level": 1,
+        "levelRequirement": 1,
+        "statInterpolation": [3,3],
+        "values": [0.80000001192093,1.2000000476837]
+      }
+    ],
+    "name": "Cold Projectile",
+    "notMinionStat": ["spell_minimum_base_cold_damage","spell_maximum_base_cold_damage"],
+    "skillTypes": ["Spell","Projectile","Damage","Multicastable","Triggerable","ProjectilesFromUser"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["spell_minimum_base_cold_damage","spell_maximum_base_cold_damage","base_is_projectile"]
+  },
+  "SkeletonMinionProjectileFire": {
+    "baseEffectiveness": 2.1579999923706,
+    "baseFlags": {"projectile":true,"spell":true},
+    "castTime": 1.2,
+    "color": 4,
+    "constantStats": [["base_chance_to_ignite_%",20]],
+    "hidden": true,
+    "incrementalEffectiveness": 0.040899999439716,
+    "levels": [
+      {
+        "critChance": 5,
+        "level": 1,
+        "levelRequirement": 12,
+        "statInterpolation": [3,3],
+        "values": [0.80000001192093,1.2000000476837]
+      }
+    ],
+    "name": "Fire Projectile",
+    "notMinionStat": ["spell_minimum_base_fire_damage","spell_maximum_base_fire_damage"],
+    "skillTypes": ["Spell","Projectile","Damage","Multicastable","Triggerable","ProjectilesFromUser"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["spell_minimum_base_fire_damage","spell_maximum_base_fire_damage","base_is_projectile"]
+  },
+  "SkeletonMinionProjectileLightning": {
+    "baseEffectiveness": 2.1579999923706,
+    "baseFlags": {"projectile":true,"spell":true},
+    "castTime": 1.2,
+    "color": 4,
+    "constantStats": [["base_chance_to_shock_%",20]],
+    "hidden": true,
+    "incrementalEffectiveness": 0.040899999439716,
+    "levels": [{"critChance":5,"level":1,"levelRequirement":1,"statInterpolation":[3,3],"values":[0.5,1.5]}],
+    "name": "Lightning Projectile",
+    "notMinionStat": ["spell_minimum_base_lightning_damage","spell_maximum_base_lightning_damage"],
+    "skillTypes": ["Spell","Projectile","Damage","Multicastable","Triggerable","ProjectilesFromUser"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["spell_minimum_base_lightning_damage","spell_maximum_base_lightning_damage","base_is_projectile"]
+  },
+  "SkitterbotWait": {
+    "baseFlags": {"duration":true},
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [["base_skill_effect_duration",200]],
+    "hidden": true,
+    "levels": [{"level":1,"levelRequirement":0}],
+    "name": "Skitterbot Wait",
+    "skillTypes": [],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": []
+  },
+  "SpectralSkullShieldCharge": {
+    "baseEffectiveness": 0,
+    "baseFlags": {"attack":true,"melee":true,"movement":true},
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [
+      ["shield_charge_stun_duration_+%_maximum",200],
+      ["base_movement_velocity_+%",500],
+      ["shield_charge_damage_+%_maximum",300],
+      ["active_skill_damage_+%_final",-50]
+    ],
+    "description": "Charges at an enemy, bashing it with the character's shield and striking it. This knocks it back and stuns it. Enemies in the way are pushed to the side. Damage and stun are proportional to distance travelled.",
+    "hidden": true,
+    "levels": [{"cooldown":5,"level":1,"levelRequirement":1,"storedUses":1}],
+    "name": "Charge",
+    "skillTypes": ["Attack","Melee","MeleeSingleTarget","Movement","Travel"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["ignores_proximity_shield"],
+    "weaponTypes": {
+      "Claw": true,
+      "Dagger": true,
+      "None": true,
+      "One Handed Axe": true,
+      "One Handed Mace": true,
+      "One Handed Sword": true,
+      "Sceptre": true,
+      "Thrusting One Handed Sword": true
+    }
+  },
+  "SummonPhantasmFadingProjectile": {
+    "baseEffectiveness": 1.0221999883652,
+    "baseFlags": {"projectile":true,"spell":true},
+    "castTime": 1.17,
+    "color": 4,
+    "hidden": true,
+    "incrementalEffectiveness": 0.048500001430511,
+    "levels": [
+      {
+        "critChance": 5,
+        "damageEffectiveness": 1.5,
+        "level": 1,
+        "levelRequirement": 1,
+        "statInterpolation": [3,3],
+        "values": [0.80000001192093,1.2000000476837]
+      }
+    ],
+    "name": "Physical Projectile",
+    "notMinionStat": ["spell_minimum_base_physical_damage","spell_maximum_base_physical_damage"],
+    "skillTypes": ["Spell","Projectile","Damage"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["spell_minimum_base_physical_damage","spell_maximum_base_physical_damage","base_is_projectile","always_pierce"]
+  },
+  "SummonedLivingLightningZap": {
+    "baseFlags": {"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [["additional_base_critical_strike_chance",800]],
+    "description": "Jolt through an enemy, causing chaining Lightning Damage.",
+    "hidden": true,
+    "levels": [{"cooldown":0.25,"level":1,"levelRequirement":0,"storedUses":1}],
+    "name": "Living Lightning Zap",
+    "skillTypes": ["Attack","Chains","Melee","MeleeSingleTarget","Lightning"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["supress_weapon_surges"]
+  },
+  "SummonedReaperMelee": {
+    "baseEffectiveness": 0,
+    "baseFlags": {"attack":true,"melee":true,"projectile":true},
+    "castTime": 1,
+    "color": 4,
+    "description": "Strike your foes down with a powerful blow.",
+    "hidden": true,
+    "levels": [
+      {
+        "baseMultiplier": 0.5,
+        "damageEffectiveness": 0.5,
+        "level": 1,
+        "levelRequirement": 28,
+        "statInterpolation": [2],
+        "values": [1]
+      },
+      {
+        "baseMultiplier": 0.5,
+        "damageEffectiveness": 0.5,
+        "level": 2,
+        "levelRequirement": 80,
+        "statInterpolation": [2],
+        "values": [60]
+      }
+    ],
+    "name": "Default Attack",
+    "notMinionStat": ["active_skill_damage_+%_final"],
+    "skillTypes": [
+      "Attack",
+      "Projectile",
+      "Melee",
+      "MeleeSingleTarget",
+      "Multistrikeable",
+      "RangedAttack",
+      "ProjectilesFromUser",
+      "MirageArcherCanUse"
+    ],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["active_skill_damage_+%_final"]
+  },
+  "SummonedReaperUltimate": {
+    "baseFlags": {"area":true,"attack":true,"melee":true},
+    "castTime": 2,
+    "color": 4,
+    "hidden": true,
+    "levels": [
+      {
+        "baseMultiplier": 1.5,
+        "damageEffectiveness": 1.5,
+        "level": 1,
+        "levelRequirement": 28,
+        "statInterpolation": [2],
+        "values": [1]
+      },
+      {
+        "baseMultiplier": 1.65,
+        "damageEffectiveness": 1.65,
+        "level": 2,
+        "levelRequirement": 80,
+        "statInterpolation": [2],
+        "values": [60]
+      }
+    ],
+    "name": "Ultimate",
+    "notMinionStat": ["active_skill_damage_+%_final"],
+    "skillTypes": ["Attack","Damage","Area","Melee","MeleeSingleTarget","Movement"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["active_skill_damage_+%_final","is_area_damage"]
+  },
+  "SummonedRhoaShieldCharge": {
+    "baseEffectiveness": 0,
+    "baseFlags": {"area":true,"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [
+      ["shield_charge_scaling_stun_threshold_reduction_+%_at_maximum_range",50],
+      ["base_movement_velocity_+%",100],
+      ["shield_charge_damage_+%_maximum",10],
+      ["attack_speed_+%",20],
+      ["physical_damage_%_to_add_as_lightning",15]
+    ],
+    "description": "Charges at a targeted location or enemy, pushing away enemies in your path and repeatedly dealing damage in a small area in front of you. You deal damage in a larger area when you reach the target. The further you travel, the more damage you deal, and the greater your chance of stunning enemies.",
+    "hidden": true,
+    "levels": [{"cooldown":3,"level":1,"levelRequirement":1,"storedUses":1}],
+    "name": "Shield Charge",
+    "skillTypes": ["Attack","Area","RequiresShield","Melee","Movement","Travel"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["ignores_proximity_shield"],
+    "weaponTypes": {
+      "Claw": true,
+      "Dagger": true,
+      "None": true,
+      "One Handed Axe": true,
+      "One Handed Mace": true,
+      "One Handed Sword": true,
+      "Sceptre": true,
+      "Thrusting One Handed Sword": true
+    }
+  },
+  "SummonedSnakeProjectile": {
+    "baseEffectiveness": 1.8700000047684,
+    "baseFlags": {"attack":true,"projectile":true},
+    "castTime": 0.8,
+    "color": 4,
+    "constantStats": [["monster_projectile_variation",1]],
+    "hidden": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Chaos Projectile",
+    "skillTypes": ["Attack","Projectile","Damage","Triggerable","RangedAttack","ProjectilesFromUser","MirageArcherCanUse"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["base_is_projectile"]
+  },
+  "SummonedSpiderViperStrike": {
+    "baseEffectiveness": 0.64999997615814,
+    "baseFlags": {"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [["base_chance_to_poison_on_hit_%",100],["base_skill_effect_duration",4000]],
+    "description": "Hits enemies, converting some of your physical damage to chaos damage and inflicting poison which will be affected by modifiers to skill duration. If dual wielding, will strike with both weapons. Requires a claw, dagger or sword.",
+    "hidden": true,
+    "incrementalEffectiveness": 0.025499999523163,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Viper Strike",
+    "skillTypes": ["Attack","Duration","Melee","MeleeSingleTarget","Multistrikeable","Chaos"],
+    "statDescriptionScope": "debuff_skill_stat_descriptions",
+    "stats": ["poison_duration_is_skill_duration","visual_hit_effect_chaos_is_green"],
+    "weaponTypes": {"Claw":true,"Dagger":true,"One Handed Sword":true,"Thrusting One Handed Sword":true,"Two Handed Sword":true}
+  },
+  "SumonRagingSpiritMelee": {
+    "baseFlags": {"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 4,
+    "description": "Strike your foes down with a powerful blow.",
+    "hidden": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Melee",
+    "skillTypes": [
+      "Attack",
+      "Projectile",
+      "Melee",
+      "MeleeSingleTarget",
+      "Multistrikeable",
+      "RangedAttack",
+      "ProjectilesFromUser",
+      "MirageArcherCanUse"
+    ],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": []
+  },
+  "VaalAbsolutionDelayedBlast": {
+    "baseEffectiveness": 3.1199998855591,
+    "baseFlags": {"area":true,"spell":true},
+    "castTime": 1.33,
+    "color": 4,
+    "constantStats": [["active_skill_area_of_effect_+%_final",300]],
+    "hidden": true,
+    "incrementalEffectiveness": 0.045299999415874,
+    "levels": [
+      {
+        "cooldown": 6,
+        "critChance": 6,
+        "damageEffectiveness": 3.2,
+        "level": 1,
+        "levelRequirement": 0,
+        "statInterpolation": [3,3],
+        "storedUses": 1,
+        "values": [0.80000001192093,1.2000000476837]
+      }
+    ],
+    "name": "AoE Blast",
+    "notMinionStat": ["spell_minimum_base_physical_damage","spell_maximum_base_physical_damage"],
+    "skillTypes": ["Spell","Damage","Area","Triggerable","AreaSpell"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["spell_minimum_base_physical_damage","spell_maximum_base_physical_damage","is_area_damage"]
+  },
+  "VaalDominationMelee": {
+    "baseEffectiveness": 0,
+    "baseFlags": {"attack":true,"melee":true,"projectile":true},
+    "castTime": 1,
+    "color": 4,
+    "description": "Strike your foes down with a powerful blow.",
+    "hidden": true,
+    "levels": [{"attackSpeedMultiplier":-72,"baseMultiplier":3,"damageEffectiveness":3,"level":1,"levelRequirement":1}],
+    "name": "Default Attack",
+    "skillTypes": [
+      "Attack",
+      "Projectile",
+      "Melee",
+      "MeleeSingleTarget",
+      "Multistrikeable",
+      "RangedAttack",
+      "ProjectilesFromUser",
+      "MirageArcherCanUse"
+    ],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": []
+  },
+  "VaalDominationSunder": {
+    "baseFlags": {"area":true,"attack":true,"melee":true},
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [["shockwave_slam_explosion_damage_+%_final",-60],["old_sunder_additional_width_per_stage",2]],
+    "hidden": true,
+    "levels": [{"baseMultiplier":2.7,"damageEffectiveness":2.7,"level":1,"levelRequirement":1}],
+    "name": "Sunder",
+    "skillTypes": ["Attack","Area","Melee","Multistrikeable","Triggerable"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["is_area_damage"]
+  },
+  "ZombieSlam": {
+    "baseFlags": {"area":true,"attack":true,"melee":true},
+    "baseMods": [{"flags":0,"keywordFlags":0,"name":"SkillData","type":"LIST","value":{"key":"radius","value":18}}],
+    "castTime": 1,
+    "color": 4,
+    "constantStats": [["active_skill_area_of_effect_radius_+%_final",25],["active_skill_attack_speed_+%_final",-25]],
+    "hidden": true,
+    "levels": [
+      {"baseMultiplier":1.5,"cooldown":6,"damageEffectiveness":1.5,"level":1,"levelRequirement":1,"storedUses":1},
+      {"baseMultiplier":1.5,"cooldown":6,"damageEffectiveness":1.5,"level":2,"levelRequirement":12,"storedUses":1},
+      {"baseMultiplier":1.5,"cooldown":6,"damageEffectiveness":1.5,"level":3,"levelRequirement":20,"storedUses":1},
+      {"baseMultiplier":1.5,"cooldown":6,"damageEffectiveness":1.5,"level":4,"levelRequirement":33,"storedUses":1},
+      {"baseMultiplier":1.5,"cooldown":6,"damageEffectiveness":1.5,"level":5,"levelRequirement":45,"storedUses":1}
+    ],
+    "name": "Slam",
+    "skillTypes": ["Attack","Area","Triggerable"],
+    "statDescriptionScope": "skill_stat_descriptions",
+    "stats": ["is_area_damage"]
+  }
+}

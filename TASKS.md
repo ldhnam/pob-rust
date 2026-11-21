@@ -52,8 +52,9 @@ Status: `- [ ]` todo · `- [x]` done · `⛔` blocked · `🚧` in progress
 - [x] **T1.3** Export gems (`Data/Gems.lua`) → `data/poe1/gems.json` + `pob-data` raw types. ✅ 2026-11-22
   - Done when: gem count matches upstream. JSON is sorted/stable (re-export gives zero diff).
   - Note: 824 gems. Upstream adds 50 generated Vaal AltX/AltY variants at load time; those aren't in the file, and the exporter checks that this is the only difference from upstream's runtime `data.gems`. `pob-export export --check` verifies the committed JSON is current. `pob-data` parsing is pure (`parse_*`); file loading sits behind the default `fs` feature.
-- [ ] **T1.4** Export granted effects (`Data/Skills/*.lua`) and `SkillStatMap.lua`.
+- [x] **T1.4** Export granted effects (`Data/Skills/*.lua`) and `SkillStatMap.lua`. ✅ 2026-11-22
   - Done when: every gem's granted effect resolves. Counts match.
+  - Note: 1,532 skills in `data/poe1/skills/<upstream file>.json` + 714-entry `skill_stat_map.json`, both counts verified against upstream's runtime data. Skill type ids become names; levels become `{level, values, ...}`; mods get explicit `tags`; mod groups become `{mods, div/mult/...}`. Lua functions (`preDamageFunc` on 123 skills, etc.) are exported as markers pointing at upstream source lines: they must be ported by hand in pob-calc. Found and pinned upstream quirks Q1/Q2 (misplaced mod arguments), logged in docs/upstream-quirks.md. JSON layout keeps short arrays/objects inline (8.9 MB total so far).
 - [ ] **T1.5** Export item bases (`Data/Bases/*.lua`) and uniques (text) (`Data/Uniques/**`).
   - Done when: counts match upstream.
 - [ ] **T1.6** Export affix tables (`Data/Mod*.lua`), cluster jewels, essences, misc tables (`Misc.lua`, `Costs.lua`, `Pantheons.lua`, `Bosses.lua`, `Rares.lua`).

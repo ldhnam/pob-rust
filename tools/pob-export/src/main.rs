@@ -6,6 +6,7 @@
 
 mod codegen;
 mod datasets;
+mod normalize;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -62,13 +63,16 @@ fn main() -> Result<()> {
                     anyhow::bail!("unknown dataset `{name}`");
                 }
             }
+            datasets::install_helpers(&vm)?;
             for ds in datasets::DATASETS {
                 if !only.is_empty() && !only.iter().any(|n| n == ds.name) {
                     continue;
                 }
-                let value = (ds.export)(&vm).with_context(|| format!("exporting {}", ds.name))?;
-                let path = datasets::write_or_check(ds.name, &value, check)?;
-                eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
+                let files = (ds.export)(&vm).with_context(|| format!("exporting {}", ds.name))?;
+                for (rel, value) in files {
+                    let path = datasets::write_or_check(&rel, &value, check)?;
+                    eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
+                }
             }
         }
         Command::Codegen { check } => {

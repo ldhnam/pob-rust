@@ -21,3 +21,72 @@ fn gems() {
     assert!(fireball.tags.contains_key("spell"));
     assert!(gems.values().all(|g| g.tags.values().all(|&v| v)), "tags are a set (all true)");
 }
+
+#[test]
+fn skills() {
+    let skills = raw::load_skills(&data_dir()).unwrap();
+    assert_eq!(skills.len(), 1532, "upstream v2.68.1 data.skills count");
+
+    let arc = &skills["Arc"];
+    assert_eq!(arc.name, "Arc");
+    assert!(arc.skill_types.iter().any(|t| t == "Spell"));
+    assert_eq!(arc.levels.len(), 40);
+    assert_eq!(arc.levels[0].level, 1);
+    assert_eq!(arc.levels[0].values.len(), arc.levels[0].stat_interpolation.len());
+    assert_eq!(arc.levels[0].cost.get("Mana"), Some(&10.0));
+    let chain_mod = &arc.stat_map["arc_damage_+%_final_for_each_remaining_chain"].mods[0];
+    assert!(
+        matches!(chain_mod, raw::RawModOrGroup::Mod(m) if m.name == "Damage" && m.tags.len() == 1)
+    );
+
+    // Every skill type name must be a real upstream SkillType.
+    for (id, s) in &skills {
+        for t in s.skill_types.iter().chain(&s.require_skill_types).chain(&s.add_skill_types) {
+            assert!(pob_types::SkillType::from_name(t).is_some(), "{id}: unknown skill type {t}");
+        }
+    }
+    // Lua functions are exported as markers pointing at upstream source.
+    let with_funcs = skills.values().filter(|s| s.pre_damage_func.is_some()).count();
+    assert_eq!(with_funcs, 123);
+    assert!(
+        skills
+            .values()
+            .filter_map(|s| s.pre_damage_func.as_deref())
+            .all(|f| f.starts_with("<function Data/Skills/"))
+    );
+}
+
+#[test]
+fn skill_stat_map() {
+    let map = raw::load_skill_stat_map(&data_dir()).unwrap();
+    assert_eq!(map.len(), 714, "upstream v2.68.1 data.skillStatMap count");
+    assert!(!map["base_skill_effect_duration"].mods.is_empty());
+}
+
+/// Pins upstream quirks Q1 and Q2 (docs/upstream-quirks.md). If upstream fixes them, this fails:
+/// update the quirks log and the calc port accordingly.
+#[test]
+fn upstream_quirks_q1_q2() {
+    let skills = raw::load_skills(&data_dir()).unwrap();
+    let all_mods = |id: &str| -> Vec<raw::RawMod> {
+        let s = &skills[id];
+        s.stat_map
+            .values()
+            .flat_map(|e| e.mods.iter())
+            .chain(s.base_mods.iter())
+            .flat_map(|m| match m {
+                raw::RawModOrGroup::Mod(m) => vec![m.clone()],
+                raw::RawModOrGroup::Group(g) => g.mods.clone(),
+            })
+            .collect()
+    };
+    let misplaced_flags =
+        all_mods("SupportBloodsoakedBanner").iter().filter(|m| m.flags.bits().is_none()).count();
+    assert_eq!(misplaced_flags, 1, "Q1: tag table passed as flags");
+    let untyped = all_mods("SupportCorruptingCry").iter().filter(|m| m.mod_type.is_none()).count();
+    assert_eq!(untyped, 2, "Q2: mods with shifted arguments (no type)");
+
+    let stat_map = raw::load_skill_stat_map(&data_dir()).unwrap();
+    let leech = &stat_map["cannot_be_stunned_while_leeching"].mods[0];
+    assert!(matches!(leech, raw::RawModOrGroup::Mod(m) if m.flags.bits().is_none()), "Q1");
+}

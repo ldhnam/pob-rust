@@ -1,0 +1,17 @@
+# Upstream quirks
+
+Oddities found in upstream Path of Building's code and data while porting. We **reproduce them
+faithfully** (parity first, see ADR-002) and record them here so they aren't mistaken for porting
+bugs, and so they can be reported upstream.
+
+Each entry: where it is, what's odd, what upstream effectively does, and how we model it.
+
+| # | Where (upstream v2.68.1) | What's odd | How we handle it |
+|---|--------------------------|------------|------------------|
+| Q1 | `Data/SkillStatMap.lua:509` (`cannot_be_stunned_while_leeching`), `Data/Skills/sup_str.lua` (`SupportBloodsoakedBanner` baseMods) | A tag table is passed in the `flags` argument of `mod()` (e.g. `mod("AvoidStun", "BASE", 100, { type = "Condition", var = "Leeching" })`), so the condition is not a tag | `RawFlags::Misplaced` in `pob-data` keeps the value. The calc port must match upstream's handling of a table in `flags` |
+| Q2 | `Data/Skills/sup_str.lua:1448` and nearby (`SupportCorruptingCry` statMap, 2 mods) | Arguments shifted by one: `mod("CorruptingCryStagesFromExerted", nil, 0, KeywordFlag.Attack)`, so the mod type is `nil` and the keyword flag lands in `flags` | `RawMod::mod_type` is optional. Same rule: reproduce upstream's behavior |
+| Q3 | `Data/Global.lua` `ModFlag.WeaponMask = 0x2FFF0000` | The mask leaves out the `Weapon1H` bit (`0x10000000`) | Generated as-is in `pob-types` |
+| Q4 | `spec/TestBuilds/*.lua` | Reference outputs are stale; the test has been excluded since 2022 (#4557) | Used only as input builds for the oracle, never as expected values |
+
+When adding an entry, also add a test or an assertion that pins the quirk, so a future upstream fix
+shows up as a visible change.

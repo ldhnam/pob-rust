@@ -425,6 +425,7 @@ version = "0.1.0"
 name = "pob-data"
 version = "0.1.0"
 dependencies = [
+ "pob-types",
  "serde",
  "serde_json",
  "thiserror",

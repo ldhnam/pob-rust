@@ -62,6 +62,11 @@ impl UpstreamVm {
         f.call(args).map_err(|e| anyhow!("{name} failed:\n{e}"))
     }
 
+    /// Runs a Lua chunk for its side effects, with readable errors.
+    pub fn exec(&self, name: &str, code: &str) -> Result<()> {
+        self.lua.load(code).set_name(name).exec().map_err(|e| anyhow!("{name} failed:\n{e}"))
+    }
+
     /// Evaluates a Lua chunk and returns its result, with readable errors.
     pub fn eval<R: mlua::FromLua>(&self, name: &str, code: &str) -> Result<R> {
         self.lua.load(code).set_name(name).eval().map_err(|e| anyhow!("{name} failed:\n{e}"))

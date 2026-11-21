@@ -44,6 +44,7 @@ repository = "https://github.com/OWNER/pob-rust"
 [workspace.dependencies]
 # Internal crates and third-party deps are added here as crates start using them,
 # e.g. `pob-types = { path = "crates/pob-types" }`.
+pob-types = { path = "crates/pob-types" }
 pob-upstream = { path = "tools/pob-upstream" }
 pob-lua-host = { path = "tools/pob-lua-host" }
 anyhow = "1"

@@ -25,6 +25,7 @@ A from-scratch Rust implementation of **Path of Building** (PoB), the offline bu
 | 8 | [08-roadmap.md](08-roadmap.md) | Milestones, exit criteria, rough sizing |
 | 9 | [09-decisions-and-risks.md](09-decisions-and-risks.md) | Decision log (ADRs), open questions, risk register |
 | 10 | [10-security.md](10-security.md) | Threats, mitigations, and security rules per component |
+| — | [upstream-quirks.md](upstream-quirks.md) | Upstream bugs and oddities we reproduce on purpose |
 
 ## The plan in one page
 

@@ -9,6 +9,7 @@
 //! `fs` feature, so the web build can disable it and pass data in as bytes.
 
 pub mod raw;
+mod serde_util;
 
 /// Errors from loading game data.
 #[derive(Debug, thiserror::Error)]
@@ -17,15 +18,15 @@ pub enum DataError {
     #[error("reading {path}: {source}")]
     Io { path: std::path::PathBuf, source: std::io::Error },
     #[error("parsing {file}: {source}")]
-    Json { file: &'static str, source: serde_json::Error },
+    Json { file: String, source: serde_json::Error },
 }
 
 /// Deserializes one JSON data file's text; `file` names it in errors.
 pub(crate) fn parse_json<T: serde::de::DeserializeOwned>(
-    file: &'static str,
+    file: &str,
     text: &str,
 ) -> Result<T, DataError> {
-    serde_json::from_str(text).map_err(|source| DataError::Json { file, source })
+    serde_json::from_str(text).map_err(|source| DataError::Json { file: file.to_string(), source })
 }
 
 /// Reads `<data_dir>/<file>` as text.
