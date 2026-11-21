@@ -189,6 +189,7 @@ fn cfg_from(v: &Value) -> Option<ModCfg> {
             v.get("keywordFlags").and_then(Value::as_u64).unwrap_or(0),
         ),
         source: v.get("source").and_then(Value::as_str).map(str::to_string),
+        ..ModCfg::default()
     })
 }
 
@@ -390,6 +391,7 @@ fn mod_db_and_mod_list_give_equal_results() {
                 keyword_flags: rng.pick(&kw_sets),
                 source: (rng.next() % 3 == 0)
                     .then(|| rng.pick(&["Tree", "Item", "Skill"]).to_string()),
+                ..ModCfg::default()
             };
             let cfg = (rng.next() % 5 != 0).then_some(cfg);
             let picked: Vec<pob_types::ModName> = (0..1 + rng.next() % 3)

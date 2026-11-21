@@ -1,6 +1,7 @@
 //! Mods (upstream `modLib.createMod` tables), their tags and values, `ModList`/`ModDb` storage,
 //! and (from T2.4) the query engine.
 
+mod actor;
 mod eval;
 mod generated;
 mod lua;
@@ -14,12 +15,14 @@ mod value;
 use pob_types::{KeywordFlags, ModFlags, ModName, ModType};
 use serde::Deserialize;
 
+pub use actor::{Actor, GemLookup, ItemView, get_actor};
+pub use eval::gem_is_type;
 pub use lua::ActorRef;
 pub use query::{Combined, GlobalLimits, ModQuery, ModRead, TabulateRow};
 pub use source::ModSource;
 pub use store::{
-    ModCfg, ModDb, ModList, ModStorage, ModStorageDyn, convert_mod_chain, match_keyword_flags,
-    replace_mod_chain,
+    GemInfo, ModCfg, ModDb, ModList, ModStorage, ModStorageDyn, convert_mod_chain,
+    match_keyword_flags, replace_mod_chain,
 };
 pub use tag::{Sockets, SocketsName, Tag};
 pub use value::{

@@ -146,8 +146,9 @@ Upstream's GUI only runs on Windows, so each task is checked against that code p
 - [x] **T2.4** Queries: `sum`, `more`, `flag`, `override`, `list`, `tabulate`, `max`, `min`, `has_mod`, parent layering via `ModQuery`. ✅ 2026-11-22
   - Done when: unit tests pass. Property test shows ModDb and ModList give equal results.
   - Note: `ModQuery` is a read-only view over a child-to-parent chain; also `combine`, `get_condition`, `get_multiplier`. The `modstore` fixture now has 1,536 upstream query results (4 store layouts × 12 cfgs × 32 calls), all matched exactly; the property test compares ModDb and ModList on 300 random stores × 20 queries. `data.highPrecisionMods` is generated into `pob-mods` (`codegen`). Found that serde_json's default float parser can be 1 ulp off: enabled `float_roundtrip` workspace-wide (game data loads exactly now; the GUI cache key gained a parser version). Tagged mods still evaluate to their plain value until T2.5. New quirk Q13.
-- [ ] **T2.5** `EvalMod`: all tag types + global limits + `scale_add_mod`.
+- [x] **T2.5** `EvalMod`: all tag types + global limits + `scale_add_mod`. ✅ 2026-11-22
   - Done when: one test per tag type, translated from upstream `ModStore.lua` logic.
+  - Note: instead of hand-translated expectations, every tag type has cases computed by upstream itself (`modstore` fixture: 83 `EvalMod` cases with actors, items, cfg skill context and global limits, 10 `ScaleAddMod` cases), all matched exactly; a test checks each evaluated tag type has a case. The calc environment plugs in through the `Actor`, `ItemView` and `GemLookup` traits (mocked in tests until M6); `ModCfg` carries the skill context. `Tag::BaseFlag` now holds a base flag name (upstream never builds it). New quirk Q14.
 
 ## M3 · Lua patterns + ModParser
 

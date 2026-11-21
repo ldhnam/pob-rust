@@ -806,8 +806,11 @@ fn export_modstore(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let queries: usize = fixture["queries"]
         .as_array()
         .map_or(0, |q| q.iter().map(|l| l["results"].as_array().map_or(0, Vec::len)).sum());
+    let eval = fixture["eval"].as_array().map_or(0, Vec::len);
+    let scale = fixture["scale"].as_array().map_or(0, Vec::len);
     eprintln!(
-        "  modstore: {kw} keyword flag cases, {ops} store operation cases, {queries} queries"
+        "  modstore: {kw} keyword flag cases, {ops} store operation cases, {queries} queries, \
+         {eval} EvalMod cases, {scale} ScaleAddMod cases"
     );
     Ok(vec![(MODSTORE_FIXTURE.into(), fixture)])
 }
@@ -1063,7 +1066,214 @@ for _, layout in ipairs(layouts) do
     queries[#queries + 1] = { name = layout.name, kind = layout.kind, parent = layout.parent, results = results }
 end
 
-return { keyword_flags = kw, store_ops = cases, query_mods = queryMods, query_cfgs = cfgs, queries = queries }
+-- EvalMod cases (T2.5): one tagged mod (plus helpers) in a player ModDB, evaluated by
+-- Tabulate(nil) or Sum under a cfg. `cfg` is a spec converted below so the Rust side can
+-- rebuild it.
+local function T(t) return t end
+local evalCases = {
+    -- Multiplier
+    { name = "Multiplier var", mod = M("Damage", "INC", 5, "Tree:1", { [1] = T{ type = "Multiplier", var = "Rage" } }), multipliers = { Rage = 7 } },
+    { name = "Multiplier var + mod", mod = M("Damage", "INC", 5, "Tree:1", { [1] = T{ type = "Multiplier", var = "Rage" } }), multipliers = { Rage = 3 }, extra = { M("Multiplier:Rage", "BASE", 4, "Tree:2") } },
+    { name = "Multiplier div floor", mod = M("Damage", "INC", 2, "Tree:1", { [1] = T{ type = "Multiplier", var = "Rage", div = 4 } }), multipliers = { Rage = 11 } },
+    { name = "Multiplier noFloor", mod = M("Damage", "INC", 2, "Tree:1", { [1] = T{ type = "Multiplier", var = "Rage", div = 4, noFloor = true } }), multipliers = { Rage = 11 } },
+    { name = "Multiplier limit", mod = M("Damage", "INC", 2, "Tree:1", { [1] = T{ type = "Multiplier", var = "Rage", limit = 5 } }), multipliers = { Rage = 11 } },
+    { name = "Multiplier limitTotal", mod = M("Damage", "INC", 2, "Tree:1", { [1] = T{ type = "Multiplier", var = "Rage", limit = 15, limitTotal = true } }), multipliers = { Rage = 11 } },
+    { name = "Multiplier limitNegTotal", mod = M("Damage", "INC", -2, "Tree:1", { [1] = T{ type = "Multiplier", var = "Rage", limit = -15, limitNegTotal = true } }), multipliers = { Rage = 11 } },
+    { name = "Multiplier base and varList", mod = M("Damage", "INC", 2, "Tree:1", { [1] = T{ type = "Multiplier", varList = { "Rage", "Frenzy" }, base = 10 } }), multipliers = { Rage = 2, Frenzy = 3 } },
+    { name = "Multiplier divVar limitVar", mod = M("Damage", "INC", 1, "Tree:1", { [1] = T{ type = "Multiplier", var = "Rage", divVar = "Div", limitVar = "Cap" } }), multipliers = { Rage = 20, Div = 3, Cap = 4 } },
+    { name = "Multiplier limitStat", mod = M("Damage", "INC", 1, "Tree:1", { [1] = T{ type = "Multiplier", var = "Rage", limitStat = "Cap" } }), multipliers = { Rage = 20 }, output = { Cap = 6 } },
+    { name = "Multiplier invert", mod = M("Damage", "MORE", 12, "Tree:1", { [1] = T{ type = "Multiplier", var = "Rage", invert = true } }), multipliers = { Rage = 4 } },
+    { name = "Multiplier enemy actor", mod = M("Damage", "INC", 3, "Tree:1", { [1] = T{ type = "Multiplier", var = "Debuff", actor = "enemy" } }), enemy = { multipliers = { Debuff = 5 } } },
+    { name = "Multiplier missing actor", mod = M("Damage", "INC", 3, "Tree:1", { [1] = T{ type = "Multiplier", var = "Debuff", actor = "enemy" } }) },
+    { name = "Multiplier nested mod value", mod = M("MinionModifier", "LIST", { mod = M("Damage", "INC", 4, "Tree:9") }, "Tree:1", { [1] = T{ type = "Multiplier", var = "Rage" } }), multipliers = { Rage = 3 }, list = true },
+    -- MultiplierThreshold
+    { name = "MultiplierThreshold below", mod = M("Life", "BASE", 10, "Tree:1", { [1] = T{ type = "MultiplierThreshold", var = "Rage", threshold = 5 } }), multipliers = { Rage = 4 } },
+    { name = "MultiplierThreshold reached", mod = M("Life", "BASE", 10, "Tree:1", { [1] = T{ type = "MultiplierThreshold", var = "Rage", threshold = 5 } }), multipliers = { Rage = 5 } },
+    { name = "MultiplierThreshold upper", mod = M("Life", "BASE", 10, "Tree:1", { [1] = T{ type = "MultiplierThreshold", var = "Rage", threshold = 5, upper = true } }), multipliers = { Rage = 6 } },
+    { name = "MultiplierThreshold equals", mod = M("Life", "BASE", 10, "Tree:1", { [1] = T{ type = "MultiplierThreshold", var = "Rage", threshold = 5, equals = true } }), multipliers = { Rage = 7 } },
+    { name = "MultiplierThreshold thresholdVar", mod = M("Life", "BASE", 10, "Tree:1", { [1] = T{ type = "MultiplierThreshold", varList = { "A", "B" }, thresholdVar = "Need" } }), multipliers = { A = 2, B = 2, Need = 4 } },
+    -- PerStat / PercentStat / StatThreshold
+    { name = "PerStat", mod = M("Life", "BASE", 1, "Tree:1", { [1] = T{ type = "PerStat", stat = "Str", div = 10 } }), output = { Str = 127 } },
+    { name = "PerStat statList limit", mod = M("Life", "BASE", 1, "Tree:1", { [1] = T{ type = "PerStat", statList = { "Str", "Dex" }, div = 10, limit = 15 } }), output = { Str = 127, Dex = 88 } },
+    { name = "PerStat skillStats fallback", mod = M("Life", "BASE", 2, "Tree:1", { [1] = T{ type = "PerStat", stat = "Charges" } }), cfg = { skillStats = { Charges = 3 } } },
+    { name = "PerStat enemy", mod = M("Life", "BASE", 1, "Tree:1", { [1] = T{ type = "PerStat", stat = "Armour", div = 100, actor = "enemy" } }), enemy = { output = { Armour = 1234 } } },
+    { name = "PercentStat", mod = M("Life", "BASE", 1, "Tree:1", { [1] = T{ type = "PercentStat", stat = "Mana", percent = 15 } }), output = { Mana = 1001 } },
+    { name = "PercentStat floor limitTotal", mod = M("Life", "BASE", 1, "Tree:1", { [1] = T{ type = "PercentStat", stat = "Mana", percent = 15, floor = true, limit = 100, limitTotal = true } }), output = { Mana = 1001 } },
+    { name = "StatThreshold met", mod = M("Life", "BASE", 10, "Tree:1", { [1] = T{ type = "StatThreshold", stat = "Str", threshold = 100 } }), output = { Str = 150 } },
+    { name = "StatThreshold failed", mod = M("Life", "BASE", 10, "Tree:1", { [1] = T{ type = "StatThreshold", stat = "Str", threshold = 200 } }), output = { Str = 150 } },
+    { name = "StatThreshold upper thresholdStat percent", mod = M("Life", "BASE", 10, "Tree:1", { [1] = T{ type = "StatThreshold", stat = "Str", thresholdStat = "Dex", thresholdPercent = 50, upper = true } }), output = { Str = 60, Dex = 100 } },
+    -- Distance
+    { name = "DistanceRamp near", mod = M("Damage", "MORE", 30, "Tree:1", { [1] = T{ type = "DistanceRamp", ramp = { { 10, 1 }, { 70, 0 } } } }), cfg = { skillDist = 5 } },
+    { name = "DistanceRamp middle", mod = M("Damage", "MORE", 30, "Tree:1", { [1] = T{ type = "DistanceRamp", ramp = { { 10, 1 }, { 70, 0 } } } }), cfg = { skillDist = 25 } },
+    { name = "DistanceRamp no distance", mod = M("Damage", "MORE", 30, "Tree:1", { [1] = T{ type = "DistanceRamp", ramp = { { 10, 1 }, { 70, 0 } } } }), cfg = {} },
+    { name = "MeleeProximity close", mod = M("Damage", "MORE", 20, "Tree:1", { [1] = T{ type = "MeleeProximity", ramp = { 1, 0 } } }), cfg = { skillDist = 10 } },
+    { name = "MeleeProximity mid", mod = M("Damage", "MORE", 20, "Tree:1", { [1] = T{ type = "MeleeProximity", ramp = { 1, 0 } } }), cfg = { skillDist = 25 } },
+    { name = "MeleeProximity gap", mod = M("Damage", "MORE", 20, "Tree:1", { [1] = T{ type = "MeleeProximity", ramp = { 1, 0 } } }), cfg = { skillDist = 15.5 } },
+    { name = "MeleeProximity far", mod = M("Damage", "MORE", 20, "Tree:1", { [1] = T{ type = "MeleeProximity", ramp = { 1, 0 } } }), cfg = { skillDist = 45 } },
+    -- Limit
+    { name = "Limit", mod = M("Damage", "INC", 50, "Tree:1", { [1] = T{ type = "Limit", limit = 30 } }) },
+    { name = "Limit limitVar", mod = M("Damage", "INC", 50, "Tree:1", { [1] = T{ type = "Limit", limitVar = "Cap" } }), multipliers = { Cap = 12 } },
+    -- Condition / ActorCondition
+    { name = "Condition set", mod = M("Life", "INC", 10, "Tree:1", { [1] = T{ type = "Condition", var = "LowLife" } }), conditions = { LowLife = true } },
+    { name = "Condition unset", mod = M("Life", "INC", 10, "Tree:1", { [1] = T{ type = "Condition", var = "LowLife" } }) },
+    { name = "Condition neg", mod = M("Life", "INC", 10, "Tree:1", { [1] = T{ type = "Condition", var = "LowLife", neg = true } }) },
+    { name = "Condition flag mod", mod = M("Life", "INC", 10, "Tree:1", { [1] = T{ type = "Condition", var = "Onslaught" } }), extra = { M("Condition:Onslaught", "FLAG", true, "Config") } },
+    { name = "Condition skillCond", mod = M("Life", "INC", 10, "Tree:1", { [1] = T{ type = "Condition", var = "Channelling" } }), cfg = { skillCond = { Channelling = true } } },
+    { name = "Condition varList", mod = M("Life", "INC", 10, "Tree:1", { [1] = T{ type = "Condition", varList = { "A", "B" } } }), conditions = { B = true } },
+    { name = "Condition Varunastra added", mod = M("Life", "INC", 10, "Tree:1", { [1] = T{ type = "Condition", var = "UsingSword", neg = true } }), weaponAdded = { UsingSword = true }, conditions = { UsingSword = true } },
+    { name = "Condition Varunastra not added", mod = M("Life", "INC", 10, "Tree:1", { [1] = T{ type = "Condition", var = "UsingAxe", neg = true } }), weaponAdded = { UsingAxe = false } },
+    { name = "ActorCondition enemy", mod = M("Damage", "INC", 20, "Tree:1", { [1] = T{ type = "ActorCondition", actor = "enemy", var = "Shocked" } }), enemy = { conditions = { Shocked = true } } },
+    { name = "ActorCondition enemy unset", mod = M("Damage", "INC", 20, "Tree:1", { [1] = T{ type = "ActorCondition", actor = "enemy", var = "Shocked" } }), enemy = {} },
+    { name = "ActorCondition no var, cfg actor", mod = M("Damage", "INC", 20, "Tree:1", { [1] = T{ type = "ActorCondition", actor = "enemy" } }), cfg = { actor = "enemy" } },
+    { name = "ActorCondition missing actor neg", mod = M("Damage", "INC", 20, "Tree:1", { [1] = T{ type = "ActorCondition", actor = "minion", var = "X", neg = true } }) },
+    -- ItemCondition
+    { name = "ItemCondition rarity", mod = M("Life", "BASE", 10, "Tree:1", { [1] = T{ type = "ItemCondition", itemSlot = "body armour", rarityCond = "UNIQUE" } }), items = { ["Body Armour"] = { name = "Kaom's Heart", rarity = "UNIQUE", type = "Body Armour", lines = { "+500 to maximum life" } } } },
+    { name = "ItemCondition search", mod = M("Life", "BASE", 10, "Tree:1", { [1] = T{ type = "ItemCondition", itemSlot = "helmet", searchCond = "fire" } }), items = { Helmet = { name = "X", rarity = "RARE", type = "Helmet", lines = { "+30% to fire resistance" } } } },
+    { name = "ItemCondition corrupted neg", mod = M("Life", "BASE", 10, "Tree:1", { [1] = T{ type = "ItemCondition", itemSlot = "ring 1", corruptedCond = true, neg = true } }), items = { ["Ring 1"] = { name = "R", rarity = "RARE", type = "Ring", corrupted = false, lines = {} } } },
+    { name = "ItemCondition empty slot", mod = M("Life", "BASE", 10, "Tree:1", { [1] = T{ type = "ItemCondition", itemSlot = "gloves", rarityCond = "RARE" } }), items = {} },
+    { name = "ItemCondition bothSlots name", mod = M("Life", "BASE", 10, "Tree:1", { [1] = T{ type = "ItemCondition", itemSlot = "ring", bothSlots = true, nameCond = "Ventor's Gamble" } }), items = { ["Ring 1"] = { name = "Ventor's Gamble", rarity = "UNIQUE", type = "Ring", lines = {} }, ["Ring 2"] = { name = "Ventor's Gamble", rarity = "UNIQUE", type = "Ring", lines = {} } } },
+    -- SocketedIn
+    { name = "SocketedIn slot", mod = M("GemLevel", "BASE", 1, "Tree:1", { [1] = T{ type = "SocketedIn", slotName = "Helmet" } }), cfg = { slotName = "Helmet" } },
+    { name = "SocketedIn other slot", mod = M("GemLevel", "BASE", 1, "Tree:1", { [1] = T{ type = "SocketedIn", slotName = "Helmet" } }), cfg = { slotName = "Gloves" } },
+    { name = "SocketedIn keyword", mod = M("GemLevel", "BASE", 1, "Tree:1", { [1] = T{ type = "SocketedIn", slotName = "Helmet", keyword = "aoe" } }), cfg = { slotName = "Helmet", skillGem = { name = "Fireball", tags = { "fire", "area", "spell" } } } },
+    { name = "SocketedIn colour", mod = M("GemLevel", "BASE", 1, "Tree:1", { [1] = T{ type = "SocketedIn", slotName = "Helmet", socketColor = "R" } }), cfg = { slotName = "Helmet", socketColor = "G" } },
+    { name = "SocketedIn all red", mod = M("GemLevel", "BASE", 1, "Tree:1", { [1] = T{ type = "SocketedIn", slotName = "Helmet", socketColor = "R", sockets = "all" } }), cfg = { slotName = "Helmet", strengthGems = 3, dexterityGems = 0, intelligenceGems = 0 } },
+    { name = "SocketedIn socket list", mod = M("GemLevel", "BASE", 1, "Tree:1", { [1] = T{ type = "SocketedIn", slotName = "Helmet", sockets = { 1, 2 } } }), cfg = { slotName = "Helmet", socketNum = 3 } },
+    { name = "SocketedIn no cfg", mod = M("GemLevel", "BASE", 1, "Tree:1", { [1] = T{ type = "SocketedIn", slotName = "Helmet" } }) },
+    -- Skill tags
+    { name = "SkillName", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "SkillName", skillName = "Fireball" } }), cfg = { skillName = "fireball" } },
+    { name = "SkillName list neg", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "SkillName", skillNameList = { "Frostbolt", "Arc" }, neg = true } }), cfg = { skillName = "Fireball" } },
+    { name = "SkillName summon", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "SkillName", skillName = "Raise Zombie", summonSkill = true } }), cfg = { skillName = "Slam", summonSkillName = "Raise Zombie" } },
+    { name = "SkillId", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "SkillId", skillId = "Fireball" } }), cfg = { skillId = "Fireball" } },
+    { name = "SkillId other", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "SkillId", skillId = "Fireball" } }), cfg = { skillId = "Arc" } },
+    { name = "SkillPart", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "SkillPart", skillPart = 2 } }), cfg = { skillPart = 2 } },
+    { name = "SkillPart nil equals nil", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "SkillPart", neg = true } }), cfg = {} },
+    { name = "SkillType", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "SkillType", skillType = SkillType.Spell } }), cfg = { skillTypes = { SkillType.Spell, SkillType.Area } } },
+    { name = "SkillType list neg", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "SkillType", skillTypeList = { SkillType.Attack, SkillType.Totem }, neg = true } }), cfg = { skillTypes = { SkillType.Spell } } },
+    { name = "BaseFlag", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "BaseFlag", baseFlag = "spell" } }), cfg = { baseFlags = { "spell", "area" } } },
+    { name = "SlotName", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "SlotName", slotName = "Weapon 1" } }), cfg = { slotName = "Weapon 1" } },
+    { name = "SlotName list neg", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "SlotName", slotNameList = { "Ring 1", "Ring 2" }, neg = true } }), cfg = { slotName = "Ring 1" } },
+    { name = "ModFlagOr", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "ModFlagOr", modFlags = bor(ModFlag.Attack, ModFlag.Spell) } }), cfg = { flags = ModFlag.Spell } },
+    { name = "ModFlagOr miss", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "ModFlagOr", modFlags = ModFlag.Attack } }), cfg = { flags = ModFlag.Spell } },
+    { name = "KeywordFlagAnd", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "KeywordFlagAnd", keywordFlags = bor(KeywordFlag.Hit, KeywordFlag.Attack) } }), cfg = { keywordFlags = bor(KeywordFlag.Hit, KeywordFlag.Attack, KeywordFlag.Spell) } },
+    { name = "KeywordFlagAnd partial", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "KeywordFlagAnd", keywordFlags = bor(KeywordFlag.Hit, KeywordFlag.Attack) } }), cfg = { keywordFlags = KeywordFlag.Hit } },
+    { name = "MonsterTag", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "MonsterTag", monsterTag = "Undead" } }), monsterTags = { "undead", "skeleton" } },
+    { name = "MonsterTag not minion", mod = M("Damage", "INC", 10, "Tree:1", { [1] = T{ type = "MonsterTag", monsterTag = "Undead" } }) },
+    { name = "Global tag is ignored", mod = M("Life", "BASE", 10, "Tree:1", { [1] = T{ type = "Global" } }) },
+    -- Global limits: ModDB Sum shares a running total per key.
+    { name = "global limit shared", mod = M("Damage", "MORE", 60, "Tree:1", { [1] = T{ type = "Multiplier", var = "One", globalLimit = 100, globalLimitKey = "Cap" } }),
+        extra = { M("Damage", "MORE", 70, "Tree:2", { [1] = T{ type = "Multiplier", var = "One", globalLimit = 100, globalLimitKey = "Cap" } }) }, multipliers = { One = 1 }, sum = "MORE" },
+    { name = "global limit list store", mod = M("Damage", "INC", 60, "Tree:1", { [1] = T{ type = "Multiplier", var = "One", globalLimit = 100, globalLimitKey = "Cap" } }),
+        extra = { M("Damage", "INC", 70, "Tree:2", { [1] = T{ type = "Multiplier", var = "One", globalLimit = 100, globalLimitKey = "Cap" } }) }, multipliers = { One = 1 }, sum = "INC", kind = "ModList" },
+    -- Several tags: all must pass, scalings apply in order.
+    { name = "two tags", mod = M("Damage", "INC", 2, "Tree:1", { [1] = T{ type = "Condition", var = "LowLife" }, [2] = T{ type = "Multiplier", var = "Rage", limit = 10 } }), conditions = { LowLife = true }, multipliers = { Rage = 25 } },
+}
+
+local function makeCfg(spec)
+    if spec == nil then return nil end
+    local c = {}
+    for k, v in pairs(spec) do c[k] = v end
+    if spec.skillTypes then
+        c.skillTypes = {}
+        for _, t in ipairs(spec.skillTypes) do c.skillTypes[t] = true end
+    end
+    if spec.skillId or spec.baseFlagsInEffect then
+        c.skillGrantedEffect = { id = spec.skillId }
+    end
+    if spec.baseFlags then
+        c.baseFlags = {}
+        for _, f in ipairs(spec.baseFlags) do c.baseFlags[f] = true end
+    end
+    if spec.skillGem then
+        c.skillGem = { name = spec.skillGem.name, tags = {} }
+        for _, t in ipairs(spec.skillGem.tags) do c.skillGem.tags[t] = true end
+    end
+    return c
+end
+
+local function makeItem(spec)
+    local item = { name = spec.name, rarity = spec.rarity, type = spec.type, corrupted = spec.corrupted, shaper = spec.shaper, elder = spec.elder }
+    function item:FindModifierSubstring(sub, slot)
+        for _, line in ipairs(spec.lines or {}) do
+            if line:lower():find(sub, 1, true) then return true end
+        end
+        return false
+    end
+    return item
+end
+
+local evalResults = {}
+for _, case in ipairs(evalCases) do
+    local kind = case.kind or "ModDB"
+    local store = new(kind)
+    store = store[kind](store)
+    local player = { output = case.output or {}, modDB = store }
+    store.actor = player
+    for k, v in pairs(case.conditions or {}) do store.conditions[k] = v end
+    for k, v in pairs(case.multipliers or {}) do store.multipliers[k] = v end
+    if case.enemy then
+        local edb = new("ModDB"); edb = edb:ModDB()
+        local enemy = { output = case.enemy.output or {}, modDB = edb, player = player }
+        edb.actor = enemy
+        for k, v in pairs(case.enemy.conditions or {}) do edb.conditions[k] = v end
+        for k, v in pairs(case.enemy.multipliers or {}) do edb.multipliers[k] = v end
+        player.enemy = enemy
+    end
+    if case.weaponAdded then
+        player.weaponData1 = { countsAsAll1H = true }
+        for k, v in pairs(case.weaponAdded) do player.weaponData1["Added" .. k] = v end
+    end
+    if case.items then
+        player.itemList = {}
+        for slot, spec in pairs(case.items) do player.itemList[slot] = makeItem(spec) end
+    end
+    if case.monsterTags then player.minionData = { monsterTags = case.monsterTags } end
+    store:AddMod(copy(case.mod))
+    for _, m in ipairs(case.extra or {}) do store:AddMod(copy(m)) end
+    local cfg = makeCfg(case.cfg)
+    local result
+    if case.sum then
+        result = case.sum == "MORE" and store:More(cfg, case.mod.name) or store:Sum(case.sum, cfg, case.mod.name)
+    else
+        result = {}
+        for _, row in ipairs(store:Tabulate(nil, cfg, case.mod.name)) do
+            local v = row.value
+            if type(v) == "table" then v = v.mod and v.mod.value or v.value end
+            result[#result + 1] = { value = v, source = row.mod.source }
+        end
+    end
+    case.result = result
+    evalResults[#evalResults + 1] = case
+end
+
+-- ScaleAddMod cases.
+local scaleCases = {
+    { name = "integer value halves and truncates", mod = M("Life", "BASE", 7, "Tree:1"), scale = 0.5 },
+    { name = "non-integer keeps 1 digit", mod = M("Life", "BASE", 5.5, "Tree:1"), scale = 1.3 },
+    { name = "high precision mod", mod = M("CritChance", "BASE", 0.5, "Tree:1"), scale = 1.37 },
+    { name = "negative truncates toward zero", mod = M("Life", "BASE", -7, "Tree:1"), scale = 0.5 },
+    { name = "scale 1 unchanged", mod = M("Life", "BASE", 7.77, "Tree:1"), scale = 1 },
+    { name = "unscalable", mod = M("Life", "BASE", 7, "Tree:1", { [1] = T{ type = "GlobalEffect", effectType = "Buff", unscalable = true } }), scale = 2.5 },
+    { name = "nested mod", mod = M("MinionModifier", "LIST", { mod = M("Damage", "INC", 15, "Tree:9") }, "Tree:1"), scale = 1.5 },
+    { name = "keyOfScaledMod value", mod = M("GemProperty", "LIST", { keyword = "aura", key = "level", value = 3, keyOfScaledMod = "value" }, "Tree:1"), scale = 1.5 },
+    { name = "replace drops when nothing matches", mod = M("Life", "BASE", 7, "Tree:1"), scale = 2, replace = true },
+    { name = "replace matching", mod = M("Life", "BASE", 7, "Tree:1"), scale = 2, replace = true, existing = M("Life", "BASE", 100, "Tree:1") },
+}
+local function dumpValue(v)
+    if type(v) == "table" then return v.mod and { modValue = v.mod.value } or { value = v.value } end
+    return v
+end
+for _, case in ipairs(scaleCases) do
+    local db = new("ModDB"); db = db:ModDB()
+    if case.existing then db:AddMod(copy(case.existing)) end
+    db:ScaleAddMod(copy(case.mod), case.scale, case.replace)
+    local out = {}
+    for _, m in ipairs(db.mods[case.mod.name] or {}) do out[#out + 1] = { value = dumpValue(m.value), source = m.source } end
+    case.result = out
+end
+
+return { keyword_flags = kw, store_ops = cases, query_mods = queryMods, query_cfgs = cfgs, queries = queries,
+    eval = evalResults, scale = scaleCases }
 "##;
 
 /// Bump when the export format changes (it's recorded in the manifest).

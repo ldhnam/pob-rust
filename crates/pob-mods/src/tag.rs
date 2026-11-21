@@ -16,6 +16,8 @@ use crate::lua::{self, ActorRef};
 pub enum Sockets {
     List(Vec<u32>),
     Named(SocketsName),
+    /// A number: matches when fewer gems of the colour are socketed.
+    Count(f64),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -203,9 +205,10 @@ pub enum Tag {
         #[serde(default)]
         neg: bool,
     },
-    /// Applies when the skill's base flags include `baseFlag`.
+    /// Applies when the skill's base flags (`skillGrantedEffect.baseFlags`, e.g. `spell`)
+    /// include `baseFlag`. No upstream data builds this tag today.
     BaseFlag {
-        base_flag: ModFlags,
+        base_flag: String,
         #[serde(default)]
         neg: bool,
     },

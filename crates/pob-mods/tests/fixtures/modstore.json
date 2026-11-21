@@ -1,4 +1,1186 @@
 {
+  "eval": [
+    {
+      "mod": {
+        "1": {"type":"Multiplier","var":"Rage"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 5
+      },
+      "multipliers": {"Rage":7},
+      "name": "Multiplier var",
+      "result": [{"source":"Tree:1","value":35}]
+    },
+    {
+      "extra": [{"flags":0,"keywordFlags":0,"name":"Multiplier:Rage","source":"Tree:2","type":"BASE","value":4}],
+      "mod": {
+        "1": {"type":"Multiplier","var":"Rage"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 5
+      },
+      "multipliers": {"Rage":3},
+      "name": "Multiplier var + mod",
+      "result": [{"source":"Tree:1","value":35}]
+    },
+    {
+      "mod": {
+        "1": {"div":4,"type":"Multiplier","var":"Rage"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 2
+      },
+      "multipliers": {"Rage":11},
+      "name": "Multiplier div floor",
+      "result": [{"source":"Tree:1","value":4}]
+    },
+    {
+      "mod": {
+        "1": {"div":4,"noFloor":true,"type":"Multiplier","var":"Rage"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 2
+      },
+      "multipliers": {"Rage":11},
+      "name": "Multiplier noFloor",
+      "result": [{"source":"Tree:1","value":5.5}]
+    },
+    {
+      "mod": {
+        "1": {"limit":5,"type":"Multiplier","var":"Rage"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 2
+      },
+      "multipliers": {"Rage":11},
+      "name": "Multiplier limit",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "mod": {
+        "1": {"limit":15,"limitTotal":true,"type":"Multiplier","var":"Rage"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 2
+      },
+      "multipliers": {"Rage":11},
+      "name": "Multiplier limitTotal",
+      "result": [{"source":"Tree:1","value":15}]
+    },
+    {
+      "mod": {
+        "1": {"limit":-15,"limitNegTotal":true,"type":"Multiplier","var":"Rage"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": -2
+      },
+      "multipliers": {"Rage":11},
+      "name": "Multiplier limitNegTotal",
+      "result": [{"source":"Tree:1","value":-15}]
+    },
+    {
+      "mod": {
+        "1": {"base":10,"type":"Multiplier","varList":["Rage","Frenzy"]},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 2
+      },
+      "multipliers": {"Frenzy":3,"Rage":2},
+      "name": "Multiplier base and varList",
+      "result": [{"source":"Tree:1","value":20}]
+    },
+    {
+      "mod": {
+        "1": {"div":3,"divVar":"Div","limitVar":"Cap","type":"Multiplier","var":"Rage"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 1
+      },
+      "multipliers": {"Cap":4,"Div":3,"Rage":20},
+      "name": "Multiplier divVar limitVar",
+      "result": [{"source":"Tree:1","value":4}]
+    },
+    {
+      "mod": {
+        "1": {"limitStat":"Cap","type":"Multiplier","var":"Rage"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 1
+      },
+      "multipliers": {"Rage":20},
+      "name": "Multiplier limitStat",
+      "output": {"Cap":6},
+      "result": [{"source":"Tree:1","value":6}]
+    },
+    {
+      "mod": {
+        "1": {"invert":true,"type":"Multiplier","var":"Rage"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "MORE",
+        "value": 12
+      },
+      "multipliers": {"Rage":4},
+      "name": "Multiplier invert",
+      "result": [{"source":"Tree:1","value":3}]
+    },
+    {
+      "enemy": {"multipliers":{"Debuff":5}},
+      "mod": {
+        "1": {"actor":"enemy","type":"Multiplier","var":"Debuff"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 3
+      },
+      "name": "Multiplier enemy actor",
+      "result": [{"source":"Tree:1","value":15}]
+    },
+    {
+      "mod": {
+        "1": {"actor":"enemy","type":"Multiplier","var":"Debuff"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 3
+      },
+      "name": "Multiplier missing actor",
+      "result": []
+    },
+    {
+      "list": true,
+      "mod": {
+        "1": {"type":"Multiplier","var":"Rage"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "MinionModifier",
+        "source": "Tree:1",
+        "type": "LIST",
+        "value": {"mod":{"flags":0,"keywordFlags":0,"name":"Damage","source":"Tree:9","type":"INC","value":4}}
+      },
+      "multipliers": {"Rage":3},
+      "name": "Multiplier nested mod value",
+      "result": [{"source":"Tree:1","value":12}]
+    },
+    {
+      "mod": {
+        "1": {"threshold":5,"type":"MultiplierThreshold","var":"Rage"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 10
+      },
+      "multipliers": {"Rage":4},
+      "name": "MultiplierThreshold below",
+      "result": []
+    },
+    {
+      "mod": {
+        "1": {"threshold":5,"type":"MultiplierThreshold","var":"Rage"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 10
+      },
+      "multipliers": {"Rage":5},
+      "name": "MultiplierThreshold reached",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "mod": {
+        "1": {"threshold":5,"type":"MultiplierThreshold","upper":true,"var":"Rage"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 10
+      },
+      "multipliers": {"Rage":6},
+      "name": "MultiplierThreshold upper",
+      "result": []
+    },
+    {
+      "mod": {
+        "1": {"equals":true,"threshold":5,"type":"MultiplierThreshold","var":"Rage"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 10
+      },
+      "multipliers": {"Rage":7},
+      "name": "MultiplierThreshold equals",
+      "result": []
+    },
+    {
+      "mod": {
+        "1": {"thresholdVar":"Need","type":"MultiplierThreshold","varList":["A","B"]},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 10
+      },
+      "multipliers": {"A":2,"B":2,"Need":4},
+      "name": "MultiplierThreshold thresholdVar",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "mod": {
+        "1": {"div":10,"stat":"Str","type":"PerStat"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 1
+      },
+      "name": "PerStat",
+      "output": {"Str":127},
+      "result": [{"source":"Tree:1","value":12}]
+    },
+    {
+      "mod": {
+        "1": {"div":10,"limit":15,"statList":["Str","Dex"],"type":"PerStat"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 1
+      },
+      "name": "PerStat statList limit",
+      "output": {"Dex":88,"Str":127},
+      "result": [{"source":"Tree:1","value":15}]
+    },
+    {
+      "cfg": {"skillStats":{"Charges":3}},
+      "mod": {
+        "1": {"stat":"Charges","type":"PerStat"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 2
+      },
+      "name": "PerStat skillStats fallback",
+      "result": [{"source":"Tree:1","value":6}]
+    },
+    {
+      "enemy": {"output":{"Armour":1234}},
+      "mod": {
+        "1": {"actor":"enemy","div":100,"stat":"Armour","type":"PerStat"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 1
+      },
+      "name": "PerStat enemy",
+      "result": [{"source":"Tree:1","value":12}]
+    },
+    {
+      "mod": {
+        "1": {"percent":15,"stat":"Mana","type":"PercentStat"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 1
+      },
+      "name": "PercentStat",
+      "output": {"Mana":1001},
+      "result": [{"source":"Tree:1","value":151}]
+    },
+    {
+      "mod": {
+        "1": {"floor":true,"limit":100,"limitTotal":true,"percent":15,"stat":"Mana","type":"PercentStat"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 1
+      },
+      "name": "PercentStat floor limitTotal",
+      "output": {"Mana":1001},
+      "result": [{"source":"Tree:1","value":100}]
+    },
+    {
+      "mod": {
+        "1": {"stat":"Str","threshold":100,"type":"StatThreshold"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 10
+      },
+      "name": "StatThreshold met",
+      "output": {"Str":150},
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "mod": {
+        "1": {"stat":"Str","threshold":200,"type":"StatThreshold"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 10
+      },
+      "name": "StatThreshold failed",
+      "output": {"Str":150},
+      "result": []
+    },
+    {
+      "mod": {
+        "1": {"stat":"Str","thresholdPercent":50,"thresholdStat":"Dex","type":"StatThreshold","upper":true},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 10
+      },
+      "name": "StatThreshold upper thresholdStat percent",
+      "output": {"Dex":100,"Str":60},
+      "result": []
+    },
+    {
+      "cfg": {"skillDist":5},
+      "mod": {
+        "1": {"ramp":[[10,1],[70,0]],"type":"DistanceRamp"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "MORE",
+        "value": 30
+      },
+      "name": "DistanceRamp near",
+      "result": [{"source":"Tree:1","value":30}]
+    },
+    {
+      "cfg": {"skillDist":25},
+      "mod": {
+        "1": {"ramp":[[10,1],[70,0]],"type":"DistanceRamp"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "MORE",
+        "value": 30
+      },
+      "name": "DistanceRamp middle",
+      "result": [{"source":"Tree:1","value":22.5}]
+    },
+    {
+      "cfg": [],
+      "mod": {
+        "1": {"ramp":[[10,1],[70,0]],"type":"DistanceRamp"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "MORE",
+        "value": 30
+      },
+      "name": "DistanceRamp no distance",
+      "result": []
+    },
+    {
+      "cfg": {"skillDist":10},
+      "mod": {
+        "1": {"ramp":[1,0],"type":"MeleeProximity"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "MORE",
+        "value": 20
+      },
+      "name": "MeleeProximity close",
+      "result": [{"source":"Tree:1","value":20}]
+    },
+    {
+      "cfg": {"skillDist":25},
+      "mod": {
+        "1": {"ramp":[1,0],"type":"MeleeProximity"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "MORE",
+        "value": 20
+      },
+      "name": "MeleeProximity mid",
+      "result": [{"source":"Tree:1","value":12}]
+    },
+    {
+      "cfg": {"skillDist":15.5},
+      "mod": {
+        "1": {"ramp":[1,0],"type":"MeleeProximity"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "MORE",
+        "value": 20
+      },
+      "name": "MeleeProximity gap",
+      "result": [{"source":"Tree:1","value":20}]
+    },
+    {
+      "cfg": {"skillDist":45},
+      "mod": {
+        "1": {"ramp":[1,0],"type":"MeleeProximity"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "MORE",
+        "value": 20
+      },
+      "name": "MeleeProximity far",
+      "result": []
+    },
+    {
+      "mod": {
+        "1": {"limit":30,"type":"Limit"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 50
+      },
+      "name": "Limit",
+      "result": [{"source":"Tree:1","value":30}]
+    },
+    {
+      "mod": {
+        "1": {"limitVar":"Cap","type":"Limit"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 50
+      },
+      "multipliers": {"Cap":12},
+      "name": "Limit limitVar",
+      "result": [{"source":"Tree:1","value":12}]
+    },
+    {
+      "conditions": {"LowLife":true},
+      "mod": {
+        "1": {"type":"Condition","var":"LowLife"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "Condition set",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "mod": {
+        "1": {"type":"Condition","var":"LowLife"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "Condition unset",
+      "result": []
+    },
+    {
+      "mod": {
+        "1": {"neg":true,"type":"Condition","var":"LowLife"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "Condition neg",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "extra": [{"flags":0,"keywordFlags":0,"name":"Condition:Onslaught","source":"Config","type":"FLAG","value":true}],
+      "mod": {
+        "1": {"type":"Condition","var":"Onslaught"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "Condition flag mod",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "cfg": {"skillCond":{"Channelling":true}},
+      "mod": {
+        "1": {"type":"Condition","var":"Channelling"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "Condition skillCond",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "conditions": {"B":true},
+      "mod": {
+        "1": {"type":"Condition","varList":["A","B"]},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "Condition varList",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "conditions": {"UsingSword":true},
+      "mod": {
+        "1": {"neg":true,"type":"Condition","var":"UsingSword"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "Condition Varunastra added",
+      "result": [{"source":"Tree:1","value":10}],
+      "weaponAdded": {"UsingSword":true}
+    },
+    {
+      "mod": {
+        "1": {"neg":true,"type":"Condition","var":"UsingAxe"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "Condition Varunastra not added",
+      "result": [],
+      "weaponAdded": {"UsingAxe":false}
+    },
+    {
+      "enemy": {"conditions":{"Shocked":true}},
+      "mod": {
+        "1": {"actor":"enemy","type":"ActorCondition","var":"Shocked"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 20
+      },
+      "name": "ActorCondition enemy",
+      "result": [{"source":"Tree:1","value":20}]
+    },
+    {
+      "enemy": [],
+      "mod": {
+        "1": {"actor":"enemy","type":"ActorCondition","var":"Shocked"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 20
+      },
+      "name": "ActorCondition enemy unset",
+      "result": []
+    },
+    {
+      "cfg": {"actor":"enemy"},
+      "mod": {
+        "1": {"actor":"enemy","type":"ActorCondition"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 20
+      },
+      "name": "ActorCondition no var, cfg actor",
+      "result": [{"source":"Tree:1","value":20}]
+    },
+    {
+      "mod": {
+        "1": {"actor":"minion","neg":true,"type":"ActorCondition","var":"X"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 20
+      },
+      "name": "ActorCondition missing actor neg",
+      "result": [{"source":"Tree:1","value":20}]
+    },
+    {
+      "items": {"Body Armour":{"lines":["+500 to maximum life"],"name":"Kaom's Heart","rarity":"UNIQUE","type":"Body Armour"}},
+      "mod": {
+        "1": {"itemSlot":"body armour","rarityCond":"UNIQUE","type":"ItemCondition"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 10
+      },
+      "name": "ItemCondition rarity",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "items": {"Helmet":{"lines":["+30% to fire resistance"],"name":"X","rarity":"RARE","type":"Helmet"}},
+      "mod": {
+        "1": {"itemSlot":"helmet","searchCond":"fire","type":"ItemCondition"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 10
+      },
+      "name": "ItemCondition search",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "items": {"Ring 1":{"corrupted":false,"lines":[],"name":"R","rarity":"RARE","type":"Ring"}},
+      "mod": {
+        "1": {"corruptedCond":true,"itemSlot":"ring 1","neg":true,"type":"ItemCondition"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 10
+      },
+      "name": "ItemCondition corrupted neg",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "items": [],
+      "mod": {
+        "1": {"itemSlot":"gloves","rarityCond":"RARE","type":"ItemCondition"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 10
+      },
+      "name": "ItemCondition empty slot",
+      "result": []
+    },
+    {
+      "items": {
+        "Ring 1": {"lines":[],"name":"Ventor's Gamble","rarity":"UNIQUE","type":"Ring"},
+        "Ring 2": {"lines":[],"name":"Ventor's Gamble","rarity":"UNIQUE","type":"Ring"}
+      },
+      "mod": {
+        "1": {"bothSlots":true,"itemSlot":"ring","nameCond":"Ventor's Gamble","type":"ItemCondition"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 10
+      },
+      "name": "ItemCondition bothSlots name",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "cfg": {"slotName":"Helmet"},
+      "mod": {
+        "1": {"slotName":"Helmet","type":"SocketedIn"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "GemLevel",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 1
+      },
+      "name": "SocketedIn slot",
+      "result": [{"source":"Tree:1","value":1}]
+    },
+    {
+      "cfg": {"slotName":"Gloves"},
+      "mod": {
+        "1": {"slotName":"Helmet","type":"SocketedIn"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "GemLevel",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 1
+      },
+      "name": "SocketedIn other slot",
+      "result": []
+    },
+    {
+      "cfg": {"skillGem":{"name":"Fireball","tags":["fire","area","spell"]},"slotName":"Helmet"},
+      "mod": {
+        "1": {"keyword":"aoe","slotName":"Helmet","type":"SocketedIn"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "GemLevel",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 1
+      },
+      "name": "SocketedIn keyword",
+      "result": [{"source":"Tree:1","value":1}]
+    },
+    {
+      "cfg": {"slotName":"Helmet","socketColor":"G"},
+      "mod": {
+        "1": {"slotName":"Helmet","socketColor":"R","type":"SocketedIn"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "GemLevel",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 1
+      },
+      "name": "SocketedIn colour",
+      "result": []
+    },
+    {
+      "cfg": {"dexterityGems":0,"intelligenceGems":0,"slotName":"Helmet","strengthGems":3},
+      "mod": {
+        "1": {"slotName":"Helmet","socketColor":"R","sockets":"all","type":"SocketedIn"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "GemLevel",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 1
+      },
+      "name": "SocketedIn all red",
+      "result": [{"source":"Tree:1","value":1}]
+    },
+    {
+      "cfg": {"slotName":"Helmet","socketNum":3},
+      "mod": {
+        "1": {"slotName":"Helmet","sockets":[1,2],"type":"SocketedIn"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "GemLevel",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 1
+      },
+      "name": "SocketedIn socket list",
+      "result": []
+    },
+    {
+      "mod": {
+        "1": {"slotName":"Helmet","type":"SocketedIn"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "GemLevel",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 1
+      },
+      "name": "SocketedIn no cfg",
+      "result": []
+    },
+    {
+      "cfg": {"skillName":"fireball"},
+      "mod": {
+        "1": {"skillName":"Fireball","type":"SkillName"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "SkillName",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "cfg": {"skillName":"Fireball"},
+      "mod": {
+        "1": {"neg":true,"skillNameList":["Frostbolt","Arc"],"type":"SkillName"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "SkillName list neg",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "cfg": {"skillName":"Slam","summonSkillName":"Raise Zombie"},
+      "mod": {
+        "1": {"skillName":"Raise Zombie","summonSkill":true,"type":"SkillName"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "SkillName summon",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "cfg": {"skillId":"Fireball"},
+      "mod": {
+        "1": {"skillId":"Fireball","type":"SkillId"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "SkillId",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "cfg": {"skillId":"Arc"},
+      "mod": {
+        "1": {"skillId":"Fireball","type":"SkillId"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "SkillId other",
+      "result": []
+    },
+    {
+      "cfg": {"skillPart":2},
+      "mod": {
+        "1": {"skillPart":2,"type":"SkillPart"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "SkillPart",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "cfg": [],
+      "mod": {
+        "1": {"neg":true,"type":"SkillPart"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "SkillPart nil equals nil",
+      "result": []
+    },
+    {
+      "cfg": {"skillTypes":[2,8]},
+      "mod": {
+        "1": {"skillType":2,"type":"SkillType"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "SkillType",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "cfg": {"skillTypes":[2]},
+      "mod": {
+        "1": {"neg":true,"skillTypeList":[1],"type":"SkillType"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "SkillType list neg",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "cfg": {"baseFlags":["spell","area"]},
+      "mod": {
+        "1": {"baseFlag":"spell","type":"BaseFlag"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "BaseFlag",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "cfg": {"slotName":"Weapon 1"},
+      "mod": {
+        "1": {"slotName":"Weapon 1","type":"SlotName"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "SlotName",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "cfg": {"slotName":"Ring 1"},
+      "mod": {
+        "1": {"neg":true,"slotNameList":["Ring 1","Ring 2"],"type":"SlotName"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "SlotName list neg",
+      "result": []
+    },
+    {
+      "cfg": {"flags":2},
+      "mod": {
+        "1": {"modFlags":3,"type":"ModFlagOr"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "ModFlagOr",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "cfg": {"flags":2},
+      "mod": {
+        "1": {"modFlags":1,"type":"ModFlagOr"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "ModFlagOr miss",
+      "result": []
+    },
+    {
+      "cfg": {"keywordFlags":458752},
+      "mod": {
+        "1": {"keywordFlags":327680,"type":"KeywordFlagAnd"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "KeywordFlagAnd",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "cfg": {"keywordFlags":262144},
+      "mod": {
+        "1": {"keywordFlags":327680,"type":"KeywordFlagAnd"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "KeywordFlagAnd partial",
+      "result": []
+    },
+    {
+      "mod": {
+        "1": {"monsterTag":"Undead","type":"MonsterTag"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "monsterTags": ["undead","skeleton"],
+      "name": "MonsterTag",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "mod": {
+        "1": {"monsterTag":"Undead","type":"MonsterTag"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 10
+      },
+      "name": "MonsterTag not minion",
+      "result": []
+    },
+    {
+      "mod": {"1":{"type":"Global"},"flags":0,"keywordFlags":0,"name":"Life","source":"Tree:1","type":"BASE","value":10},
+      "name": "Global tag is ignored",
+      "result": [{"source":"Tree:1","value":10}]
+    },
+    {
+      "extra": [
+        {
+          "1": {"globalLimit":100,"globalLimitKey":"Cap","type":"Multiplier","var":"One"},
+          "flags": 0,
+          "keywordFlags": 0,
+          "name": "Damage",
+          "source": "Tree:2",
+          "type": "MORE",
+          "value": 70
+        }
+      ],
+      "mod": {
+        "1": {"globalLimit":100,"globalLimitKey":"Cap","type":"Multiplier","var":"One"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "MORE",
+        "value": 60
+      },
+      "multipliers": {"One":1},
+      "name": "global limit shared",
+      "result": 2.24,
+      "sum": "MORE"
+    },
+    {
+      "extra": [
+        {
+          "1": {"globalLimit":100,"globalLimitKey":"Cap","type":"Multiplier","var":"One"},
+          "flags": 0,
+          "keywordFlags": 0,
+          "name": "Damage",
+          "source": "Tree:2",
+          "type": "INC",
+          "value": 70
+        }
+      ],
+      "kind": "ModList",
+      "mod": {
+        "1": {"globalLimit":100,"globalLimitKey":"Cap","type":"Multiplier","var":"One"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 60
+      },
+      "multipliers": {"One":1},
+      "name": "global limit list store",
+      "result": 130,
+      "sum": "INC"
+    },
+    {
+      "conditions": {"LowLife":true},
+      "mod": {
+        "1": {"type":"Condition","var":"LowLife"},
+        "2": {"limit":10,"type":"Multiplier","var":"Rage"},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Damage",
+        "source": "Tree:1",
+        "type": "INC",
+        "value": 2
+      },
+      "multipliers": {"Rage":25},
+      "name": "two tags",
+      "result": [{"source":"Tree:1","value":20}]
+    }
+  ],
   "keyword_flags": [
     [0,0,1],
     [0,1073741824,1],
@@ -15591,6 +16773,93 @@
     {"flags":1,"keywordFlags":0,"name":"Chance","source":"Tree:27","type":"CHANCE","value":0.5},
     {"flags":0,"keywordFlags":0,"name":"Zero","source":"Tree:28","type":"BASE","value":0},
     {"flags":0,"keywordFlags":0,"name":"Zero","source":"Tree:29","type":"OVERRIDE","value":0}
+  ],
+  "scale": [
+    {
+      "mod": {"flags":0,"keywordFlags":0,"name":"Life","source":"Tree:1","type":"BASE","value":7},
+      "name": "integer value halves and truncates",
+      "result": [{"source":"Tree:1","value":3}],
+      "scale": 0.5
+    },
+    {
+      "mod": {"flags":0,"keywordFlags":0,"name":"Life","source":"Tree:1","type":"BASE","value":5.5},
+      "name": "non-integer keeps 1 digit",
+      "result": [{"source":"Tree:1","value":7.1}],
+      "scale": 1.3
+    },
+    {
+      "mod": {"flags":0,"keywordFlags":0,"name":"CritChance","source":"Tree:1","type":"BASE","value":0.5},
+      "name": "high precision mod",
+      "result": [{"source":"Tree:1","value":0.68}],
+      "scale": 1.37
+    },
+    {
+      "mod": {"flags":0,"keywordFlags":0,"name":"Life","source":"Tree:1","type":"BASE","value":-7},
+      "name": "negative truncates toward zero",
+      "result": [{"source":"Tree:1","value":-3}],
+      "scale": 0.5
+    },
+    {
+      "mod": {"flags":0,"keywordFlags":0,"name":"Life","source":"Tree:1","type":"BASE","value":7.77},
+      "name": "scale 1 unchanged",
+      "result": [{"source":"Tree:1","value":7.77}],
+      "scale": 1
+    },
+    {
+      "mod": {
+        "1": {"effectType":"Buff","type":"GlobalEffect","unscalable":true},
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "Life",
+        "source": "Tree:1",
+        "type": "BASE",
+        "value": 7
+      },
+      "name": "unscalable",
+      "result": [{"source":"Tree:1","value":7}],
+      "scale": 2.5
+    },
+    {
+      "mod": {
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "MinionModifier",
+        "source": "Tree:1",
+        "type": "LIST",
+        "value": {"mod":{"flags":0,"keywordFlags":0,"name":"Damage","source":"Tree:9","type":"INC","value":15}}
+      },
+      "name": "nested mod",
+      "result": [{"source":"Tree:1","value":{"modValue":22}}],
+      "scale": 1.5
+    },
+    {
+      "mod": {
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "GemProperty",
+        "source": "Tree:1",
+        "type": "LIST",
+        "value": {"key":"level","keyOfScaledMod":"value","keyword":"aura","value":3}
+      },
+      "name": "keyOfScaledMod value",
+      "result": [{"source":"Tree:1","value":{"value":4.5}}],
+      "scale": 1.5
+    },
+    {
+      "mod": {"flags":0,"keywordFlags":0,"name":"Life","source":"Tree:1","type":"BASE","value":7},
+      "name": "replace drops when nothing matches",
+      "replace": true,
+      "result": [],
+      "scale": 2
+    },
+    {
+      "existing": {"flags":0,"keywordFlags":0,"name":"Life","source":"Tree:1","type":"BASE","value":100},
+      "mod": {"flags":0,"keywordFlags":0,"name":"Life","source":"Tree:1","type":"BASE","value":7},
+      "name": "replace matching",
+      "replace": true,
+      "result": [{"source":"Tree:1","value":14}],
+      "scale": 2
+    }
   ],
   "store_ops": [
     {

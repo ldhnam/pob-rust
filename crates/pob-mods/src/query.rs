@@ -9,10 +9,10 @@
 use std::collections::HashMap;
 use std::ops::ControlFlow;
 
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType, Var};
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType, StatKey, Var};
 
 use crate::precision::{high_precision, round};
-use crate::{Mod, ModCfg, ModDb, ModList, ModValue};
+use crate::{Actor, GemLookup, Mod, ModCfg, ModDb, ModList, ModValue};
 
 /// Upstream's per-query `globalLimits` table (`EvalMod` caps tag scaling by `globalLimitKey`).
 pub type GlobalLimits = HashMap<String, f64>;
@@ -72,10 +72,13 @@ pub struct TabulateRow<'a> {
     pub m: &'a Mod,
 }
 
-/// A query view over a store and its parents.
+/// A query view over a store and its parents, optionally attached to an actor (upstream
+/// `modDB.actor`) for `EvalMod`/`GetStat`, and to gem data lookups.
 #[derive(Clone)]
 pub struct ModQuery<'a> {
     layers: Vec<&'a dyn ModRead>,
+    actor: Option<&'a dyn Actor>,
+    gems: Option<&'a dyn GemLookup>,
 }
 
 /// Lua truthiness: everything except `nil` and `false`.
@@ -85,7 +88,41 @@ fn truthy(v: &ModValue) -> bool {
 
 impl<'a> ModQuery<'a> {
     pub fn new(store: &'a dyn ModRead) -> Self {
-        ModQuery { layers: vec![store] }
+        ModQuery { layers: vec![store], actor: None, gems: None }
+    }
+
+    /// Attaches the actor whose `modDB` this is (upstream `modDB.actor`).
+    pub fn with_actor(mut self, actor: &'a dyn Actor) -> Self {
+        self.actor = Some(actor);
+        self
+    }
+
+    /// Attaches gem data lookups (for `SkillName` tags with `includeTransfigured`).
+    pub fn with_gems(mut self, gems: &'a dyn GemLookup) -> Self {
+        self.gems = Some(gems);
+        self
+    }
+
+    pub fn actor(&self) -> Option<&'a dyn Actor> {
+        self.actor
+    }
+
+    pub(crate) fn gems(&self) -> Option<&'a dyn GemLookup> {
+        self.gems
+    }
+
+    /// Upstream `GetStat(stat, cfg)`: the actor's special cases, else `actor.output[stat]`,
+    /// else `cfg.skillStats[stat]`, else 0.
+    pub fn get_stat(&self, stat: StatKey, cfg: Option<&ModCfg>) -> f64 {
+        if let Some(actor) = self.actor {
+            if let Some(v) = actor.special_stat(stat, cfg) {
+                return v;
+            }
+            if let Some(v) = actor.output(stat) {
+                return v;
+            }
+        }
+        cfg.and_then(|c| c.skill_stats.get(&stat).copied()).unwrap_or(0.0)
     }
 
     /// Adds the next parent (upstream `store.parent`).

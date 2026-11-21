@@ -7,17 +7,57 @@
 
 use std::collections::HashMap;
 
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType, Var};
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillTypes, StatKey, Var};
 
 use crate::{Mod, ModValue, Tag};
 
-/// The query configuration (upstream `cfg`). T2.5 adds the skill context `EvalMod` reads.
-#[derive(Debug, Clone, Default, PartialEq)]
+/// The query configuration (upstream `cfg`): the flag filters every query uses, plus the skill
+/// context `EvalMod` reads for tags. Fields are `None`/empty when upstream's `cfg` lacks them.
+#[derive(Debug, Clone, Default)]
 pub struct ModCfg {
     pub flags: ModFlags,
     pub keyword_flags: KeywordFlags,
     /// Only mods whose source kind (the part before `:`) equals this, e.g. `"Tree"`.
     pub source: Option<String>,
+    /// `cfg.skillName` / `cfg.summonSkillName` (`SkillName` tags).
+    pub skill_name: Option<String>,
+    pub summon_skill_name: Option<String>,
+    /// `cfg.skillTypes` (`SkillType` tags).
+    pub skill_types: Option<SkillTypes>,
+    /// `cfg.skillGrantedEffect.id` (`SkillId` tags).
+    pub skill_id: Option<String>,
+    /// `cfg.skillGrantedEffect.baseFlags` or `cfg.baseFlags` (`BaseFlag` tags), e.g. `"spell"`.
+    pub base_flags: Option<Vec<String>>,
+    /// `cfg.skillCond`: per-skill conditions checked by `Condition` tags.
+    pub skill_cond: HashMap<Var, bool>,
+    /// `cfg.skillDist` (`DistanceRamp`, `MeleeProximity`).
+    pub skill_dist: Option<f64>,
+    /// `cfg.skillPart` (`SkillPart`).
+    pub skill_part: Option<u32>,
+    /// `cfg.slotName` (`SlotName`, `SocketedIn`).
+    pub slot_name: Option<String>,
+    /// `cfg.socketNum`, `cfg.socketColor` and the gem colour counts (`SocketedIn`).
+    pub socket_num: Option<u32>,
+    pub socket_color: Option<String>,
+    pub strength_gems: Option<f64>,
+    pub dexterity_gems: Option<f64>,
+    pub intelligence_gems: Option<f64>,
+    /// `cfg.skillGem` (`SocketedIn` keyword checks, via [`crate::GemLookup::gem_is_type`]).
+    pub skill_gem: Option<GemInfo>,
+    /// `cfg.skillStats`: fallback values for `GetStat`.
+    pub skill_stats: HashMap<StatKey, f64>,
+    /// `cfg.actor` (`ActorCondition` without a variable), e.g. `"enemy"`.
+    pub actor: Option<String>,
+    /// `cfg.item`: the item an `ItemCondition` checks when the slot is empty.
+    pub item: Option<std::sync::Arc<dyn crate::ItemView>>,
+}
+
+/// The gem a skill comes from, as `calcLib.gemIsType` sees it: its name and tags.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GemInfo {
+    pub name: String,
+    /// Gem tags that are set (e.g. `"fire"`, `"area"`, `"grants_active_skill"`).
+    pub tags: Vec<String>,
 }
 
 /// Upstream `MatchKeywordFlags` (`Data/Global.lua`): a mod with no keyword flags matches any
@@ -91,6 +131,44 @@ pub trait ModStorage {
     /// mod's type, flags, keyword flags and source) by `m`. Returns the mod back if nothing
     /// matched.
     fn convert_mod_internal(&mut self, old_name: ModName, m: Mod) -> Option<Mod>;
+
+    /// Upstream `ModStore:ScaleAddMod(mod, scale, replace)`: adds the mod with its value scaled
+    /// (rounded like upstream), or replaces the matching mod when `replace`. Unscalable mods
+    /// (a `GlobalEffect` tag with `unscalable`) and `scale == 1` add the mod unchanged. With
+    /// `replace`, a scaled mod with no match in this store is dropped (upstream also tries the
+    /// parent; use [`replace_mod_chain`] for that).
+    fn scale_add_mod(&mut self, m: Mod, scale: f64, replace: bool)
+    where
+        Self: Sized,
+    {
+        let unscalable =
+            m.tags.iter().any(|t| matches!(t, Tag::GlobalEffect { unscalable: true, .. }));
+        if scale == 1.0 || unscalable {
+            self.add_mod(m);
+            return;
+        }
+        let mut scaled = m;
+        scale_mod_value(&mut scaled, scale);
+        if replace {
+            let _dropped = self.replace_mod_internal(scaled);
+        } else {
+            self.add_mod(scaled);
+        }
+    }
+
+    /// Upstream `ModStore:ScaleAddList(modList, scale, replace)`.
+    fn scale_add_list(&mut self, mods: impl IntoIterator<Item = Mod>, scale: f64, replace: bool)
+    where
+        Self: Sized,
+    {
+        if scale == 1.0 {
+            self.add_list(mods);
+        } else {
+            for m in mods {
+                self.scale_add_mod(m, scale, replace);
+            }
+        }
+    }
 
     fn conditions(&self) -> &HashMap<Var, bool>;
     fn conditions_mut(&mut self) -> &mut HashMap<Var, bool>;
@@ -379,6 +457,48 @@ impl From<f64> for ModValue {
 impl From<bool> for ModValue {
     fn from(v: bool) -> Self {
         ModValue::Bool(v)
+    }
+}
+
+/// The value scaling of upstream `ScaleAddMod`.
+fn scale_mod_value(m: &mut Mod, scale: f64) {
+    use crate::precision::{DEFAULT_HIGH_PRECISION, high_precision, round};
+    use crate::{DataValue, ListValue};
+    // A table value: scale the nested mod, or the field `keyOfScaledMod` names.
+    if let ModValue::List(l) = &mut m.value {
+        match &mut **l {
+            ListValue::Mod(p) => return scale_mod_value_number(&mut p.inner, scale),
+            ListValue::Data(d) => {
+                if d.key_of_scaled_mod.as_deref() == Some("value")
+                    && let Some(DataValue::Number(n)) = &mut d.value
+                {
+                    *n = round(*n * scale, 2);
+                }
+            }
+            ListValue::Explode(e) => match e.key_of_scaled_mod.as_str() {
+                "amount" => e.amount = round(e.amount * scale, 2),
+                "chance" => e.chance = round(e.chance * scale, 2),
+                _ => {}
+            },
+            _ => {}
+        }
+        return;
+    }
+    scale_mod_value_number(m, scale);
+
+    fn scale_mod_value_number(m: &mut Mod, scale: f64) {
+        let ModValue::Number(v) = &mut m.value else { return };
+        let precision =
+            m.ty.and_then(|t| high_precision(m.name, t))
+                .or((v.floor() != *v).then_some(DEFAULT_HIGH_PRECISION));
+        *v = match precision {
+            Some(p) => {
+                let power = 10f64.powi(p as i32);
+                (*v * scale * power).floor() / power
+            }
+            // `m_modf(round(v * scale, 2))`: the integer part, toward zero.
+            None => round(*v * scale, 2).trunc(),
+        };
     }
 }
 
