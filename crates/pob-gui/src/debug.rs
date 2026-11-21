@@ -8,6 +8,7 @@
 //! - `POB_GUI_IMPORT=<code or link>`: import a build at startup, as the Import/Export tab does.
 //! - `POB_GUI_TAB=<name>`: start on a tab (e.g. `skills`).
 //! - `POB_GUI_TREE_URL=<tree link>`: start with that tree allocated.
+//! - `POB_GUI_HOVER_NODE=<node id>`: draw the tree as if that node were hovered.
 //! - `POB_GUI_TREE_VIEW=<x>,<y>,<zoom>`: start the tree view centred on a tree position.
 
 use std::sync::Arc;

@@ -182,6 +182,12 @@ impl TreeView {
             let t = to_tree(p, rect, self.center, self.zoom);
             node_at(layout, t.x as f64, t.y as f64)
         });
+        // Debug hook (see debug.rs): pretend a node is hovered.
+        let hovered = std::env::var("POB_GUI_HOVER_NODE")
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok())
+            .and_then(|id| layout.index.get(&id).copied())
+            .or(hovered);
         let hovered_id = hovered.map(|i| layout.nodes[i].id);
 
         // Click: allocate along the shortest path, or deallocate an allocated node.
@@ -194,7 +200,7 @@ impl TreeView {
                 }
             }
         }
-        let paths = Self::paths(&mut self.paths_cache, graph, spec).clone();
+        let paths = Self::paths(&mut self.paths_cache, graph, spec);
         let preview: HashSet<u32> = hovered_id
             .filter(|id| !spec.alloc.contains(id))
             .and_then(|id| paths.path.get(&id))
@@ -277,10 +283,7 @@ impl TreeView {
             } else {
                 text.push_str("\n\n^8Can't be reached from your tree");
             }
-            response.on_hover_ui_at_pointer(|ui| {
-                ui.set_max_width(420.0);
-                ui.label(crate::text::job(&text, 14.0));
-            });
+            show_node_tooltip(ui.ctx(), &view, n, hit_radius(n.kind), &text);
         }
     }
 }
@@ -324,6 +327,38 @@ impl View {
             Rect::from_min_max(pos2(s.uv.min.x, s.uv.max.y), pos2(s.uv.max.x, s.uv.min.y));
         painter.image(s.texture, bottom, flipped, Color32::WHITE);
     }
+}
+
+/// Draws a node tooltip right away, beside the node and kept inside the tree view, like upstream
+/// (`PassiveTreeView.lua` draws the hovered node's tooltip every frame: no delay, and it stays
+/// up while the mouse moves). egui's built-in tooltips wait for the pointer to rest instead.
+fn show_node_tooltip(ctx: &egui::Context, view: &View, n: &TreeNode, radius: f32, text: &str) {
+    let job = crate::text::job(text, 14.0);
+    let galley = ctx.fonts_mut(|f| f.layout_job(job.clone()));
+    let pad = vec2(10.0, 8.0);
+    let size = galley.size().min(vec2(420.0, f32::INFINITY)) + pad * 2.0;
+    let node = view.to_screen(n.x, n.y);
+    let r = radius * view.zoom + 8.0;
+    // To the right of the node; flip to the left if it would leave the view; keep inside vertically.
+    let mut pos = pos2(node.x + r, node.y - size.y / 2.0);
+    if pos.x + size.x > view.rect.right() {
+        pos.x = node.x - r - size.x;
+    }
+    pos.x = pos.x.max(view.rect.left());
+    pos.y = pos.y.clamp(view.rect.top(), (view.rect.bottom() - size.y).max(view.rect.top()));
+    egui::Area::new(egui::Id::unique("tree_node_tooltip"))
+        .order(egui::Order::Tooltip)
+        .fixed_pos(pos)
+        .interactable(false)
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).inner_margin(egui::Margin::symmetric(10, 8)).show(
+                ui,
+                |ui| {
+                    ui.set_max_width(420.0);
+                    ui.label(job);
+                },
+            );
+        });
 }
 
 fn to_tree(screen: Pos2, rect: Rect, center: Vec2, zoom: f32) -> Vec2 {
