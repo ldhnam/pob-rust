@@ -40,13 +40,13 @@ impl ImportExportTab {
             }
         });
         ui.add_space(12.0);
-        ui.heading("Build code");
-        ui.label("Paste a build code (from Path of Building, pobb.in, etc.):");
+        ui.heading("Build code or link");
+        ui.label("Paste a build code, or a pobb.in / poe.ninja link:");
         ui.add(
             egui::TextEdit::multiline(&mut self.code).desired_rows(4).desired_width(f32::INFINITY),
         );
         ui.horizontal(|ui| {
-            if ui.button("Import code").clicked() {
+            if ui.button("Import").clicked() {
                 action = Some(Action::ImportCode(self.code.trim().to_string()));
             }
             if ui.button("Copy code for this build").clicked() {

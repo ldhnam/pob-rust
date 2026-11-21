@@ -52,7 +52,7 @@ const MODCACHE_FIXTURE: &str = "crates/pob-modparser/tests/fixtures/modcache.jso
 
 /// Passive tree versions to export: the latest and the previous one (T1.8). Older versions are
 /// added when builds that need them enter the parity corpus.
-const TREE_VERSIONS: &[&str] = &["3_29", "3_30"];
+const TREE_VERSIONS: &[&str] = &["3_28", "3_29", "3_30"];
 
 /// How a simple data file is shaped and checked.
 #[derive(Clone, Copy, PartialEq)]

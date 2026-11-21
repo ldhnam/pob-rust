@@ -13,7 +13,7 @@ use serde_json::Value as Json;
 use crate::{DataError, parse_json};
 
 /// Tree versions exported to `data/poe1/tree/`.
-pub const TREE_VERSIONS: &[&str] = &["3_29", "3_30"];
+pub const TREE_VERSIONS: &[&str] = &["3_28", "3_29", "3_30"];
 
 /// A passive tree version.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -83,8 +83,8 @@ pub struct RawTreeGroup {
     /// Orbit indices used by nodes in this group.
     #[serde(default)]
     pub orbits: Vec<u32>,
-    /// Node ids in this group.
-    #[serde(default)]
+    /// Node ids in this group (strings; a few upstream files write numbers, see quirk Q8).
+    #[serde(default, deserialize_with = "crate::serde_util::id_list")]
     pub nodes: Vec<String>,
     pub is_proxy: Option<bool>,
     pub background: Option<BTreeMap<String, Json>>,

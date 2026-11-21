@@ -4,6 +4,8 @@
 //!   the window and quit.
 //! - `POB_GUI_BENCH=1`: redraw continuously for 5 s (after 2 s of loading), print the frame rate,
 //!   then quit.
+//! - `POB_GUI_SCREENSHOT_DELAY=<seconds>`: wait longer before the screenshot (default 2).
+//! - `POB_GUI_IMPORT=<code or link>`: import a build at startup, as the Import/Export tab does.
 //! - `POB_GUI_TAB=<name>`: start on a tab (e.g. `skills`).
 //! - `POB_GUI_TREE_URL=<tree link>`: start with that tree allocated.
 //! - `POB_GUI_TREE_VIEW=<x>,<y>,<zoom>`: start the tree view centred on a tree position.
@@ -41,7 +43,11 @@ impl DebugHooks {
         }
         let Some(path) = self.screenshot.clone() else { return };
         let started = *self.started.get_or_insert_with(web_time::Instant::now);
-        if !self.requested && started.elapsed() > web_time::Duration::from_secs(2) {
+        let delay: f64 = std::env::var("POB_GUI_SCREENSHOT_DELAY")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(2.0);
+        if !self.requested && started.elapsed() > web_time::Duration::from_secs_f64(delay) {
             self.requested = true;
             let done = self.done.clone();
             let repaint = ctx.clone();

@@ -101,6 +101,9 @@ pub struct App {
     import_export: tabs::import_export::ImportExportTab,
     /// The build's XML document (keeps everything we don't edit).
     file: BuildFile,
+    /// A build link being downloaded in the background: (site label, result channel).
+    #[cfg(not(target_arch = "wasm32"))]
+    download: Option<(&'static str, std::sync::mpsc::Receiver<Result<String, String>>)>,
     started: Instant,
     startup: Option<Duration>,
     debug: DebugHooks,
@@ -141,6 +144,8 @@ impl App {
             items_tab,
             import_export: Default::default(),
             file: BuildFile::new_empty(),
+            #[cfg(not(target_arch = "wasm32"))]
+            download: None,
             started,
             startup: None,
             debug: DebugHooks::from_env(),
@@ -148,6 +153,10 @@ impl App {
         if let Some(path) = open_path {
             app.import_export.set_path(&path);
             app.open_file(&path);
+        }
+        // Debug hook (see debug.rs): import a code or link at startup.
+        if let Ok(text) = std::env::var("POB_GUI_IMPORT") {
+            app.import_text(&text);
         }
         app
     }
@@ -250,18 +259,74 @@ impl App {
                     Err(e) => (format!("Couldn't save {path}: {e}"), true),
                 });
             }
-            Action::ImportCode(code) => match BuildFile::from_code(&code, &self.data) {
-                Ok((file, data)) => {
-                    self.import_export.message = Some(("Build imported".into(), false));
-                    self.load_build(file, data);
-                }
-                Err(e) => self.import_export.message = Some((e.to_string(), true)),
-            },
+            Action::ImportCode(text) => self.import_text(&text),
             Action::CopyCode => {
                 let data = self.build_data();
                 ctx.copy_text(self.file.to_code(&data, &self.data));
                 self.import_export.message =
                     Some(("Build code copied to the clipboard".into(), false));
+            }
+        }
+    }
+
+    /// Imports pasted text: a build site link (downloaded in the background) or a build code.
+    fn import_text(&mut self, text: &str) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(link) = pob_import::parse_link(text) {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let site = link.site.label();
+            std::thread::spawn(move || {
+                let _ = tx.send(pob_import::download_code(&link).map_err(|e| e.to_string()));
+            });
+            self.download = Some((site, rx));
+            self.import_export.message =
+                Some((format!("Downloading the build from {site}..."), false));
+            return;
+        }
+        #[cfg(target_arch = "wasm32")]
+        if text.contains("pobb.in/") || text.contains("poe.ninja/") {
+            self.import_export.message = Some((
+                "Importing from links isn't available in the browser version yet. Open the link, copy the build code, and paste it here.".into(),
+                true,
+            ));
+            return;
+        }
+        self.import_code(text, "Build imported");
+    }
+
+    fn import_code(&mut self, code: &str, success: &str) {
+        match BuildFile::from_code(code, &self.data) {
+            Ok((file, data)) => {
+                self.import_export.message = Some((success.to_string(), false));
+                self.load_build(file, data);
+            }
+            Err(e) => self.import_export.message = Some((e.to_string(), true)),
+        }
+    }
+
+    /// Finishes a background link download, if one completed.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn poll_download(&mut self, ctx: &egui::Context) {
+        let Some((site, rx)) = &self.download else { return };
+        match rx.try_recv() {
+            Ok(result) => {
+                let site = *site;
+                self.download = None;
+                match result {
+                    Ok(code) => self.import_code(&code, &format!("Build imported from {site}")),
+                    Err(e) => {
+                        self.import_export.message =
+                            Some((format!("Couldn't import from {site}: {e}"), true))
+                    }
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                ctx.request_repaint_after(Duration::from_millis(100))
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.download = None;
+                self.import_export.message =
+                    Some(("The download stopped unexpectedly".into(), true));
             }
         }
     }
@@ -387,6 +452,8 @@ impl eframe::App for App {
                 println!("startup: {} ms to first frame", t.as_millis());
             }
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.poll_download(ui.ctx());
         egui::Panel::top("tabs").show(ui, |ui| self.top_bar(ui));
         egui::Panel::left("sidebar")
             .resizable(true)

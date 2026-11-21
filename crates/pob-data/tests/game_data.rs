@@ -25,7 +25,7 @@ fn loads_everything_with_expected_counts() {
             master_mods: 748,
             monsters: 332,
             stat_descriptors: 14_859,
-            tree_nodes: vec![("3_29".into(), 3397), ("3_30".into(), 3469)],
+            tree_nodes: vec![("3_28".into(), 3345), ("3_29".into(), 3397), ("3_30".into(), 3469)],
         }
     );
     assert_eq!(data.manifest.game, "poe1");

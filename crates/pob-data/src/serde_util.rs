@@ -73,6 +73,25 @@ where
     d.deserialize_any(StructOrEmpty(PhantomData))
 }
 
+/// Deserializes a list of ids written as strings or numbers (upstream data mixes both; Lua
+/// doesn't distinguish them), as strings.
+pub fn id_list<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Id {
+        Text(String),
+        Number(u64),
+    }
+    let ids = Vec::<Id>::deserialize(d)?;
+    Ok(ids
+        .into_iter()
+        .map(|id| match id {
+            Id::Text(s) => s,
+            Id::Number(n) => n.to_string(),
+        })
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,6 +111,18 @@ mod tests {
         let t: T = serde_json::from_str(r#"{}"#).unwrap();
         assert!(t.m.is_empty());
         assert!(serde_json::from_str::<T>(r#"{"m": [1]}"#).is_err());
+    }
+
+    #[derive(Deserialize)]
+    struct Ids {
+        #[serde(deserialize_with = "id_list")]
+        ids: Vec<String>,
+    }
+
+    #[test]
+    fn id_lists_accept_strings_and_numbers() {
+        let v: Ids = serde_json::from_str(r#"{"ids": ["12", 34]}"#).unwrap();
+        assert_eq!(v.ids, ["12", "34"]);
     }
 
     #[derive(Deserialize, Default, Debug, PartialEq)]

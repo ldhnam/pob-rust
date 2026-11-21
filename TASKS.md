@@ -109,6 +109,10 @@ skills, items, build files). The stats sidebar and Calcs tab are placeholders un
   - Done when: the app runs in a local browser with the tree view working.
   - Note: `cargo xtask web` builds `target/web/` (12 MB wasm, 38 MB MessagePack game data, sprite metadata and art); serve with `python3 -m http.server -d target/web 8080`. Checked in headless Chrome: the app starts and the tree view renders. Resources load through one function (file natively, `fetch` on the web); `web-time` replaces `std::time::Instant`. Tree art on the web loads one sheet at a time on the main thread, so it appears a few seconds after the app; parallel fetches and smaller (compressed) data are follow-ups. CI's wasm check now includes `pob-gui`.
 
+- [ ] 🚧 **T9.9** Import builds from links: pobb.in and poe.ninja PoB links (same URL rules as upstream's `BuildSiteTools.lua`), from the Import/Export tab; the same box accepts a link or a code. Network rules from docs/10 §2.2: host allowlist, HTTPS, timeouts, response size cap, redirects only to allowed hosts, generic User-Agent. Desktop only.
+  - Done when: link parsing is unit tested, and a real pobb.in and a real poe.ninja link import into the app.
+  - Note: Implemented (2026-11-22): `pob-import` (link parsing with upstream's URL rules incl. `pob://` links; downloads limited to https://pobb.in and https://poe.ninja, every redirect re-checked, 20 s timeout, 4 MB cap, User-Agent `pob-rust/<version>`); Import/Export box takes a code or a link, downloads off the UI thread; the web build says links aren't supported there yet. Live: 3 public pobb.in builds import correctly (CLI example and in the GUI). poe.ninja: endpoints verified (raw URL answers 404 for unknown ids, share links redirect `/pob/<id>` to `/poe1/pob/<id>`), but no public poe.ninja PoB link was found to test end to end; check off once one imports. Also exported tree 3.28 (the pobb.in builds use it) and found quirk Q8.
+
 ## M2 · Mod system
 
 - [ ] **T2.1** `pob-types`: interned `ModName`/`StatKey`/`Var`, ids, `ModType`.

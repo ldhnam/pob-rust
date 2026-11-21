@@ -191,7 +191,9 @@ fn stat_descriptions() {
 fn trees() {
     // (version, nodes in file, nodes after upstream's load filters, groups after filters):
     // counts from upstream v2.68.1; pob-export checks them against upstream's PassiveTree.
-    for (ver, file_nodes, nodes, groups) in [("3_29", 3397, 3352, 798), ("3_30", 3469, 3424, 870)] {
+    for (ver, file_nodes, nodes, groups) in
+        [("3_28", 3345, 3300, 777), ("3_29", 3397, 3352, 798), ("3_30", 3469, 3424, 870)]
+    {
         let tree = raw::load_tree(&data_dir(), ver).unwrap();
         assert_eq!(tree.nodes.len(), file_nodes, "{ver}");
         // Same filters as upstream PassiveTree.lua (documented on RawTree).

@@ -11,3 +11,9 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+thiserror = { workspace = true }
+ureq = { workspace = true }
+
+[dev-dependencies]
+pob-build = { workspace = true }
+pob-data = { workspace = true }
