@@ -74,6 +74,36 @@ pub fn parse_link(text: &str) -> Option<BuildLink> {
     None
 }
 
+/// For text that is a link but not one we can import, a short explanation of what to do instead.
+/// Returns `None` for supported links and for text that isn't a link (e.g. a build code).
+pub fn unsupported_link_hint(text: &str) -> Option<String> {
+    let text = text.trim();
+    if parse_link(text).is_some() {
+        return None;
+    }
+    let lower = text.to_ascii_lowercase();
+    let rest = lower.strip_prefix("https://").or_else(|| lower.strip_prefix("http://"));
+    let looks_like_link = rest.is_some() || lower.starts_with("www.") || lower.starts_with("pob:");
+    if !looks_like_link {
+        return None;
+    }
+    let host = rest.unwrap_or(&lower).split(['/', '?', '#']).next().unwrap_or_default();
+    let host = host.strip_prefix("www.").unwrap_or(host);
+    Some(match host {
+        "poe.ninja" if lower.contains("/character/") => "This is a poe.ninja character page, which can't be imported directly \
+            (poe.ninja only lets browsers open it). Open the page, click \"Copy PoB code\", and paste the code here."
+            .to_string(),
+        "poe.ninja" | "pobb.in" => format!(
+            "This {host} link isn't a build link. Use a build link like https://pobb.in/<id> or \
+             https://poe.ninja/pob/<id>, or paste the build code."
+        ),
+        _ => format!(
+            "Links from {host} aren't supported. Supported: pobb.in and poe.ninja build links. \
+             You can also paste the build code itself."
+        ),
+    })
+}
+
 fn pobb_in(id: &str) -> Option<BuildLink> {
     let id = id.trim().trim_end_matches('/');
     if id.is_empty() || id.contains(char::is_whitespace) || id.contains(['?', '#']) {
@@ -230,6 +260,23 @@ mod tests {
         assert!(parse_link("eNrtfWtz2ziy6Gfvr2D5w56qe0sKnyKpTWZLj8STGcfx2kpmd").is_none());
         assert!(parse_link("https://evil.example/pobb.in/abc").is_none());
         assert!(parse_link("https://pastebin.com/abc").is_none());
+    }
+
+    #[test]
+    fn hints_for_unsupported_links() {
+        let character = "https://poe.ninja/poe1/builds/covens/character/someone-1234/SomeChar#i=0";
+        assert!(parse_link(character).is_none());
+        assert!(unsupported_link_hint(character).unwrap().contains("Copy PoB code"));
+        assert!(
+            unsupported_link_hint("https://pastebin.com/abc").unwrap().contains("pastebin.com")
+        );
+        assert!(
+            unsupported_link_hint("https://poe.ninja/poe1/builds")
+                .unwrap()
+                .contains("isn't a build link")
+        );
+        assert_eq!(unsupported_link_hint("https://pobb.in/AbC123"), None, "supported link");
+        assert_eq!(unsupported_link_hint("eNrtfW1zm8iy8OfVr6BcdZ96bkVxm"), None, "a build code");
     }
 
     #[test]

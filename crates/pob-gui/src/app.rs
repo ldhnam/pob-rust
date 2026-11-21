@@ -308,6 +308,13 @@ impl App {
                 Some((format!("Downloading the build from {site}..."), false));
             return;
         }
+        // A link we can't import (e.g. a poe.ninja character page): explain instead of failing
+        // to decode it as a build code.
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(hint) = pob_import::unsupported_link_hint(text) {
+            self.import_export.message = Some((hint, true));
+            return;
+        }
         #[cfg(target_arch = "wasm32")]
         if text.contains("pobb.in/") || text.contains("poe.ninja/") {
             self.import_export.message = Some((
