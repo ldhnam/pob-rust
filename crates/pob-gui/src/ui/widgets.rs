@@ -50,13 +50,26 @@ pub fn button(ui: &mut Ui, rect: Rect, label: &str, enabled: bool, locked: bool)
     let pressed = enabled && resp.is_pointer_button_down_on();
     let (border, fill) = colours(enabled, resp.hovered() || locked, pressed);
     frame_box(ui, rect, border, fill);
-    ui.painter().with_clip_rect(rect).text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        label,
-        font_for(rect.height()),
-        text_colour(enabled),
-    );
+    if enabled && label.contains('^') {
+        // Colour-coded label (upstream Notes colour buttons), centred.
+        let plain: String = crate::text::parse(label).into_iter().map(|(_, r)| r).collect();
+        let w = text_width(ui, &plain, font_for(rect.height()));
+        coded_text(
+            ui,
+            pos2(rect.center().x - w / 2.0, rect.center().y),
+            label,
+            font_for(rect.height()).size,
+            rect,
+        );
+    } else {
+        ui.painter().with_clip_rect(rect).text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            label,
+            font_for(rect.height()),
+            text_colour(enabled),
+        );
+    }
     resp
 }
 
@@ -395,4 +408,13 @@ pub fn list(
         secondary_clicked: hovered.filter(|_| response.secondary_clicked()),
         response,
     }
+}
+
+/// Text wrapped to `width`, drawn from `pos`. Returns its height.
+pub fn wrapped(ui: &Ui, pos: egui::Pos2, width: f32, text: &str, colour: Color32) -> f32 {
+    let galley =
+        ui.painter().layout(text.to_string(), FontId::proportional(TEXT_SIZE), colour, width);
+    let h = galley.size().y;
+    ui.painter().galley(pos, galley, colour);
+    h
 }

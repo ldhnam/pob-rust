@@ -129,6 +129,10 @@ pub struct App {
     /// Level box text and upstream's Auto/Manual level mode.
     level_text: String,
     level_auto: bool,
+    /// The pending import goes to a new build (upstream "Import to a new build").
+    import_new: bool,
+    /// Configuration tab search text.
+    config_search: String,
     started: Instant,
     startup: Option<Duration>,
     debug: DebugHooks,
@@ -176,6 +180,8 @@ impl App {
             save_path: None,
             level_text: String::new(),
             level_auto: false,
+            import_new: true,
+            config_search: String::new(),
             started,
             startup: None,
             debug: DebugHooks::from_env(),
@@ -312,10 +318,20 @@ impl App {
                     Err(e) => (format!("Couldn't save {path}: {e}"), true),
                 });
             }
-            Action::ImportCode(text) => self.import_text(&text),
-            Action::CopyCode => {
+            Action::ImportCode(text, new_build) => {
+                self.import_new = new_build;
+                self.import_text(&text)
+            }
+            Action::GenerateCode => {
                 let data = self.build_data();
-                ctx.copy_text(self.file.to_code(&data, &self.data));
+                self.import_export.generated = self.file.to_code(&data, &self.data);
+            }
+            Action::CopyCode => {
+                if self.import_export.generated.is_empty() {
+                    let data = self.build_data();
+                    self.import_export.generated = self.file.to_code(&data, &self.data);
+                }
+                ctx.copy_text(self.import_export.generated.clone());
                 self.import_export.message =
                     Some(("Build code copied to the clipboard".into(), false));
             }
@@ -359,8 +375,12 @@ impl App {
             Ok((file, data)) => {
                 self.import_export.message = Some((success.to_string(), false));
                 self.load_build(file, data);
-                self.build_name = "Unnamed build".into();
-                self.save_path = None;
+                self.import_export.generated.clear();
+                // "Import to a new build" starts an unsaved build; "to this build" keeps its file.
+                if self.import_new {
+                    self.build_name = "Unnamed build".into();
+                    self.save_path = None;
+                }
                 // Like upstream (ImportTab.lua): after an import, show the tree.
                 self.tab = Tab::Tree;
             }
@@ -784,7 +804,7 @@ impl App {
                     None => {}
                 }
             }
-            Tab::Notes => tabs::padded(ui, |ui| tabs::notes::ui(ui, &mut self.build.notes)),
+            Tab::Notes => tabs::notes::ui(ui, &mut self.build.notes),
             Tab::Skills => self.skills_tab.ui(
                 ui,
                 &self.data,
@@ -794,11 +814,12 @@ impl App {
             ),
             Tab::Items => self.items_tab.ui(ui, &self.data, &mut self.build.items),
             Tab::ImportExport => {
-                let action = tabs::padded(ui, |ui| self.import_export.ui(ui));
+                let action = self.import_export.ui(ui);
                 if let Some(a) = action {
                     self.handle_import_export(a, ui.ctx());
                 }
             }
+            Tab::Config => tabs::config::ui(ui, &mut self.config_search),
             other => tabs::padded(ui, |ui| tabs::placeholder(ui, other)),
         }
     }

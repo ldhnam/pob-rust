@@ -127,7 +127,7 @@ Upstream's GUI only runs on Windows, so each task is checked against that code p
   - Done when: layout follows `TreeTab.lua`; search, reset and tree link export still work.
 - [x] **T9.13** Skills tab per `SkillsTab.lua`.
 - [x] **T9.14** Items tab per `ItemsTab.lua`.
-- [ ] **T9.15** Import/Export, Notes and Configuration tabs per `ImportTab.lua`, `NotesTab.lua`, `ConfigTab.lua`.
+- [x] **T9.15** Import/Export, Notes and Configuration tabs per `ImportTab.lua`, `NotesTab.lua`, `ConfigTab.lua`.
 
 ## M2 · Mod system
 

@@ -1,5 +1,6 @@
 //! One module per tab.
 
+pub mod config;
 pub mod import_export;
 pub mod items;
 pub mod notes;
