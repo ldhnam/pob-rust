@@ -11,3 +11,8 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+pob-types = { workspace = true, features = ["serde"] }
+serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

@@ -10,5 +10,13 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Serialize/Deserialize for keys, ModType, SkillType and flag sets.
+serde = ["dep:serde"]
+
 [dependencies]
 bitflags = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

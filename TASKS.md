@@ -137,8 +137,9 @@ Upstream's GUI only runs on Windows, so each task is checked against that code p
 - [x] **T2.1** `pob-types`: interned `ModName`/`StatKey`/`Var`, ids, `ModType`. ✅ 2026-11-22
   - Done when: unit tests pass.
   - Note: one global table per key type (dense ids, `RwLock`, works on wasm); strings are leaked, so only parser/calc names get interned, never raw user text. `ModType` has 11 variants: the ModCache also uses `CHANCE` and upstream's lower-case `"Flag"` (Q9). Ids: `ActorId`, `NodeId`, `ItemId`.
-- [ ] **T2.2** `pob-mods`: `Mod`, `ModValue`, `ListValue`, `Tag` (fields audited from the ModCache fixture), `ModSource`.
+- [x] **T2.2** `pob-mods`: `Mod`, `ModValue`, `ListValue`, `Tag` (fields audited from the ModCache fixture), `ModSource`. ✅ 2026-11-22
   - Done when: every ModCache entry deserializes into these types with no unknown fields.
+  - Note: all 23,277 lines (23,400 mods) deserialize with `deny_unknown_fields` everywhere (`crates/pob-mods/tests/modcache_types.rs`). `Tag` covers all 26 upstream tag types (22 appear in the ModCache) with the fields `EvalMod` reads plus those in the data; `ListValue` has 9 payload shapes. New quirks: Q10 (an `ipairs` hole hides the Sacrificial Zeal condition) and Q11 (numeric strings). `pob-types` gained a `serde` feature.
 - [ ] **T2.3** `ModList` + `ModDb` storage, `ModCfg`, flag/keyword-flag matching.
   - Done when: unit tests for flag matching are ported from upstream semantics.
 - [ ] **T2.4** Queries: `sum`, `more`, `flag`, `override`, `list`, `tabulate`, `max`, `min`, `has_mod`, parent layering via `ModQuery`.

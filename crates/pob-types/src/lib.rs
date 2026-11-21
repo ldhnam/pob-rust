@@ -7,6 +7,8 @@ pub mod generated;
 mod ids;
 mod intern;
 mod mod_type;
+#[cfg(feature = "serde")]
+mod serde_impls;
 mod skill_types;
 
 pub use generated::flags::{KeywordFlags, ModFlags, SKILL_TYPE_COUNT, SkillType};
@@ -136,6 +138,34 @@ mod tests {
         assert_eq!(ModType::from_name("base"), None);
         assert_eq!(ModType::from_name(""), None);
         assert_eq!(ModType::Override.to_string(), "OVERRIDE");
+    }
+
+    #[test]
+    fn skill_type_ids() {
+        assert_eq!(SkillType::from_id(1), Some(SkillType::Attack));
+        assert_eq!(
+            SkillType::from_id(SKILL_TYPE_COUNT as u8),
+            Some(SkillType::ALL[SKILL_TYPE_COUNT - 1])
+        );
+        assert_eq!(SkillType::from_id(0), None);
+        assert_eq!(SkillType::from_id(SKILL_TYPE_COUNT as u8 + 1), None);
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn serde_matches_upstream_encodings() {
+        let name: ModName = serde_json::from_str("\"Life\"").unwrap();
+        assert_eq!(name, ModName::new("Life"));
+        assert_eq!(serde_json::to_string(&name).unwrap(), "\"Life\"");
+        let ty: ModType = serde_json::from_str("\"Flag\"").unwrap();
+        assert_eq!(ty, ModType::NumericFlag);
+        assert!(serde_json::from_str::<ModType>("\"flag\"").is_err());
+        let st: SkillType = serde_json::from_str("2").unwrap();
+        assert_eq!(st, SkillType::Spell);
+        assert!(serde_json::from_str::<SkillType>("0").is_err());
+        let flags: ModFlags = serde_json::from_str("257").unwrap();
+        assert_eq!(flags, ModFlags::Attack | ModFlags::Melee);
+        assert_eq!(serde_json::to_string(&flags).unwrap(), "257");
     }
 
     #[test]

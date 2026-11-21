@@ -83,3 +83,10 @@ impl fmt::Debug for SkillTypes {
         f.debug_set().entries(self.iter().map(SkillType::name)).finish()
     }
 }
+
+impl SkillType {
+    /// The skill type with upstream's numeric id (`SkillType.Attack` is 1).
+    pub fn from_id(id: u8) -> Option<SkillType> {
+        (id as usize).checked_sub(1).and_then(|i| SkillType::ALL.get(i)).copied()
+    }
+}

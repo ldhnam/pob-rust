@@ -1,3 +1,97 @@
-//! Mod, Tag, ModList, ModDb and the mod query engine.
-//!
-//! Placeholder crate. See `docs/02-architecture.md` for its planned responsibilities.
+//! Mods (upstream `modLib.createMod` tables), their tags and values, and (later) `ModList`,
+//! `ModDb` and the query engine.
+
+mod lua;
+mod source;
+mod tag;
+mod value;
+
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType};
+use serde::Deserialize;
+
+pub use lua::ActorRef;
+pub use source::ModSource;
+pub use tag::{Sockets, SocketsName, Tag};
+pub use value::{
+    AscendancyNode, ConqueredBy, Conqueror, ConquerorId, DataValue, Explode, ItemRequirement,
+    KeyedData, LinkedSupport, ListValue, ModPayload, ModValue, PropertyPayload, SelfDamage,
+    SkillGrant,
+};
+
+/// One modifier.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(try_from = "ModRepr")]
+pub struct Mod {
+    pub name: ModName,
+    /// `None` where upstream data passes `nil` as the type (quirk Q2).
+    pub ty: Option<ModType>,
+    pub value: ModValue,
+    pub flags: ModFlags,
+    pub keyword_flags: KeywordFlags,
+    pub source: ModSource,
+    pub tags: Vec<Tag>,
+}
+
+/// A mod as upstream writes it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ModRepr {
+    name: ModName,
+    #[serde(rename = "type")]
+    ty: Option<ModType>,
+    value: RawValue,
+    #[serde(default)]
+    flags: ModFlags,
+    #[serde(default)]
+    keyword_flags: KeywordFlags,
+    source: Option<String>,
+    #[serde(default)]
+    tags: Vec<Option<Tag>>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawValue {
+    Bool(bool),
+    Number(f64),
+    List(ListValue),
+}
+
+impl TryFrom<ModRepr> for Mod {
+    type Error = String;
+
+    fn try_from(r: ModRepr) -> Result<Mod, String> {
+        let value = match (r.ty, r.value) {
+            (_, RawValue::Bool(b)) => ModValue::Bool(b),
+            (_, RawValue::Number(n)) => ModValue::Number(n),
+            (Some(ModType::List), RawValue::List(l)) => ModValue::List(Box::new(l)),
+            // A numeric mod whose value stayed a string (`value = "10"`): Lua converts it in
+            // arithmetic, so it's a number (quirk Q11).
+            (_, RawValue::List(l)) => match l {
+                ListValue::Str(s) => ModValue::Number(
+                    lua::parse_number(&s)
+                        .ok_or_else(|| format!("{}: non-numeric value {s:?}", r.name))?,
+                ),
+                other => {
+                    return Err(format!(
+                        "{}: a table value on a {} mod: {other:?}",
+                        r.name,
+                        r.ty.map_or("nil", ModType::name)
+                    ));
+                }
+            },
+        };
+        // Upstream walks tags with `ipairs`, which stops at the first nil: tags after a hole are
+        // never seen (quirk Q10).
+        let tags = r.tags.into_iter().map_while(|t| t).collect();
+        Ok(Mod {
+            name: r.name,
+            ty: r.ty,
+            value,
+            flags: r.flags,
+            keyword_flags: r.keyword_flags,
+            source: r.source.as_deref().map_or(ModSource::Unset, ModSource::parse),
+            tags,
+        })
+    }
+}

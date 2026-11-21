@@ -51,6 +51,8 @@ pub enum Tag {
 }
 ```
 
+The implemented types live in `crates/pob-mods/src/{lib,tag,value}.rs` (T2.2): `Tag` has one variant per upstream tag type (26), with the union of the fields `EvalMod` reads and those found in the ModCache; `ListValue` types the `LIST` payloads by shape. The sketch above is the original plan.
+
 Generate the `Tag` field list by **auditing every tag constructor in ModParser and data**. The exporter
 can enumerate keys seen per tag type from `ModCache.lua`, so no field goes missing.
 

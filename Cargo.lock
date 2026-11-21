@@ -2910,6 +2910,11 @@ dependencies = [
 [[package]]
 name = "pob-mods"
 version = "0.1.0"
+dependencies = [
+ "pob-types",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "pob-skills"
@@ -2929,6 +2934,8 @@ name = "pob-types"
 version = "0.1.0"
 dependencies = [
  "bitflags 2.13.2",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
