@@ -128,7 +128,7 @@ impl ItemsTab {
             for item in &items.items {
                 let header = self.header(&item.text);
                 ui.horizontal(|ui| {
-                    if ui.small_button("✕").on_hover_text("Delete item").clicked() {
+                    if ui.small_button("🗙").on_hover_text("Delete item").clicked() {
                         remove = Some(item.id);
                     }
                     let (name, color) = header

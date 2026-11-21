@@ -126,7 +126,22 @@ impl TreeView {
         });
     }
 
-    pub fn ui(&mut self, ui: &mut egui::Ui, graph: &TreeGraph, spec: &mut PassiveSpec) {
+    pub fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        version: &str,
+        graph: &TreeGraph,
+        spec: &mut PassiveSpec,
+    ) {
+        if self.version != version {
+            // Another tree version (a loaded build): load its art on first use and refit.
+            self.version = version.to_string();
+            self.art.entry(version.to_string()).or_insert_with(|| {
+                TreeArt::load(crate::data::data_dir(), crate::data::assets_dir(), version)
+            });
+            self.fitted = false;
+            self.paths_cache = None;
+        }
         egui::Frame::NONE
             .inner_margin(egui::Margin::same(6))
             .show(ui, |ui| self.toolbar(ui, graph, spec));

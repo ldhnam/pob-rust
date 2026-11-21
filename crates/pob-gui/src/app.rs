@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use std::collections::BTreeMap;
 
 use eframe::egui;
+use pob_build::{BuildData, BuildFile, TreeSpecData};
 use pob_data::GameData;
 use pob_skills::SkillSet;
 use pob_tree::{PassiveSpec, TreeGraph};
@@ -97,13 +98,21 @@ pub struct App {
     tree_view: tabs::tree::TreeView,
     skills_tab: tabs::skills::SkillsTab,
     items_tab: tabs::items::ItemsTab,
+    import_export: tabs::import_export::ImportExportTab,
+    /// The build's XML document (keeps everything we don't edit).
+    file: BuildFile,
     started: Instant,
     startup: Option<Duration>,
     debug: DebugHooks,
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>, data: Arc<GameData>, started: Instant) -> Self {
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        data: Arc<GameData>,
+        started: Instant,
+        open_path: Option<String>,
+    ) -> Self {
         cc.egui_ctx.set_theme(egui::Theme::Dark);
         let graphs: BTreeMap<String, TreeGraph> =
             data.trees.iter().map(|(v, t)| (v.clone(), TreeGraph::from_raw(t))).collect();
@@ -122,7 +131,7 @@ impl App {
         let items_tab = tabs::items::ItemsTab::new(&data);
         let tab =
             std::env::var("POB_GUI_TAB").ok().and_then(|t| Tab::from_name(&t)).unwrap_or(Tab::Tree);
-        Self {
+        let mut app = Self {
             data,
             graphs,
             build,
@@ -130,9 +139,130 @@ impl App {
             tree_view,
             skills_tab,
             items_tab,
+            import_export: Default::default(),
+            file: BuildFile::new_empty(),
             started,
             startup: None,
             debug: DebugHooks::from_env(),
+        };
+        if let Some(path) = open_path {
+            app.import_export.set_path(&path);
+            app.open_file(&path);
+        }
+        app
+    }
+
+    /// Replaces the open build with a loaded one.
+    fn load_build(&mut self, file: BuildFile, data: BuildData) {
+        let version = if self.data.trees.contains_key(&data.tree.tree_version) {
+            data.tree.tree_version.clone()
+        } else {
+            self.import_export.message = Some((
+                format!(
+                    "This build uses tree version {}, which isn't available; showing tree {} instead.",
+                    data.tree.tree_version.replace('_', "."),
+                    self.build.tree_version.replace('_', ".")
+                ),
+                true,
+            ));
+            self.build.tree_version.clone()
+        };
+        let mut spec = PassiveSpec {
+            class_id: data.tree.class_id,
+            ascend_id: data.tree.ascend_id,
+            secondary_ascend_id: data.tree.secondary_ascend_id,
+            alloc: data.tree.nodes.iter().copied().collect(),
+            mastery_effects: data.tree.mastery_effects.clone(),
+        };
+        if let Some(graph) = self.graphs.get(&version) {
+            spec.alloc.retain(|id| graph.nodes.contains_key(id));
+        }
+        self.build = Build {
+            tree_version: version,
+            spec,
+            level: data.level,
+            notes: data.notes,
+            skills: data.skills,
+            main_socket_group: data.main_socket_group.saturating_sub(1),
+            items: tabs::items::BuildItems { items: data.items, set: data.item_set },
+        };
+        self.file = file;
+    }
+
+    /// The open build as file data.
+    fn build_data(&self) -> BuildData {
+        let tree = self.data.trees.get(&self.build.tree_version);
+        let class = tree.and_then(|t| t.classes.get(self.build.spec.class_id as usize));
+        let ascend = class.and_then(|c| {
+            (self.build.spec.ascend_id as usize).checked_sub(1).and_then(|i| c.ascendancies.get(i))
+        });
+        let url = self.graphs.get(&self.build.tree_version).map(|g| {
+            format!(
+                "https://www.pathofexile.com/passive-skill-tree/{}",
+                self.build.spec.encode_url(g)
+            )
+        });
+        BuildData {
+            level: self.build.level,
+            class_name: class.map_or_else(|| "Scion".into(), |c| c.name.clone()),
+            ascend_class_name: ascend.map_or_else(|| "None".into(), |a| a.name.clone()),
+            main_socket_group: self.build.main_socket_group + 1,
+            tree: TreeSpecData {
+                tree_version: self.build.tree_version.clone(),
+                class_id: self.build.spec.class_id,
+                ascend_id: self.build.spec.ascend_id,
+                secondary_ascend_id: self.build.spec.secondary_ascend_id,
+                nodes: self.build.spec.alloc.iter().copied().collect(),
+                mastery_effects: self.build.spec.mastery_effects.clone(),
+                url,
+            },
+            skills: self.build.skills.clone(),
+            items: self.build.items.items.clone(),
+            item_set: self.build.items.set.clone(),
+            notes: self.build.notes.clone(),
+        }
+    }
+
+    fn open_file(&mut self, path: &str) {
+        let result = std::fs::read_to_string(path)
+            .map_err(|e| e.to_string())
+            .and_then(|xml| BuildFile::parse(&xml, &self.data).map_err(|e| e.to_string()));
+        match result {
+            Ok((file, data)) => {
+                self.import_export.message = Some((format!("Opened {path}"), false));
+                self.load_build(file, data);
+            }
+            Err(e) => {
+                self.import_export.message = Some((format!("Couldn't open {path}: {e}"), true))
+            }
+        }
+    }
+
+    fn handle_import_export(&mut self, action: tabs::import_export::Action, ctx: &egui::Context) {
+        use tabs::import_export::Action;
+        match action {
+            Action::OpenFile(path) => self.open_file(&path),
+            Action::SaveFile(path) => {
+                let data = self.build_data();
+                let xml = self.file.to_xml(&data, &self.data);
+                self.import_export.message = Some(match std::fs::write(&path, xml) {
+                    Ok(()) => (format!("Saved {path}"), false),
+                    Err(e) => (format!("Couldn't save {path}: {e}"), true),
+                });
+            }
+            Action::ImportCode(code) => match BuildFile::from_code(&code, &self.data) {
+                Ok((file, data)) => {
+                    self.import_export.message = Some(("Build imported".into(), false));
+                    self.load_build(file, data);
+                }
+                Err(e) => self.import_export.message = Some((e.to_string(), true)),
+            },
+            Action::CopyCode => {
+                let data = self.build_data();
+                ctx.copy_text(self.file.to_code(&data, &self.data));
+                self.import_export.message =
+                    Some(("Build code copied to the clipboard".into(), false));
+            }
         }
     }
 
@@ -265,12 +395,18 @@ impl eframe::App for App {
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| match self.tab {
             Tab::Tree => {
                 if let Some(graph) = self.graphs.get(&self.build.tree_version) {
-                    self.tree_view.ui(ui, graph, &mut self.build.spec);
+                    self.tree_view.ui(ui, &self.build.tree_version, graph, &mut self.build.spec);
                 }
             }
             Tab::Notes => tabs::padded(ui, |ui| tabs::notes::ui(ui, &mut self.build.notes)),
             Tab::Skills => self.skills_tab.ui(ui, &mut self.build.skills),
             Tab::Items => self.items_tab.ui(ui, &self.data, &mut self.build.items),
+            Tab::ImportExport => {
+                let action = tabs::padded(ui, |ui| self.import_export.ui(ui));
+                if let Some(a) = action {
+                    self.handle_import_export(a, ui.ctx());
+                }
+            }
             other => tabs::padded(ui, |ui| tabs::placeholder(ui, other)),
         });
         self.debug.frame(ui.ctx());

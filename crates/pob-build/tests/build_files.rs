@@ -1,0 +1,119 @@
+//! Build files: every corpus build and upstream-saved fixture loads, round-trips through save,
+//! keeps unknown sections, and share codes interoperate.
+
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use pob_build::{BuildData, BuildFile, xml};
+use pob_data::GameData;
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn data() -> &'static GameData {
+    static DATA: OnceLock<GameData> = OnceLock::new();
+    DATA.get_or_init(|| GameData::load(&root().join("data/poe1")).unwrap())
+}
+
+fn build_files() -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for dir in ["tests/corpus/hand", "crates/pob-build/tests/fixtures/upstream_saved"] {
+        for e in std::fs::read_dir(root().join(dir)).unwrap() {
+            let p = e.unwrap().path();
+            if p.extension().is_some_and(|x| x == "xml") {
+                files.push(p);
+            }
+        }
+    }
+    files.sort();
+    assert!(files.len() >= 12);
+    files
+}
+
+fn load(path: &Path) -> (BuildFile, BuildData) {
+    let text = std::fs::read_to_string(path).unwrap();
+    BuildFile::parse(&text, data()).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+#[test]
+fn every_build_loads_and_round_trips() {
+    for path in build_files() {
+        let (mut file, build) = load(&path);
+        let saved = file.to_xml(&build, data());
+        let (_, again) = BuildFile::parse(&saved, data()).unwrap();
+        assert_eq!(again, build, "{}: save -> reopen changed the build", path.display());
+
+        // Sections we don't model come back unchanged.
+        let before = xml::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let after = xml::parse(&saved).unwrap();
+        for el in before
+            .elements()
+            .filter(|e| !["Build", "Tree", "Skills", "Items", "Notes"].contains(&e.name.as_str()))
+        {
+            assert_eq!(
+                after.child(&el.name),
+                Some(el),
+                "{}: <{}> changed",
+                path.display(),
+                el.name
+            );
+        }
+        // Every gem resolves to known gem data.
+        for g in build.skills.groups.iter().flat_map(|g| &g.gems) {
+            assert!(
+                data().gems.contains_key(&g.gem_id),
+                "{}: unresolved gem {:?}",
+                path.display(),
+                g
+            );
+        }
+    }
+}
+
+#[test]
+fn corpus_contents() {
+    let (_, cyclone) = load(&root().join("tests/corpus/hand/02-cyclone-melee.xml"));
+    assert_eq!((cyclone.class_name.as_str(), cyclone.level), ("Marauder", 30));
+    let gems: Vec<&str> =
+        cyclone.skills.groups[0].gems.iter().map(|g| g.name_spec.as_str()).collect();
+    assert_eq!(gems, ["Cyclone", "Melee Physical Damage"]);
+    assert_eq!(cyclone.items.len(), 1);
+    assert_eq!(cyclone.item_set.slots.get("Weapon 1"), Some(&cyclone.items[0].id));
+
+    let (_, witch) = load(&root().join("tests/corpus/hand/06-witch-tree.xml"));
+    assert_eq!((witch.tree.class_id, witch.tree.ascend_id), (3, 1));
+    assert_eq!(witch.tree.nodes.len(), 30);
+    assert_eq!(witch.tree.tree_version, "3_30");
+}
+
+#[test]
+fn saved_tree_url_matches_saved_nodes() {
+    let (_, witch) = load(&root().join("tests/corpus/hand/06-witch-tree.xml"));
+    let tree = data().trees.get(&witch.tree.tree_version).unwrap();
+    let graph = pob_tree::TreeGraph::from_raw(tree);
+    let url = witch.tree.url.as_deref().expect("upstream saves the tree URL");
+    let spec = pob_tree::PassiveSpec::decode_url(&graph, url).unwrap();
+    let mut nodes = witch.tree.nodes.clone();
+    nodes.sort_unstable();
+    assert_eq!(spec.alloc.iter().copied().collect::<Vec<_>>(), nodes);
+    let tail = url.rsplit('/').next().unwrap();
+    assert_eq!(spec.encode_url(&graph), tail, "re-encodes identically");
+}
+
+#[test]
+fn share_codes() {
+    // A code made with standard zlib + URL-safe base64, as upstream's Deflate does.
+    let code = std::fs::read_to_string(
+        root().join("crates/pob-build/tests/fixtures/06-witch-tree.code.txt"),
+    )
+    .unwrap();
+    let (_, from_code) = BuildFile::from_code(&code, data()).unwrap();
+    let (mut file, from_xml) =
+        load(&root().join("crates/pob-build/tests/fixtures/upstream_saved/06-witch-tree.xml"));
+    assert_eq!(from_code, from_xml);
+    // Our codes decode back to the same build.
+    let ours = file.to_code(&from_xml, data());
+    let (_, back) = BuildFile::from_code(&ours, data()).unwrap();
+    assert_eq!(back, from_xml);
+}

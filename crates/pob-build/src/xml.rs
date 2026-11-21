@@ -1,0 +1,319 @@
+//! A small XML document model that keeps everything (element order, attribute order, text), so
+//! saving a build preserves the parts we don't understand. Parsing enforces the limits in
+//! docs/10-security.md: no DOCTYPE, bounded depth and size.
+
+use quick_xml::Reader;
+use quick_xml::events::{BytesStart, Event};
+
+use crate::BuildError;
+
+/// Maximum accepted document size (real builds are well under 1 MB).
+pub const MAX_XML_BYTES: usize = 16 * 1024 * 1024;
+/// Maximum element nesting depth (real builds use about 5).
+pub const MAX_DEPTH: usize = 64;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Node {
+    Element(Element),
+    Text(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Element {
+    pub name: String,
+    pub attrs: Vec<(String, String)>,
+    pub children: Vec<Node>,
+}
+
+impl Element {
+    pub fn new(name: &str) -> Element {
+        Element { name: name.to_string(), ..Default::default() }
+    }
+
+    pub fn attr(&self, key: &str) -> Option<&str> {
+        self.attrs.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+    }
+
+    /// Sets an attribute, keeping its position if it already exists.
+    pub fn set_attr(&mut self, key: &str, value: impl Into<String>) {
+        let value = value.into();
+        match self.attrs.iter_mut().find(|(k, _)| k == key) {
+            Some(slot) => slot.1 = value,
+            None => self.attrs.push((key.to_string(), value)),
+        }
+    }
+
+    pub fn elements(&self) -> impl Iterator<Item = &Element> {
+        self.children.iter().filter_map(|c| match c {
+            Node::Element(e) => Some(e),
+            Node::Text(_) => None,
+        })
+    }
+
+    pub fn child(&self, name: &str) -> Option<&Element> {
+        self.elements().find(|e| e.name == name)
+    }
+
+    pub fn child_mut(&mut self, name: &str) -> Option<&mut Element> {
+        self.children.iter_mut().find_map(|c| match c {
+            Node::Element(e) if e.name == name => Some(e),
+            _ => None,
+        })
+    }
+
+    /// The child element `name`, created (appended) if missing.
+    pub fn child_or_insert(&mut self, name: &str) -> &mut Element {
+        if self.child(name).is_none() {
+            self.children.push(Node::Element(Element::new(name)));
+        }
+        self.child_mut(name).expect("just inserted")
+    }
+
+    /// Concatenated text content of this element (not of descendants).
+    pub fn text(&self) -> String {
+        self.children
+            .iter()
+            .filter_map(|c| match c {
+                Node::Text(t) => Some(t.as_str()),
+                Node::Element(_) => None,
+            })
+            .collect()
+    }
+
+    /// Replaces all text content with `text`.
+    pub fn set_text(&mut self, text: &str) {
+        self.children.retain(|c| matches!(c, Node::Element(_)));
+        self.children.insert(0, Node::Text(text.to_string()));
+    }
+
+    /// Removes all child elements named `name`, returning them in order.
+    pub fn take_children(&mut self, name: &str) -> Vec<Element> {
+        let mut taken = Vec::new();
+        self.children.retain(|c| match c {
+            Node::Element(e) if e.name == name => {
+                taken.push(e.clone());
+                false
+            }
+            _ => true,
+        });
+        taken
+    }
+}
+
+/// Parses an XML document and returns its root element.
+pub fn parse(xml: &str) -> Result<Element, BuildError> {
+    if xml.len() > MAX_XML_BYTES {
+        return Err(BuildError::TooLarge);
+    }
+    let mut reader = Reader::from_str(xml);
+    reader.config_mut().trim_text(false);
+    let mut stack: Vec<Element> = Vec::new();
+    let mut root: Option<Element> = None;
+    loop {
+        let event = reader.read_event().map_err(|e| BuildError::Xml(e.to_string()))?;
+        match event {
+            Event::Start(start) => {
+                if stack.len() >= MAX_DEPTH {
+                    return Err(BuildError::Xml(format!("nesting deeper than {MAX_DEPTH}")));
+                }
+                stack.push(element_from(&start)?);
+            }
+            Event::Empty(start) => push_node(&mut stack, &mut root, element_from(&start)?)?,
+            Event::End(_) => {
+                let done =
+                    stack.pop().ok_or_else(|| BuildError::Xml("unbalanced end tag".into()))?;
+                push_node(&mut stack, &mut root, done)?;
+            }
+            Event::Text(t) => {
+                let text = t.xml_content(quick_xml::XmlVersion::Implicit1_0).into_owned();
+                if let Some(top) = stack.last_mut() {
+                    push_text(top, text);
+                }
+            }
+            Event::GeneralRef(r) => {
+                let name = r.to_string();
+                let resolved = match name.as_str() {
+                    "lt" => "<".to_string(),
+                    "gt" => ">".to_string(),
+                    "amp" => "&".to_string(),
+                    "apos" => "'".to_string(),
+                    "quot" => "\"".to_string(),
+                    n if n.starts_with("#x") => u32::from_str_radix(&n[2..], 16)
+                        .ok()
+                        .and_then(char::from_u32)
+                        .map(String::from)
+                        .ok_or_else(|| BuildError::Xml(format!("bad character reference &{n};")))?,
+                    n if n.starts_with('#') => n[1..]
+                        .parse::<u32>()
+                        .ok()
+                        .and_then(char::from_u32)
+                        .map(String::from)
+                        .ok_or_else(|| BuildError::Xml(format!("bad character reference &{n};")))?,
+                    n => return Err(BuildError::Xml(format!("unknown entity &{n};"))),
+                };
+                if let Some(top) = stack.last_mut() {
+                    match top.children.last_mut() {
+                        Some(Node::Text(t)) => t.push_str(&resolved),
+                        _ => top.children.push(Node::Text(resolved)),
+                    }
+                }
+            }
+            Event::CData(c) => {
+                if let Some(top) = stack.last_mut() {
+                    push_text(top, c.to_string());
+                }
+            }
+            Event::DocType(_) => {
+                return Err(BuildError::Xml("DOCTYPE is not allowed in build files".into()));
+            }
+            Event::Eof => break,
+            Event::Decl(_) | Event::Comment(_) | Event::PI(_) => {}
+        }
+    }
+    if !stack.is_empty() {
+        return Err(BuildError::Xml("unclosed elements at end of document".into()));
+    }
+    if let Some(r) = &mut root {
+        drop_formatting_whitespace(r);
+    }
+    root.ok_or_else(|| BuildError::Xml("empty document".into()))
+}
+
+/// Appends text, merging with a preceding text node (text split by entity references).
+fn push_text(el: &mut Element, text: String) {
+    match el.children.last_mut() {
+        Some(Node::Text(t)) => t.push_str(&text),
+        _ => el.children.push(Node::Text(text)),
+    }
+}
+
+/// Removes whitespace-only text nodes from elements that also contain elements (indentation),
+/// recursively. Text-only elements keep their text as is.
+fn drop_formatting_whitespace(el: &mut Element) {
+    let has_elements = el.children.iter().any(|c| matches!(c, Node::Element(_)));
+    if has_elements {
+        el.children.retain(|c| !matches!(c, Node::Text(t) if t.trim().is_empty()));
+    }
+    for c in &mut el.children {
+        if let Node::Element(e) = c {
+            drop_formatting_whitespace(e);
+        }
+    }
+}
+
+fn element_from(start: &BytesStart<'_>) -> Result<Element, BuildError> {
+    let name = start.name().as_ref().to_string();
+    let mut attrs = Vec::new();
+    for attr in start.attributes() {
+        let attr = attr.map_err(|e| BuildError::Xml(e.to_string()))?;
+        let key = attr.key.as_ref().to_string();
+        let value = attr
+            .normalized_value(quick_xml::XmlVersion::Implicit1_0)
+            .map_err(|e| BuildError::Xml(e.to_string()))?
+            .into_owned();
+        attrs.push((key, value));
+    }
+    Ok(Element { name, attrs, children: Vec::new() })
+}
+
+fn push_node(
+    stack: &mut [Element],
+    root: &mut Option<Element>,
+    el: Element,
+) -> Result<(), BuildError> {
+    match stack.last_mut() {
+        Some(parent) => parent.children.push(Node::Element(el)),
+        None if root.is_none() => *root = Some(el),
+        None => return Err(BuildError::Xml("more than one root element".into())),
+    }
+    Ok(())
+}
+
+/// Serializes a document (with an XML declaration), indenting element-only content with tabs
+/// like upstream.
+pub fn write(root: &Element) -> String {
+    let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    write_element(&mut out, root, 0);
+    out.push('\n');
+    out
+}
+
+fn write_element(out: &mut String, el: &Element, depth: usize) {
+    out.push_str(&"\t".repeat(depth));
+    out.push('<');
+    out.push_str(&el.name);
+    for (k, v) in &el.attrs {
+        out.push(' ');
+        out.push_str(k);
+        out.push_str("=\"");
+        out.push_str(&escape(v, true));
+        out.push('"');
+    }
+    if el.children.is_empty() {
+        out.push_str("/>");
+        return;
+    }
+    out.push('>');
+    let has_text = el.children.iter().any(|c| matches!(c, Node::Text(t) if !t.trim().is_empty()));
+    let has_elements = el.children.iter().any(|c| matches!(c, Node::Element(_)));
+    if has_text || !has_elements {
+        // Mixed or text content: write verbatim (item text depends on its line breaks).
+        for c in &el.children {
+            match c {
+                Node::Text(t) => out.push_str(&escape(t, false)),
+                Node::Element(e) => write_element(out, e, 0),
+            }
+        }
+    } else {
+        for c in &el.children {
+            if let Node::Element(e) = c {
+                out.push('\n');
+                write_element(out, e, depth + 1);
+            }
+        }
+        out.push('\n');
+        out.push_str(&"\t".repeat(depth));
+    }
+    out.push_str("</");
+    out.push_str(&el.name);
+    out.push('>');
+}
+
+fn escape(s: &str, attr: bool) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' if attr => out.push_str("&quot;"),
+            '\n' if attr => out.push_str("&#10;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trip_keeps_structure() {
+        let xml = "<?xml version=\"1.0\"?><Root a=\"1\" b=\"x &amp; y\"><Child k=\"v\"/><T>line1\nline2 &lt;3</T></Root>";
+        let root = parse(xml).unwrap();
+        assert_eq!(root.attr("b"), Some("x & y"));
+        assert_eq!(root.child("T").unwrap().text(), "line1\nline2 <3");
+        let again = parse(&write(&root)).unwrap();
+        assert_eq!(again, root);
+    }
+
+    #[test]
+    fn rejects_doctype_and_bad_documents() {
+        assert!(parse("<!DOCTYPE x [<!ENTITY a \"b\">]><x>&a;</x>").is_err());
+        assert!(parse("<a><b></a>").is_err());
+        assert!(parse("").is_err());
+        let deep = "<a>".repeat(MAX_DEPTH + 1) + &"</a>".repeat(MAX_DEPTH + 1);
+        assert!(parse(&deep).is_err());
+    }
+}

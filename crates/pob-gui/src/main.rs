@@ -17,6 +17,8 @@ fn main() -> eframe::Result<()> {
             std::process::exit(1);
         }
     };
+    // Optional build file to open: `pob-gui path/to/build.xml`.
+    let open_path = std::env::args().nth(1);
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_inner_size([1500.0, 950.0])
@@ -27,6 +29,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "pob-rust",
         options,
-        Box::new(move |cc| Ok(Box::new(app::App::new(cc, data, started)))),
+        Box::new(move |cc| Ok(Box::new(app::App::new(cc, data, started, open_path)))),
     )
 }

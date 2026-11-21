@@ -15,6 +15,7 @@ workspace = true
 directories = { workspace = true }
 eframe = { workspace = true }
 image = { workspace = true }
+pob-build = { workspace = true }
 pob-data = { workspace = true }
 pob-items = { workspace = true }
 pob-skills = { workspace = true }

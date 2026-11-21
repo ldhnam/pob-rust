@@ -133,7 +133,7 @@ impl SkillsTab {
                 ui.add(egui::DragValue::new(&mut gem.level).range(1..=40));
                 ui.add(egui::DragValue::new(&mut gem.quality).range(0..=23));
                 ui.checkbox(&mut gem.enabled, "");
-                if ui.small_button("✕").on_hover_text("Remove gem").clicked() {
+                if ui.small_button("🗙").on_hover_text("Remove gem").clicked() {
                     remove = Some(i);
                 }
                 ui.end_row();

@@ -1,5 +1,6 @@
 //! One module per tab.
 
+pub mod import_export;
 pub mod items;
 pub mod notes;
 pub mod skills;
@@ -11,8 +12,8 @@ use eframe::egui;
 use crate::app::Tab;
 
 /// Runs `add` inside the standard panel padding.
-pub fn padded(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::central_panel(ui.style()).show(ui, add);
+pub fn padded<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Frame::central_panel(ui.style()).show(ui, add).inner
 }
 
 /// Placeholder for tabs whose task hasn't landed yet.
@@ -20,8 +21,7 @@ pub fn placeholder(ui: &mut egui::Ui, tab: Tab) {
     let (task, what) = match tab {
         Tab::Calcs => ("M6", "calculations (needs the calc engine)"),
         Tab::Config => ("M6", "configuration options (needs the calc engine)"),
-        Tab::ImportExport => ("T9.7", "build codes and build files"),
-        Tab::Tree | Tab::Notes | Tab::Skills | Tab::Items => ("", ""),
+        Tab::Tree | Tab::Notes | Tab::Skills | Tab::Items | Tab::ImportExport => ("", ""),
     };
     ui.heading(tab.label());
     ui.weak(format!("Coming in {task}: {what}."));
