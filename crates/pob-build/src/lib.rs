@@ -34,6 +34,9 @@ pub struct BuildData {
     pub ascend_class_name: String,
     /// 1-based index of the main socket group (upstream `mainSocketGroup`).
     pub main_socket_group: usize,
+    /// The tab the build was saved on (upstream `viewMode`: `TREE`, `SKILLS`, `ITEMS`, `CALCS`,
+    /// `CONFIG`, `IMPORT`, `NOTES`, `PARTY`, ...).
+    pub view_mode: String,
     pub tree: TreeSpecData,
     pub skills: SkillSet,
     pub items: Vec<Item>,
@@ -111,6 +114,7 @@ impl BuildFile {
             class_name: build.attr("className").unwrap_or("Scion").to_string(),
             ascend_class_name: build.attr("ascendClassName").unwrap_or("None").to_string(),
             main_socket_group: num(build, "mainSocketGroup", 1) as usize,
+            view_mode: build.attr("viewMode").unwrap_or("TREE").to_string(),
             ..Default::default()
         };
 
@@ -180,6 +184,9 @@ impl BuildFile {
         b.set_attr("className", &build.class_name);
         b.set_attr("ascendClassName", &build.ascend_class_name);
         b.set_attr("mainSocketGroup", build.main_socket_group.to_string());
+        if !build.view_mode.is_empty() {
+            b.set_attr("viewMode", &build.view_mode);
+        }
         b.attrs
             .iter()
             .position(|(k, _)| k == "targetVersion")

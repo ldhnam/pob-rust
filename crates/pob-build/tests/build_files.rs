@@ -75,6 +75,7 @@ fn every_build_loads_and_round_trips() {
 fn corpus_contents() {
     let (_, cyclone) = load(&root().join("tests/corpus/hand/02-cyclone-melee.xml"));
     assert_eq!((cyclone.class_name.as_str(), cyclone.level), ("Marauder", 30));
+    assert_eq!(cyclone.view_mode, "CALCS", "the tab the build was saved on");
     let gems: Vec<&str> =
         cyclone.skills.groups[0].gems.iter().map(|g| g.name_spec.as_str()).collect();
     assert_eq!(gems, ["Cyclone", "Melee Physical Damage"]);

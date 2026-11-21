@@ -69,6 +69,12 @@ impl TreeView {
         view
     }
 
+    /// Re-centres and refits the tree on the next frame (used when another build is loaded).
+    pub fn reset_view(&mut self) {
+        self.fitted = false;
+        self.paths_cache = None;
+    }
+
     /// Paths for `spec`, recomputed only when the allocation changed.
     fn paths<'c>(
         cache: &'c mut Option<(PassiveSpec, Paths)>,

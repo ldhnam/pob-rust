@@ -13,7 +13,13 @@ use crate::app::Tab;
 
 /// Runs `add` inside the standard panel padding.
 pub fn padded<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    egui::Frame::central_panel(ui.style()).show(ui, add).inner
+    egui::Frame::central_panel(ui.style())
+        .show(ui, |ui| {
+            // Fill the whole tab area, not just the content's size.
+            ui.set_min_size(ui.available_size());
+            add(ui)
+        })
+        .inner
 }
 
 /// Placeholder for tabs whose task hasn't landed yet.

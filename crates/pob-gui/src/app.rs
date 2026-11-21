@@ -52,6 +52,24 @@ impl Tab {
     fn from_name(name: &str) -> Option<Tab> {
         Tab::ALL.into_iter().find(|t| t.label().eq_ignore_ascii_case(name))
     }
+
+    /// Upstream's `viewMode` name for this tab.
+    fn view_mode(self) -> &'static str {
+        match self {
+            Tab::Tree => "TREE",
+            Tab::Skills => "SKILLS",
+            Tab::Items => "ITEMS",
+            Tab::Calcs => "CALCS",
+            Tab::Config => "CONFIG",
+            Tab::ImportExport => "IMPORT",
+            Tab::Notes => "NOTES",
+        }
+    }
+
+    /// The tab for an upstream `viewMode`; modes we don't have yet (party, compare) open the tree.
+    fn from_view_mode(mode: &str) -> Tab {
+        Tab::ALL.into_iter().find(|t| t.view_mode().eq_ignore_ascii_case(mode)).unwrap_or(Tab::Tree)
+    }
 }
 
 /// The open build (grows as tabs gain features).
@@ -197,6 +215,8 @@ impl App {
             items: tabs::items::BuildItems { items: data.items, set: data.item_set },
         };
         self.file = file;
+        // A new build starts with a fresh, centred tree view (upstream loads it per build).
+        self.tree_view.reset_view();
     }
 
     /// The open build as file data.
@@ -217,6 +237,7 @@ impl App {
             class_name: class.map_or_else(|| "Scion".into(), |c| c.name.clone()),
             ascend_class_name: ascend.map_or_else(|| "None".into(), |a| a.name.clone()),
             main_socket_group: self.build.main_socket_group + 1,
+            view_mode: self.tab.view_mode().to_string(),
             tree: TreeSpecData {
                 tree_version: self.build.tree_version.clone(),
                 class_id: self.build.spec.class_id,
@@ -240,7 +261,10 @@ impl App {
         match result {
             Ok((file, data)) => {
                 self.import_export.message = Some((format!("Opened {path}"), false));
+                // Like upstream: an opened build returns to the tab it was saved on.
+                let tab = Tab::from_view_mode(&data.view_mode);
                 self.load_build(file, data);
+                self.tab = tab;
             }
             Err(e) => {
                 self.import_export.message = Some((format!("Couldn't open {path}: {e}"), true))
@@ -300,6 +324,8 @@ impl App {
             Ok((file, data)) => {
                 self.import_export.message = Some((success.to_string(), false));
                 self.load_build(file, data);
+                // Like upstream (ImportTab.lua): after an import, show the tree.
+                self.tab = Tab::Tree;
             }
             Err(e) => self.import_export.message = Some((e.to_string(), true)),
         }
