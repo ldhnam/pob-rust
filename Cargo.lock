@@ -482,6 +482,9 @@ version = "0.1.0"
 [[package]]
 name = "pob-types"
 version = "0.1.0"
+dependencies = [
+ "bitflags",
+]
 
 [[package]]
 name = "pob-upstream"
