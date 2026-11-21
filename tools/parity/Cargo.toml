@@ -14,8 +14,8 @@ workspace = true
 [dependencies]
 anyhow = { workspace = true }
 clap = { workspace = true }
-flate2 = { workspace = true }
 mlua = { workspace = true }
+pob-lua-host = { workspace = true }
 pob-upstream = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

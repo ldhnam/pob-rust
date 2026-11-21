@@ -373,8 +373,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
- "flate2",
  "mlua",
+ "pob-lua-host",
  "pob-upstream",
  "serde_json",
  "sha2",
@@ -428,6 +428,14 @@ version = "0.1.0"
 [[package]]
 name = "pob-export"
 version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "mlua",
+ "pob-lua-host",
+ "pob-upstream",
+ "serde_json",
+]
 
 [[package]]
 name = "pob-gui"
@@ -440,6 +448,16 @@ version = "0.1.0"
 [[package]]
 name = "pob-items"
 version = "0.1.0"
+
+[[package]]
+name = "pob-lua-host"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "flate2",
+ "mlua",
+ "serde_json",
+]
 
 [[package]]
 name = "pob-lua-pattern"

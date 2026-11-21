@@ -37,6 +37,8 @@ pob-rust/
 ├── tools/
 │   ├── pob-export/            # mlua-based converter: upstream Lua data → data/*.json  (+ codegen)
 │   ├── parity/                # runs upstream headless (embedded LuaJIT) + pob-calc, diffs outputs
+│   ├── pob-lua-host/          # shared: boots upstream PoB headless in embedded LuaJIT (used by parity + pob-export)
+│   ├── pob-upstream/          # shared: reads upstream.toml, locates the upstream clone
 │   └── xtask/                 # `cargo xtask fetch-upstream`: clones upstream into upstream/PathOfBuilding/ at the pinned commit
 └── docs/
 ```

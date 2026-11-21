@@ -10,7 +10,7 @@ use serde_json::Value as Json;
 use sha2::{Digest, Sha256};
 
 /// Bump when the oracle driver or the output format changes, to invalidate old cache entries.
-pub const ORACLE_VERSION: &str = "oracle-v1";
+pub const ORACLE_VERSION: &str = "oracle-v2";
 
 pub struct Cache {
     dir: PathBuf,

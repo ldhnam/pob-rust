@@ -43,8 +43,9 @@ Status: `- [ ]` todo · `- [x]` done · `⛔` blocked · `🚧` in progress
 
 ## M1 · Data export
 
-- [ ] **T1.1** `pob-export` skeleton: mlua VM with stub globals. Load `Data/Global.lua`.
+- [x] **T1.1** `pob-export` skeleton: mlua VM with stub globals. Load `Data/Global.lua`. ✅ 2026-11-22
   - Done when: it prints ModFlag/KeywordFlag/SkillType tables.
+  - Note: Instead of stub globals, pob-export boots upstream fully (same embedded VM as the oracle, now shared in `tools/pob-lua-host`), so data files see exactly upstream's globals and mod constructors. Lua sequences now convert to JSON arrays (oracle cache bumped to v2). `SkillType` has 135 values (incl. `AND`/`OR`/`NOT` operators), too many for a 128-bit bitflags type.
 - [ ] **T1.2** Codegen `ModFlags`, `KeywordFlags`, `SkillTypes` bitflags into `pob-types` (generated file + "do not edit" header).
   - Done when: generated code compiles, and a unit test checks a few values against upstream.
 - [ ] **T1.3** Export gems (`Data/Gems.lua`) → `data/poe1/gems.json` + `pob-data` raw types.

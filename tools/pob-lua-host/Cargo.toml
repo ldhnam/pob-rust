@@ -1,0 +1,18 @@
+[package]
+name = "pob-lua-host"
+description = "Dev-tool helper: boots upstream PoB (Lua) headless in an embedded LuaJIT VM"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+flate2 = { workspace = true }
+mlua = { workspace = true }
+serde_json = { workspace = true }

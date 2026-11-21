@@ -12,3 +12,9 @@ publish = false
 workspace = true
 
 [dependencies]
+anyhow = { workspace = true }
+clap = { workspace = true }
+mlua = { workspace = true }
+pob-lua-host = { workspace = true }
+pob-upstream = { workspace = true }
+serde_json = { workspace = true }
