@@ -19,11 +19,11 @@ pob-rust/
 ├── Cargo.toml                 # [workspace]
 ├── upstream.toml              # pinned upstream PoB commit (used only by tools/, never by the app)
 ├── data/                      # exported game data (JSON, committed, git-diffable)
-│   └── poe1/<upstream-commit>/{gems,skills,bases,uniques,mods,tree/<ver>,misc}.json
+│   └── poe1/                  # manifest.json + gems, skills/, mods/, bases, uniques, tree/<ver>/, stat_descriptions/, ...
 ├── crates/
 │   ├── pob-lua-pattern/       # exact port of Lua 5.1 pattern matching (find/match/gsub/gmatch)
 │   ├── pob-types/             # ModFlag, KeywordFlag, SkillType bitflags; ids; StatKey interning
-│   ├── pob-data/              # GameData model + loader (JSON → typed structs, postcard cache)
+│   ├── pob-data/              # GameData model + loader (JSON → typed structs, MessagePack cache)
 │   ├── pob-mods/              # Mod, ModValue, Tag, ModList, ModDb, query engine (EvalMod)
 │   ├── pob-modparser/         # mod text → Vec<Mod>  (huge; isolated for compile times)
 │   ├── pob-tree/              # PassiveTree graph, PassiveSpec, pathing, jewels, URL codec

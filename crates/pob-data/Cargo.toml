@@ -16,9 +16,11 @@ default = ["fs"]
 fs = []
 
 [dependencies]
+rmp-serde = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+sha2 = { workspace = true }
 pob-types = { workspace = true }

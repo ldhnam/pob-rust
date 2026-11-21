@@ -789,6 +789,45 @@ fn export_modcache(vm: &UpstreamVm) -> Result<ExportedFiles> {
     Ok(vec![(MODCACHE_FIXTURE.into(), cache)])
 }
 
+/// Bump when the export format changes (it's recorded in the manifest).
+pub const EXPORT_FORMAT_VERSION: u32 = 1;
+
+/// Builds `data/poe1/manifest.json` from the files currently in `data/poe1`: the upstream pin, the
+/// export format version, and a SHA-256 + size per file. `GameData` loading checks against it.
+pub fn build_manifest(tag: &str, commit: &str) -> Result<Json> {
+    use sha2::{Digest, Sha256};
+    let dir = pob_upstream::workspace_root().join(DATA_DIR);
+    let mut files = serde_json::Map::new();
+    let mut stack = vec![dir.clone()];
+    let mut paths = Vec::new();
+    while let Some(d) = stack.pop() {
+        for entry in std::fs::read_dir(&d).with_context(|| format!("listing {}", d.display()))? {
+            let p = entry?.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().is_some_and(|e| e == "json")
+                && p.file_name() != Some("manifest.json".as_ref())
+            {
+                paths.push(p);
+            }
+        }
+    }
+    paths.sort();
+    for p in paths {
+        let bytes = std::fs::read(&p)?;
+        let rel =
+            p.strip_prefix(&dir).expect("under data dir").to_string_lossy().replace('\\', "/");
+        let hash: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+        files.insert(rel, serde_json::json!({ "sha256": hash, "bytes": bytes.len() }));
+    }
+    Ok(serde_json::json!({
+        "game": "poe1",
+        "upstream": { "tag": tag, "commit": commit },
+        "exportFormat": EXPORT_FORMAT_VERSION,
+        "files": files,
+    }))
+}
+
 /// Reverse lookup (value → name) for a global id table such as `SkillType`.
 fn global_id_names(vm: &UpstreamVm, table: &str) -> Result<BTreeMap<u64, String>> {
     let t: Table = vm.lua().globals().get(table).with_context(|| format!("global `{table}`"))?;

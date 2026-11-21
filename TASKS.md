@@ -70,8 +70,9 @@ Status: `- [ ]` todo · `- [x]` done · `⛔` blocked · `🚧` in progress
 - [x] **T1.9** Export `ModCache.lua` → `crates/pob-modparser/tests/fixtures/modcache.json`. ✅ 2026-11-22
   - Done when: entry count matches.
   - Note: 23,277 lines (20,383 with mods), 5.4 MB. Each entry is `{mods?, extra?}` (upstream's `{modList, leftover}`); the 24 `{nil, nil}` entries are written as `{}`. A test in `pob-modparser` loads it with the strict raw mod types.
-- [ ] **T1.10** `manifest.json` (upstream commit, tool version, file hashes) + `pob-data` typed `GameData::load()` + postcard cache.
+- [x] **T1.10** `manifest.json` (upstream commit, tool version, file hashes) + `pob-data` typed `GameData::load()` + postcard cache. ✅ 2026-11-22
   - Done when: loads everything in < 500 ms (release). Test asserts counts.
+  - Note: `data/poe1/manifest.json` (upstream pin, export format, SHA-256 + size for all 71 files) is rebuilt on every export and checked by `--check`. `GameData::load` loads everything with counts asserted by a test; a test also re-hashes every file against the manifest. Release load: ~97 ms from JSON, ~53 ms from the MessagePack cache. Switched postcard → MessagePack (docs updated): the raw types need a self-describing format.
 
 ## M2 · Mod system
 

@@ -17,7 +17,7 @@ marked parallelizable (∥).
 ### M1 · Data export (≈2–3 weeks)
 - `pob-export`: mlua stub environment, export Global enums (codegen bitflags), Gems, Skills, SkillStatMap,
   Bases, Uniques (text), Mod* affixes, Minions/Spectres, Misc, ClusterJewels, latest 2 tree versions.
-- `pob-data` typed model + JSON loader + postcard cache.
+- `pob-data` typed model + JSON loader + MessagePack cache.
 - **Exit:** `GameData::load()` succeeds. Counts match upstream (gem count, base count, node count). Load in < 500 ms.
 
 ### M2 · Mod system (≈2 weeks) ∥ with M1 after enums exist

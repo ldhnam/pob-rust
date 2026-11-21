@@ -8,8 +8,13 @@
 //! Parsing is pure (`parse_*` take the JSON text). File loading (`load_*`) is behind the default
 //! `fs` feature, so the web build can disable it and pass data in as bytes.
 
+mod game_data;
 pub mod raw;
 mod serde_util;
+
+pub use game_data::{
+    DataCounts, GameData, Manifest, ManifestFile, SUPPORTED_EXPORT_FORMAT, UpstreamPin,
+};
 
 /// Errors from loading game data.
 #[derive(Debug, thiserror::Error)]
@@ -19,6 +24,8 @@ pub enum DataError {
     Io { path: std::path::PathBuf, source: std::io::Error },
     #[error("parsing {file}: {source}")]
     Json { file: String, source: serde_json::Error },
+    #[error("{0}")]
+    Format(String),
 }
 
 /// Deserializes one JSON data file's text; `file` names it in errors.

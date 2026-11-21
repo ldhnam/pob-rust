@@ -36,7 +36,9 @@ Steps:
 3. Convert to an **intermediate serde model** (`pob-data::raw::*`) and write pretty JSON with sorted keys,
    so `git diff` across upstream versions is reviewable.
 4. Write `data/poe1/manifest.json` with the upstream commit, export tool version, and per-file hashes.
-5. Optional: emit a `postcard` blob for fast runtime load (`data/poe1/gamedata.bin`), which the GUI/CLI
+5. Runtime: `GameData::load` reads the JSON (~100 ms release); `GameData::encode`/`decode` give a MessagePack
+   cache (~50 ms) for the GUI/CLI. MessagePack, not postcard: the raw types need a self-describing format
+   (untagged enums, JSON-valued mod tags, Lua's empty-table-as-array). The GUI/CLI can
    `include_bytes!` or load from disk.
 
 Closures in data files (rare outside ModParser/ConfigOptions) are reported as errors with a path. Each
@@ -81,11 +83,13 @@ pub struct GameData {
 }
 ```
 
-- Loaded once into `Arc<GameData>`. Trees and timeless LUTs load lazily (`OnceLock`).
+- Loaded once into `Arc<GameData>`. Currently both exported tree versions load eagerly; trees and timeless
+  LUTs move to lazy loading (`OnceLock`) when more versions are exported.
 - Mod text parsed from data (affixes, uniques, tree nodes) is cached in a `ModParseCache`
   (`DashMap<String, Arc<ParsedMod>>`). We can **prewarm** it at export time to reproduce upstream's `ModCache.lua`
   behavior and save startup time.
-- Load-time target: < 500 ms native from postcard. Lazy loading is used on wasm.
+- Load-time target: < 500 ms native (measured: ~100 ms JSON, ~50 ms MessagePack cache; run
+  `cargo run --release -p pob-data --example load_time`). Lazy loading is used on wasm.
 
 ## 6. Upstream sync process (each league / patch)
 

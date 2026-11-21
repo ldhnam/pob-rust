@@ -74,6 +74,10 @@ fn main() -> Result<()> {
                     eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
                 }
             }
+            // The manifest covers every data file, so rebuild it after any export.
+            let manifest = datasets::build_manifest(&pin.tag, &pin.commit)?;
+            let path = datasets::write_or_check("manifest.json", &manifest, check)?;
+            eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
         }
         Command::Codegen { check } => {
             let flags = codegen::render_flags(&global_enums(&vm)?, &pin.tag, &pin.commit)?;
