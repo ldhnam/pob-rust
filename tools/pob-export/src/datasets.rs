@@ -42,7 +42,11 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "minions", export: export_minions },
     Dataset { name: "stat_descriptions", export: export_stat_descriptions },
     Dataset { name: "trees", export: export_trees },
+    Dataset { name: "modcache", export: export_modcache },
 ];
+
+/// Where the ModParser conformance fixture goes (relative to the workspace root, not `data/`).
+const MODCACHE_FIXTURE: &str = "crates/pob-modparser/tests/fixtures/modcache.json";
 
 /// Passive tree versions to export: the latest and the previous one (T1.8). Older versions are
 /// added when builds that need them enter the parity corpus.
@@ -184,7 +188,10 @@ end
 /// Writes `value` (keys sorted, compact-but-diffable layout) to `data/poe1/<rel>`, or in check
 /// mode verifies the file already has exactly that content.
 pub fn write_or_check(rel: &str, value: &Json, check: bool) -> Result<PathBuf> {
-    let path = pob_upstream::workspace_root().join(DATA_DIR).join(rel);
+    let root = pob_upstream::workspace_root();
+    // Paths under `crates/` are test fixtures, relative to the workspace root.
+    let path =
+        if rel.starts_with("crates/") { root.join(rel) } else { root.join(DATA_DIR).join(rel) };
     let text = normalize::to_diffable_string(value);
     if check {
         let current = std::fs::read_to_string(&path).unwrap_or_default();
@@ -730,6 +737,56 @@ fn expected_runtime_tree_counts(tree: &Json) -> Result<(usize, usize)> {
     }
     let kept_groups = groups.keys().filter(|g| !removed_groups.contains(*g)).count();
     Ok((kept_nodes, kept_groups))
+}
+
+/// `Data/ModCache.lua`: upstream's cache of parsed mod lines, `line -> { mods, leftover }`.
+/// Exported as the ModParser conformance fixture: every line must parse to exactly these mods.
+fn export_modcache(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    // Entries are `{ modList or nil, extra or nil }`; name the two slots so nil holes survive.
+    let raw: Table = vm.eval(
+        "load Data/ModCache",
+        r#"local out = {}
+        for line, entry in pairs(LoadModule("Data/ModCache")) do
+            out[line] = { mods = entry[1], extra = entry[2] }
+        end
+        return __pobexport_strip(out)"#,
+    )?;
+    let mut cache = json::table_to_json(&raw)?;
+    normalize::normalize_mods(&mut cache)?;
+    let entries = cache.as_object_mut().context("ModCache is not a table")?;
+    // `{ nil, nil }` entries (no mods, no leftover) become `[]` like any empty Lua table; write
+    // them as `{}` so every entry has the same object shape.
+    for entry in entries.values_mut() {
+        if entry.as_array().is_some_and(Vec::is_empty) {
+            *entry = Json::Object(Default::default());
+        }
+    }
+    let n = entries.len();
+    if count_function_markers(&cache) > 0 {
+        bail!("ModCache contains Lua functions");
+    }
+
+    // Every file entry must be in upstream's runtime cache (which can hold more: lines parsed
+    // during startup that weren't in the file).
+    let missing: usize = vm.eval(
+        "compare parseModCache",
+        r#"local missing = 0
+        for line in pairs(LoadModule("Data/ModCache")) do
+            if modLib.parseModCache[line] == nil then missing = missing + 1 end
+        end
+        return missing"#,
+    )?;
+    if missing > 0 {
+        bail!(
+            "{missing} ModCache.lua lines are missing from upstream's runtime modLib.parseModCache"
+        );
+    }
+    let parsed =
+        cache.as_object().map_or(0, |m| m.values().filter(|e| e.get("mods").is_some()).count());
+    eprintln!(
+        "  modcache: {n} lines ({parsed} with mods), all present in upstream's runtime cache"
+    );
+    Ok(vec![(MODCACHE_FIXTURE.into(), cache)])
 }
 
 /// Reverse lookup (value → name) for a global id table such as `SkillType`.

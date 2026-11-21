@@ -67,8 +67,9 @@ Status: `- [ ]` todo · `- [x]` done · `⛔` blocked · `🚧` in progress
 - [x] **T1.8** Export passive trees (latest + previous version) and `sprites.lua` metadata. ✅ 2026-11-22
   - Done when: node/group counts match upstream for both versions.
   - Note: Trees 3_29 and 3_30 (+ sprite metadata) in `tree/<version>/`. The raw files hold more than upstream uses: `PassiveTree.lua` drops the legacy alternate ascendancies (Warden/Warlock/Primalist: 45 nodes, 6 groups) and the `root` node at load. The export check applies those filters and then matches upstream exactly (3,352/798 and 3,424/870 nodes/groups); added to T4.1. Node and group ids are kept as id-keyed maps.
-- [ ] **T1.9** Export `ModCache.lua` → `crates/pob-modparser/tests/fixtures/modcache.json`.
+- [x] **T1.9** Export `ModCache.lua` → `crates/pob-modparser/tests/fixtures/modcache.json`. ✅ 2026-11-22
   - Done when: entry count matches.
+  - Note: 23,277 lines (20,383 with mods), 5.4 MB. Each entry is `{mods?, extra?}` (upstream's `{modList, leftover}`); the 24 `{nil, nil}` entries are written as `{}`. A test in `pob-modparser` loads it with the strict raw mod types.
 - [ ] **T1.10** `manifest.json` (upstream commit, tool version, file hashes) + `pob-data` typed `GameData::load()` + postcard cache.
   - Done when: loads everything in < 500 ms (release). Test asserts counts.
 

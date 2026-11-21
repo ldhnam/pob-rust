@@ -21,6 +21,8 @@ pub struct RawMod {
     pub keyword_flags: RawFlags,
     #[serde(default)]
     pub tags: Vec<Json>,
+    /// Source label, set on a few mods built by ModParser (e.g. the unique that grants a skill).
+    pub source: Option<String>,
 }
 
 /// A mod's `flags` / `keywordFlags`: normally a bitmask.
