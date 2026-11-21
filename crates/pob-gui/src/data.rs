@@ -13,6 +13,13 @@ pub fn data_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/poe1"))
 }
 
+/// Where tree art lives: `POB_ASSETS_DIR`, or the repo's `assets/` in development builds.
+pub fn assets_dir() -> PathBuf {
+    std::env::var_os("POB_ASSETS_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets"))
+}
+
 /// Loads game data from the cache when it matches the current manifest, else from JSON (and then
 /// writes the cache). The cache key is the SHA-256 of `manifest.json`, which covers every file.
 pub fn load_game_data() -> Result<Arc<GameData>, String> {

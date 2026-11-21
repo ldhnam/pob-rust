@@ -5,4 +5,4 @@
 
 pub mod layout;
 
-pub use layout::{NodeKind, TreeLayout, TreeNode};
+pub use layout::{ConnectorShape, NodeKind, TreeGroup, TreeLayout, TreeNode};

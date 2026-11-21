@@ -175,7 +175,17 @@ impl eframe::App for App {
             .default_size(260.0)
             .show(ui, |ui| self.sidebar(ui));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| match self.tab {
-            Tab::Tree => self.tree_view.ui(ui),
+            Tab::Tree => {
+                let asc_id = self
+                    .data
+                    .trees
+                    .get(&self.build.tree_version)
+                    .and_then(|t| t.classes.get(self.build.class))
+                    .and_then(|c| self.build.ascendancy.and_then(|i| c.ascendancies.get(i)))
+                    .map(|a| a.id.clone());
+                let selection = tabs::tree::Selection { ascendancy_id: asc_id.as_deref() };
+                self.tree_view.ui(ui, &selection)
+            }
             Tab::Notes => tabs::padded(ui, |ui| tabs::notes::ui(ui, &mut self.build.notes)),
             other => tabs::padded(ui, |ui| tabs::placeholder(ui, other)),
         });

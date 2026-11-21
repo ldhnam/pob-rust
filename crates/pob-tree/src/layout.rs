@@ -1,7 +1,7 @@
 //! Node positions and connections for drawing the tree (port of the layout parts of upstream
 //! `Classes/PassiveTree.lua`: load filters, `CalcOrbitAngles`, `ProcessNode`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use pob_data::raw::{RawTree, RawTreeNode};
 
@@ -36,6 +36,39 @@ pub struct TreeNode {
     pub ascendancy: Option<String>,
     /// Sprite key for the node icon.
     pub icon: Option<String>,
+    /// Sprite key for masteries' inactive icon.
+    pub inactive_icon: Option<String>,
+    pub is_blighted: bool,
+    /// Angle on its orbit (radians, clockwise from up), as upstream's `node.angle`.
+    pub angle: f64,
+}
+
+/// A node group (a cluster of nodes sharing a centre).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TreeGroup {
+    pub id: u32,
+    pub x: f64,
+    pub y: f64,
+    pub orbits: Vec<u32>,
+    /// Set when the group holds ascendancy nodes (upstream `group.ascendancyName`).
+    pub ascendancy: Option<String>,
+    /// Set when the group holds an ascendancy start node (upstream `group.isAscendancyStart`).
+    pub is_ascendancy_start: bool,
+    pub is_proxy: bool,
+}
+
+/// How a connection is drawn.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ConnectorShape {
+    Line,
+    /// Arc along an orbit: centre, radius, start angle and signed sweep (radians, clockwise from up).
+    Arc {
+        cx: f64,
+        cy: f64,
+        radius: f64,
+        start: f64,
+        sweep: f64,
+    },
 }
 
 /// Positioned nodes and the connections between them.
@@ -48,6 +81,10 @@ pub struct TreeLayout {
     pub edges: Vec<(usize, usize)>,
     /// Bounding box of node positions: (min_x, min_y, max_x, max_y).
     pub bounds: (f64, f64, f64, f64),
+    /// Groups that contain at least one positioned node, by group id.
+    pub groups: BTreeMap<u32, TreeGroup>,
+    /// Orbit radii (tree units), by orbit index.
+    pub orbit_radii: Vec<f64>,
 }
 
 impl TreeLayout {
@@ -86,6 +123,9 @@ impl TreeLayout {
                 reminder_text: raw.reminder_text.clone(),
                 ascendancy: raw.ascendancy_name.clone(),
                 icon: raw.icon.clone(),
+                inactive_icon: raw.inactive_icon.clone(),
+                is_blighted: raw.is_blighted == Some(true),
+                angle: *angle,
             });
         }
         nodes.sort_by_key(|n| n.id);
@@ -112,7 +152,56 @@ impl TreeLayout {
             (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY),
             |(x0, y0, x1, y1), n| (x0.min(n.x), y0.min(n.y), x1.max(n.x), y1.max(n.y)),
         );
-        TreeLayout { nodes, index, edges, bounds }
+        let mut groups: BTreeMap<u32, TreeGroup> = BTreeMap::new();
+        for n in &nodes {
+            let raw = &tree.groups[&n.group.to_string()];
+            let g = groups.entry(n.group).or_insert_with(|| TreeGroup {
+                id: n.group,
+                x: raw.x,
+                y: raw.y,
+                orbits: raw.orbits.clone(),
+                ascendancy: None,
+                is_ascendancy_start: false,
+                is_proxy: raw.is_proxy == Some(true),
+            });
+            // Same as upstream PassiveTree.lua: a group takes the ascendancy of its nodes.
+            if n.ascendancy.is_some() {
+                g.ascendancy = n.ascendancy.clone();
+            }
+            if n.kind == NodeKind::AscendancyStart {
+                g.is_ascendancy_start = true;
+            }
+        }
+        TreeLayout { nodes, index, edges, bounds, groups, orbit_radii }
+    }
+
+    /// Shape of the connection between two nodes (upstream `BuildConnector`): an arc along the
+    /// orbit when both are on the same orbit of the same group and less than 180 degrees apart,
+    /// otherwise a straight line.
+    pub fn connector(&self, a: usize, b: usize) -> ConnectorShape {
+        let (na, nb) = (&self.nodes[a], &self.nodes[b]);
+        if na.group != nb.group || na.orbit != nb.orbit || na.orbit == 0 {
+            return ConnectorShape::Line;
+        }
+        let (Some(g), Some(&radius)) =
+            (self.groups.get(&na.group), self.orbit_radii.get(na.orbit as usize))
+        else {
+            return ConnectorShape::Line;
+        };
+        let (mut start, mut end) = (na.angle, nb.angle);
+        if start > end {
+            std::mem::swap(&mut start, &mut end);
+        }
+        let mut sweep = end - start;
+        if sweep >= std::f64::consts::PI {
+            // Go the short way round.
+            start = end;
+            sweep = std::f64::consts::TAU - sweep;
+        }
+        if sweep > std::f64::consts::PI {
+            return ConnectorShape::Line;
+        }
+        ConnectorShape::Arc { cx: g.x, cy: g.y, radius, start, sweep }
     }
 
     pub fn node(&self, id: u32) -> Option<&TreeNode> {

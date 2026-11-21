@@ -2,6 +2,7 @@
 
 pub mod notes;
 pub mod tree;
+mod tree_art;
 
 use eframe::egui;
 
