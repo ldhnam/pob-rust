@@ -90,3 +90,24 @@ fn upstream_quirks_q1_q2() {
     let leech = &stat_map["cannot_be_stunned_while_leeching"].mods[0];
     assert!(matches!(leech, raw::RawModOrGroup::Mod(m) if m.flags.bits().is_none()), "Q1");
 }
+
+#[test]
+fn bases() {
+    let bases = raw::load_bases(&data_dir()).unwrap();
+    assert_eq!(bases.len(), 1271, "upstream v2.68.1 data.itemBases count");
+    let sword = &bases["Rusted Sword"];
+    assert_eq!(sword.item_type, "One Handed Sword");
+    let w = sword.weapon.as_ref().unwrap();
+    assert_eq!((w.physical_min, w.physical_max), (Some(4.0), Some(9.0)));
+    assert_eq!(sword.req.str, Some(8));
+    assert!(bases["Plate Vest"].armour.armour_base_min.is_some());
+}
+
+#[test]
+fn uniques() {
+    let uniques = raw::load_uniques(&data_dir()).unwrap();
+    let total: usize = uniques.values().map(Vec::len).sum();
+    assert_eq!(total, 1344, "upstream v2.68.1 data.uniques item count");
+    assert!(uniques["generated"].iter().any(|u| u.contains("Forbidden Shako")));
+    assert!(uniques["sword"].iter().any(|u| u.contains("Ahn's Might")));
+}

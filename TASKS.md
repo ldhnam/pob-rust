@@ -55,8 +55,9 @@ Status: `- [ ]` todo · `- [x]` done · `⛔` blocked · `🚧` in progress
 - [x] **T1.4** Export granted effects (`Data/Skills/*.lua`) and `SkillStatMap.lua`. ✅ 2026-11-22
   - Done when: every gem's granted effect resolves. Counts match.
   - Note: 1,532 skills in `data/poe1/skills/<upstream file>.json` + 714-entry `skill_stat_map.json`, both counts verified against upstream's runtime data. Skill type ids become names; levels become `{level, values, ...}`; mods get explicit `tags`; mod groups become `{mods, div/mult/...}`. Lua functions (`preDamageFunc` on 123 skills, etc.) are exported as markers pointing at upstream source lines: they must be ported by hand in pob-calc. Found and pinned upstream quirks Q1/Q2 (misplaced mod arguments), logged in docs/upstream-quirks.md. JSON layout keeps short arrays/objects inline (8.9 MB total so far).
-- [ ] **T1.5** Export item bases (`Data/Bases/*.lua`) and uniques (text) (`Data/Uniques/**`).
+- [x] **T1.5** Export item bases (`Data/Bases/*.lua`) and uniques (text) (`Data/Uniques/**`). ✅ 2026-11-22
   - Done when: counts match upstream.
+  - Note: 1,271 bases (`bases.json`, matches upstream `data.itemBases`) and 1,344 unique texts (`uniques.json`, from upstream's runtime `data.uniques`, so the 15 uniques generated at load time by `Uniques/Special/Generated.lua` are included; per-type lists are checked identical to the raw files). Watcher's Eye mods belong with the affix tables (T1.6).
 - [ ] **T1.6** Export affix tables (`Data/Mod*.lua`), cluster jewels, essences, misc tables (`Misc.lua`, `Costs.lua`, `Pantheons.lua`, `Bosses.lua`, `Rares.lua`).
   - Done when: counts match. No unhandled closures reported.
 - [ ] **T1.7** Export minions/spectres and stat descriptions.

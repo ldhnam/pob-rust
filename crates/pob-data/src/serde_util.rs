@@ -43,6 +43,36 @@ where
     d.deserialize_any(MapOrEmpty(PhantomData))
 }
 
+/// Deserializes a struct, also accepting `[]` (Lua's empty table) as `T::default()`.
+pub fn struct_or_empty<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    struct StructOrEmpty<T>(PhantomData<T>);
+
+    impl<'de, T: Deserialize<'de> + Default> Visitor<'de> for StructOrEmpty<T> {
+        type Value = T;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("a map or an empty array")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, access: A) -> Result<T, A::Error> {
+            T::deserialize(de::value::MapAccessDeserializer::new(access))
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(self, mut access: A) -> Result<T, A::Error> {
+            if access.next_element::<IgnoredAny>()?.is_some() {
+                return Err(de::Error::custom("expected a map, got a non-empty array"));
+            }
+            Ok(T::default())
+        }
+    }
+
+    d.deserialize_any(StructOrEmpty(PhantomData))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -62,5 +92,26 @@ mod tests {
         let t: T = serde_json::from_str(r#"{}"#).unwrap();
         assert!(t.m.is_empty());
         assert!(serde_json::from_str::<T>(r#"{"m": [1]}"#).is_err());
+    }
+
+    #[derive(Deserialize, Default, Debug, PartialEq)]
+    #[serde(deny_unknown_fields)]
+    struct Inner {
+        a: Option<u32>,
+    }
+
+    #[derive(Deserialize)]
+    struct S {
+        #[serde(default, deserialize_with = "struct_or_empty")]
+        inner: Inner,
+    }
+
+    #[test]
+    fn struct_accepts_maps_and_empty_arrays() {
+        let s: S = serde_json::from_str(r#"{"inner": {"a": 1}}"#).unwrap();
+        assert_eq!(s.inner, Inner { a: Some(1) });
+        let s: S = serde_json::from_str(r#"{"inner": []}"#).unwrap();
+        assert_eq!(s.inner, Inner::default());
+        assert!(serde_json::from_str::<S>(r#"{"inner": {"b": 1}}"#).is_err(), "inner errors kept");
     }
 }

@@ -36,6 +36,15 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "gems", export: export_gems },
     Dataset { name: "skills", export: export_skills },
     Dataset { name: "skill_stat_map", export: export_skill_stat_map },
+    Dataset { name: "bases", export: export_bases },
+    Dataset { name: "uniques", export: export_uniques },
+];
+
+/// Item type file names, in the order upstream's Data.lua loads them (`itemTypes` list there).
+const ITEM_TYPES: &[&str] = &[
+    "axe", "bow", "claw", "dagger", "fishing", "mace", "staff", "sword", "wand", "helmet", "body",
+    "gloves", "boots", "shield", "quiver", "amulet", "ring", "belt", "jewel", "flask", "tincture",
+    "graft",
 ];
 
 /// Defines helpers in the VM that the exports use. Call once after boot.
@@ -258,6 +267,60 @@ fn export_skill_stat_map(vm: &UpstreamVm) -> Result<ExportedFiles> {
     }
     eprintln!("  skill stat map: {} stats (matches upstream)", obj.len());
     Ok(vec![("skill_stat_map.json".into(), map)])
+}
+
+/// `Data/Bases/*.lua` (+ `wickerman`): item bases keyed by base name.
+fn export_bases(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    let files: Vec<String> =
+        ITEM_TYPES.iter().map(|t| (*t).to_string()).chain(["wickerman".to_string()]).collect();
+    let list = files.iter().map(|f| format!("{f:?}")).collect::<Vec<_>>().join(", ");
+    let code = format!(
+        r#"local bases = {{}}
+        for _, f in ipairs({{ {list} }}) do LoadModule("Data/Bases/" .. f)(bases) end
+        return __pobexport_strip(bases)"#
+    );
+    let raw: Table = vm.eval("load Data/Bases", &code)?;
+    let mut bases = json::table_to_json(&raw)?;
+    normalize::normalize_mods(&mut bases)?;
+    let n = bases.as_object().context("bases is not a table")?.len();
+    let runtime: usize = vm.eval(
+        "count data.itemBases",
+        "local n = 0 for _ in pairs(data.itemBases) do n = n + 1 end return n",
+    )?;
+    if runtime != n {
+        bail!("base count mismatch: files have {n}, upstream data.itemBases has {runtime}");
+    }
+    eprintln!("  bases: {n} (matches upstream data.itemBases)");
+    Ok(vec![("bases.json".into(), bases)])
+}
+
+/// Unique items as item text, grouped like upstream's runtime `data.uniques`: one list per item
+/// type file, plus `race`, `generated` (built at load by `Uniques/Special/Generated.lua`) and `new`.
+fn export_uniques(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    let runtime: Table = vm.eval("data.uniques", "return data.uniques")?;
+    let uniques = json::table_to_json(&runtime)?;
+    let groups = uniques.as_object().context("data.uniques is not a table")?;
+
+    // Per-type lists must be exactly upstream's raw files (Data.lua doesn't modify them).
+    for t in ITEM_TYPES {
+        let raw: Table = vm.eval(
+            &format!("load Data/Uniques/{t}"),
+            &format!(r#"return LoadModule("Data/Uniques/{t}")"#),
+        )?;
+        if json::table_to_json(&raw)? != groups[*t] {
+            bail!("data.uniques.{t} differs from Data/Uniques/{t}.lua");
+        }
+    }
+    let mut total = 0;
+    for (group, list) in groups {
+        let items = list.as_array().with_context(|| format!("uniques.{group} is not a list"))?;
+        if !items.iter().all(Json::is_string) {
+            bail!("uniques.{group} contains non-text entries");
+        }
+        total += items.len();
+    }
+    eprintln!("  uniques: {total} item texts in {} groups", groups.len());
+    Ok(vec![("uniques.json".into(), uniques)])
 }
 
 /// Reverse lookup (value → name) for a global id table such as `SkillType`.
