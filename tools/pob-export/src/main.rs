@@ -5,6 +5,7 @@
 //! same mod constructor functions. See docs/03-data-pipeline.md.
 
 mod codegen;
+mod datasets;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -26,6 +27,15 @@ struct Cli {
 enum Command {
     /// Print upstream's global enum tables (ModFlag, KeywordFlag, SkillType) as JSON.
     Globals,
+    /// Export upstream data files to data/poe1/*.json.
+    Export {
+        /// Only export these datasets (comma-separated), e.g. `--only gems`.
+        #[arg(long, value_delimiter = ',')]
+        only: Vec<String>,
+        /// Don't write; fail if the exported files are out of date (for CI).
+        #[arg(long)]
+        check: bool,
+    },
     /// Generate Rust code from upstream data (crates/pob-types/src/generated/).
     Codegen {
         /// Don't write; fail if the generated files are out of date (for CI).
@@ -45,6 +55,21 @@ fn main() -> Result<()> {
     match cli.command {
         Command::Globals => {
             println!("{}", serde_json::to_string_pretty(&global_enums(&vm)?)?);
+        }
+        Command::Export { only, check } => {
+            for name in &only {
+                if !datasets::DATASETS.iter().any(|d| d.name == name) {
+                    anyhow::bail!("unknown dataset `{name}`");
+                }
+            }
+            for ds in datasets::DATASETS {
+                if !only.is_empty() && !only.iter().any(|n| n == ds.name) {
+                    continue;
+                }
+                let value = (ds.export)(&vm).with_context(|| format!("exporting {}", ds.name))?;
+                let path = datasets::write_or_check(ds.name, &value, check)?;
+                eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
+            }
         }
         Command::Codegen { check } => {
             let flags = codegen::render_flags(&global_enums(&vm)?, &pin.tag, &pin.commit)?;

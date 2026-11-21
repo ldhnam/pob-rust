@@ -10,4 +10,12 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["fs"]
+# File loading helpers (`load_*`). Disable for wasm/web, where data arrives as bytes.
+fs = []
+
 [dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }

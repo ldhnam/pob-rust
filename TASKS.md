@@ -49,8 +49,9 @@ Status: `- [ ]` todo · `- [x]` done · `⛔` blocked · `🚧` in progress
 - [x] **T1.2** Codegen `ModFlags`, `KeywordFlags`, `SkillTypes` bitflags into `pob-types` (generated file + "do not edit" header). ✅ 2026-11-22
   - Done when: generated code compiles, and a unit test checks a few values against upstream.
   - Note: Names kept exactly as upstream (`ModFlags::Attack`, `SkillType::AND`) for faithful porting. `SkillTypes` is a hand-written `[u64; 3]` bitset (135 types). `cargo run -p pob-export -- codegen --check` verifies the generated file is current. Upstream quirk preserved: `WeaponMask` (0x2fff0000) excludes the `Weapon1H` bit.
-- [ ] **T1.3** Export gems (`Data/Gems.lua`) → `data/poe1/gems.json` + `pob-data` raw types.
+- [x] **T1.3** Export gems (`Data/Gems.lua`) → `data/poe1/gems.json` + `pob-data` raw types. ✅ 2026-11-22
   - Done when: gem count matches upstream. JSON is sorted/stable (re-export gives zero diff).
+  - Note: 824 gems. Upstream adds 50 generated Vaal AltX/AltY variants at load time; those aren't in the file, and the exporter checks that this is the only difference from upstream's runtime `data.gems`. `pob-export export --check` verifies the committed JSON is current. `pob-data` parsing is pure (`parse_*`); file loading sits behind the default `fs` feature.
 - [ ] **T1.4** Export granted effects (`Data/Skills/*.lua`) and `SkillStatMap.lua`.
   - Done when: every gem's granted effect resolves. Counts match.
 - [ ] **T1.5** Export item bases (`Data/Bases/*.lua`) and uniques (text) (`Data/Uniques/**`).
