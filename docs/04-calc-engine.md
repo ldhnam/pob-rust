@@ -12,7 +12,7 @@ pipeline**, each verified against upstream before the next starts.
 ```rust
 pub struct Mod {
     pub name: ModName,              // interned
-    pub ty: ModType,                // Base | Inc | More | Flag | Override | List | Max | Min | Dummy
+    pub ty: ModType,                // Base | Inc | More | Flag | Override | List | Max | Min | Chance | Dummy | NumericFlag
     pub value: ModValue,
     pub flags: ModFlags,            // bitflags u64
     pub keyword_flags: KeywordFlags,// bitflags u64

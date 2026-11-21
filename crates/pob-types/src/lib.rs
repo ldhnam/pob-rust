@@ -4,9 +4,15 @@
 //! (see [`generated`]); don't edit them by hand.
 
 pub mod generated;
+mod ids;
+mod intern;
+mod mod_type;
 mod skill_types;
 
 pub use generated::flags::{KeywordFlags, ModFlags, SKILL_TYPE_COUNT, SkillType};
+pub use ids::{ActorId, ItemId, NodeId};
+pub use intern::{ModName, StatKey, Var};
+pub use mod_type::ModType;
 pub use skill_types::SkillTypes;
 
 #[cfg(test)]
@@ -43,6 +49,102 @@ mod tests {
         for (i, t) in SkillType::ALL.iter().enumerate() {
             assert_eq!(*t as usize, i + 1, "ALL must be ordered by id");
         }
+    }
+
+    #[test]
+    fn interning_returns_the_same_key_for_the_same_string() {
+        let a = ModName::new("Life");
+        let b = ModName::from("Life");
+        assert_eq!(a, b);
+        assert_eq!(a.as_str(), "Life");
+        assert_eq!(a, "Life");
+        assert_ne!(a, ModName::new("Mana"));
+        assert_eq!(ModName::get("Life"), Some(a));
+        assert_eq!(format!("{a}"), "Life");
+        assert_eq!(format!("{a:?}"), "ModName(\"Life\")");
+    }
+
+    #[test]
+    fn get_does_not_intern() {
+        // (Counts can't be compared: other tests intern keys in parallel.)
+        let s = "pob-types test: never interned";
+        assert_eq!(StatKey::get(s), None);
+        assert_eq!(StatKey::get(s), None);
+    }
+
+    #[test]
+    fn key_types_have_separate_dense_tables() {
+        let name = ModName::new("pob-types test: shared string");
+        let var = Var::new("pob-types test: shared string");
+        assert_eq!(name.as_str(), var.as_str());
+        // Keys index dense tables: every index is below the count.
+        assert!(name.index() < ModName::count());
+        assert!(var.index() < Var::count());
+        let stat = StatKey::new("pob-types test: dense");
+        let names: Vec<&str> = (0..StatKey::count()).map(|_| "").collect();
+        assert!(stat.index() < names.len());
+    }
+
+    #[test]
+    fn composed_keys_intern_like_any_other() {
+        // Upstream builds keys at runtime, e.g. "Multiplier:"..var and damageType.."MinBase".
+        let var = Var::new("DamageDoubled");
+        let composed = ModName::new(&format!("Multiplier:{var}"));
+        assert_eq!(composed, ModName::new("Multiplier:DamageDoubled"));
+        assert_eq!(StatKey::new(&format!("{}MinBase", "Fire")).as_str(), "FireMinBase");
+    }
+
+    #[test]
+    fn interning_is_thread_safe() {
+        fn assert_send_sync_copy<T: Send + Sync + Copy>() {}
+        assert_send_sync_copy::<ModName>();
+        assert_send_sync_copy::<StatKey>();
+        assert_send_sync_copy::<Var>();
+        let handles: Vec<_> = (0..8)
+            .map(|t| {
+                std::thread::spawn(move || {
+                    (0..200)
+                        .map(|i| ModName::new(&format!("pob-types thread test {}", (i + t) % 50)))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        let results: Vec<Vec<ModName>> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+        // Every thread got the same key for the same string.
+        for i in 0..50 {
+            let expected = ModName::get(&format!("pob-types thread test {i}")).unwrap();
+            for keys in &results {
+                assert!(
+                    keys.iter()
+                        .filter(|k| k.as_str().ends_with(&format!(" {i}")))
+                        .all(|k| *k == expected)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn mod_types_match_upstream_strings() {
+        for t in ModType::ALL {
+            assert_eq!(ModType::from_name(t.name()), Some(t));
+        }
+        assert_eq!(ModType::from_name("BASE"), Some(ModType::Base));
+        assert_eq!(ModType::from_name("CHANCE"), Some(ModType::Chance));
+        // "Flag" and "FLAG" are different upstream types (Lua compares strings exactly).
+        assert_eq!(ModType::from_name("Flag"), Some(ModType::NumericFlag));
+        assert_eq!(ModType::from_name("FLAG"), Some(ModType::Flag));
+        assert_eq!(ModType::from_name("base"), None);
+        assert_eq!(ModType::from_name(""), None);
+        assert_eq!(ModType::Override.to_string(), "OVERRIDE");
+    }
+
+    #[test]
+    fn actor_names() {
+        for a in [ActorId::Player, ActorId::Minion, ActorId::Enemy] {
+            assert_eq!(ActorId::from_name(a.name()), Some(a));
+        }
+        // "parent" is relative to the current actor; the calc resolves it.
+        assert_eq!(ActorId::from_name("parent"), None);
     }
 
     #[test]

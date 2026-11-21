@@ -113,7 +113,7 @@ from cloning a *base env* per worker. `Env` must be `Clone + Send`.
 
 | Upstream | Rust |
 |----------|------|
-| `mod.type` string | `enum ModType { Base, Inc, More, Flag, Override, List, Max, Min, Dummy }` |
+| `mod.type` string | `enum ModType { Base, Inc, More, Flag, Override, List, Max, Min, Chance, Dummy, NumericFlag }` (`NumericFlag` is upstream's lower-case `"Flag"`, see Q9) |
 | `mod.value` | `enum ModValue { Number(f64), Bool(bool), List(ListValue) }`, where `ListValue` is an enum of known payloads |
 | `mod.name` string | `ModName(u32)`, interned. Unknown names are allowed, since parser output defines the universe |
 | `ModFlag.*` / `KeywordFlag.*` | `bitflags!` u64 generated from `Data/Global.lua` |

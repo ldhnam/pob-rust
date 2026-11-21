@@ -28,7 +28,7 @@ Status: `- [ ]` todo · `- [x]` done · `⛔` blocked · `🚧` in progress
 - [x] **T0.2** Add lint/format config: `rustfmt.toml`, workspace clippy lints, `deny.toml`. ✅ 2026-11-21
   - Done when: `cargo fmt --check`, `cargo clippy --workspace -- -D warnings`, `cargo deny check` pass.
   - Note: Installed cargo-deny locally (`cargo install cargo-deny --locked`).
-- [ ] ⛔ blocked: needs a GitHub remote. **T0.3** CI (GitHub Actions): fmt, clippy, test on Linux/macOS/Windows, plus `cargo check --target wasm32-unknown-unknown` for engine crates.
+- [ ] ⛔ blocked: CI paused by the user (2026-11-22); the GitHub remote exists now and `.github/workflows/ci.yml` is in place, but the workflow is disabled. Re-enable with `gh workflow enable CI` and check a green run to finish. **T0.3** CI (GitHub Actions): fmt, clippy, test on Linux/macOS/Windows, plus `cargo check --target wasm32-unknown-unknown` for engine crates.
   - Done when: CI runs green on a test push.
   - Note: `.github/workflows/ci.yml` is written and every step passes locally (fmt, clippy, test, wasm check, cargo-deny). Check it off after the first push is green.
 - [x] **T0.4** `upstream.toml` (repo URL + pinned release commit) and `tools/xtask` with `cargo xtask fetch-upstream` (full-history clone into gitignored `upstream/PathOfBuilding/`, checked out at the pin; no-op if already there). ✅ 2026-11-21
@@ -134,8 +134,9 @@ Upstream's GUI only runs on Windows, so each task is checked against that code p
 
 ## M2 · Mod system
 
-- [ ] **T2.1** `pob-types`: interned `ModName`/`StatKey`/`Var`, ids, `ModType`.
+- [x] **T2.1** `pob-types`: interned `ModName`/`StatKey`/`Var`, ids, `ModType`. ✅ 2026-11-22
   - Done when: unit tests pass.
+  - Note: one global table per key type (dense ids, `RwLock`, works on wasm); strings are leaked, so only parser/calc names get interned, never raw user text. `ModType` has 11 variants: the ModCache also uses `CHANCE` and upstream's lower-case `"Flag"` (Q9). Ids: `ActorId`, `NodeId`, `ItemId`.
 - [ ] **T2.2** `pob-mods`: `Mod`, `ModValue`, `ListValue`, `Tag` (fields audited from the ModCache fixture), `ModSource`.
   - Done when: every ModCache entry deserializes into these types with no unknown fields.
 - [ ] **T2.3** `ModList` + `ModDb` storage, `ModCfg`, flag/keyword-flag matching.
