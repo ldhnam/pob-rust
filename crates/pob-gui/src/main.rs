@@ -1,5 +1,32 @@
-//! Desktop/web GUI. Toolkit choice is made at task T9.0 (see docs/09-decisions-and-risks.md, ADR-005).
+//! Path of Building in Rust: desktop GUI (egui/eframe, see ADR-005).
 
-fn main() {
-    println!("pob-gui {}: not implemented yet", env!("CARGO_PKG_VERSION"));
+mod app;
+mod data;
+mod debug;
+mod tabs;
+mod text;
+
+use std::time::Instant;
+
+fn main() -> eframe::Result<()> {
+    let started = Instant::now();
+    let data = match data::load_game_data() {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("error: {e}");
+            std::process::exit(1);
+        }
+    };
+    let options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_inner_size([1500.0, 950.0])
+            .with_min_inner_size([900.0, 600.0])
+            .with_title("Path of Building (Rust)"),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "pob-rust",
+        options,
+        Box::new(move |cc| Ok(Box::new(app::App::new(cc, data, started)))),
+    )
 }

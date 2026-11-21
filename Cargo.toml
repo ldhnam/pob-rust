@@ -48,9 +48,13 @@ repository = "https://github.com/OWNER/pob-rust"
 # e.g. `pob-types = { path = "crates/pob-types" }`.
 pob-types = { path = "crates/pob-types" }
 pob-data = { path = "crates/pob-data" }
+pob-tree = { path = "crates/pob-tree" }
 pob-upstream = { path = "tools/pob-upstream" }
 pob-lua-host = { path = "tools/pob-lua-host" }
 anyhow = "1"
+directories = "6"
+eframe = "0.37"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 bitflags = "2"
 clap = { version = "4", features = ["derive"] }
 flate2 = "1"

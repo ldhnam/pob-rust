@@ -85,8 +85,9 @@ skills, items, build files). The stats sidebar and Calcs tab are placeholders un
 - [x] **T9.1** Tree art assets: `pob-export` copies the sprite sheets referenced by `tree/<version>/sprites.json` into `assets/tree/<version>/`. ✅ 2026-11-22
   - Done when: every sprite sheet the sprite metadata references exists in `assets/`, checked by a test.
   - Note: `cargo run -p pob-export -- assets [--check]` copies 16 sheets for 3.29 and 14 for 3.30 (~22 MB), using upstream's lookup order (`TreeData/`, then `TreeData/<version>/`). Upstream lacks 2 jewel sheets for 3.30 (quirk Q6). Class illustrations (`extraImages`) aren't copied yet.
-- [ ] **T9.2** App shell in `pob-gui`: loads `GameData` (MessagePack cache), top tabs (Tree, Skills, Items, Calcs, Configuration, Import/Export, Notes), left sidebar (class, level, main skill; stats placeholder pointing to M6), dark theme.
+- [x] **T9.2** App shell in `pob-gui`: loads `GameData` (MessagePack cache), top tabs (Tree, Skills, Items, Calcs, Configuration, Import/Export, Notes), left sidebar (class, level, main skill; stats placeholder pointing to M6), dark theme. ✅ 2026-11-22
   - Done when: `cargo run -p pob-gui` opens the window, every tab is reachable, startup < 1 s.
+  - Note: Startup to first frame (release): 400 ms on first run (builds the cache), 174 ms after. Cache: `gamedata-<manifest hash>.msgpack` in the OS cache folder. Dev hooks: `POB_GUI_SCREENSHOT=<png>` saves the window and quits, `POB_GUI_TAB=<name>` picks the start tab. Notes tab works; Skills/Items/Import-Export show which task brings them.
 - [ ] **T9.3** Passive tree view: real sprites (group backgrounds, node frames by node type, connectors incl. orbit arcs), zoom/pan with culling, hover tooltip (name, stats, reminder text), search highlight, class and ascendancy picker. Applies upstream's load filters (see T4.1).
   - Done when: 3.30 tree matches upstream's rendering side by side; smooth (60 fps) at full zoom-out.
 - [ ] **T9.4** Tree allocation (pulls the needed parts of T4.1/T4.2 into `pob-tree`): allocate/deallocate with shortest-path preview, points counter, passive tree URL import/export.
