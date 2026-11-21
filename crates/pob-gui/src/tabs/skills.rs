@@ -129,11 +129,11 @@ impl SkillsTab {
                     .iter()
                     .find(|c| c.gem_id == gem.gem_id)
                     .map_or(Color32::GRAY, |c| c.color);
-                ui.colored_label(color, &gem.name_spec);
+                ui.colored_label(color, gem.display_name());
                 ui.add(egui::DragValue::new(&mut gem.level).range(1..=40));
                 ui.add(egui::DragValue::new(&mut gem.quality).range(0..=23));
                 ui.checkbox(&mut gem.enabled, "");
-                if ui.small_button("🗙").on_hover_text("Remove gem").clicked() {
+                if ui.small_button("x").on_hover_text("Remove gem").clicked() {
                     remove = Some(i);
                 }
                 ui.end_row();

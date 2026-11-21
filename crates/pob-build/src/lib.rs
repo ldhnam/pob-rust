@@ -322,13 +322,22 @@ fn read_skill_set(set: &Element, data: &GameData, id: u32) -> SkillSet {
                 .map(|g| {
                     let skill_id = g.attr("skillId").unwrap_or_default();
                     let gem_id = resolve_gem(data, g.attr("gemId"), g.attr("variantId"), skill_id);
-                    let name = g.attr("nameSpec").map(str::to_string).or_else(|| {
-                        gem_id.as_ref().and_then(|k| data.gems.get(k)).map(|d| d.name.clone())
-                    });
+                    let gem_name =
+                        gem_id.as_ref().and_then(|k| data.gems.get(k)).map(|d| d.name.clone());
+                    // Upstream saves item/tree-granted skills with nameSpec="" and no gemId.
+                    let name_spec =
+                        g.attr("nameSpec").map(str::to_string).or_else(|| gem_name.clone());
+                    let skill_name = data
+                        .skills
+                        .get(skill_id)
+                        .map(|s| s.name.clone())
+                        .or(gem_name)
+                        .unwrap_or_default();
                     GemInstance {
                         gem_id: gem_id.unwrap_or_default(),
                         skill_id: skill_id.to_string(),
-                        name_spec: name.unwrap_or_default(),
+                        name_spec: name_spec.unwrap_or_default(),
+                        skill_name,
                         level: num(g, "level", 20),
                         quality: num(g, "quality", 0),
                         quality_id: g.attr("qualityId").unwrap_or("Default").to_string(),
@@ -377,14 +386,13 @@ fn write_group(el: &mut Element, g: &SocketGroup) {
 }
 
 fn write_gem(el: &mut Element, g: &GemInstance, data: &GameData) {
-    let (game_id, variant_id) =
-        data.gems.get(&g.gem_id).map_or((g.gem_id.clone(), g.skill_id.clone()), |d| {
-            (d.game_id.clone(), d.variant_id.clone())
-        });
     el.set_attr("nameSpec", &g.name_spec);
     el.set_attr("skillId", &g.skill_id);
-    el.set_attr("gemId", game_id);
-    el.set_attr("variantId", variant_id);
+    // Item/tree-granted skills have no gem: leave gemId/variantId out, as upstream does.
+    if let Some(d) = data.gems.get(&g.gem_id) {
+        el.set_attr("gemId", &d.game_id);
+        el.set_attr("variantId", &d.variant_id);
+    }
     el.set_attr("level", g.level.to_string());
     el.set_attr("quality", g.quality.to_string());
     el.set_attr("qualityId", &g.quality_id);
@@ -408,6 +416,36 @@ fn parse_mastery_effects(s: &str) -> BTreeMap<u32, u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Upstream writes item/tree-granted skills with `nameSpec=""`, no `gemId`, and literal "nil"
+    /// strings for unset numbers and flags.
+    #[test]
+    fn granted_skills_and_nil_attributes() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/poe1");
+        let data = GameData::load(&data_dir).unwrap();
+        let xml = r#"<PathOfBuilding><Build level="100" className="Ranger" ascendClassName="Warden" mainSocketGroup="1"/>
+            <Skills activeSkillSet="1"><SkillSet id="1">
+              <Skill enabled="true" includeInFullDPS="nil" label="" mainActiveSkill="1" source="Tree:55509">
+                <Gem count="nil" enableGlobal1="true" enabled="true" level="20" nameSpec="" quality="0" skillId="AilmentBearer"/>
+              </Skill>
+            </SkillSet></Skills></PathOfBuilding>"#;
+        let (mut file, build) = BuildFile::parse(xml, &data).unwrap();
+        let gem = &build.skills.groups[0].gems[0];
+        assert_eq!(gem.name_spec, "");
+        assert_eq!(gem.count, 1, "\"nil\" falls back to the default");
+        assert!(!build.skills.groups[0].include_in_full_dps);
+        assert_eq!(gem.display_name(), data.skills["AilmentBearer"].name);
+
+        // Saving keeps it as upstream wrote it: empty nameSpec, no gemId, source kept.
+        let saved = file.to_xml(&build, &data);
+        let root = xml::parse(&saved).unwrap();
+        let skill =
+            root.child("Skills").unwrap().child("SkillSet").unwrap().child("Skill").unwrap();
+        assert_eq!(skill.attr("source"), Some("Tree:55509"));
+        let g = skill.child("Gem").unwrap();
+        assert_eq!(g.attr("nameSpec"), Some(""));
+        assert_eq!(g.attr("gemId"), None);
+    }
 
     #[test]
     fn mastery_effects() {

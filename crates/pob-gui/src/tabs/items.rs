@@ -128,7 +128,7 @@ impl ItemsTab {
             for item in &items.items {
                 let header = self.header(&item.text);
                 ui.horizontal(|ui| {
-                    if ui.small_button("🗙").on_hover_text("Delete item").clicked() {
+                    if ui.small_button("x").on_hover_text("Delete item").clicked() {
                         remove = Some(item.id);
                     }
                     let (name, color) = header
@@ -163,9 +163,14 @@ impl ItemsTab {
         }
         ui.separator();
         ui.label("Paste item text (Ctrl+C on an item in game, or PoB item text):");
-        ui.add(
-            egui::TextEdit::multiline(&mut self.paste).desired_rows(5).desired_width(f32::INFINITY),
-        );
+        // Fixed height with its own scrollbar so long item text can't push the button away.
+        egui::ScrollArea::vertical().id_salt("paste_box").max_height(140.0).show(ui, |ui| {
+            ui.add(
+                egui::TextEdit::multiline(&mut self.paste)
+                    .desired_rows(5)
+                    .desired_width(f32::INFINITY),
+            );
+        });
         ui.horizontal(|ui| {
             if ui.button("Add item").clicked() {
                 if self.header(&self.paste).is_some() {

@@ -156,6 +156,7 @@ impl App {
         }
         // Debug hook (see debug.rs): import a code or link at startup.
         if let Ok(text) = std::env::var("POB_GUI_IMPORT") {
+            app.import_export.set_code(&text);
             app.import_text(&text);
         }
         app

@@ -25,8 +25,12 @@ pub struct GemInstance {
     pub gem_id: String,
     /// Granted effect id, e.g. `Fireball`.
     pub skill_id: String,
-    /// Display name as written in the build (`nameSpec`).
+    /// Display name as written in the build (`nameSpec`). Empty for skills granted by items or
+    /// the passive tree (upstream saves them with `nameSpec=""`).
     pub name_spec: String,
+    /// The granted skill's name from game data, used for display when `name_spec` is empty.
+    /// Not saved.
+    pub skill_name: String,
     pub level: u32,
     pub quality: u32,
     /// Quality type (`Default` for regular quality).
@@ -40,11 +44,20 @@ pub struct GemInstance {
 }
 
 impl GemInstance {
+    /// Name to show: `name_spec`, else the granted skill's name, else the skill id.
+    pub fn display_name(&self) -> &str {
+        [self.name_spec.as_str(), self.skill_name.as_str(), self.skill_id.as_str()]
+            .into_iter()
+            .find(|n| !n.trim().is_empty())
+            .unwrap_or("")
+    }
+
     pub fn new(gem_id: &str, skill_id: &str, name: &str, level: u32) -> Self {
         Self {
             gem_id: gem_id.to_string(),
             skill_id: skill_id.to_string(),
             name_spec: name.to_string(),
+            skill_name: name.to_string(),
             level,
             quality: 0,
             quality_id: "Default".into(),
@@ -91,7 +104,7 @@ impl SocketGroup {
         if self.gems.is_empty() {
             return "<No gems>".into();
         }
-        self.gems.iter().map(|g| g.name_spec.as_str()).collect::<Vec<_>>().join(" + ")
+        self.gems.iter().map(GemInstance::display_name).collect::<Vec<_>>().join(" + ")
     }
 }
 
@@ -121,5 +134,11 @@ mod tests {
         assert_eq!(g.display_name(), "Fireball + Added Fire Damage");
         g.label = "Main".into();
         assert_eq!(g.display_name(), "Main");
+
+        // Tree/item-granted skills have no nameSpec: show the skill name.
+        let mut granted = GemInstance::new("", "AilmentBearer", "", 20);
+        assert_eq!(granted.display_name(), "AilmentBearer");
+        granted.skill_name = "Ailment Bearer".into();
+        assert_eq!(granted.display_name(), "Ailment Bearer");
     }
 }
