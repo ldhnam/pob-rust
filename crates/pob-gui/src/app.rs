@@ -745,11 +745,39 @@ impl eframe::App for App {
 }
 
 impl App {
+    /// Moves the tree to another version, dropping nodes that don't exist there
+    /// (upstream `PassiveSpec` conversion).
+    fn convert_tree(&mut self, version: &str) {
+        let Some(graph) = self.graphs.get(version) else { return };
+        let spec = &mut self.build.spec;
+        let before = spec.alloc.len();
+        spec.alloc.retain(|id| graph.nodes.contains_key(id));
+        let removed = before - spec.alloc.len();
+        self.build.tree_version = version.to_string();
+        let mut msg = format!("Converted the tree to version {}", version.replace('_', "."));
+        if removed > 0 {
+            msg.push_str(&format!("; {removed} passives no longer exist and were removed"));
+        }
+        self.tree_view.set_message(msg);
+    }
+
     fn tab_contents(&mut self, ui: &mut egui::Ui) {
         match self.tab {
             Tab::Tree => {
-                if let Some(graph) = self.graphs.get(&self.build.tree_version) {
-                    self.tree_view.ui(ui, &self.build.tree_version, graph, &mut self.build.spec);
+                let Some(graph) = self.graphs.get(&self.build.tree_version) else { return };
+                let versions: Vec<String> = self.data.trees.keys().cloned().collect();
+                let action = self.tree_view.ui(
+                    ui,
+                    &self.build.tree_version,
+                    &versions,
+                    graph,
+                    &mut self.build.spec,
+                );
+                match action {
+                    Some(tabs::tree::TreeAction::ConvertVersion(version)) => {
+                        self.convert_tree(&version)
+                    }
+                    None => {}
                 }
             }
             Tab::Notes => tabs::padded(ui, |ui| tabs::notes::ui(ui, &mut self.build.notes)),

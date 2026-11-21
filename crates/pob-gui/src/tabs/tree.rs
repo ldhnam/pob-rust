@@ -14,6 +14,12 @@ use super::tree_art::{Sprite, TreeArt};
 /// Upstream draws a sprite `w` pixels wide across `2 * 1.33 * w` tree units (`DrawAsset`).
 const ART_SCALE: f32 = 1.33;
 
+/// Something the Tree tab asks the app to do.
+pub enum TreeAction {
+    /// Convert the tree to another version (upstream `OpenVersionConvertPopup`).
+    ConvertVersion(String),
+}
+
 pub struct TreeView {
     layouts: BTreeMap<String, TreeLayout>,
     art: BTreeMap<String, TreeArt>,
@@ -24,6 +30,12 @@ pub struct TreeView {
     fitted: bool,
     search: String,
     message: Option<(String, bool)>,
+    /// "Manage Passive Trees" popup open (upstream `OpenSpecManagePopup`).
+    manage_open: bool,
+    /// Tree version picked in the Version drop-down, waiting for the convert popup.
+    convert_to: Option<String>,
+    /// "Show Node Power" check box (needs the calc engine; drawn disabled).
+    node_power: bool,
     /// Paths for the last seen allocation (recomputed when the spec changes).
     paths_cache: Option<(PassiveSpec, Paths)>,
 }
@@ -52,6 +64,9 @@ impl TreeView {
             fitted: false,
             search: String::new(),
             message: None,
+            manage_open: false,
+            convert_to: None,
+            node_power: false,
             paths_cache: None,
         };
         // Debug hook (see debug.rs): start centred on a tree position.
@@ -64,6 +79,11 @@ impl TreeView {
             }
         }
         view
+    }
+
+    /// Shows a note over the tree.
+    pub fn set_message(&mut self, msg: String) {
+        self.message = Some((msg, false));
     }
 
     /// Re-centres and refits the tree on the next frame (used when another build is loaded).
@@ -84,44 +104,210 @@ impl TreeView {
         &cache.as_ref().expect("just set").1
     }
 
-    /// Toolbar above the tree: search and copy tree link.
-    fn toolbar(&mut self, ui: &mut egui::Ui, graph: &TreeGraph, spec: &mut PassiveSpec) {
-        ui.horizontal(|ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.search)
-                    .hint_text("Search nodes")
-                    .desired_width(220.0),
-            );
-            ui.separator();
-            if ui.button("Reset Tree").clicked() {
-                spec.reset_nodes(graph);
-            }
-            if ui.button("Copy tree link").clicked() {
-                let url = format!(
-                    "https://www.pathofexile.com/passive-skill-tree/{}",
-                    spec.encode_url(graph)
-                );
-                ui.ctx().copy_text(url);
-                self.message = Some(("Tree link copied".into(), false));
-            }
-            if let Some((msg, is_error)) = &self.message {
-                let color = if *is_error {
-                    Color32::from_rgb(0xff, 0x70, 0x60)
-                } else {
-                    Color32::from_gray(180)
-                };
-                ui.colored_label(color, msg);
-            }
-        });
+    /// The control bar under the tree (upstream `TreeTab.lua`), laid out like upstream: one line
+    /// when everything fits, else the search and node power controls wrap onto more lines.
+    /// Returns the bar's height.
+    fn bottom_bar(
+        &mut self,
+        ui: &mut egui::Ui,
+        full: Rect,
+        versions: &[String],
+        graph: &TreeGraph,
+        spec: &mut PassiveSpec,
+    ) -> (f32, Option<TreeAction>) {
+        use crate::ui::{style, widgets as w};
+        let mut action = None;
+        let font = egui::FontId::proportional(style::TEXT_SIZE);
+        let version_label_w = w::text_width(ui, "Version:", font.clone());
+        let first = 190.0 + 8.0 + 20.0 + 74.0 + 145.0 + 8.0 + version_label_w + 8.0 + 100.0 + 8.0;
+        let second = 300.0 + 8.0 + 150.0 + 8.0 + 20.0 + 130.0 + 55.0 + 8.0;
+        let width = full.width();
+        let (one_line, search_line_fits) = (width >= first + second + 10.0, width >= second + 10.0);
+        let lines = match (one_line, search_line_fits) {
+            (true, _) => 0.0,
+            (false, true) => 24.0,
+            (false, false) => 48.0,
+        };
+        let bar_h = 30.0 + lines;
+        let p = ui.painter();
+        p.rect_filled(
+            Rect::from_min_max(pos2(full.left(), full.bottom() - bar_h), full.max),
+            0.0,
+            style::grey(0.05),
+        );
+        p.rect_filled(
+            Rect::from_min_max(
+                pos2(full.left(), full.bottom() - bar_h - 4.0),
+                pos2(full.right(), full.bottom() - bar_h),
+            ),
+            0.0,
+            style::RULE,
+        );
+        let y1 = full.bottom() - 24.0 - lines;
+        let at = |x: f32, y: f32, width: f32| {
+            Rect::from_min_size(pos2(full.left() + 4.0 + x, y), vec2(width, 20.0))
+        };
+
+        // Line 1: spec list, compare, reset, version.
+        let latest = versions.last().map(String::as_str).unwrap_or_default();
+        let spec_title = if self.version != latest {
+            format!("[{}] Default", self.version.replace('_', "."))
+        } else {
+            "Default".to_string()
+        };
+        let specs = [spec_title.as_str(), "Manage trees... (ctrl-m)"];
+        if w::dropdown(ui, at(0.0, y1, 190.0), "tree_spec", &specs, Some(0), true) == Some(1) {
+            self.manage_open = true;
+        }
+        let mut compare = false;
+        w::checkbox(ui, at(264.0, y1, 20.0), "Compare:", &mut compare, false)
+            .on_disabled_hover_text("Comparing trees needs more than one tree in the build.");
+        let reset_rect = at(292.0, y1, 145.0);
+        if w::button(ui, reset_rect, "Reset Tree/Tattoos", true, false).clicked() {
+            spec.reset_nodes(graph);
+            self.message = Some(("Passive tree reset".into(), false));
+        }
+        let vx = reset_rect.right() + 8.0;
+        w::label(ui, pos2(vx, y1 + 3.0), "^7Version:", style::TEXT_SIZE);
+        let labels: Vec<String> = versions.iter().map(|v| v.replace('_', ".")).collect();
+        let current = versions.iter().position(|v| *v == self.version);
+        let version_rect =
+            Rect::from_min_size(pos2(vx + version_label_w + 8.0, y1), vec2(100.0, 20.0));
+        if let Some(i) = w::dropdown(ui, version_rect, "tree_version", &labels, current, true)
+            && versions[i] != self.version
+        {
+            self.convert_to = Some(versions[i].clone());
+        }
+
+        // Search, Find Timeless Jewel, Show Node Power.
+        let search_rect = if one_line {
+            Rect::from_min_size(pos2(version_rect.right() + 8.0, y1), vec2(300.0, 20.0))
+        } else {
+            at(0.0, y1 + 24.0, 300.0)
+        };
+        w::edit(ui, search_rect, "tree_search", "Search", &mut self.search, "")
+            .on_hover_text("Searches node names and stats.");
+        let jewel_rect = Rect::from_min_size(
+            pos2(search_rect.right() + 8.0, search_rect.top()),
+            vec2(150.0, 20.0),
+        );
+        w::button(ui, jewel_rect, "Find Timeless Jewel", false, false)
+            .on_disabled_hover_text("Timeless jewel search isn't available yet.");
+        let heat_rect = if search_line_fits || one_line {
+            Rect::from_min_size(
+                pos2(jewel_rect.right() + 130.0, search_rect.top()),
+                vec2(20.0, 20.0),
+            )
+        } else {
+            Rect::from_min_size(
+                pos2(search_rect.left() + 124.0, search_rect.top() + 24.0),
+                vec2(20.0, 20.0),
+            )
+        };
+        w::checkbox(ui, heat_rect, "Show Node Power:", &mut self.node_power, false)
+            .on_disabled_hover_text("Node power needs the calculation engine (milestone M6).");
+        let depth =
+            Rect::from_min_size(pos2(heat_rect.right() + 8.0, heat_rect.top()), vec2(55.0, 20.0));
+        w::dropdown(
+            ui,
+            depth,
+            "node_power_depth",
+            &["All", "5", "10", "15", "Custom"],
+            Some(0),
+            false,
+        );
+
+        self.popups(ui, graph, spec, &mut action);
+        (bar_h + 4.0, action)
+    }
+
+    /// Upstream's "Manage Passive Trees" and "Convert to Version" popups.
+    fn popups(
+        &mut self,
+        ui: &mut egui::Ui,
+        graph: &TreeGraph,
+        spec: &PassiveSpec,
+        action: &mut Option<TreeAction>,
+    ) {
+        use crate::ui::widgets as w;
+        let ctx = ui.ctx().clone();
+        if self.manage_open {
+            let mut open = true;
+            egui::Window::new("Manage Passive Trees")
+                .collapsible(false)
+                .resizable(false)
+                .fixed_size(vec2(350.0, 250.0))
+                .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                .open(&mut open)
+                .show(&ctx, |ui| {
+                    let (list, _) =
+                        ui.allocate_exact_size(vec2(350.0, 200.0), egui::Sense::hover());
+                    w::frame_box(ui, list, crate::ui::style::BORDER, Color32::BLACK);
+                    w::label(
+                        ui,
+                        list.min + vec2(4.0, 3.0),
+                        "^7Default",
+                        crate::ui::style::TEXT_SIZE,
+                    );
+                    let (row, _) = ui.allocate_exact_size(vec2(350.0, 28.0), egui::Sense::hover());
+                    let b = |dx: f32| {
+                        Rect::from_min_size(
+                            pos2(row.center().x + dx, row.top() + 8.0),
+                            vec2(90.0, 20.0),
+                        )
+                    };
+                    w::button(ui, b(-144.0), "Import Tree", false, false)
+                        .on_disabled_hover_text("Paste tree links on the Import/Export Build tab.");
+                    if w::button(ui, b(-45.0), "Export Tree", true, false).clicked() {
+                        let url = format!(
+                            "https://www.pathofexile.com/passive-skill-tree/{}",
+                            spec.encode_url(graph)
+                        );
+                        ui.ctx().copy_text(url);
+                        self.message = Some(("Tree link copied to the clipboard".into(), false));
+                    }
+                    if w::button(ui, b(54.0), "Done", true, false).clicked() {
+                        self.manage_open = false;
+                    }
+                });
+            self.manage_open &= open;
+        }
+        if let Some(version) = self.convert_to.clone() {
+            let display = version.replace('_', ".");
+            egui::Window::new(format!("Convert to Version {display}"))
+                .collapsible(false)
+                .resizable(false)
+                .fixed_size(vec2(550.0, 110.0))
+                .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                .show(&ctx, |ui| {
+                    ui.label(
+                        "Warning: some or all of the passives may be de-allocated due to changes in the tree.\n\nConvert will replace your current tree.",
+                    );
+                    let (row, _) = ui.allocate_exact_size(vec2(550.0, 32.0), egui::Sense::hover());
+                    let b = |dx: f32, width: f32| {
+                        Rect::from_min_size(pos2(row.center().x + dx - width / 2.0, row.top() + 10.0), vec2(width, 20.0))
+                    };
+                    if w::button(ui, b(-125.0, 100.0), "Convert", true, false).clicked() {
+                        *action = Some(TreeAction::ConvertVersion(version.clone()));
+                        self.convert_to = None;
+                    }
+                    w::button(ui, b(0.0, 125.0), "Copy + Convert", false, false)
+                        .on_disabled_hover_text("Keeping several trees in one build isn't available yet.");
+                    if w::button(ui, b(125.0, 100.0), "Cancel", true, false).clicked() {
+                        self.convert_to = None;
+                    }
+                });
+        }
     }
 
     pub fn ui(
         &mut self,
         ui: &mut egui::Ui,
         version: &str,
+        versions: &[String],
         graph: &TreeGraph,
         spec: &mut PassiveSpec,
-    ) {
+    ) -> Option<TreeAction> {
         if self.version != version {
             // Another tree version (a loaded build): load its art on first use and refit.
             self.version = version.to_string();
@@ -129,9 +315,9 @@ impl TreeView {
             self.fitted = false;
             self.paths_cache = None;
         }
-        egui::Frame::NONE
-            .inner_margin(egui::Margin::same(6))
-            .show(ui, |ui| self.toolbar(ui, graph, spec));
+        let full = ui.max_rect();
+        let (bar_h, action) = self.bottom_bar(ui, full, versions, graph, spec);
+        let tree_rect = Rect::from_min_max(full.min, pos2(full.right(), full.bottom() - bar_h));
         if let Some(art) = self.art.get_mut(&self.version) {
             if art.poll(ui.ctx()) {
                 ui.ctx().request_repaint();
@@ -139,11 +325,11 @@ impl TreeView {
         }
         let Some(layout) = self.layouts.get(&self.version) else {
             ui.label(format!("No tree data for version {}", self.version));
-            return;
+            return action;
         };
 
-        let (rect, response) =
-            ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+        let response = ui.allocate_rect(tree_rect, egui::Sense::click_and_drag());
+        let rect = tree_rect;
         let (x0, y0, x1, y1) = layout.bounds;
         if !self.fitted {
             self.center = vec2(((x0 + x1) / 2.0) as f32, ((y0 + y1) / 2.0) as f32);
@@ -235,14 +421,27 @@ impl TreeView {
                 painter.circle_stroke(p, r + 2.0, Stroke::new(2.0, Color32::WHITE));
             }
         }
+        let mut note_y = rect.top() + 10.0;
         if !query.is_empty() {
             let count = layout.nodes.iter().filter(|n| n.in_spec && matches(n)).count();
             painter.text(
-                rect.left_top() + vec2(10.0, 10.0),
+                pos2(rect.left() + 10.0, note_y),
                 egui::Align2::LEFT_TOP,
                 format!("{count} nodes match \"{}\"", self.search.trim()),
                 egui::FontId::proportional(13.0),
                 Color32::from_gray(210),
+            );
+            note_y += 20.0;
+        }
+        if let Some((msg, is_error)) = &self.message {
+            let color =
+                if *is_error { crate::ui::style::NEGATIVE } else { Color32::from_gray(210) };
+            painter.text(
+                pos2(rect.left() + 10.0, note_y),
+                egui::Align2::LEFT_TOP,
+                msg,
+                egui::FontId::proportional(13.0),
+                color,
             );
         }
         if art.is_none() {
@@ -272,8 +471,10 @@ impl TreeView {
             }
             show_node_tooltip(ui.ctx(), &view, n, hit_radius(n.kind), &text);
         }
+        action
     }
 }
+
 struct View {
     rect: Rect,
     center: Vec2,

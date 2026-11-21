@@ -123,7 +123,7 @@ Upstream's GUI only runs on Windows, so each task is checked against that code p
   - Done when: widgets use upstream's colours and sizes; fonts are bundled (work on web too).
 - [x] **T9.11** Build screen frame per `Build.lua`: 28 px top bar (grey 0.2, 4 px light rule, centre divider) with Back / Save / Save As / build name on the left and points, level (Auto/Manual + Level), class, ascendancy, bloodline on the right; 300 px sidebar (grey 0.1) with upstream's mode buttons (Import/Export Build, Notes, Configuration / Tree, Skills, Items, Calcs / Party, Compare), "Main Skill:" dropdowns and the stat box area.
   - Done when: positions and sizes follow `Build.lua`; every existing feature is still reachable.
-- [ ] **T9.12** Tree tab per `TreeTab.lua`: bottom control bar (tree selector, Reset Tree, Version, Search, Find Timeless Jewel, Show Node Power); controls that need missing features are shown disabled.
+- [x] **T9.12** Tree tab per `TreeTab.lua`: bottom control bar (tree selector, Reset Tree, Version, Search, Find Timeless Jewel, Show Node Power); controls that need missing features are shown disabled.
   - Done when: layout follows `TreeTab.lua`; search, reset and tree link export still work.
 - [ ] **T9.13** Skills tab per `SkillsTab.lua`.
 - [ ] **T9.14** Items tab per `ItemsTab.lua`.

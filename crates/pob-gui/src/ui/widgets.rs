@@ -210,7 +210,6 @@ pub fn text_width(ui: &Ui, text: &str, font: FontId) -> f32 {
 }
 
 /// A check box with its label to the left (upstream `CheckBoxControl`).
-#[allow(dead_code)] // used by the Tree tab bottom bar (T9.12)
 pub fn checkbox(ui: &mut Ui, rect: Rect, label: &str, value: &mut bool, enabled: bool) -> Response {
     let id = ui.scope_id().with(("checkbox", label));
     let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
