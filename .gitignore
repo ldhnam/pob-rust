@@ -1,0 +1,8 @@
+/target
+**/*.rs.bk
+.DS_Store
+/.idea
+/.vscode
+
+# Local clone of upstream PoB (Lua) for tools and searching; never committed (ADR-009)
+/upstream/

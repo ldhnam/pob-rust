@@ -1,0 +1,13 @@
+[package]
+name = "pob-build"
+description = "Build aggregate, config options, build XML and share codes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

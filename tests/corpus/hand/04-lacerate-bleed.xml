@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding>
+  <Build level="30" targetVersion="3_0" className="Duelist" ascendClassName="None" mainSocketGroup="1" viewMode="CALCS" characterLevelAutoMode="false"/>
+  <Skills activeSkillSet="1">
+   <SkillSet id="1">
+    <Skill enabled="true" slot="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+      <Gem skillId="Lacerate" gemId="Metadata/Items/Gems/SkillGemLacerate" nameSpec="Lacerate" level="20" quality="0" qualityId="Default" enabled="true" enableGlobal1="true" enableGlobal2="true"/>
+      <Gem skillId="SupportChanceToBleed" gemId="Metadata/Items/Gems/SkillGemSupportChancetoBleed" nameSpec="Chance to Bleed" level="20" quality="0" qualityId="Default" enabled="true" enableGlobal1="true" enableGlobal2="true"/>
+    </Skill>
+   </SkillSet>
+  </Skills>
+  <Tree activeSpec="1">
+    <Spec treeVersion="3_30" classId="4" ascendClassId="0" nodes=""/>
+  </Tree>
+  <Items activeItemSet="1">
+    <Item id="1">
+Rarity: NORMAL
+Rusted Sword
+    </Item>
+    <ItemSet id="1">
+      <Slot name="Weapon 1" itemId="1"/>
+    </ItemSet>
+  </Items>
+  <Config activeConfigSet="1">
+    <ConfigSet id="1"/>
+  </Config>
+</PathOfBuilding>

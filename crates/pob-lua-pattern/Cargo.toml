@@ -1,0 +1,13 @@
+[package]
+name = "pob-lua-pattern"
+description = "Exact port of Lua 5.1 pattern matching (find/match/gmatch/gsub)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

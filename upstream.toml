@@ -1,0 +1,12 @@
+# Upstream Path of Building (Lua) that this project ports, pinned to one exact commit.
+#
+# Only dev tools use it (tools/pob-export, tools/parity); the app never does.
+# `cargo xtask fetch-upstream` clones upstream into upstream/PathOfBuilding/ (gitignored) and checks out this commit.
+# That clone is also the place to search upstream code while porting.
+# To move to a new upstream release: change `tag` and `commit`, re-run the fetch,
+# re-export data, and re-run parity (see docs/03-data-pipeline.md §6).
+
+[upstream]
+repo = "https://github.com/PathOfBuildingCommunity/PathOfBuilding.git"
+tag = "v2.68.1"
+commit = "a41fec6c20f822a658ae5df1273e8c69d5969bac"

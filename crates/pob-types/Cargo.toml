@@ -1,0 +1,13 @@
+[package]
+name = "pob-types"
+description = "Shared primitive types: mod/keyword/skill-type flags, ids, interned keys"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

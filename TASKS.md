@@ -1,0 +1,153 @@
+# Tasks
+
+The working checklist for pob-rust. Milestones come from [docs/08-roadmap.md](docs/08-roadmap.md).
+
+## How to use
+
+1. Work on the **first unchecked task** (`- [ ]`) from the top, unless it's marked blocked.
+2. A task is done only when its **Done when** check passes (tests green, command works). Then:
+   - change `- [ ]` to `- [x]` and add the date, e.g. `- [x] **T0.1** … ✅ 2026-11-22`
+   - add a short note under the task if anything surprising came up or a decision was made
+   - move to the next task
+3. If a task turns out too big, split it into sub-tasks (`T3.4a`, `T3.4b`) right here before starting.
+4. If a task is blocked, mark it `- [ ] ⛔ blocked: <reason>` and continue with the next unblocked one.
+5. Later milestones are deliberately coarse. **Break a milestone into detailed tasks when you reach it.**
+
+Status: `- [ ]` todo · `- [x]` done · `⛔` blocked · `🚧` in progress
+
+---
+
+## M0 · Repo and oracle
+
+- [x] **T0.1** Create Cargo workspace with empty lib crates from [02 §2](docs/02-architecture.md), `rust-toolchain.toml` (stable, edition 2024), `.gitignore` (incl. `target/`), `git init`. ✅ 2026-11-21
+  - Done when: `cargo build --workspace` and `cargo test --workspace` pass.
+  - Note: Cargo 1.99 warns on unused deps, so internal crate deps are added only when a crate starts using them (graph is in docs/02).
+- [x] **T0.2** Add lint/format config: `rustfmt.toml`, workspace clippy lints, `deny.toml`. ✅ 2026-11-21
+  - Done when: `cargo fmt --check`, `cargo clippy --workspace -- -D warnings`, `cargo deny check` pass.
+  - Note: Installed cargo-deny locally (`cargo install cargo-deny --locked`).
+- [ ] ⛔ blocked: needs a GitHub remote. **T0.3** CI (GitHub Actions): fmt, clippy, test on Linux/macOS/Windows, plus `cargo check --target wasm32-unknown-unknown` for engine crates.
+  - Done when: CI runs green on a test push.
+  - Note: `.github/workflows/ci.yml` is written and every step passes locally (fmt, clippy, test, wasm check, cargo-deny). Check it off after the first push is green.
+- [x] **T0.4** `upstream.toml` (repo URL + pinned release commit) and `tools/xtask` with `cargo xtask fetch-upstream` (full-history clone into gitignored `upstream/PathOfBuilding/`, checked out at the pin; no-op if already there). ✅ 2026-11-21
+  - Done when: the command fetches upstream, and re-running it is a no-op.
+  - Note: Changed from a shallow copy in target/ to a full-history partial clone at `upstream/PathOfBuilding/` (gitignored), so it survives `cargo clean` and can be searched/blamed. Shared lookup logic lives in `tools/pob-upstream`.
+- [x] **T0.5** `tools/parity` oracle skeleton: embedded LuaJIT via `mlua`. Register the native modules headless mode needs (`lua-utf8`, zlib/`lzip`, `lcurl` stub). Boot `HeadlessWrapper.lua`. ✅ 2026-11-21
+  - Done when: `cargo run -p parity -- oracle --new-build` prints the default "new build" output as JSON.
+  - Note: Uses its own boot driver (a copy of HeadlessWrapper.lua's logic, kept as strings in `tools/parity/src/oracle/driver.rs`) so real Rust `Inflate`/`Deflate`/`NewFileSearch`/`GetTime` replace upstream's stubs. Embedded-VM quirks fixed: `#` first line in Launch.lua, missing `arg` global. Cross-checked against standalone Homebrew `luajit` running upstream's HeadlessWrapper on the 5 upstream test builds: identical stats.
+- [x] **T0.6** Oracle: load build XML files and dump canonical sorted JSON (main output, minion output, full DPS) to `target/parity-cache/<commit>/<build-hash>.json`. ✅ 2026-11-21
+  - Done when: works for upstream's `spec/TestBuilds` plus one hand-made build. Second run hits the cache.
+  - Note: Upstream's `spec/TestBuilds/*.lua` reference outputs are stale (upstream excluded that test in 2022, #4557), so they're used only as input XML, not as expected values. Output tables that reference live objects (items, gems) are summarized as `"<object:NAME>"` markers. 10 builds take ~2 s uncached, ~0.2 s cached.
+- [x] **T0.7** Create `tests/corpus/` with 5 hand-made minimal builds (blank lvl 1, Cyclone melee, Fireball spell, bleed attack, minion) and a `README.md` describing the corpus format and tags. ✅ 2026-11-21
+  - Done when: the oracle produces outputs for all 5.
+  - Note: Melee builds show ~10% hit chance (low accuracy vs upstream's default enemy). That's upstream's real result, and the builds are for mechanics, not realism.
+
+## M1 · Data export
+
+- [ ] **T1.1** `pob-export` skeleton: mlua VM with stub globals. Load `Data/Global.lua`.
+  - Done when: it prints ModFlag/KeywordFlag/SkillType tables.
+- [ ] **T1.2** Codegen `ModFlags`, `KeywordFlags`, `SkillTypes` bitflags into `pob-types` (generated file + "do not edit" header).
+  - Done when: generated code compiles, and a unit test checks a few values against upstream.
+- [ ] **T1.3** Export gems (`Data/Gems.lua`) → `data/poe1/gems.json` + `pob-data` raw types.
+  - Done when: gem count matches upstream. JSON is sorted/stable (re-export gives zero diff).
+- [ ] **T1.4** Export granted effects (`Data/Skills/*.lua`) and `SkillStatMap.lua`.
+  - Done when: every gem's granted effect resolves. Counts match.
+- [ ] **T1.5** Export item bases (`Data/Bases/*.lua`) and uniques (text) (`Data/Uniques/**`).
+  - Done when: counts match upstream.
+- [ ] **T1.6** Export affix tables (`Data/Mod*.lua`), cluster jewels, essences, misc tables (`Misc.lua`, `Costs.lua`, `Pantheons.lua`, `Bosses.lua`, `Rares.lua`).
+  - Done when: counts match. No unhandled closures reported.
+- [ ] **T1.7** Export minions/spectres and stat descriptions.
+  - Done when: counts match.
+- [ ] **T1.8** Export passive trees (latest + previous version) and `sprites.lua` metadata.
+  - Done when: node/group counts match upstream for both versions.
+- [ ] **T1.9** Export `ModCache.lua` → `crates/pob-modparser/tests/fixtures/modcache.json`.
+  - Done when: entry count matches.
+- [ ] **T1.10** `manifest.json` (upstream commit, tool version, file hashes) + `pob-data` typed `GameData::load()` + postcard cache.
+  - Done when: loads everything in < 500 ms (release). Test asserts counts.
+
+## M2 · Mod system
+
+- [ ] **T2.1** `pob-types`: interned `ModName`/`StatKey`/`Var`, ids, `ModType`.
+  - Done when: unit tests pass.
+- [ ] **T2.2** `pob-mods`: `Mod`, `ModValue`, `ListValue`, `Tag` (fields audited from the ModCache fixture), `ModSource`.
+  - Done when: every ModCache entry deserializes into these types with no unknown fields.
+- [ ] **T2.3** `ModList` + `ModDb` storage, `ModCfg`, flag/keyword-flag matching.
+  - Done when: unit tests for flag matching are ported from upstream semantics.
+- [ ] **T2.4** Queries: `sum`, `more`, `flag`, `override`, `list`, `tabulate`, `max`, `min`, `has_mod`, parent layering via `ModQuery`.
+  - Done when: unit tests pass. Property test shows ModDb and ModList give equal results.
+- [ ] **T2.5** `EvalMod`: all tag types + global limits + `scale_add_mod`.
+  - Done when: one test per tag type, translated from upstream `ModStore.lua` logic.
+
+## M3 · Lua patterns + ModParser
+
+- [ ] **T3.1** `pob-lua-pattern`: port Lua 5.1 `lstrlib` matcher (`find`, `match`, `gmatch`, `gsub`, captures, `%b`, `%f`, anchors).
+  - Done when: test suite (incl. cases adapted from the Lua test suite) passes. Fuzz target exists. Pathological patterns can't hang (match-step limit, as Lua's `MAXCCALLS`).
+- [ ] **T3.2** ModParser codegen: export declarative tables (`formList`, `modNameList`, `modFlagList`, `preFlagList`, non-function `modTagList`/`specialModList`) → `generated/*.rs`.
+  - Done when: generated code compiles. Table sizes match upstream.
+- [ ] **T3.3** `scan()` + `parse_mod()` pipeline skeleton with the earliest/longest tie-break rules. Conformance harness reporting pass/fail by category.
+  - Done when: harness runs on the full ModCache fixture and prints a report.
+- [ ] **T3.4** Port upstream helper functions (`getSimpleConv`, `explodeFunc`, `grantedExtraSkill`, `triggerExtraSkill`, `extraSupport`, `dealNoNonDamageType`, `timelessJewel`, …) + `mods!` DSL.
+  - Done when: helpers are unit tested.
+- [ ] **T3.5** Transpiler for simple function entries (`return { mod(...) }` shapes) → Rust. Stubs with Lua source for the rest.
+  - Done when: ≥ 60% of function entries auto-generated. The rest are stubbed and listed.
+- [ ] **T3.6** Hand-port remaining function entries in batches (split into T3.6a, b, … by pattern prefix when starting).
+  - Done when: ModCache conformance ≥ 99%.
+- [ ] **T3.7** Jewel functions (`jewelOtherFuncs`, `jewelSelfFuncs`, threshold funcs) as `enum JewelFunc`.
+  - Done when: related ModCache entries pass.
+- [ ] **T3.8** Close the gap: 100% conformance minus `tests/known_diffs.toml`. Perf ≥ 50k lines/s.
+  - Done when: CI gate enforces conformance.
+
+## M4 · Tree, items, skills models *(break down when reached)*
+
+- [ ] **T4.1** `pob-tree`: graph + node positions, allocation, pathing, deallocation dependencies.
+- [ ] **T4.2** Tree URL encode/decode (all formats upstream accepts), masteries, ascendancy/bloodline.
+- [ ] **T4.3** Jewel radius, cluster jewel subgraph generation, timeless jewel LUT.
+- [ ] **T4.4** `pob-items`: item text parse/serialize, variants, ranges, influences, local/global mods. All uniques round-trip. Input size limits + fuzz target (docs/10 §2.1).
+- [ ] **T4.5** `pob-skills`: socket groups, gem instances, support compatibility expressions.
+
+## M5 · Build I/O + CLI v0 *(break down when reached)*
+
+- [ ] **T5.1** Build XML load/save with unknown-node preservation and legacy migrations. Reject DOCTYPE, cap depth/counts, fuzz target (docs/10 §2.1).
+- [ ] **T5.2** Build share codes (encode/decode, interoperable with upstream). Decompressed-size cap against zip bombs, fuzz target.
+- [ ] **T5.3** ConfigOptions definitions via codegen.
+- [ ] **T5.4** `pob-cli`: `decode`, `encode`, `inspect`, `export-data`. 100% corpus XML round-trip.
+
+## M6 · Calc vertical slices 1–4 *(break down when reached)*
+
+- [ ] **T6.1** Slice 1: skeleton env, attributes, life/mana/ES, base resists, Default Attack. Parity on "new build".
+- [ ] **T6.2** Slice 2: tree + items merge, weapon data, armour/evasion/ES, block.
+- [ ] **T6.3** Slice 3: simple hits (spell + attack), conversion, crit, speed, accuracy, supports.
+- [ ] **T6.4** Slice 4: buffs, auras, curses, charges, reservation.
+- [ ] **T6.5** `pob calc build.xml --json`. Parity smoke subset 100%. No crashes on corpus.
+
+## M7 · Calc breadth *(break down when reached)*
+
+- [ ] **T7.1** Ailments, DoT, impale.
+- [ ] **T7.2** Minions, totems, traps, mines, brands.
+- [ ] **T7.3** Triggers and mirages. Iteration caps so crafted builds can't loop forever.
+- [ ] **T7.4** Defence depth: EHP, max hit, recovery.
+- [ ] **T7.5** Full DPS, party inputs, misc calculator, node/item power (rayon).
+- [ ] **T7.6** Long tail until full corpus ≥ 95% within tolerance.
+
+## M8 · Library and CLI 1.0 *(break down when reached)*
+
+- [ ] **T8.1** Stable public API + docs. wasm package (`calc(build_code) -> JSON`). CLI release binaries. Corpus ≥ 98%.
+
+## M9 · GUI MVP *(break down when reached)*
+
+- [ ] **T9.0** GUI toolkit trial (1–2 weeks): passive tree zoom/pan, item tooltip with color codes, Calcs table in **egui** and **GPUI Kit**. Record decision in ADR-005.
+- [ ] **T9.1** App shell, build list, Import/Export, sidebar stats.
+- [ ] **T9.2** Calcs tab, Config tab.
+- [ ] **T9.3** Skills tab, Items tab.
+- [ ] **T9.4** Tree tab (render, allocate, search, path preview).
+
+## M10 · GUI depth *(break down when reached)*
+
+- [ ] **T10.1** Hover deltas + node power heatmap.
+- [ ] **T10.2** Item DB + crafting, cluster/timeless jewel UI.
+- [ ] **T10.3** Account import (OAuth + PKCE, tokens in OS keychain, log redaction, host allowlist; docs/10 §2.2), notes, party tab, undo/redo, multiple sets, compare tab.
+
+## M11 · Sustain *(ongoing)*
+
+- [ ] **T11.1** One-command upstream sync + logic-diff mapper + `SYNC.md`.
+- [ ] **T11.2** Release pipeline + update check: CI-only builds, checksums, code signing, ed25519-signed updates (docs/10 §2.7).
+- [ ] **T11.3** Before going public: pin GitHub Actions by SHA, enable Dependabot + private vulnerability reporting, pin exact toolchain version (docs/10 §2.4).

@@ -1,0 +1,70 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/pob-lua-pattern",
+    "crates/pob-types",
+    "crates/pob-data",
+    "crates/pob-mods",
+    "crates/pob-modparser",
+    "crates/pob-tree",
+    "crates/pob-items",
+    "crates/pob-skills",
+    "crates/pob-calc",
+    "crates/pob-build",
+    "crates/pob-import",
+    "crates/pob-cli",
+    "crates/pob-gui",
+    "tools/pob-export",
+    "tools/parity",
+    "tools/xtask", "tools/pob-upstream",
+]
+default-members = [
+    "crates/pob-lua-pattern",
+    "crates/pob-types",
+    "crates/pob-data",
+    "crates/pob-mods",
+    "crates/pob-modparser",
+    "crates/pob-tree",
+    "crates/pob-items",
+    "crates/pob-skills",
+    "crates/pob-calc",
+    "crates/pob-build",
+    "crates/pob-import",
+    "crates/pob-cli",
+    "crates/pob-gui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+repository = "https://github.com/OWNER/pob-rust"
+
+[workspace.dependencies]
+# Internal crates and third-party deps are added here as crates start using them,
+# e.g. `pob-types = { path = "crates/pob-types" }`.
+pob-upstream = { path = "tools/pob-upstream" }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+flate2 = "1"
+mlua = { version = "0.12", features = ["luajit", "vendored", "error-send"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+toml = "1"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+print_stdout = "allow"
+
+[profile.release]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
