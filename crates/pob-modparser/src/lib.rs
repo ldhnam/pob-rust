@@ -1,9 +1,21 @@
 //! Port of upstream's mod parser (`Modules/ModParser.lua`): turns mod text from items, the passive
 //! tree and skills into [`pob_mods::Mod`]s.
 //!
-//! [`generated::tables`] holds ModParser's lookup tables as exported from upstream (T3.2).
+//! [`generated::tables`] holds ModParser's lookup tables as exported from upstream (T3.2);
+//! [`parse_line`] is the pipeline (T3.3). Table entries that are Lua functions aren't ported yet:
+//! lines that need one return [`Unported`].
 
+#[doc(hidden)]
+pub mod conformance;
 pub mod generated;
+mod lua;
+mod parse;
+mod scan;
+mod tables;
+
+pub use lua::tonumber;
+pub use parse::{ParseStats, Parsed, Unported, parse_line, parse_mod, parse_mod_ordered};
+pub use tables::{mods_from_json, normalize_lua_mods};
 
 #[cfg(test)]
 mod tests {

@@ -1,0 +1,609 @@
+//! `parseMod` (upstream `Modules/ModParser.lua`): the generic pipeline. Lines whose result
+//! needs a table entry that is a Lua function report [`Unported`] until that entry is ported.
+
+use pob_mods::{ActorRef, ListValue, Mod, ModPayload, ModSource, ModValue, Tag};
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillType};
+use serde_json::Value;
+
+use crate::lua::tonumber;
+use crate::scan::{Caps, Found, scan};
+use crate::tables::{Entry, Names, Spec, tables};
+
+/// The result of parsing a line (upstream returns `modList, extra`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Parsed {
+    /// `None` when the line isn't a mod upstream recognises.
+    pub mods: Option<Vec<Mod>>,
+    /// Text left over (`None` when the whole line was used).
+    pub extra: Option<String>,
+}
+
+/// The line needs a table entry whose value is a Lua function that isn't ported yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unported {
+    pub table: &'static str,
+    pub pattern: &'static str,
+}
+
+/// Counters a caller can inspect (e.g. the conformance harness).
+#[derive(Debug, Clone, Default)]
+pub struct ParseStats {
+    /// A scan had an exact tie between patterns (upstream's pick depends on `pairs` order).
+    pub ambiguous: bool,
+}
+
+type Result<T> = std::result::Result<T, Unported>;
+
+fn unported(table: &'static str, pattern: &'static str) -> Unported {
+    Unported { table, pattern }
+}
+
+/// `mod(name, type, value, ...)` for a LIST mod wrapping another mod (`{ mod = effectMod }`).
+fn wrap(name: &str, inner: Mod, only_allies: bool, tags: Vec<Tag>) -> Mod {
+    let payload =
+        ListValue::Mod(ModPayload { inner: Box::new(inner), only_allies, from_allies: false });
+    let mut m = Mod::new(name, ModType::List, ModValue::List(Box::new(payload)));
+    m.tags = tags;
+    m
+}
+
+/// A Lua value from a table (`flagTypes` entries etc.).
+fn str_of(v: &Value) -> Option<&str> {
+    v.as_str()
+}
+
+/// What a mod value is while building (`modValue` in Lua: a number, a string, a table of
+/// numbers, or `true`).
+#[derive(Debug, Clone)]
+enum LuaValue {
+    Num(f64),
+    Str(String),
+    Bool(bool),
+    List(Vec<LuaValue>),
+    Nil,
+}
+
+impl LuaValue {
+    fn neg(self) -> LuaValue {
+        match self {
+            LuaValue::Num(n) => LuaValue::Num(-n),
+            // Lua converts numeric strings in arithmetic.
+            LuaValue::Str(s) => tonumber(&s).map_or(LuaValue::Nil, |n| LuaValue::Num(-n)),
+            other => other,
+        }
+    }
+
+    fn to_mod_value(&self) -> Option<ModValue> {
+        match self {
+            LuaValue::Num(n) => Some(ModValue::Number(*n)),
+            LuaValue::Bool(b) => Some(ModValue::Bool(*b)),
+            LuaValue::Str(s) => tonumber(s)
+                .map(ModValue::Number)
+                .or_else(|| Some(ModValue::List(Box::new(ListValue::Str(s.clone()))))),
+            LuaValue::List(_) | LuaValue::Nil => None,
+        }
+    }
+}
+
+/// `tonumber(cap) or cap`.
+fn lua_value_of(cap: Option<&String>) -> LuaValue {
+    match cap {
+        None => LuaValue::Nil,
+        Some(c) => tonumber(c).map_or_else(|| LuaValue::Str(c.clone()), LuaValue::Num),
+    }
+}
+
+/// Upstream's `parseMod` wrapper (the `parseMod` the module exports): parse with
+/// [`parse_mod_ordered`], and retry lines with "within N metres" in the old "nearby" wording.
+pub fn parse_line(line: &str, stats: &mut ParseStats) -> Result<Parsed> {
+    let mut result = parse_mod_ordered(line, stats)?;
+    if result.mods.is_none() || result.extra.is_some() {
+        let lower = line.to_ascii_lowercase();
+        let near = pob_lua_pattern::find(lower.as_bytes(), b"within [%d%.]+ metre", 1, false)
+            .ok()
+            .flatten()
+            .is_some();
+        if near {
+            let mut rewritten = lower.into_bytes();
+            for (pat, repl) in &tables().nearby_rewrites {
+                rewritten = pob_lua_pattern::gsub(
+                    &rewritten,
+                    pat.as_bytes(),
+                    pob_lua_pattern::Replacement::Str(repl.as_bytes()),
+                    None,
+                )
+                .map(|(out, _)| out)
+                .unwrap_or(rewritten);
+            }
+            let retry = parse_mod_ordered(&String::from_utf8_lossy(&rewritten), stats)?;
+            if retry.mods.is_some() && retry.extra.is_none() {
+                result = Parsed { mods: retry.mods, extra: None };
+            }
+        }
+    }
+    Ok(result)
+}
+
+/// `parseModOrdered(line)`: order 1, and order 2 if order 1 left text over.
+pub fn parse_mod_ordered(line: &str, stats: &mut ParseStats) -> Result<Parsed> {
+    let first = parse_mod(line, 1, stats)?;
+    if first.mods.is_some() && first.extra.is_some() {
+        return parse_mod(line, 2, stats);
+    }
+    Ok(first)
+}
+
+fn note<T>(found: &Option<Found<'_, T>>, stats: &mut ParseStats) {
+    if found.as_ref().is_some_and(|f| f.ambiguous) {
+        stats.ambiguous = true;
+    }
+}
+
+/// `scan` returning the data value, or `Unported` for a function entry.
+fn scan_data<'t, T>(
+    line: &mut Vec<u8>,
+    table: &'t crate::tables::PatternTable<T>,
+    stats: &mut ParseStats,
+) -> Result<Option<(&'t T, Caps)>> {
+    let found = scan(line, table);
+    note(&found, stats);
+    match found {
+        None => Ok(None),
+        Some(f) => {
+            *line = f.rest;
+            match f.value {
+                Entry::Data(v) => Ok(Some((v, f.caps))),
+                Entry::Func => Err(unported(table.name, f.pattern)),
+            }
+        }
+    }
+}
+
+/// `parseMod(line, order)`.
+pub fn parse_mod(line: &str, order: u8, stats: &mut ParseStats) -> Result<Parsed> {
+    let t = tables();
+    let line_lower = line.to_ascii_lowercase();
+
+    // Jewel functions (all Lua functions: T3.7).
+    for (pattern, pre) in &t.jewel_funcs {
+        if pre.may_match(line_lower.as_bytes())
+            && let Ok(Some(m)) =
+                pob_lua_pattern::find(line_lower.as_bytes(), pattern.as_bytes(), 1, false)
+            && !m.captures.is_empty()
+        {
+            return Err(unported("jewelFuncList", pattern));
+        }
+    }
+    if let Some((pattern, _)) = t.jewel_funcs.iter().find(|(p, _)| *p == line_lower) {
+        return Err(unported("jewelFuncList", pattern));
+    }
+    if let Some(mods) = t.cluster_jewel_skills.get(&line_lower) {
+        return Ok(Parsed { mods: Some(mods.clone()), extra: None });
+    }
+    if t.unsupported.contains(&line_lower) {
+        return Ok(Parsed { mods: Some(Vec::new()), extra: Some(line.to_string()) });
+    }
+    let special = scan(line.as_bytes(), &t.special_mod);
+    note(&special, stats);
+    if let Some(f) = special
+        && f.rest.is_empty()
+    {
+        return match f.value {
+            Entry::Data(mods) => Ok(Parsed { mods: Some(mods.clone()), extra: None }),
+            Entry::Func => Err(unported("specialModList", f.pattern)),
+        };
+    }
+
+    // Added Small Passive Skills also grant: ...
+    if let Ok(Some(caps)) = pob_lua_pattern::match_(
+        line.as_bytes(),
+        b"^Added Small Passive Skills also grant: (.+)$",
+        1,
+    ) && let Some(text) = caps.first().and_then(|c| c.as_bytes())
+    {
+        let text = String::from_utf8_lossy(text).into_owned();
+        return Ok(Parsed {
+            mods: Some(vec![Mod::new(
+                "AddToClusterJewelNode",
+                ModType::List,
+                ModValue::List(Box::new(ListValue::Str(text))),
+            )]),
+            extra: None,
+        });
+    }
+
+    let mut line: Vec<u8> = format!("{line} ").into_bytes();
+
+    // Flag/tag specification at the start of the line.
+    let pre_flag: Option<Spec> = scan_data(&mut line, &t.pre_flag, stats)?.map(|(s, _)| s.clone());
+    // Skill name at the start of the line.
+    let mut skill_tag: Option<Spec> =
+        scan_data(&mut line, &t.pre_skill_name, stats)?.map(|(s, _)| s.clone());
+
+    // Modifier form.
+    let Some((form, form_caps)) = scan_data(&mut line, &t.form, stats)? else {
+        return Ok(Parsed { mods: None, extra: Some(String::from_utf8_lossy(&line).into_owned()) });
+    };
+    let form = form.as_str();
+    let mut form_caps = form_caps;
+
+    // Tags (per-charge, conditionals), up to two.
+    let mod_tag: Option<Spec> = scan_data(&mut line, &t.mod_tag, stats)?.map(|(s, _)| s.clone());
+    let mut mod_tag2: Option<Spec> = None;
+    if mod_tag.is_some() {
+        mod_tag2 = scan_data(&mut line, &t.mod_tag, stats)?.map(|(s, _)| s.clone());
+    }
+
+    // Modifier name and skill name.
+    let mut mod_name: Option<Names>;
+    if order == 2 && skill_tag.is_none() {
+        skill_tag = scan_data(&mut line, &t.skill_name, stats)?.map(|(s, _)| s.clone());
+    }
+    match form {
+        "PEN" | "BASECOST" | "TOTALCOST" => {
+            let table = match form {
+                "PEN" => &t.pen,
+                "BASECOST" => &t.base_cost,
+                _ => &t.cost,
+            };
+            mod_name = scan_data(&mut line, table, stats)?.map(|(n, _)| n.clone());
+            if mod_name.is_none() {
+                return Ok(empty(&line));
+            }
+            let _ = scan_data(&mut line, &t.mod_name, stats)?;
+        }
+        "FLAG" => {
+            let found = scan(&line, &t.flag_types);
+            note(&found, stats);
+            match found {
+                Some(f) => {
+                    line = f.rest;
+                    match f.value {
+                        Entry::Data(v) => {
+                            form_caps[0] = Some(serde_json::to_string(v).unwrap_or_default())
+                        }
+                        Entry::Func => return Err(unported("flagTypes", f.pattern)),
+                    }
+                }
+                None => {
+                    return Ok(Parsed {
+                        mods: None,
+                        extra: Some(String::from_utf8_lossy(&line).into_owned()),
+                    });
+                }
+            }
+            mod_name = scan_data(&mut line, &t.mod_name, stats)?.map(|(n, _)| n.clone());
+        }
+        _ => {
+            mod_name = scan_data(&mut line, &t.mod_name, stats)?.map(|(n, _)| n.clone());
+        }
+    }
+    if order == 1 && skill_tag.is_none() {
+        skill_tag = scan_data(&mut line, &t.skill_name, stats)?.map(|(s, _)| s.clone());
+    }
+
+    // Flags.
+    let mut mod_flag: Option<Spec> =
+        scan_data(&mut line, &t.mod_flag, stats)?.map(|(s, _)| s.clone());
+
+    // Value and type according to form.
+    let mut mod_value = if form == "FLAG" {
+        // `formCap[1]` holds the flagTypes value (a name, or a table).
+        form_caps[0].as_deref().map_or(LuaValue::Nil, |j| match serde_json::from_str::<Value>(j) {
+            Ok(Value::String(s)) => LuaValue::Str(s),
+            _ => LuaValue::Str(j.to_string()),
+        })
+    } else {
+        lua_value_of(form_caps[0].as_ref())
+    };
+    let mut flag_table: Option<Value> = None;
+    if form == "FLAG"
+        && let Some(j) = form_caps[0].as_deref()
+        && let Ok(v @ Value::Object(_)) = serde_json::from_str::<Value>(j)
+    {
+        flag_table = Some(v);
+    }
+    let mut mod_type: Vec<ModType> = vec![ModType::Base];
+    let mut mod_suffix: Option<String> = None;
+    let mut extra_tags: Option<ExtraTags> = None;
+    let scan_suffix = |line: &mut Vec<u8>, stats: &mut ParseStats| -> Result<Option<String>> {
+        Ok(scan_data(line, &t.suffix, stats)?
+            .map(|(n, _)| n.names.first().cloned().unwrap_or_default()))
+    };
+    let hand_attack = || {
+        ExtraTags::Single(Tag::Condition {
+            actor: None,
+            var: Some("{Hand}Attack".into()),
+            var_list: None,
+            neg: false,
+        })
+    };
+    let dmg_type = |cap: Option<&String>| -> Option<&'static str> {
+        match cap.map(String::as_str) {
+            Some("physical") => Some("Physical"),
+            Some("lightning") => Some("Lightning"),
+            Some("cold") => Some("Cold"),
+            Some("fire") => Some("Fire"),
+            Some("chaos") => Some("Chaos"),
+            _ => None,
+        }
+    };
+    match form {
+        "INC" => mod_type = vec![ModType::Inc],
+        "RED" => {
+            mod_value = mod_value.neg();
+            mod_type = vec![ModType::Inc];
+        }
+        "MORE" => mod_type = vec![ModType::More],
+        "LESS" => {
+            mod_value = mod_value.neg();
+            mod_type = vec![ModType::More];
+        }
+        "BASE" | "GAIN" | "GRANTS_GLOBAL" => mod_suffix = scan_suffix(&mut line, stats)?,
+        "LOSE" => {
+            mod_value = mod_value.neg();
+            mod_suffix = scan_suffix(&mut line, stats)?;
+        }
+        "GRANTS" => {
+            extra_tags = Some(hand_attack());
+            mod_suffix = scan_suffix(&mut line, stats)?;
+        }
+        "REMOVES" => {
+            mod_value = mod_value.neg();
+            extra_tags = Some(hand_attack());
+            mod_suffix = scan_suffix(&mut line, stats)?;
+        }
+        "CHANCE" => {}
+        "REGENPERCENT" | "REGENFLAT" | "DEGENPERCENT" | "DEGENFLAT" => {
+            let table = if form.starts_with("REGEN") { &t.regen } else { &t.degen };
+            mod_name = form_caps[1].as_ref().and_then(|c| table.get(c)).cloned();
+            if form.ends_with("PERCENT") {
+                mod_suffix = Some("Percent".into());
+            }
+        }
+        "DEGEN" => {
+            let Some(d) = dmg_type(form_caps[1].as_ref()) else { return Ok(empty(&line)) };
+            mod_name = Some(Names::one(format!("{d}Degen")));
+            mod_suffix = Some(String::new());
+        }
+        "DMG" | "DMGATTACKS" | "DMGSPELLS" | "DMGBOTH" => {
+            let Some(d) = dmg_type(form_caps[2].as_ref()) else { return Ok(empty(&line)) };
+            let num = |i: usize| {
+                form_caps[i].as_deref().and_then(tonumber).map_or(LuaValue::Nil, LuaValue::Num)
+            };
+            mod_value = LuaValue::List(vec![num(0), num(1)]);
+            mod_name = Some(Names::many(vec![format!("{d}Min"), format!("{d}Max")]));
+            let kw = match form {
+                "DMGATTACKS" => Some(KeywordFlags::Attack),
+                "DMGSPELLS" => Some(KeywordFlags::Spell),
+                "DMGBOTH" => Some(KeywordFlags::Attack | KeywordFlags::Spell),
+                _ => None,
+            };
+            if let (Some(kw), None) = (kw, &mod_flag) {
+                mod_flag = Some(Spec { keyword_flags: kw.bits(), ..Spec::default() });
+            }
+        }
+        "FLAG" => match &flag_table {
+            Some(v) => {
+                mod_name = v.get("name").and_then(str_of).map(Names::one);
+                mod_type = vec![
+                    v.get("type")
+                        .and_then(str_of)
+                        .and_then(ModType::from_name)
+                        .unwrap_or(ModType::Flag),
+                ];
+                mod_value = v.get("value").map_or(LuaValue::Bool(true), |x| match x {
+                    Value::Number(n) => LuaValue::Num(n.as_f64().unwrap_or(0.0)),
+                    Value::Bool(b) => LuaValue::Bool(*b),
+                    _ => LuaValue::Nil,
+                });
+            }
+            None => {
+                mod_name = match &mod_value {
+                    LuaValue::Str(s) => Some(Names::one(s.clone())),
+                    _ => None,
+                };
+                mod_type = vec![ModType::Flag];
+                mod_value = LuaValue::Bool(true);
+            }
+        },
+        "OVERRIDE" => mod_type = vec![ModType::Override],
+        "DOUBLED" => {
+            let name_string = mod_name.as_ref().and_then(|m| m.names.first().cloned());
+            if let Some(n) = name_string {
+                let mut names = mod_name.as_ref().map(Names::as_vec).unwrap_or_default();
+                if names.len() < 2 {
+                    names.resize(2, String::new());
+                }
+                names[1] = format!("Multiplier:{n}Doubled");
+                let spec = mod_name.as_ref().and_then(|m| m.spec.clone()).unwrap_or_default();
+                mod_name = Some(Names { names, spec: Some(spec) });
+                mod_type = vec![ModType::More, ModType::Override];
+                mod_value = LuaValue::List(vec![LuaValue::Num(100.0), LuaValue::Num(1.0)]);
+                extra_tags = Some(ExtraTags::PerMod(vec![Some(Tag::Multiplier {
+                    var: Some(format!("{n}Doubled").as_str().into()),
+                    var_list: None,
+                    actor: None,
+                    div: None,
+                    div_var: None,
+                    base: None,
+                    limit: None,
+                    limit_var: None,
+                    limit_stat: None,
+                    limit_actor: None,
+                    limit_total: false,
+                    limit_neg_total: false,
+                    invert: false,
+                    no_floor: false,
+                    global_limit: Some(100.0),
+                    global_limit_key: Some(format!("{n}DoubledLimit")),
+                })]));
+            }
+        }
+        _ => {}
+    }
+
+    let Some(mod_name) = mod_name else { return Ok(empty(&line)) };
+
+    // Combine flags and tags, in upstream's order:
+    // { modName, preFlag, modFlag, modTag, modTag2, skillTag, modExtraTags }.
+    let mut flags = 0u64;
+    let mut keyword_flags = 0u64;
+    let mut tag_list: Vec<Tag> = Vec::new();
+    let mut per_mod_tags: Option<Vec<Vec<Tag>>> = None;
+    let mut misc = serde_json::Map::new();
+    let name_spec = mod_name.spec.clone();
+    for spec in
+        [&name_spec, &pre_flag, &mod_flag, &mod_tag, &mod_tag2, &skill_tag].into_iter().flatten()
+    {
+        flags |= spec.flags;
+        keyword_flags |= spec.keyword_flags;
+        if let Some(tag) = &spec.tag {
+            tag_list.push(tag.clone());
+        } else if let Some(list) = &spec.tag_list {
+            tag_list.extend(list.iter().cloned());
+        }
+        for (k, v) in &spec.raw {
+            misc.insert(k.clone(), v.clone());
+        }
+    }
+    match extra_tags {
+        Some(ExtraTags::Single(tag)) => tag_list.push(tag),
+        Some(ExtraTags::PerMod(tags)) => {
+            per_mod_tags = Some(tags.into_iter().map(|t| t.into_iter().collect()).collect());
+        }
+        None => {}
+    }
+
+    // Generate the mod list.
+    let names = mod_name.as_vec();
+    let suffix = mod_suffix
+        .or_else(|| misc.get("modSuffix").and_then(str_of).map(str::to_string))
+        .unwrap_or_default();
+    let mut mods = Vec::with_capacity(names.len());
+    for (i, name) in names.iter().enumerate() {
+        let ty =
+            if mod_type.len() > 1 { mod_type.get(i).copied() } else { mod_type.first().copied() };
+        let value = match &mod_value {
+            LuaValue::List(v) => v.get(i).unwrap_or(&LuaValue::Nil).clone(),
+            other => other.clone(),
+        };
+        let Some(value) = value.to_mod_value() else {
+            // A mod without a value: upstream would build `value = nil`; not representable.
+            return Ok(empty(&line));
+        };
+        let mut m =
+            Mod::new(ModName::new(&format!("{name}{suffix}")), ty.unwrap_or(ModType::Base), value);
+        m.ty = ty;
+        m.flags = ModFlags::from_bits_retain(flags);
+        m.keyword_flags = KeywordFlags::from_bits_retain(keyword_flags);
+        m.tags = tag_list.clone();
+        if let Some(per) = &per_mod_tags
+            && let Some(extra) = per.get(i)
+        {
+            m.tags.extend(extra.iter().cloned());
+        }
+        mods.push(m);
+    }
+
+    // Special handling for various modifier types.
+    let flag =
+        |k: &str| misc.get(k).is_some_and(|v| !matches!(v, Value::Bool(false) | Value::Null));
+    let tag_of = |k: &str| misc.get(k).and_then(|v| serde_json::from_value::<Tag>(v.clone()).ok());
+    let tags_of = |k: &str| -> Vec<Tag> {
+        match misc.get(k) {
+            Some(Value::Array(a)) => {
+                a.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect()
+            }
+            _ => Vec::new(),
+        }
+    };
+    if !mods.is_empty() {
+        if flag("addToAura") {
+            let banner = flag("onlyAddToBanners");
+            mods = mods
+                .into_iter()
+                .map(|m| {
+                    let tags = if banner {
+                        vec![Tag::SkillType {
+                            skill_type: Some(SkillType::Banner),
+                            skill_type_list: None,
+                            neg: false,
+                        }]
+                    } else {
+                        Vec::new()
+                    };
+                    wrap("ExtraAuraEffect", m, false, tags)
+                })
+                .collect();
+        } else if flag("newAura") {
+            let only_allies = flag("newAuraOnlyAllies");
+            mods = mods
+                .into_iter()
+                .map(|mut m| {
+                    let tags = std::mem::take(&mut m.tags);
+                    wrap("ExtraAura", m, only_allies, tags)
+                })
+                .collect();
+        } else if flag("addToMinion") {
+            mods = mods
+                .into_iter()
+                .map(|m| {
+                    let mut tags = Vec::new();
+                    tags.extend(tag_of("playerTag"));
+                    tags.extend(tag_of("addToMinionTag"));
+                    tags.extend(tags_of("playerTagList"));
+                    wrap("MinionModifier", m, false, tags)
+                })
+                .collect();
+        } else if flag("addToSkill") {
+            let skill = tag_of("addToSkill");
+            mods = mods
+                .into_iter()
+                .map(|m| wrap("ExtraSkillMod", m, false, skill.clone().into_iter().collect()))
+                .collect();
+        } else if flag("applyToEnemy") {
+            let actor_enemy = flag("actorEnemy");
+            mods = mods
+                .into_iter()
+                .map(|mut m| {
+                    let mut tags = Vec::new();
+                    tags.extend(tag_of("playerTag"));
+                    tags.extend(tags_of("playerTagList"));
+                    if actor_enemy && let Some(first) = m.tags.first_mut() {
+                        set_actor(first, ActorRef::Enemy);
+                    }
+                    wrap("EnemyModifier", m, false, tags)
+                })
+                .collect();
+        }
+    }
+    let rest = String::from_utf8_lossy(&line).into_owned();
+    let extra = rest.bytes().any(|b| !b.is_ascii_whitespace()).then_some(rest);
+    let _ = ModSource::Unset;
+    Ok(Parsed { mods: Some(mods), extra })
+}
+
+/// `return { }, line`: no mods, with the rest of the line as the leftover.
+fn empty(line: &[u8]) -> Parsed {
+    Parsed { mods: Some(Vec::new()), extra: Some(String::from_utf8_lossy(line).into_owned()) }
+}
+
+/// `modExtraTags`: one tag for every mod, or one per mod (DOUBLED).
+enum ExtraTags {
+    Single(Tag),
+    PerMod(Vec<Option<Tag>>),
+}
+
+/// `newMod[1]["actor"] = "enemy"` on tags that have an actor field.
+fn set_actor(tag: &mut Tag, actor: ActorRef) {
+    match tag {
+        Tag::Condition { actor: a, .. }
+        | Tag::Multiplier { actor: a, .. }
+        | Tag::MultiplierThreshold { actor: a, .. }
+        | Tag::PerStat { actor: a, .. }
+        | Tag::PercentStat { actor: a, .. } => *a = Some(actor),
+        Tag::ActorCondition { actor: a, .. } => *a = Some(actor),
+        _ => {}
+    }
+}
