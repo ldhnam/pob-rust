@@ -11,6 +11,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+aho-corasick = { workspace = true }
 pob-lua-pattern = { workspace = true }
 pob-mods = { path = "../pob-mods" }
 pob-types = { workspace = true }

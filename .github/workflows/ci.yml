@@ -66,6 +66,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace
 
+  # ModParser speed (T3.8); conformance itself is a test (`modcache_conforms_fully`).
+  modparser-perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo run --release -p pob-modparser --example throughput -- 3 --min 50000
+
   wasm:
     runs-on: ubuntu-latest
     steps:

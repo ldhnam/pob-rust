@@ -8,7 +8,7 @@ use pob_mods::{Mod, Tag};
 use serde_json::{Map, Value};
 
 use crate::generated::tables as generated_tables;
-use crate::scan::Prefilter;
+use crate::scan::{LiteralIndex, Prefilter};
 
 /// A table entry's value: plain data, or a Lua function not ported yet.
 #[derive(Debug, Clone)]
@@ -34,6 +34,8 @@ pub struct PatternTable<T> {
     pub entries: Vec<Pattern<T>>,
     /// Scanned with `find(..., plain)` (`scan(line, list, true)`).
     pub plain: bool,
+    /// The entries' prefilter literals, for finding candidates in one pass.
+    pub index: LiteralIndex,
 }
 
 /// A name list value: one mod name (`"Str"`), several (`{ "Str", "Dex", "StrDex" }`), or names
@@ -92,6 +94,8 @@ pub struct Tables {
     pub cluster_jewel_skills: HashMap<String, Vec<Mod>>,
     /// `jewelFuncList` patterns (all functions, T3.7).
     pub jewel_funcs: Vec<(&'static str, Prefilter)>,
+    /// The `jewel_funcs` prefilter literals.
+    pub jewel_index: LiteralIndex,
     /// `nearbyRewrites`: (pattern, replacement).
     pub nearby_rewrites: Vec<(String, String)>,
 }
@@ -211,7 +215,8 @@ fn build<T>(
         }))
         .collect();
     entries.sort_by(|a, b| a.pattern.cmp(b.pattern));
-    PatternTable { name: t.name, entries, plain }
+    let index = LiteralIndex::new(entries.iter().map(|e| &e.prefilter));
+    PatternTable { name: t.name, entries, plain, index }
 }
 
 fn map<T>(
@@ -236,6 +241,11 @@ pub fn tables() -> &'static Tables {
         let spec = |v: Value| spec_from_json(&v);
         let rewrites: Vec<Vec<String>> =
             serde_json::from_str(generated_tables::NEARBY_REWRITES).expect("valid JSON");
+        let jewel_funcs: Vec<(&'static str, Prefilter)> = generated_tables::JEWEL_FUNC_LIST
+            .functions
+            .iter()
+            .map(|p| (*p, Prefilter::new(p.as_bytes(), false)))
+            .collect();
         Tables {
             form: build(&generated_tables::FORM_LIST, false, |v| {
                 v.as_str().map(str::to_string).ok_or_else(|| format!("form {v}"))
@@ -260,11 +270,8 @@ pub fn tables() -> &'static Tables {
                 .map(|(k, _)| k.to_string())
                 .collect(),
             cluster_jewel_skills: map(&generated_tables::CLUSTER_JEWEL_SKILLS, mods_from_json),
-            jewel_funcs: generated_tables::JEWEL_FUNC_LIST
-                .functions
-                .iter()
-                .map(|p| (*p, Prefilter::new(p.as_bytes(), false)))
-                .collect(),
+            jewel_index: LiteralIndex::new(jewel_funcs.iter().map(|(_, pre)| pre)),
+            jewel_funcs,
             nearby_rewrites: rewrites.into_iter().map(|r| (r[0].clone(), r[1].clone())).collect(),
         }
     })

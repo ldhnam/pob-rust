@@ -7,7 +7,9 @@ use serde_json::Value;
 
 use crate::lua::tonumber;
 use crate::scan::{Caps, Found, scan};
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 use crate::generated::functions::{self, FuncEntry};
@@ -53,12 +55,32 @@ fn func_index() -> &'static HashMap<(&'static str, &'static str), &'static FuncE
     INDEX.get_or_init(|| functions::ENTRIES.iter().map(|e| ((e.table, e.pattern), e)).collect())
 }
 
+/// An entry's captured values, built once per thread. As in upstream, where a ModParser
+/// function's upvalues are created once when the module loads, every call shares them.
+fn entry_upvalues(entry: &'static FuncEntry) -> Rc<[LV]> {
+    thread_local! {
+        static UPVALUES: RefCell<HashMap<usize, Rc<[LV]>>> = RefCell::new(HashMap::new());
+    }
+    let key = std::ptr::from_ref(entry) as usize;
+    UPVALUES.with(|cache| {
+        if let Some(up) = cache.borrow().get(&key) {
+            return up.clone();
+        }
+        let up: Rc<[LV]> = entry.upvalues.iter().map(rt::up_value).collect();
+        cache.borrow_mut().insert(key, up.clone());
+        up
+    })
+}
+
 /// Calls a function entry with Lua arguments.
 fn call_entry(table: &'static str, pattern: &'static str, args: &[LV]) -> Result<Vec<LV>> {
     let entry = func_index().get(&(table, pattern)).ok_or_else(|| unported(table, pattern))?;
     let func = entry.func.ok_or_else(|| unported(table, pattern))?;
-    let up: Vec<LV> = entry.upvalues.iter().map(rt::up_value).collect();
-    func(&up, args).map_err(|e| Unported { table, pattern, runtime_error: Some(e.0) })
+    func(&entry_upvalues(entry), args).map_err(|e| Unported {
+        table,
+        pattern,
+        runtime_error: Some(e.0),
+    })
 }
 
 /// `mod("JewelFunc", "LIST", { func = ..., type = ... })`, holding a reference to the entry.
@@ -346,8 +368,9 @@ pub fn parse_mod(line: &str, order: u8, stats: &mut ParseStats) -> Result<Parsed
     // Radius jewel functions: a pattern with captures (upstream takes the first one `pairs` gives,
     // so more than one match is flagged as ambiguous), then an exact line.
     let mut jewel: Option<(&'static str, Vec<String>)> = None;
-    for (pattern, pre) in &t.jewel_funcs {
-        if pre.may_match(line_lower.as_bytes())
+    let present = t.jewel_index.present(line_lower.as_bytes());
+    for (idx, (pattern, pre)) in t.jewel_funcs.iter().enumerate() {
+        if t.jewel_index.candidate(&present, idx, pre, line_lower.as_bytes())
             && let Ok(Some(m)) =
                 pob_lua_pattern::find(line_lower.as_bytes(), pattern.as_bytes(), 1, false)
             && !m.captures.is_empty()

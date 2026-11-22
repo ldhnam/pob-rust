@@ -1,26 +1,26 @@
-//! ModCache conformance (T3.3): a sample of upstream's parsed-mod cache must parse to exactly
-//! upstream's result. The full report: `cargo run --release -p pob-modparser --example conformance`.
+//! ModCache conformance (T3.3, gate since T3.8): upstream's parsed-mod cache must parse to
+//! exactly upstream's result. The full report: `cargo run --release -p pob-modparser --example conformance`.
 
 use pob_modparser::conformance::{load_fixture, run};
 use pob_modparser::{ParseStats, parse_line};
 use pob_mods::{ModValue, Tag};
 use pob_types::{ModName, ModType};
 
+/// The conformance gate (T3.8): every line of upstream's ModCache parses to exactly upstream's
+/// result. There are no known differences to exempt (`tests/known_diffs.toml` would list them).
 #[test]
-fn modcache_sample_has_no_mismatches() {
+fn modcache_conforms_fully() {
     let fixture = load_fixture();
-    // Every 7th line keeps the debug-build test quick; the example runs them all.
-    let report = run(&fixture, 7);
-    eprintln!("{report}");
+    let report = run(&fixture, 1);
+    if report.pass != report.total {
+        eprintln!("{report}");
+    }
     assert_eq!(report.mismatch, 0, "lines whose result differs from upstream");
+    assert_eq!(report.unported, 0, "lines needing an unported function entry");
+    assert_eq!(report.runtime_errors, 0, "lines whose function failed at runtime");
     assert_eq!(report.ambiguous, 0, "lines with an exact pattern tie");
-    // Ratchet: ported function entries only ever raise this.
-    assert!(
-        report.pass * 100 >= report.total * 80,
-        "pass rate fell: {}/{}",
-        report.pass,
-        report.total
-    );
+    assert_eq!(report.pass, report.total);
+    assert_eq!(report.total, fixture.len());
 }
 
 #[test]
@@ -54,4 +54,21 @@ fn leftover_text_is_reported() {
     let parsed = parse_line("(10-15)% increased Energy Shield Recharge Rate", &mut stats).unwrap();
     assert_eq!(parsed.mods, None);
     assert_eq!(parsed.extra.as_deref(), Some("(10-15)% increased Energy Shield Recharge Rate "));
+}
+
+#[test]
+fn parsing_is_order_independent() {
+    // Function entries share their captured values between calls (as upstream's upvalues do), so
+    // a function that changed them would make results depend on what was parsed before.
+    let fixture = load_fixture();
+    let lines: Vec<&String> = fixture.keys().step_by(11).collect();
+    let parse = |line: &str| {
+        let mut stats = ParseStats::default();
+        format!("{:?}", parse_line(line, &mut stats))
+    };
+    let forward: Vec<String> = lines.iter().map(|l| parse(l)).collect();
+    let backward: Vec<String> = lines.iter().rev().map(|l| parse(l)).collect();
+    for (i, (f, b)) in forward.iter().zip(backward.iter().rev()).enumerate() {
+        assert_eq!(f, b, "{:?} parses differently on a second pass", lines[i]);
+    }
 }

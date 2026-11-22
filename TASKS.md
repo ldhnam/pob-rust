@@ -173,8 +173,13 @@ Upstream's GUI only runs on Windows, so each task is checked against that code p
 - [x] **T3.7** Jewel functions (`jewelOtherFuncs`, `jewelSelfFuncs`, threshold funcs) as `enum JewelFunc`. ✅ 2026-11-22
   - Done when: related ModCache entries pass.
   - Note: upstream's ModCache leaves out `JewelFunc` lines (they hold closures), so a new oracle fixture stands in: `pob-export export --only jewelfuncs` runs every jewel line from the uniques (plus a sample line per `jewelFuncList` key) on synthetic Normal/Notable/Keystone/tattoo nodes, CalcSetup style, and records the mods each call leaves and the numbers in `data`. The transpiler gained closures (nested functions capturing locals and recursive functions), list upvalues and `new("ModList")`, so **2,012 / 2,012 function entries are generated, 0 stubs** (incl. all 142 `jewelFuncList` entries). Jewel lines parse to a `JewelFunc` mod (`ListValue::JewelFunc`, a key plus captures). `jewel_func` builds the runnable function and `JewelFunc::run(node, out, data)` calls it. **162 / 162 jewel lines match upstream**, each changing mods; ModCache conformance is still 100%. Quirk Q17: a threshold function keeps state between calls.
-- [ ] **T3.8** Close the gap: 100% conformance minus `tests/known_diffs.toml`. Perf ≥ 50k lines/s.
+- [x] **T3.8** Close the gap: 100% conformance minus `tests/known_diffs.toml`. Perf ≥ 50k lines/s. ✅ 2026-11-22
   - Done when: CI gate enforces conformance.
+  - Note: no known differences, so there's no `known_diffs.toml`. The `modcache_conforms_fully` test parses all 23,277 ModCache lines (2.8 s in a debug build) and requires every one to match, with 0 unported, 0 runtime errors and 0 ambiguous; `parsing_is_order_independent` guards the shared upvalues. **Speed went from ~9.8k to ~133k lines/s warm (~100k cold)**, from three changes:
+    - Each pattern's prefilter is now the longest literal it *requires* anywhere (not just a prefix), and one Aho-Corasick pass per table finds which literals a line holds. `literal_index_never_skips_a_match` checks the index against real matches.
+    - Function entries' upvalues are built once per thread and shared, as upstream's are (the 46 KB `gemIdLookup` was rebuilt on every call).
+    - `from_json` builds tables in linear time.
+  - The perf gate is `cargo run --release -p pob-modparser --example throughput -- 3 --min 50000`, also a `modparser-perf` CI job (CI is paused for now).
 
 ## M4 · Tree, items, skills models *(break down when reached)*
 

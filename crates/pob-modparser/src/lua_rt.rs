@@ -507,7 +507,12 @@ pub fn from_json(v: &Value) -> LV {
                     }
                     continue;
                 }
-                let _ = t.borrow_mut().set(s(k), from_json(x));
+                // JSON keys are unique and these aren't numbers, so no lookup is needed (a
+                // linear `set` per key made big tables quadratic to build).
+                let v = from_json(x);
+                if !matches!(v, LV::Nil) {
+                    t.borrow_mut().hash.push((LKey::Str(Rc::from(k.as_str())), v));
+                }
             }
             LV::Table(t)
         }
