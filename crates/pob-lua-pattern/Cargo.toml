@@ -11,3 +11,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+
+[dev-dependencies]
+# Differential tests against real LuaJIT (tests/differential.rs).
+mlua = { workspace = true }

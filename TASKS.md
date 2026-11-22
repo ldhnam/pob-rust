@@ -152,8 +152,9 @@ Upstream's GUI only runs on Windows, so each task is checked against that code p
 
 ## M3 · Lua patterns + ModParser
 
-- [ ] **T3.1** `pob-lua-pattern`: port Lua 5.1 `lstrlib` matcher (`find`, `match`, `gmatch`, `gsub`, captures, `%b`, `%f`, anchors).
+- [x] **T3.1** `pob-lua-pattern`: port Lua 5.1 `lstrlib` matcher (`find`, `match`, `gmatch`, `gsub`, captures, `%b`, `%f`, anchors). ✅ 2026-11-22
   - Done when: test suite (incl. cases adapted from the Lua test suite) passes. Fuzz target exists. Pathological patterns can't hang (match-step limit, as Lua's `MAXCCALLS`).
+  - Note: ported from LuaJIT's `lib_string.c` (what upstream runs), over bytes, with LuaJIT's details (ASCII classes incl. `%g`, `%f`, 5.1 start clamping, `gmatch` without anchors, 32 captures, recursion limit 200) plus a step budget (default 10M). Besides `pm.lua`-style unit tests, `tests/differential.rs` runs every call through real LuaJIT (mlua) on ~1,000 hand-picked and 3,000 random pattern/subject pairs and must match exactly (a mutation check confirmed it catches bugs). Fuzz target: `fuzz/fuzz_targets/lua_pattern.rs` (new repo-level `fuzz/` workspace, nightly); a stable no-panic test runs 20,000 random byte inputs.
 - [ ] **T3.2** ModParser codegen: export declarative tables (`formList`, `modNameList`, `modFlagList`, `preFlagList`, non-function `modTagList`/`specialModList`) → `generated/*.rs`.
   - Done when: generated code compiles. Table sizes match upstream.
 - [ ] **T3.3** `scan()` + `parse_mod()` pipeline skeleton with the earliest/longest tie-break rules. Conformance harness reporting pass/fail by category.

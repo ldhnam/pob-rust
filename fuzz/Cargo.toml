@@ -1,0 +1,26 @@
+[package]
+name = "pob-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+# Fuzz targets for the parsers that take untrusted input (docs/10-security.md §2.1).
+# Run with `cargo +nightly fuzz run <target>` from this directory (needs `cargo install cargo-fuzz`).
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+pob-lua-pattern = { path = "../crates/pob-lua-pattern" }
+
+# Not part of the main workspace (it needs nightly and libFuzzer).
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "lua_pattern"
+path = "fuzz_targets/lua_pattern.rs"
+test = false
+doc = false
+bench = false

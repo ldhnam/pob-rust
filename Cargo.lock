@@ -2897,6 +2897,9 @@ dependencies = [
 [[package]]
 name = "pob-lua-pattern"
 version = "0.1.0"
+dependencies = [
+ "mlua",
+]
 
 [[package]]
 name = "pob-modparser"
