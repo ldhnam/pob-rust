@@ -57,8 +57,102 @@ fn func_index() -> &'static HashMap<(&'static str, &'static str), &'static FuncE
 fn call_entry(table: &'static str, pattern: &'static str, args: &[LV]) -> Result<Vec<LV>> {
     let entry = func_index().get(&(table, pattern)).ok_or_else(|| unported(table, pattern))?;
     let func = entry.func.ok_or_else(|| unported(table, pattern))?;
-    let up: Vec<LV> = entry.upvalues.iter().map(|j| rt::constant(j)).collect();
+    let up: Vec<LV> = entry.upvalues.iter().map(rt::up_value).collect();
     func(&up, args).map_err(|e| Unported { table, pattern, runtime_error: Some(e.0) })
+}
+
+/// `mod("JewelFunc", "LIST", { func = ..., type = ... })`, holding a reference to the entry.
+fn jewel_mod(key: &'static str, caps: Option<Vec<String>>) -> Mod {
+    let kind = func_index().get(&("jewelFuncList", key)).map_or("", |e| e.kind).to_string();
+    let value = ListValue::JewelFunc(pob_mods::JewelFuncRef { kind, key: key.to_string(), caps });
+    Mod::new("JewelFunc", ModType::List, ModValue::List(Box::new(value)))
+}
+
+/// A radius jewel function, ready to run (upstream: the `func` of a `JewelFunc` mod).
+pub struct JewelFunc {
+    /// `Other`, `Self`, `SelfUnalloc` or `Threshold`.
+    pub kind: String,
+    func: LV,
+}
+
+/// A passive node as radius jewel functions see it.
+pub struct JewelNode<'a> {
+    pub id: u32,
+    /// `node.type`: `Normal`, `Notable`, `Keystone`, `Socket`, ...
+    pub node_type: &'a str,
+    pub mods: &'a [Mod],
+    pub is_tattoo: bool,
+}
+
+/// Builds the function a `JewelFunc` mod refers to: the entry's function, called with the line's
+/// captures for pattern entries (as upstream's `parseMod` does).
+pub fn jewel_func(r: &pob_mods::JewelFuncRef) -> std::result::Result<JewelFunc, Unported> {
+    let entry = func_index()
+        .iter()
+        .find(|((t, k), _)| *t == "jewelFuncList" && *k == r.key)
+        .map(|(_, e)| *e)
+        .ok_or_else(|| unported("jewelFuncList", "?"))?;
+    let key = entry.pattern;
+    let f = entry.func.ok_or_else(|| unported("jewelFuncList", key))?;
+    let base = rt::closure(f, entry.upvalues.iter().map(rt::up_value).collect());
+    let func = match &r.caps {
+        None => base,
+        Some(caps) => {
+            let args: Vec<LV> = caps.iter().map(|c| rt::s(c)).collect();
+            let results = rt::call(&base, &args).map_err(|e| Unported {
+                table: "jewelFuncList",
+                pattern: key,
+                runtime_error: Some(e.0),
+            })?;
+            rt::first(results)
+        }
+    };
+    Ok(JewelFunc { kind: r.kind.clone(), func })
+}
+
+fn mod_to_lv(m: &Mod) -> LV {
+    rt::from_json(&serde_json::to_value(m).expect("mods serialize"))
+}
+
+impl JewelFunc {
+    /// A fresh `data` table for one jewel (`rad.data`), with its mod source.
+    pub fn new_data(mod_source: &str) -> LV {
+        let data = rt::new_table();
+        let _ = rt::setindex(&data, rt::s("modSource"), rt::s(mod_source));
+        data
+    }
+
+    /// `func(node, out, data)` (upstream CalcSetup); `node = None` finishes the jewel. `out` holds
+    /// the node's mod list and receives what the function adds.
+    pub fn run(
+        &self,
+        node: Option<&JewelNode<'_>>,
+        out: &mut Vec<Mod>,
+        data: &LV,
+    ) -> std::result::Result<(), rt::RtError> {
+        if matches!(self.func, LV::Nil) {
+            return Ok(());
+        }
+        let node_lv = match node {
+            None => LV::Nil,
+            Some(n) => {
+                let t = rt::new_table();
+                rt::setindex(&t, rt::s("id"), rt::num(f64::from(n.id)))?;
+                rt::setindex(&t, rt::s("type"), rt::s(n.node_type))?;
+                rt::setindex(
+                    &t,
+                    rt::s("modList"),
+                    rt::new_mod_list(n.mods.iter().map(mod_to_lv).collect()),
+                )?;
+                rt::setindex(&t, rt::s("isTattoo"), LV::Bool(n.is_tattoo))?;
+                t
+            }
+        };
+        let out_lv = rt::new_mod_list(out.iter().map(mod_to_lv).collect());
+        rt::call(&self.func, &[node_lv, out_lv.clone(), data.clone()])?;
+        *out = rt::mod_list_mods(&out_lv)?;
+        Ok(())
+    }
 }
 
 /// A capture list as Lua arguments (`unpack(cap)`: up to the first missing capture).
@@ -249,18 +343,31 @@ pub fn parse_mod(line: &str, order: u8, stats: &mut ParseStats) -> Result<Parsed
     let t = tables();
     let line_lower = line.to_ascii_lowercase();
 
-    // Jewel functions (all Lua functions: T3.7).
+    // Radius jewel functions: a pattern with captures (upstream takes the first one `pairs` gives,
+    // so more than one match is flagged as ambiguous), then an exact line.
+    let mut jewel: Option<(&'static str, Vec<String>)> = None;
     for (pattern, pre) in &t.jewel_funcs {
         if pre.may_match(line_lower.as_bytes())
             && let Ok(Some(m)) =
                 pob_lua_pattern::find(line_lower.as_bytes(), pattern.as_bytes(), 1, false)
             && !m.captures.is_empty()
         {
-            return Err(unported("jewelFuncList", pattern));
+            if jewel.is_some() {
+                stats.ambiguous = true;
+                continue;
+            }
+            let caps = m.captures.iter().take(5).map(|c| match c {
+                pob_lua_pattern::Capture::Str(b) => String::from_utf8_lossy(b).into_owned(),
+                pob_lua_pattern::Capture::Position(p) => p.to_string(),
+            });
+            jewel = Some((pattern, caps.collect()));
         }
     }
+    if let Some((pattern, caps)) = jewel {
+        return Ok(Parsed { mods: Some(vec![jewel_mod(pattern, Some(caps))]), extra: None });
+    }
     if let Some((pattern, _)) = t.jewel_funcs.iter().find(|(p, _)| *p == line_lower) {
-        return Err(unported("jewelFuncList", pattern));
+        return Ok(Parsed { mods: Some(vec![jewel_mod(pattern, None)]), extra: None });
     }
     if let Some(mods) = t.cluster_jewel_skills.get(&line_lower) {
         return Ok(Parsed { mods: Some(mods.clone()), extra: None });

@@ -17,7 +17,10 @@ mod scan;
 mod tables;
 
 pub use lua::tonumber;
-pub use parse::{ParseStats, Parsed, Unported, parse_line, parse_mod, parse_mod_ordered};
+pub use parse::{
+    JewelFunc, JewelNode, ParseStats, Parsed, Unported, jewel_func, parse_line, parse_mod,
+    parse_mod_ordered,
+};
 pub use tables::{mods_from_json, normalize_lua_mods};
 
 #[cfg(test)]

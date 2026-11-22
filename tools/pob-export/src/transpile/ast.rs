@@ -8,8 +8,8 @@ pub enum Expr {
     Num(f64),
     Str(String),
     Vararg,
-    /// A nested `function ... end` (not supported by the code generator).
-    Function,
+    /// A nested `function ... end`.
+    Function(Box<Function>),
     Name(String),
     Index(Box<Expr>, Box<Expr>),
     Call(Box<Expr>, Vec<Expr>),
@@ -66,7 +66,9 @@ pub enum Stat {
     Do(Vec<Stat>),
     Return(Vec<Expr>),
     Break,
-    /// `local function` / `function name()` (not supported by the code generator).
+    /// `local function name(...) ... end`.
+    LocalFunction(String, Function),
+    /// `function name()` declarations (not supported by the code generator).
     FunctionDecl,
 }
 

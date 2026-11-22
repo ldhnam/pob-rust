@@ -48,6 +48,9 @@ pub enum ListValue {
     SelfDamage(SelfDamage),
     /// `LinkedSupport`.
     LinkedSupport(LinkedSupport),
+    /// `JewelFunc`: a radius jewel function. Upstream stores a Lua closure; we store which
+    /// ModParser entry made it and the line's captures (`pob_modparser::jewel_func` runs it).
+    JewelFunc(JewelFuncRef),
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -197,4 +200,18 @@ impl Serialize for ModValue {
             ModValue::List(l) => l.serialize(s),
         }
     }
+}
+
+/// Which radius jewel function a `JewelFunc` mod holds.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct JewelFuncRef {
+    /// `Other`, `Self`, `SelfUnalloc` or `Threshold`.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// The `jewelFuncList` key (lower case).
+    pub key: String,
+    /// The line's captures for pattern entries (`None` for exact-line entries).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub caps: Option<Vec<String>>,
 }

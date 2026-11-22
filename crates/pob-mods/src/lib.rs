@@ -27,8 +27,8 @@ pub use store::{
 pub use tag::{Sockets, SocketsName, Tag};
 pub use value::{
     AscendancyNode, ConqueredBy, Conqueror, ConquerorId, DataValue, Explode, ItemRequirement,
-    KeyedData, LinkedSupport, ListValue, ModPayload, ModValue, PropertyPayload, SelfDamage,
-    SkillGrant,
+    JewelFuncRef, KeyedData, LinkedSupport, ListValue, ModPayload, ModValue, PropertyPayload,
+    SelfDamage, SkillGrant,
 };
 
 /// One modifier.

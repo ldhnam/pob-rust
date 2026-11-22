@@ -34,6 +34,64 @@ pub enum LV {
     Table(Tab),
     /// A library function used as a value (e.g. `string.upper` passed to `gsub`).
     Fn(&'static str),
+    /// A transpiled Lua function value (a closure).
+    Closure(Closure),
+}
+
+/// The body of a Lua function value: arguments in, results out.
+pub type ClosureFn = dyn Fn(&[LV]) -> RtResult<Vec<LV>>;
+
+/// A callable Lua function value.
+#[derive(Clone)]
+pub struct Closure(pub Rc<ClosureFn>);
+
+impl std::fmt::Debug for Closure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<function>")
+    }
+}
+
+/// A transpiled function: `(upvalues, args) -> results`.
+pub type Func = fn(&[LV], &[LV]) -> RtResult<Vec<LV>>;
+
+/// A captured value of a transpiled entry (generated): JSON data, or a closure over another
+/// transpiled function with its own captured values.
+pub enum Up {
+    Json(&'static str),
+    Closure(Func, &'static [Up]),
+    /// An array of captured values (e.g. a list of closures).
+    List(&'static [Up]),
+}
+
+/// The Lua value of a captured value.
+pub fn up_value(u: &Up) -> LV {
+    match u {
+        Up::Json(j) => constant(j),
+        Up::Closure(f, ups) => closure(*f, ups.iter().map(up_value).collect()),
+        Up::List(items) => {
+            let t = LTable { arr: items.iter().map(up_value).collect(), hash: Vec::new() };
+            LV::Table(Rc::new(RefCell::new(t)))
+        }
+    }
+}
+
+/// A closure over a transpiled function and its captured values.
+pub fn closure(f: Func, up: Vec<LV>) -> LV {
+    LV::Closure(Closure(Rc::new(move |args: &[LV]| f(&up, args))))
+}
+
+/// A closure from Rust code (nested functions in transpiled code).
+pub fn closure_from(f: impl Fn(&[LV]) -> RtResult<Vec<LV>> + 'static) -> LV {
+    LV::Closure(Closure(Rc::new(f)))
+}
+
+/// Calls a function value.
+pub fn call(f: &LV, args: &[LV]) -> RtResult<Vec<LV>> {
+    match f {
+        LV::Closure(c) => (c.0)(args),
+        LV::Fn(name) => builtin(name, args),
+        other => err(format!("attempt to call {other:?}")),
+    }
 }
 
 pub type Tab = Rc<RefCell<LTable>>;
@@ -316,6 +374,7 @@ pub fn eq(a: &LV, b: &LV) -> bool {
         (LV::Str(x), LV::Str(y)) => x == y,
         (LV::Table(x), LV::Table(y)) => Rc::ptr_eq(x, y),
         (LV::Fn(x), LV::Fn(y)) => x == y,
+        (LV::Closure(x), LV::Closure(y)) => Rc::ptr_eq(&x.0, &y.0),
         _ => false,
     }
 }
@@ -387,7 +446,7 @@ pub fn pairs(v: &LV) -> RtResult<Vec<(LV, LV)>> {
 /// (positional keys as "1", "2", ...).
 pub fn to_json(v: &LV) -> Value {
     match v {
-        LV::Nil | LV::Fn(_) => Value::Null,
+        LV::Nil | LV::Fn(_) | LV::Closure(_) => Value::Null,
         LV::Bool(b) => Value::Bool(*b),
         LV::Num(n) if n.is_infinite() => {
             Value::String(if *n > 0.0 { "inf" } else { "-inf" }.into())
@@ -696,7 +755,7 @@ pub fn builtin(name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
             LV::Num(_) => "number",
             LV::Str(_) => "string",
             LV::Table(_) => "table",
-            LV::Fn(_) => "function",
+            LV::Fn(_) | LV::Closure(_) => "function",
         })]),
         "unpack" | "table.unpack" => match arg(args, 0) {
             LV::Table(t) => Ok(t.borrow().arr.clone()),
@@ -728,6 +787,10 @@ pub fn builtin(name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
             Ok(Vec::new())
         }
         "copyTable" => Ok(vec![copy_table(&arg(args, 0))]),
+        "new" => match tostr(&arg(args, 0)).as_deref() {
+            Some("ModList") => Ok(vec![new_mod_list(Vec::new())]),
+            other => err(format!("new({other:?}) is not supported")),
+        },
         "isValueInArray" => {
             let found = ipairs(&arg(args, 0))?.iter().any(|(_, v)| eq(v, &arg(args, 1)));
             Ok(vec![LV::Bool(found)])
@@ -823,6 +886,105 @@ pub fn builtin(name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
             string_method(&name["string.".len()..], args)
         }
         _ => err(format!("function {name} is not supported")),
+    }
+}
+
+/// `obj:method(...)`: string methods on strings, upstream `ModList` methods on mod lists
+/// ([`new_mod_list`]).
+pub fn method(obj: &LV, name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
+    match obj {
+        LV::Str(_) | LV::Num(_) => {
+            let mut all = vec![obj.clone()];
+            all.extend_from_slice(args);
+            string_method(name, &all)
+        }
+        LV::Table(t) if matches!(t.borrow().get(&s("__class")), LV::Str(c) if &*c == "ModList") => {
+            mod_list_method(t, name, args)
+        }
+        other => err(format!("method {name} on {other:?}")),
+    }
+}
+
+/// An upstream `ModList` as a Lua object: its mods in the array part, `__class = "ModList"`.
+pub fn new_mod_list(mods: Vec<LV>) -> LV {
+    let t = LTable { arr: mods, hash: vec![(LKey::Str(Rc::from("__class")), s("ModList"))] };
+    LV::Table(Rc::new(RefCell::new(t)))
+}
+
+/// A Lua mod table as a typed mod.
+pub fn lv_to_mod(m: &LV) -> RtResult<pob_mods::Mod> {
+    let mut json = to_json(m);
+    crate::tables::normalize_lua_mods(&mut json);
+    serde_json::from_value(json.clone()).map_err(|e| RtError(format!("not a mod: {json} ({e})")))
+}
+
+/// The mods of a mod list object.
+pub fn mod_list_mods(list: &LV) -> RtResult<Vec<pob_mods::Mod>> {
+    match list {
+        LV::Table(t) => t.borrow().arr.iter().map(lv_to_mod).collect(),
+        other => err(format!("not a mod list: {other:?}")),
+    }
+}
+
+/// Upstream `modLib.compareModParams` on Lua mod tables (tags compared by their contents).
+fn same_mod_params(a: &LV, b: &LV) -> bool {
+    let (Ok(a), Ok(b)) = (lv_to_mod(a), lv_to_mod(b)) else { return false };
+    a.same_params(&b)
+}
+
+fn mod_list_method(t: &Tab, name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
+    match name {
+        // `new("ModList"):ModList()`: the constructor returns the object.
+        "ModList" => Ok(vec![LV::Table(t.clone())]),
+        "NewMod" => {
+            let m = make_mod(args)?;
+            t.borrow_mut().arr.push(m);
+            Ok(Vec::new())
+        }
+        "AddMod" => {
+            t.borrow_mut().arr.push(arg(args, 0));
+            Ok(Vec::new())
+        }
+        "AddList" => {
+            if let LV::Table(list) = arg(args, 0) {
+                let items = list.borrow().arr.clone();
+                t.borrow_mut().arr.extend(items);
+            }
+            Ok(Vec::new())
+        }
+        "MergeNewMod" | "MergeMod" => {
+            let m = if name == "MergeNewMod" { make_mod(args)? } else { arg(args, 0) };
+            let ty = index(&m, &s("type"))?;
+            let additive = matches!(&ty, LV::Str(x) if matches!(&**x, "BASE" | "INC" | "MORE"));
+            if additive {
+                let existing = t.borrow().arr.iter().position(|e| same_mod_params(e, &m));
+                if let Some(i) = existing {
+                    let copy = copy_table(&t.borrow().arr[i]);
+                    let sum = add(&index(&copy, &s("value"))?, &index(&m, &s("value"))?)?;
+                    setindex(&copy, s("value"), sum)?;
+                    t.borrow_mut().arr[i] = copy;
+                    return Ok(Vec::new());
+                }
+            }
+            t.borrow_mut().arr.push(m);
+            Ok(Vec::new())
+        }
+        "Sum" => {
+            // `Sum(modType, cfg, names...)` through the typed query engine (EvalMod included).
+            let ty = tostr(&arg(args, 0)).and_then(|x| pob_types::ModType::from_name(&x));
+            let Some(ty) = ty else { return err("Sum: bad mod type") };
+            let names: Vec<pob_types::ModName> = args
+                .iter()
+                .skip(2)
+                .filter_map(|n| tostr(n).map(|x| pob_types::ModName::new(&x)))
+                .collect();
+            let mut list = pob_mods::ModList::new();
+            for m in t.borrow().arr.iter() {
+                pob_mods::ModStorage::add_mod(&mut list, lv_to_mod(m)?);
+            }
+            Ok(vec![LV::Num(list.query().sum(ty, None, &names))])
+        }
+        _ => err(format!("ModList method {name} is not supported")),
     }
 }
 

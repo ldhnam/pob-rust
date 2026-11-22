@@ -1,0 +1,169 @@
+//! Radius jewel functions (T3.7) against upstream (`tests/fixtures/jewelfuncs.json`, from
+//! `pob-export export --only jewelfuncs`). Upstream's ModCache leaves out `JewelFunc` lines, so
+//! the fixture records what upstream's own functions do: every jewel line from the unique items
+//! (plus a sample line per `jewelFuncList` key) runs on the same synthetic nodes, CalcSetup style.
+
+use pob_modparser::conformance::same_mods;
+use pob_modparser::lua_rt::{self as rt, LV};
+use pob_modparser::{
+    JewelFunc, JewelNode, ParseStats, Parsed, jewel_func, mods_from_json, parse_line,
+};
+use pob_mods::{ListValue, Mod, ModValue};
+use serde::Deserialize;
+use serde_json::Value;
+
+#[derive(Deserialize)]
+struct Fixture {
+    nodes: Vec<NodeSpec>,
+    cases: Vec<Case>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NodeSpec {
+    id: u32,
+    #[serde(rename = "type")]
+    node_type: String,
+    is_tattoo: bool,
+    mods: Vec<Mod>,
+}
+
+#[derive(Deserialize)]
+struct Case {
+    line: String,
+    #[serde(rename = "type")]
+    kind: String,
+    steps: Vec<Step>,
+    /// The numeric fields of `data` after the final call (not for `Other`); `[]` when none.
+    data: Option<Value>,
+}
+
+#[derive(Deserialize)]
+struct Step {
+    /// Lua serializes an empty list as `{}`, so this is a list or an empty object.
+    mods: Option<Value>,
+    error: Option<String>,
+}
+
+fn load() -> Fixture {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/jewelfuncs.json");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    serde_json::from_str(&text).expect("jewelfuncs.json parses")
+}
+
+fn step_mods(v: &Value) -> Vec<Mod> {
+    match v {
+        Value::Object(o) if o.is_empty() => Vec::new(),
+        v => mods_from_json(v.clone()).expect("step mods parse"),
+    }
+}
+
+/// What a case does here, or why it can't run.
+fn run_case(case: &Case, nodes: &[NodeSpec]) -> Result<(Vec<Step>, Option<Value>), String> {
+    let mut stats = ParseStats::default();
+    let Parsed { mods, extra } =
+        parse_line(&case.line, &mut stats).map_err(|u| format!("unported: {u:?}"))?;
+    if extra.is_some() {
+        return Err(format!("leftover text {extra:?}"));
+    }
+    let mods = mods.unwrap_or_default();
+    let [m] = mods.as_slice() else { return Err(format!("expected one mod, got {mods:?}")) };
+    let ModValue::List(list) = &m.value else { return Err(format!("not a list mod: {m:?}")) };
+    let ListValue::JewelFunc(r) = list.as_ref() else {
+        return Err(format!("not a JewelFunc: {m:?}"));
+    };
+    if r.kind != case.kind {
+        return Err(format!("type {} (upstream {})", r.kind, case.kind));
+    }
+    let func: JewelFunc = jewel_func(r).map_err(|u| format!("jewel_func: {u:?}"))?;
+
+    let run = |node: Option<&NodeSpec>, data: &LV| -> Step {
+        let jn = node.map(|n| JewelNode {
+            id: n.id,
+            node_type: &n.node_type,
+            mods: &n.mods,
+            is_tattoo: n.is_tattoo,
+        });
+        let mut out = node.map(|n| n.mods.clone()).unwrap_or_default();
+        match func.run(jn.as_ref(), &mut out, data) {
+            Ok(()) => Step { mods: Some(serde_json::to_value(&out).unwrap()), error: None },
+            Err(e) => Step { mods: None, error: Some(e.0) },
+        }
+    };
+    let source = "Item:1:Jewel";
+    if case.kind == "Other" {
+        let steps = nodes.iter().map(|n| run(Some(n), &JewelFunc::new_data(source))).collect();
+        return Ok((steps, None));
+    }
+    let data = JewelFunc::new_data(source);
+    let mut steps: Vec<Step> = nodes.iter().map(|n| run(Some(n), &data)).collect();
+    steps.push(run(None, &data));
+    let numbers: serde_json::Map<String, Value> = match rt::to_json(&data) {
+        Value::Object(o) => o.into_iter().filter(|(_, v)| v.is_number()).collect(),
+        _ => serde_json::Map::new(),
+    };
+    Ok((steps, Some(Value::Object(numbers))))
+}
+
+/// Numbers compared at 14 significant digits (as everywhere upstream values are compared).
+fn same_numbers(a: &Value, b: &Value) -> bool {
+    let norm = |v: &Value| -> Vec<(String, String)> {
+        let mut out: Vec<_> = v
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(k, v)| (k.clone(), rt::fmt_num(v.as_f64().unwrap_or(f64::NAN))))
+            .collect();
+        out.sort();
+        out
+    };
+    norm(a) == norm(b)
+}
+
+#[test]
+fn jewel_functions_match_upstream() {
+    let fixture = load();
+    assert!(fixture.cases.len() >= 160, "fixture lost cases: {}", fixture.cases.len());
+    let mut failures = Vec::new();
+    for case in &fixture.cases {
+        let (steps, data) = match run_case(case, &fixture.nodes) {
+            Ok(r) => r,
+            Err(e) => {
+                failures.push(format!("{:?}: {e}", case.line));
+                continue;
+            }
+        };
+        assert_eq!(steps.len(), case.steps.len(), "{:?}: step count", case.line);
+        for (i, (ours, theirs)) in steps.iter().zip(&case.steps).enumerate() {
+            let ok = match (&ours.mods, &theirs.mods, &ours.error, &theirs.error) {
+                (Some(a), Some(b), _, _) => same_mods(&Some(step_mods(a)), &Some(step_mods(b))),
+                (None, None, Some(_), Some(_)) => true,
+                _ => false,
+            };
+            if !ok {
+                failures.push(format!(
+                    "{:?} step {i}:\n    ours     {}\n    upstream {}",
+                    case.line,
+                    ours.mods
+                        .as_ref()
+                        .map_or_else(|| format!("{:?}", ours.error), Value::to_string),
+                    theirs
+                        .mods
+                        .as_ref()
+                        .map_or_else(|| format!("{:?}", theirs.error), Value::to_string),
+                ));
+                break;
+            }
+        }
+        if let (Some(ours), Some(theirs)) = (&data, &case.data) {
+            if !same_numbers(ours, theirs) {
+                failures.push(format!("{:?}: data {ours} (upstream {theirs})", case.line));
+            }
+        }
+    }
+    for f in failures.iter().take(20) {
+        eprintln!("{f}");
+    }
+    assert!(failures.is_empty(), "{}/{} jewel lines differ", failures.len(), fixture.cases.len());
+}

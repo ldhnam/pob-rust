@@ -124,7 +124,9 @@ fn main() -> Result<()> {
 
 /// Loads `Modules/ModParser.lua` again with its lookup tables exposed (they're locals), and
 /// returns them split into data and function entries, plus the array tables.
-fn modparser_tables(vm: &UpstreamVm) -> Result<(Json, Json)> {
+/// Loads `Modules/ModParser.lua` again with its lookup tables exposed in the global
+/// `__pobexport_modparser` (they're locals): a one-line patch before the final `return`.
+pub fn load_exposed_modparser(vm: &UpstreamVm) -> Result<()> {
     let path =
         pob_upstream::workspace_root().join("upstream/PathOfBuilding/src/Modules/ModParser.lua");
     let src =
@@ -144,6 +146,11 @@ fn modparser_tables(vm: &UpstreamVm) -> Result<(Json, Json)> {
         .set_name("@Modules/ModParser.lua")
         .exec()
         .context("loading the patched ModParser.lua")?;
+    Ok(())
+}
+
+fn modparser_tables(vm: &UpstreamVm) -> Result<(Json, Json)> {
+    load_exposed_modparser(vm)?;
     // Two cluster jewel skills share an enchant line (quirk Q15), so which one upstream's
     // `clusterJewelSkills` keeps depends on `pairs` order and changes between runs. Rebuild those
     // entries deterministically: sorted order, a current skill over a legacy (`old_do_not_use`) one.

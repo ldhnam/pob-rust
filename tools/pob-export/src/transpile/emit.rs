@@ -42,6 +42,7 @@ pub const MODULE_TABLES: &[&str] = &[
 
 /// Functions the runtime provides by name (as upvalues or globals).
 pub const BUILTINS: &[&str] = &[
+    "new",
     "mod",
     "flag",
     "tonumber",
@@ -81,6 +82,7 @@ pub fn generate(
 ) -> Result<String, String> {
     let mut g = Gen {
         scopes: vec![HashMap::new()],
+        fn_base: 0,
         counter: 0,
         upvalues,
         constants,
@@ -100,6 +102,9 @@ pub fn generate(
 
 struct Gen<'a> {
     scopes: Vec<HashMap<String, String>>,
+    /// Index into `scopes` where the current (innermost) function's scopes start; locals below it
+    /// are captured copies (read-only).
+    fn_base: usize,
     counter: usize,
     upvalues: &'a HashMap<String, Upvalue>,
     constants: &'a Constants,
@@ -132,6 +137,49 @@ impl Gen<'_> {
 
     fn local(&self, name: &str) -> Option<&String> {
         self.scopes.iter().rev().find_map(|s| s.get(name))
+    }
+
+    /// Whether `name` is a local of the current function (assignable), not a captured copy.
+    fn own_local(&self, name: &str) -> bool {
+        self.scopes[self.fn_base..].iter().any(|s| s.contains_key(name))
+    }
+
+    /// A nested function as a Rust closure over copies of the visible locals and `up`.
+    fn closure(&mut self, f: &Function) -> Result<String, String> {
+        let visible: Vec<String> = {
+            // Inner scopes shadow outer ones; sorted so codegen output is stable.
+            let mut seen = std::collections::HashSet::new();
+            let mut ids = Vec::new();
+            for scope in self.scopes.iter().rev() {
+                for (name, id) in scope {
+                    if seen.insert(name.clone()) {
+                        ids.push(id.clone());
+                    }
+                }
+            }
+            ids.sort();
+            ids
+        };
+        let saved_base = self.fn_base;
+        let saved_np = self.nparams;
+        self.scopes.push(HashMap::new());
+        self.fn_base = self.scopes.len() - 1;
+        self.nparams = f.params.len();
+        let mut body = String::new();
+        for (i, p) in f.params.iter().enumerate() {
+            let id = self.declare(p);
+            body.push_str(&format!("let mut {id} = rt::arg(args, {i});\n"));
+        }
+        let inner = self.block(&f.body);
+        self.scopes.pop();
+        self.fn_base = saved_base;
+        self.nparams = saved_np;
+        body.push_str(&inner?);
+        let captures: String =
+            visible.iter().map(|id| format!("let {id} = {id}.clone(); ")).collect();
+        Ok(format!(
+            "{{ {captures}let up: Vec<LV> = up.to_vec(); rt::closure_from(move |args: &[LV]| -> RtResult<Vec<LV>> {{ let up: &[LV] = &up; let _ = up; {body} Ok(Vec::new()) }}) }}"
+        ))
     }
 
     fn block(&mut self, stats: &[Stat]) -> Result<String, String> {
@@ -168,10 +216,14 @@ impl Gen<'_> {
                 let mut out = format!("let {t} = rt::adjust({vals}, {});\n", targets.len());
                 for (i, target) in targets.iter().enumerate() {
                     match target {
-                        Expr::Name(n) => match self.local(n) {
-                            Some(id) => out.push_str(&format!("{id} = {t}[{i}].clone();\n")),
-                            None => return Err(format!("assignment to non-local `{n}`")),
-                        },
+                        Expr::Name(n) if self.own_local(n) => {
+                            let id = self.local(n).expect("own local").clone();
+                            out.push_str(&format!("{id} = {t}[{i}].clone();\n"));
+                        }
+                        Expr::Name(n) if self.local(n).is_some() => {
+                            return Err(format!("assignment to captured upvalue `{n}`"));
+                        }
+                        Expr::Name(n) => return Err(format!("assignment to non-local `{n}`")),
                         Expr::Index(obj, key) => {
                             let o = self.expr(obj)?;
                             let k = self.expr(key)?;
@@ -283,7 +335,14 @@ impl Gen<'_> {
             Stat::Do(body) => format!("{{\n{}}}\n", self.block(body)?),
             Stat::Return(exprs) => format!("return Ok({});\n", self.expr_list(exprs)?),
             Stat::Break => "break;\n".into(),
-            Stat::FunctionDecl => return Err("a nested function declaration".into()),
+            Stat::LocalFunction(name, f) => {
+                // The closure captures copies taken before the assignment, so recursion isn't
+                // supported (no entry needs it).
+                let id = self.declare(name);
+                let c = self.closure(f)?;
+                format!("let mut {id} = LV::Nil;\n{id} = {c};\n")
+            }
+            Stat::FunctionDecl => return Err("a global function declaration".into()),
         })
     }
 
@@ -317,9 +376,7 @@ impl Gen<'_> {
                 let o = self.expr(obj)?;
                 let rest = self.expr_list(args)?;
                 let t = self.tmp();
-                Ok(format!(
-                    "{{ let mut {t} = vec![{o}]; {t}.extend({rest}); rt::string_method({name:?}, &{t})? }}"
-                ))
+                Ok(format!("{{ let {t} = {o}; rt::method(&{t}, {name:?}, &{rest})? }}"))
             }
             Expr::Vararg => {
                 Ok(format!("args.get({}..).map(|a| a.to_vec()).unwrap_or_default()", self.nparams))
@@ -332,11 +389,18 @@ impl Gen<'_> {
         let name = match callee {
             Expr::Name(n) => {
                 if self.local(n).is_some() {
-                    return Err(format!("call of a local function value `{n}`"));
+                    let f = self.expr(callee)?;
+                    let a = self.expr_list(args)?;
+                    let t = self.tmp();
+                    return Ok(format!("{{ let {t} = {f}; rt::call(&{t}, &{a})? }}"));
                 }
                 match self.upvalues.get(n) {
                     Some(Upvalue::Builtin(b)) => b.clone(),
                     Some(Upvalue::Unsupported(why)) => return Err(why.clone()),
+                    Some(Upvalue::Constant(i)) => {
+                        let a = self.expr_list(args)?;
+                        return Ok(format!("rt::call(&up[{i}], &{a})?"));
+                    }
                     Some(other) => return Err(format!("call of upvalue `{n}` ({other:?})")),
                     None if BUILTINS.contains(&n.as_str()) => n.clone(),
                     None => return Err(format!("call of global `{n}`")),
@@ -350,9 +414,19 @@ impl Gen<'_> {
                 {
                     format!("{l}.{f}")
                 }
-                other => return Err(format!("call of {other:?}")),
+                _ => {
+                    let f = self.expr(callee)?;
+                    let a = self.expr_list(args)?;
+                    let t = self.tmp();
+                    return Ok(format!("{{ let {t} = {f}; rt::call(&{t}, &{a})? }}"));
+                }
             },
-            other => return Err(format!("call of {other:?}")),
+            other => {
+                let f = self.expr(other)?;
+                let a = self.expr_list(args)?;
+                let t = self.tmp();
+                return Ok(format!("{{ let {t} = {f}; rt::call(&{t}, &{a})? }}"));
+            }
         };
         let a = self.expr_list(args)?;
         Ok(format!("rt::builtin({name:?}, &{a})?"))
@@ -366,7 +440,7 @@ impl Gen<'_> {
             Expr::Num(n) => lit_num(*n),
             Expr::Str(s) => lit_str(s),
             Expr::Vararg => format!("rt::arg(args, {})", self.nparams),
-            Expr::Function => return Err("a nested function".into()),
+            Expr::Function(f) => self.closure(f)?,
             Expr::Name(n) => {
                 if let Some(id) = self.local(n) {
                     format!("{id}.clone()")

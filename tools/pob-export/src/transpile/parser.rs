@@ -205,11 +205,6 @@ impl<'a> Parser<'a> {
         Ok(Parser { lex, tok, ahead: None })
     }
 
-    /// Byte offset just past the last token read (to find where a function ends).
-    pub fn offset(&self) -> usize {
-        self.lex.pos
-    }
-
     fn bump(&mut self) -> Result<Tok> {
         let next = match self.ahead.take() {
             Some(t) => t,
@@ -315,9 +310,9 @@ impl<'a> Parser<'a> {
             self.bump()?;
             if self.is_kw("function") {
                 self.bump()?;
-                self.name()?;
-                self.function_body()?;
-                return Ok(Stat::FunctionDecl);
+                let name = self.name()?;
+                let f = self.function_body()?;
+                return Ok(Stat::LocalFunction(name, f));
             }
             let mut names = vec![self.name()?];
             while self.is_op(",") {
@@ -533,10 +528,7 @@ impl<'a> Parser<'a> {
                 Expr::Vararg
             }
             Tok::Op("{") => self.table()?,
-            Tok::Kw("function") => {
-                self.function_expr()?;
-                Expr::Function
-            }
+            Tok::Kw("function") => Expr::Function(Box::new(self.function_expr()?)),
             _ => return self.suffixed(),
         };
         Ok(e)
