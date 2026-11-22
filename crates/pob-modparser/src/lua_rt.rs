@@ -32,6 +32,8 @@ pub enum LV {
     Num(f64),
     Str(Rc<str>),
     Table(Tab),
+    /// A library function used as a value (e.g. `string.upper` passed to `gsub`).
+    Fn(&'static str),
 }
 
 pub type Tab = Rc<RefCell<LTable>>;
@@ -313,6 +315,7 @@ pub fn eq(a: &LV, b: &LV) -> bool {
         (LV::Num(x), LV::Num(y)) => x == y,
         (LV::Str(x), LV::Str(y)) => x == y,
         (LV::Table(x), LV::Table(y)) => Rc::ptr_eq(x, y),
+        (LV::Fn(x), LV::Fn(y)) => x == y,
         _ => false,
     }
 }
@@ -384,7 +387,7 @@ pub fn pairs(v: &LV) -> RtResult<Vec<(LV, LV)>> {
 /// (positional keys as "1", "2", ...).
 pub fn to_json(v: &LV) -> Value {
     match v {
-        LV::Nil => Value::Null,
+        LV::Nil | LV::Fn(_) => Value::Null,
         LV::Bool(b) => Value::Bool(*b),
         LV::Num(n) if n.is_infinite() => {
             Value::String(if *n > 0.0 { "inf" } else { "-inf" }.into())
@@ -619,6 +622,18 @@ pub fn string_method(name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
                     };
                     pob_lua_pattern::gsub(&subject, &pat, Replacement::Table(&lookup), max_n)
                 }
+                LV::Fn(name) => {
+                    let mut call = |caps: &[Capture<'_>]| -> Option<Vec<u8>> {
+                        let args = caps_to_lv(caps);
+                        builtin(name, &args)
+                            .ok()
+                            .map(first)
+                            .filter(truthy)
+                            .and_then(|v| tostr(&v))
+                            .map(String::into_bytes)
+                    };
+                    pob_lua_pattern::gsub(&subject, &pat, Replacement::Fn(&mut call), max_n)
+                }
                 other => return err(format!("gsub replacement {other:?} is not supported")),
             };
             match result {
@@ -681,6 +696,7 @@ pub fn builtin(name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
             LV::Num(_) => "number",
             LV::Str(_) => "string",
             LV::Table(_) => "table",
+            LV::Fn(_) => "function",
         })]),
         "unpack" | "table.unpack" => match arg(args, 0) {
             LV::Table(t) => Ok(t.borrow().arr.clone()),
@@ -808,6 +824,23 @@ pub fn builtin(name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
         }
         _ => err(format!("function {name} is not supported")),
     }
+}
+
+/// A library function as a value (`string.upper`).
+pub fn func(name: &'static str) -> LV {
+    LV::Fn(name)
+}
+
+/// `for a, b in s:gmatch(pattern)`: the values of each match.
+pub fn gmatch(subject: &LV, pattern: &LV) -> RtResult<Vec<Vec<LV>>> {
+    let s = bytes_of(subject)?;
+    let p = bytes_of(pattern)?;
+    let mut out = Vec::new();
+    for m in pob_lua_pattern::gmatch(&s, &p) {
+        let m = m.map_err(|e| RtError(e.to_string()))?;
+        out.push(caps_to_lv(&m.values(&s)));
+    }
+    Ok(out)
 }
 
 /// Module-level tables entries reference (`gemIdLookup`, `conquerorList`, `dmgTypes`, ...).

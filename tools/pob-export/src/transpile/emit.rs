@@ -21,6 +21,9 @@ pub enum Upvalue {
 /// Global constant tables folded at transpile time (`ModFlag.Attack` -> a number).
 pub type Constants = HashMap<String, BTreeMap<String, f64>>;
 
+/// Plain-data `data.<name>` values (as JSON) that entries read, embedded as constants.
+pub type DataValues = HashMap<String, String>;
+
 /// Module-level tables the runtime provides by name.
 pub const MODULE_TABLES: &[&str] = &[
     "gemIdLookup",
@@ -74,12 +77,14 @@ pub fn generate(
     f: &Function,
     upvalues: &HashMap<String, Upvalue>,
     constants: &Constants,
+    data_values: &DataValues,
 ) -> Result<String, String> {
     let mut g = Gen {
         scopes: vec![HashMap::new()],
         counter: 0,
         upvalues,
         constants,
+        data_values,
         nparams: f.params.len(),
     };
     let mut out = format!("pub fn {fn_name}(up: &[LV], args: &[LV]) -> RtResult<Vec<LV>> {{\n");
@@ -98,6 +103,7 @@ struct Gen<'a> {
     counter: usize,
     upvalues: &'a HashMap<String, Upvalue>,
     constants: &'a Constants,
+    data_values: &'a DataValues,
     nparams: usize,
 }
 
@@ -211,6 +217,23 @@ impl Gen<'_> {
                      while ({tst} > 0.0 && {ti} <= {te}) || ({tst} <= 0.0 && {ti} >= {te}) {{\n\
                      let mut {id} = rt::num({ti});\n{b}{ti} += {tst};\n}} }}\n"
                 )
+            }
+            Stat::GenFor(names, exprs, body) if matches!(&exprs[..], [Expr::Method(_, m, a)] if m == "gmatch" && a.len() == 1) =>
+            {
+                let [Expr::Method(obj, _, args)] = &exprs[..] else { unreachable!() };
+                let (o, p) = (self.expr(obj)?, self.expr(&args[0])?);
+                let tv = self.tmp();
+                self.scopes.push(HashMap::new());
+                let mut binds = String::new();
+                for (i, n) in names.iter().enumerate() {
+                    let id = self.declare(n);
+                    binds.push_str(&format!(
+                        "let mut {id} = {tv}.get({i}).cloned().unwrap_or(LV::Nil);\n"
+                    ));
+                }
+                let b = self.block(body)?;
+                self.scopes.pop();
+                format!("for {tv} in rt::gmatch(&{o}, &{p})? {{\n{binds}{b}}}\n")
             }
             Stat::GenFor(names, exprs, body) => {
                 let iter = match &exprs[..] {
@@ -366,6 +389,25 @@ impl Gen<'_> {
                     && let Some(table) = self.constants.get(g)
                 {
                     return Ok(table.get(k).map_or("LV::Nil".into(), |v| lit_num(*v)));
+                }
+                // `data.<name>` holding plain data: embedded as a constant.
+                if let (Expr::Name(g), Expr::Str(k)) = (&**obj, &**key)
+                    && g == "data"
+                    && self.local(g).is_none()
+                    && !self.upvalues.contains_key(g)
+                {
+                    return match self.data_values.get(k) {
+                        Some(json) => Ok(format!("rt::constant({json:?})")),
+                        None => Err(format!("`data.{k}` isn't plain data")),
+                    };
+                }
+                // A library function used as a value (`string.upper`).
+                if let (Expr::Name(l), Expr::Str(f)) = (&**obj, &**key)
+                    && LIBS.contains(&l.as_str())
+                    && self.local(l).is_none()
+                    && !self.upvalues.contains_key(l)
+                {
+                    return Ok(format!("rt::func({:?})", format!("{l}.{f}")));
                 }
                 let o = self.expr(obj)?;
                 let k = self.expr(key)?;

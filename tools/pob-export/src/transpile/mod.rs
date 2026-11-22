@@ -18,7 +18,7 @@ use mlua::Table;
 use pob_lua_host::{UpstreamVm, json};
 use serde_json::Value as Json;
 
-use emit::{BUILTINS, Constants, MODULE_TABLES, Upvalue};
+use emit::{BUILTINS, Constants, DataValues, MODULE_TABLES, Upvalue};
 
 /// Where generated functions go, relative to the workspace root.
 pub const FUNCTIONS_PATH: &str = "crates/pob-modparser/src/generated/functions.rs";
@@ -151,6 +151,58 @@ fn parse_at(
     Err(format!("couldn't parse the source: {last_err}"))
 }
 
+/// `data.<name>` values ModParser reads that are plain data (no functions), as JSON.
+fn data_values(vm: &UpstreamVm, src: &str) -> Result<DataValues> {
+    let mut names: Vec<&str> = src
+        .match_indices("data.")
+        .filter(|(i, _)| {
+            !src[..*i].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.')
+        })
+        .filter_map(|(i, _)| {
+            let rest = &src[i + 5..];
+            let end =
+                rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(rest.len());
+            (end > 0).then(|| &rest[..end])
+        })
+        .collect();
+    names.sort();
+    names.dedup();
+    let mut out = DataValues::new();
+    for name in names {
+        let value: mlua::Value = vm.eval(
+            "data value",
+            &format!(
+                r#"local function hasFunction(v, depth)
+                    if type(v) == "function" then return true end
+                    if type(v) == "table" and depth < 20 then
+                        for _, x in pairs(v) do if hasFunction(x, depth + 1) then return true end end
+                    end
+                    return false
+                end
+                local v = data[{name:?}]
+                if v == nil or hasFunction(v, 0) then return nil end
+                return v"#
+            ),
+        )?;
+        let json = match value {
+            mlua::Value::Table(t) => json::table_to_json(&t)?,
+            mlua::Value::String(s) => Json::String(s.to_str()?.to_string()),
+            mlua::Value::Number(n) => {
+                serde_json::Number::from_f64(n).map_or(Json::Null, Json::Number)
+            }
+            mlua::Value::Integer(i) => Json::from(i),
+            mlua::Value::Boolean(b) => Json::Bool(b),
+            _ => continue,
+        };
+        let text = serde_json::to_string(&json)?;
+        // Keep small tables only (lists and lookups), not whole datasets.
+        if text.len() <= 4096 {
+            out.insert(name.to_string(), text);
+        }
+    }
+    Ok(out)
+}
+
 /// Global constant tables to fold (`ModFlag.Attack` etc.).
 fn constants(vm: &UpstreamVm) -> Result<Constants> {
     let mut out = Constants::new();
@@ -175,6 +227,7 @@ pub fn render(
 ) -> Result<(String, String)> {
     let metas = collect(vm)?;
     let consts = constants(vm)?;
+    let data_values = data_values(vm, modparser_src)?;
     let lines: Vec<&str> = modparser_src.lines().collect();
 
     // One generated function per (source span, parameter count, upvalue shape).
@@ -203,8 +256,22 @@ pub fn render(
             upvalues.insert(name.clone(), up);
         }
         let fn_name = format!("f{}_{}", m.first, fn_for.len());
-        let result = parse_at(&lines, m.first, m.last, m.nparams)
-            .and_then(|f| emit::generate(&fn_name, &f, &upvalues, &consts));
+        // An entry whose value is a helper itself (`["..."] = timelessJewel,`): LuaJIT reports the
+        // helper's own `local function name(...)` definition. Call the helper with the entry's
+        // arguments.
+        let direct = lines.get(m.first - 1).and_then(|l| {
+            let l = l.trim_start();
+            let name = l.strip_prefix("local function ").or_else(|| l.strip_prefix("function "))?;
+            let name = name.split('(').next()?.trim();
+            BUILTINS.contains(&name).then(|| name.to_string())
+        });
+        let result = match direct {
+            Some(helper) => Ok(format!(
+                "pub fn {fn_name}(up: &[LV], args: &[LV]) -> RtResult<Vec<LV>> {{\n    let _ = up;\n    rt::builtin({helper:?}, args)\n}}\n"
+            )),
+            None => parse_at(&lines, m.first, m.last, m.nparams)
+                .and_then(|f| emit::generate(&fn_name, &f, &upvalues, &consts, &data_values)),
+        };
         let result = match result {
             Ok(body) => {
                 code.push_str(&body);
