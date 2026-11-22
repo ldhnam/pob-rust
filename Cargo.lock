@@ -2906,6 +2906,7 @@ name = "pob-modparser"
 version = "0.1.0"
 dependencies = [
  "pob-data",
+ "pob-lua-pattern",
  "serde",
  "serde_json",
 ]

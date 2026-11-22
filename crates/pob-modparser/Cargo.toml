@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 
 [dev-dependencies]
+pob-lua-pattern = { workspace = true }
 pob-data = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

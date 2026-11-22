@@ -103,9 +103,93 @@ fn main() -> Result<()> {
             )?;
             let path = codegen::write_or_check(codegen::PRECISION_PATH, &precision, check)?;
             eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
+            let (tables, arrays) = modparser_tables(&vm)?;
+            let modparser = codegen::render_modparser(&tables, &arrays, &pin.tag, &pin.commit)?;
+            let path = codegen::write_or_check(codegen::MODPARSER_PATH, &modparser, check)?;
+            eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
         }
     }
     Ok(())
+}
+
+/// Loads `Modules/ModParser.lua` again with its lookup tables exposed (they're locals), and
+/// returns them split into data and function entries, plus the array tables.
+fn modparser_tables(vm: &UpstreamVm) -> Result<(Json, Json)> {
+    let path =
+        pob_upstream::workspace_root().join("upstream/PathOfBuilding/src/Modules/ModParser.lua");
+    let src =
+        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    let marker = "\nreturn {\n\tparseMod";
+    let at = src.rfind(marker).context("ModParser.lua: final `return { parseMod` not found")?;
+    let mut expose = String::from("\n__pobexport_modparser = {");
+    for name in codegen::MODPARSER_TABLES.iter().chain(codegen::MODPARSER_ARRAYS) {
+        expose.push_str(&format!(" {name} = {name},"));
+    }
+    expose.push_str(" }");
+    let patched = format!("{}{}{}", &src[..at], expose, &src[at..]);
+    vm.lua()
+        .load(patched)
+        .set_name("@Modules/ModParser.lua")
+        .exec()
+        .context("loading the patched ModParser.lua")?;
+    // Two cluster jewel skills share an enchant line (quirk Q15), so which one upstream's
+    // `clusterJewelSkills` keeps depends on `pairs` order and changes between runs. Rebuild those
+    // entries deterministically: sorted order, a current skill over a legacy (`old_do_not_use`) one.
+    vm.exec(
+        "deterministic clusterJewelSkills",
+        r#"local function sortedKeys(t)
+            local keys = {}
+            for k in pairs(t) do keys[#keys + 1] = k end
+            table.sort(keys)
+            return keys
+        end
+        local chosen = {}
+        for _, baseName in ipairs(sortedKeys(data.clusterJewels.jewels)) do
+            local jewel = data.clusterJewels.jewels[baseName]
+            for _, skillId in ipairs(sortedKeys(jewel.skills)) do
+                local skill = jewel.skills[skillId]
+                local key = table.concat(skill.enchant, " "):lower()
+                local legacy = skill.tag and skill.tag:find("^old_do_not_use") ~= nil
+                local prev = chosen[key]
+                if not prev or (prev.legacy and not legacy) then
+                    chosen[key] = { id = skillId, legacy = legacy }
+                end
+            end
+        end
+        for key, c in pairs(chosen) do
+            __pobexport_modparser.clusterJewelSkills[key] =
+                { modLib.createMod("JewelData", "LIST", { key = "clusterJewelSkill", value = c.id }) }
+        end"#,
+    )?;
+    let tables: Table = vm.eval(
+        "split ModParser tables",
+        r#"local function hasFunction(v, depth)
+            if type(v) == "function" then return true end
+            if type(v) == "table" and depth < 20 then
+                for _, x in pairs(v) do
+                    if hasFunction(x, depth + 1) then return true end
+                end
+            end
+            return false
+        end
+        local out = {}
+        for name, t in pairs(__pobexport_modparser) do
+            local data, functions, count = {}, {}, 0
+            for k, v in pairs(t) do
+                count = count + 1
+                if hasFunction(v, 0) then functions[#functions + 1] = k else data[k] = v end
+            end
+            out[name] = { data = data, functions = functions, count = count }
+        end
+        return out"#,
+    )?;
+    let arrays: Table = vm.eval("ModParser arrays", "return __pobexport_modparser")?;
+    let mut array_json = Map::new();
+    for name in codegen::MODPARSER_ARRAYS {
+        let t: Table = arrays.get(*name).with_context(|| format!("ModParser `{name}`"))?;
+        array_json.insert((*name).to_string(), json::table_to_json(&t)?);
+    }
+    Ok((json::table_to_json(&tables)?, Json::Object(array_json)))
 }
 
 /// Reads the global enum tables from a booted upstream VM.
