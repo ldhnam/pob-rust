@@ -123,7 +123,9 @@ fn modparser_tables(vm: &UpstreamVm) -> Result<(Json, Json)> {
     let at = src.rfind(marker).context("ModParser.lua: final `return { parseMod` not found")?;
     let mut expose = String::from("\n__pobexport_modparser = {");
     for name in codegen::MODPARSER_TABLES.iter().chain(codegen::MODPARSER_ARRAYS) {
-        expose.push_str(&format!(" {name} = {name},"));
+        if !codegen::MODPARSER_COMPUTED.contains(name) {
+            expose.push_str(&format!(" {name} = {name},"));
+        }
     }
     expose.push_str(" }");
     let patched = format!("{}{}{}", &src[..at], expose, &src[at..]);
@@ -160,6 +162,25 @@ fn modparser_tables(vm: &UpstreamVm) -> Result<(Json, Json)> {
             __pobexport_modparser.clusterJewelSkills[key] =
                 { modLib.createMod("JewelData", "LIST", { key = "clusterJewelSkill", value = c.id }) }
         end"#,
+    )?;
+    // `extraSupport(name, ...)` looks up `data.gemForBaseName[(skill name.." Support"):lower()]` and
+    // that gem's granted effects; precompute it per skill id.
+    vm.exec(
+        "supportGemInfo",
+        r#"local info = {}
+        for _, skillId in pairs(__pobexport_modparser.gemIdLookup) do
+            local skill = data.skills[skillId]
+            local gemId = skill and data.gemForBaseName[(skill.name .. " Support"):lower()]
+            if gemId then
+                local gem = data.gems[gemId]
+                info[skillId] = {
+                    grantedEffectId = gem.grantedEffectId,
+                    secondaryGrantedEffectId = gem.secondaryGrantedEffect and gem.secondaryGrantedEffectId or nil,
+                    secondaryIsSupport = gem.secondaryGrantedEffect and gem.secondaryGrantedEffect.support and true or false,
+                }
+            end
+        end
+        __pobexport_modparser.supportGemInfo = info"#,
     )?;
     let tables: Table = vm.eval(
         "split ModParser tables",

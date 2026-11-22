@@ -7,7 +7,9 @@
 
 #[doc(hidden)]
 pub mod conformance;
+pub mod dsl;
 pub mod generated;
+pub mod helpers;
 mod lua;
 mod parse;
 mod scan;
@@ -31,7 +33,7 @@ mod tests {
                 t.name
             );
         }
-        assert_eq!(tables::ALL.len(), 19);
+        assert_eq!(tables::ALL.len(), 22);
         assert_eq!(tables::FORM_LIST.upstream_count, 85);
         assert_eq!(tables::SPECIAL_MOD_LIST.upstream_count, 3181);
         assert_eq!(tables::JEWEL_FUNC_LIST.data.len(), 0, "jewel funcs are all functions (T3.7)");

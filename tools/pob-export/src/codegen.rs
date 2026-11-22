@@ -84,7 +84,14 @@ pub const MODPARSER_TABLES: &[&str] = &[
     "preSkillNameList",
     "clusterJewelSkills",
     "jewelFuncList",
+    "gemIdLookup",
+    "conquerorList",
+    "supportGemInfo",
 ];
+
+/// Tables in [`MODPARSER_TABLES`] computed by the exporter rather than read from a ModParser
+/// local: `supportGemInfo` precomputes what `extraSupport` looks up in `data.gems`.
+pub const MODPARSER_COMPUTED: &[&str] = &["supportGemInfo"];
 
 /// Array-shaped ModParser tables, exported as JSON arrays.
 pub const MODPARSER_ARRAYS: &[&str] = &["nearbyRewrites", "damageTypeList"];
