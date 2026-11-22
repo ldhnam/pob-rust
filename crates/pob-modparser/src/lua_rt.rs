@@ -1,0 +1,913 @@
+//! A small Lua runtime for ModParser function entries transpiled from upstream
+//! (`generated/functions.rs`, written by `pob-export codegen`). Values follow Lua semantics where
+//! the entries rely on them: truthiness, `and`/`or`, numeric strings in arithmetic, `..` with
+//! LuaJIT's number format, tables with an array part, and the builtins and ModParser helpers the
+//! entries call. Results convert to typed mods through JSON (upstream's shape).
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use pob_lua_pattern::{Capture, Replacement};
+use serde_json::{Map, Value};
+
+use crate::helpers::{self, Level, TriggerOptions};
+use crate::lua::tonumber;
+
+/// A runtime error: upstream would have raised here, so no ModCache line can need this path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RtError(pub String);
+
+pub type RtResult<T> = Result<T, RtError>;
+
+fn err<T>(msg: impl Into<String>) -> RtResult<T> {
+    Err(RtError(msg.into()))
+}
+
+/// A Lua value.
+#[derive(Clone, Debug, Default)]
+pub enum LV {
+    #[default]
+    Nil,
+    Bool(bool),
+    Num(f64),
+    Str(Rc<str>),
+    Table(Tab),
+}
+
+pub type Tab = Rc<RefCell<LTable>>;
+
+/// A hash key.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LKey {
+    Str(Rc<str>),
+    Num(f64),
+    Bool(bool),
+}
+
+/// A Lua table: the array part (`[1]`..`[n]`) and the other keys in insertion order.
+#[derive(Debug, Default)]
+pub struct LTable {
+    pub arr: Vec<LV>,
+    pub hash: Vec<(LKey, LV)>,
+}
+
+impl LTable {
+    fn array_index(k: &LV) -> Option<usize> {
+        match k {
+            LV::Num(n) if n.fract() == 0.0 && *n >= 1.0 && *n < 1e15 => Some(*n as usize),
+            _ => None,
+        }
+    }
+
+    fn key(k: &LV) -> Option<LKey> {
+        match k {
+            LV::Str(s) => Some(LKey::Str(s.clone())),
+            LV::Num(n) => Some(LKey::Num(*n)),
+            LV::Bool(b) => Some(LKey::Bool(*b)),
+            _ => None,
+        }
+    }
+
+    pub fn get(&self, k: &LV) -> LV {
+        if let Some(i) = Self::array_index(k)
+            && i <= self.arr.len()
+        {
+            return self.arr[i - 1].clone();
+        }
+        match Self::key(k) {
+            Some(key) => self
+                .hash
+                .iter()
+                .find(|(hk, _)| *hk == key)
+                .map(|(_, v)| v.clone())
+                .unwrap_or(LV::Nil),
+            None => LV::Nil,
+        }
+    }
+
+    pub fn set(&mut self, k: LV, v: LV) -> RtResult<()> {
+        if let Some(i) = Self::array_index(&k) {
+            if i <= self.arr.len() {
+                self.arr[i - 1] = v;
+                while matches!(self.arr.last(), Some(LV::Nil)) {
+                    self.arr.pop();
+                }
+                return Ok(());
+            }
+            if i == self.arr.len() + 1 && !matches!(v, LV::Nil) {
+                self.arr.push(v);
+                // Move following integer keys from the hash into the array.
+                loop {
+                    let next = LKey::Num((self.arr.len() + 1) as f64);
+                    match self.hash.iter().position(|(hk, _)| *hk == next) {
+                        Some(p) => {
+                            let (_, val) = self.hash.remove(p);
+                            self.arr.push(val);
+                        }
+                        None => break,
+                    }
+                }
+                return Ok(());
+            }
+        }
+        let Some(key) = Self::key(&k) else { return err("table index is nil") };
+        match self.hash.iter().position(|(hk, _)| *hk == key) {
+            Some(p) if matches!(v, LV::Nil) => {
+                self.hash.remove(p);
+            }
+            Some(p) => self.hash[p].1 = v,
+            None if matches!(v, LV::Nil) => {}
+            None => self.hash.push((key, v)),
+        }
+        Ok(())
+    }
+
+    /// `#t` (the array part).
+    pub fn len(&self) -> usize {
+        self.arr.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.arr.is_empty() && self.hash.is_empty()
+    }
+
+    /// `pairs(t)`: the array part, then the other keys.
+    pub fn pairs(&self) -> Vec<(LV, LV)> {
+        let mut out: Vec<(LV, LV)> = self
+            .arr
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| !matches!(v, LV::Nil))
+            .map(|(i, v)| (LV::Num((i + 1) as f64), v.clone()))
+            .collect();
+        out.extend(self.hash.iter().map(|(k, v)| {
+            let k = match k {
+                LKey::Str(s) => LV::Str(s.clone()),
+                LKey::Num(n) => LV::Num(*n),
+                LKey::Bool(b) => LV::Bool(*b),
+            };
+            (k, v.clone())
+        }));
+        out
+    }
+}
+
+// ---- constructors ----
+
+pub fn s(text: &str) -> LV {
+    LV::Str(Rc::from(text))
+}
+
+pub fn num(n: f64) -> LV {
+    LV::Num(n)
+}
+
+pub fn new_table() -> LV {
+    LV::Table(Rc::new(RefCell::new(LTable::default())))
+}
+
+/// One item of a table constructor.
+pub enum Item {
+    /// A positional value.
+    Pos(LV),
+    /// A positional call in last position: all its results.
+    Multi(Vec<LV>),
+    /// `[k] = v` / `name = v`.
+    Keyed(LV, LV),
+}
+
+/// A table constructor `{ ... }`.
+pub fn table(items: Vec<Item>) -> RtResult<LV> {
+    let t = Rc::new(RefCell::new(LTable::default()));
+    let mut n = 0.0;
+    for item in items {
+        match item {
+            Item::Pos(v) => {
+                n += 1.0;
+                t.borrow_mut().set(LV::Num(n), v)?;
+            }
+            Item::Multi(vs) => {
+                for v in vs {
+                    n += 1.0;
+                    t.borrow_mut().set(LV::Num(n), v)?;
+                }
+            }
+            Item::Keyed(k, v) => {
+                if !matches!(v, LV::Nil) {
+                    t.borrow_mut().set(k, v)?;
+                }
+            }
+        }
+    }
+    Ok(LV::Table(t))
+}
+
+// ---- argument helpers ----
+
+/// Argument `i` (0-based), or nil.
+pub fn arg(args: &[LV], i: usize) -> LV {
+    args.get(i).cloned().unwrap_or(LV::Nil)
+}
+
+/// The first value of a call's results (single-value context).
+pub fn first(vs: Vec<LV>) -> LV {
+    vs.into_iter().next().unwrap_or(LV::Nil)
+}
+
+/// Adjusts a list of values to `n` (multiple assignment).
+pub fn adjust(mut vs: Vec<LV>, n: usize) -> Vec<LV> {
+    vs.resize(n, LV::Nil);
+    vs
+}
+
+// ---- semantics ----
+
+pub fn truthy(v: &LV) -> bool {
+    !matches!(v, LV::Nil | LV::Bool(false))
+}
+
+/// LuaJIT's number to string (`%.14g`, integers without a fraction).
+pub fn fmt_num(n: f64) -> String {
+    if n.is_nan() {
+        return "nan".into();
+    }
+    if n.is_infinite() {
+        return if n > 0.0 { "inf".into() } else { "-inf".into() };
+    }
+    if n.fract() == 0.0 && n.abs() < 1e15 {
+        return format!("{}", n as i64);
+    }
+    // %.14g
+    let exp = n.abs().log10().floor() as i32;
+    if !(-5..14).contains(&exp) {
+        let s = format!("{:.13e}", n);
+        let (mant, e) = s.split_once('e').unwrap_or((&s, "0"));
+        let mant = mant.trim_end_matches('0').trim_end_matches('.');
+        let e: i32 = e.parse().unwrap_or(0);
+        return format!("{mant}e{}{:02}", if e < 0 { '-' } else { '+' }, e.abs());
+    }
+    let decimals = (13 - exp).max(0) as usize;
+    let s = format!("{n:.decimals$}");
+    if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s }
+}
+
+fn to_number(v: &LV) -> Option<f64> {
+    match v {
+        LV::Num(n) => Some(*n),
+        LV::Str(s) => tonumber(s),
+        _ => None,
+    }
+}
+
+fn arith(a: &LV, b: &LV, op: &str, f: impl Fn(f64, f64) -> f64) -> RtResult<LV> {
+    match (to_number(a), to_number(b)) {
+        (Some(x), Some(y)) => Ok(LV::Num(f(x, y))),
+        _ => err(format!("attempt to perform arithmetic ({op}) on {a:?} and {b:?}")),
+    }
+}
+
+pub fn add(a: &LV, b: &LV) -> RtResult<LV> {
+    arith(a, b, "+", |x, y| x + y)
+}
+pub fn sub(a: &LV, b: &LV) -> RtResult<LV> {
+    arith(a, b, "-", |x, y| x - y)
+}
+pub fn mul(a: &LV, b: &LV) -> RtResult<LV> {
+    arith(a, b, "*", |x, y| x * y)
+}
+pub fn div(a: &LV, b: &LV) -> RtResult<LV> {
+    arith(a, b, "/", |x, y| x / y)
+}
+pub fn modulo(a: &LV, b: &LV) -> RtResult<LV> {
+    arith(a, b, "%", |x, y| x - (x / y).floor() * y)
+}
+pub fn pow(a: &LV, b: &LV) -> RtResult<LV> {
+    arith(a, b, "^", f64::powf)
+}
+pub fn neg(a: &LV) -> RtResult<LV> {
+    match to_number(a) {
+        Some(x) => Ok(LV::Num(-x)),
+        None => err(format!("attempt to negate {a:?}")),
+    }
+}
+
+pub fn tostr(v: &LV) -> Option<String> {
+    match v {
+        LV::Str(s) => Some(s.to_string()),
+        LV::Num(n) => Some(fmt_num(*n)),
+        _ => None,
+    }
+}
+
+pub fn concat(a: &LV, b: &LV) -> RtResult<LV> {
+    match (tostr(a), tostr(b)) {
+        (Some(x), Some(y)) => Ok(s(&(x + &y))),
+        _ => err(format!("attempt to concatenate {a:?} and {b:?}")),
+    }
+}
+
+pub fn eq(a: &LV, b: &LV) -> bool {
+    match (a, b) {
+        (LV::Nil, LV::Nil) => true,
+        (LV::Bool(x), LV::Bool(y)) => x == y,
+        (LV::Num(x), LV::Num(y)) => x == y,
+        (LV::Str(x), LV::Str(y)) => x == y,
+        (LV::Table(x), LV::Table(y)) => Rc::ptr_eq(x, y),
+        _ => false,
+    }
+}
+
+pub fn lt(a: &LV, b: &LV) -> RtResult<bool> {
+    match (a, b) {
+        (LV::Num(x), LV::Num(y)) => Ok(x < y),
+        (LV::Str(x), LV::Str(y)) => Ok(x.as_bytes() < y.as_bytes()),
+        _ => err(format!("attempt to compare {a:?} with {b:?}")),
+    }
+}
+
+pub fn le(a: &LV, b: &LV) -> RtResult<bool> {
+    match (a, b) {
+        (LV::Num(x), LV::Num(y)) => Ok(x <= y),
+        (LV::Str(x), LV::Str(y)) => Ok(x.as_bytes() <= y.as_bytes()),
+        _ => err(format!("attempt to compare {a:?} with {b:?}")),
+    }
+}
+
+pub fn len(v: &LV) -> RtResult<LV> {
+    match v {
+        LV::Str(s) => Ok(LV::Num(s.len() as f64)),
+        LV::Table(t) => Ok(LV::Num(t.borrow().len() as f64)),
+        _ => err(format!("attempt to get length of {v:?}")),
+    }
+}
+
+pub fn index(obj: &LV, key: &LV) -> RtResult<LV> {
+    match obj {
+        LV::Table(t) => Ok(t.borrow().get(key)),
+        _ => err(format!("attempt to index {obj:?} with {key:?}")),
+    }
+}
+
+pub fn setindex(obj: &LV, key: LV, v: LV) -> RtResult<()> {
+    match obj {
+        LV::Table(t) => t.borrow_mut().set(key, v),
+        _ => err(format!("attempt to index {obj:?}")),
+    }
+}
+
+/// `ipairs(t)`: (index, value) up to the first nil.
+pub fn ipairs(v: &LV) -> RtResult<Vec<(LV, LV)>> {
+    match v {
+        LV::Table(t) => Ok(t
+            .borrow()
+            .arr
+            .iter()
+            .take_while(|x| !matches!(x, LV::Nil))
+            .enumerate()
+            .map(|(i, x)| (LV::Num((i + 1) as f64), x.clone()))
+            .collect()),
+        _ => err(format!("bad argument to ipairs: {v:?}")),
+    }
+}
+
+/// `pairs(t)`.
+pub fn pairs(v: &LV) -> RtResult<Vec<(LV, LV)>> {
+    match v {
+        LV::Table(t) => Ok(t.borrow().pairs()),
+        _ => err(format!("bad argument to pairs: {v:?}")),
+    }
+}
+
+// ---- JSON bridges ----
+
+/// A Lua value as JSON in the exporter's shape: pure arrays as arrays, other tables as objects
+/// (positional keys as "1", "2", ...).
+pub fn to_json(v: &LV) -> Value {
+    match v {
+        LV::Nil => Value::Null,
+        LV::Bool(b) => Value::Bool(*b),
+        LV::Num(n) if n.is_infinite() => {
+            Value::String(if *n > 0.0 { "inf" } else { "-inf" }.into())
+        }
+        // Integral values as integers, like the exporter (flags must deserialize as u64).
+        LV::Num(n) if n.fract() == 0.0 && n.abs() < 9.007_199_254_740_992e15 => {
+            Value::from(*n as i64)
+        }
+        LV::Num(n) => serde_json::Number::from_f64(*n).map_or(Value::Null, Value::Number),
+        LV::Str(s) => Value::String(s.to_string()),
+        LV::Table(t) => {
+            let t = t.borrow();
+            if t.hash.is_empty() {
+                Value::Array(t.arr.iter().map(to_json).collect())
+            } else {
+                let mut m = Map::new();
+                for (k, v) in t.pairs() {
+                    let key = match &k {
+                        LV::Str(s) => s.to_string(),
+                        LV::Num(n) => fmt_num(*n),
+                        LV::Bool(b) => b.to_string(),
+                        _ => continue,
+                    };
+                    m.insert(key, to_json(&v));
+                }
+                Value::Object(m)
+            }
+        }
+    }
+}
+
+/// JSON (exporter shape) as a Lua value; numeric object keys become integer keys.
+pub fn from_json(v: &Value) -> LV {
+    match v {
+        Value::Null => LV::Nil,
+        Value::Bool(b) => LV::Bool(*b),
+        Value::Number(n) => LV::Num(n.as_f64().unwrap_or(0.0)),
+        Value::String(x) => s(x),
+        Value::Array(a) => {
+            let t = LTable { arr: a.iter().map(from_json).collect(), hash: Vec::new() };
+            LV::Table(Rc::new(RefCell::new(t)))
+        }
+        Value::Object(o) => {
+            let t = Rc::new(RefCell::new(LTable::default()));
+            let mut numeric: Vec<(f64, &Value)> =
+                o.iter().filter_map(|(k, x)| Some((k.parse::<f64>().ok()?, x))).collect();
+            numeric.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for (k, x) in numeric {
+                let _ = t.borrow_mut().set(LV::Num(k), from_json(x));
+            }
+            for (k, x) in o.iter().filter(|(k, _)| k.parse::<f64>().is_err()) {
+                // Mods serialized by pob-mods keep their tags under "tags": back to positions.
+                if k == "tags" && o.contains_key("name") && o.contains_key("type") {
+                    if let Value::Array(tags) = x {
+                        for (i, tag) in tags.iter().enumerate() {
+                            let _ = t.borrow_mut().set(LV::Num((i + 1) as f64), from_json(tag));
+                        }
+                    }
+                    continue;
+                }
+                let _ = t.borrow_mut().set(s(k), from_json(x));
+            }
+            LV::Table(t)
+        }
+    }
+}
+
+fn mods_to_lv(mods: Vec<pob_mods::Mod>) -> LV {
+    from_json(&serde_json::to_value(mods).expect("mods serialize"))
+}
+
+fn opt_mods(mods: Option<Vec<pob_mods::Mod>>) -> Vec<LV> {
+    vec![mods.map_or(LV::Nil, mods_to_lv)]
+}
+
+fn tags_from(args: &[LV]) -> Vec<pob_mods::Tag> {
+    args.iter()
+        .take_while(|a| matches!(a, LV::Table(_)))
+        .filter_map(|a| serde_json::from_value(to_json(a)).ok())
+        .collect()
+}
+
+fn str_arg(args: &[LV], i: usize) -> Option<String> {
+    tostr(&arg(args, i))
+}
+
+fn level(v: &LV) -> Level<'static> {
+    match v {
+        LV::Num(n) => Level::Num(*n),
+        LV::Str(x) => tonumber(x).map_or(Level::None, Level::Num),
+        _ => Level::None,
+    }
+}
+
+// ---- builtins ----
+
+/// `mod(name, type, value, ...)` (upstream `modLib.createMod`), as a Lua table.
+pub fn make_mod(args: &[LV]) -> RtResult<LV> {
+    let t = Rc::new(RefCell::new(LTable::default()));
+    {
+        let mut m = t.borrow_mut();
+        m.set(s("name"), arg(args, 0))?;
+        m.set(s("type"), arg(args, 1))?;
+        m.set(s("value"), arg(args, 2))?;
+        let rest = &args[args.len().min(3)..];
+        let (mut flags, mut kw, mut tag_start) = (LV::Num(0.0), LV::Num(0.0), 0);
+        let mut source = LV::Nil;
+        if let Some(LV::Str(x)) = rest.first() {
+            source = LV::Str(x.clone());
+            tag_start = 1;
+        }
+        if let Some(LV::Num(f)) = rest.get(1) {
+            flags = LV::Num(*f);
+            tag_start = 2;
+        }
+        if let Some(LV::Num(k)) = rest.get(2) {
+            kw = LV::Num(*k);
+            tag_start = 3;
+        }
+        m.set(s("flags"), flags)?;
+        m.set(s("keywordFlags"), kw)?;
+        m.set(s("source"), source)?;
+        // Positional tags (a nil leaves a hole, as in Lua).
+        for (i, tag) in rest.iter().skip(tag_start).enumerate() {
+            m.set(LV::Num((i + 1) as f64), tag.clone())?;
+        }
+    }
+    Ok(LV::Table(t))
+}
+
+/// Deep copy (`copyTable`).
+pub fn copy_table(v: &LV) -> LV {
+    match v {
+        LV::Table(t) => {
+            let t = t.borrow();
+            let copy = LTable {
+                arr: t.arr.iter().map(copy_table).collect(),
+                hash: t.hash.iter().map(|(k, x)| (k.clone(), copy_table(x))).collect(),
+            };
+            LV::Table(Rc::new(RefCell::new(copy)))
+        }
+        other => other.clone(),
+    }
+}
+
+fn bytes_of(v: &LV) -> RtResult<Vec<u8>> {
+    tostr(v).map(String::into_bytes).ok_or_else(|| RtError(format!("bad string argument {v:?}")))
+}
+
+fn caps_to_lv(caps: &[Capture<'_>]) -> Vec<LV> {
+    caps.iter()
+        .map(|c| match c {
+            Capture::Str(b) => s(&String::from_utf8_lossy(b)),
+            Capture::Position(p) => LV::Num(*p as f64),
+        })
+        .collect()
+}
+
+fn int_arg(v: &LV, default: i64) -> i64 {
+    match v {
+        LV::Num(n) => *n as i64,
+        LV::Str(x) => tonumber(x).map_or(default, |n| n as i64),
+        _ => default,
+    }
+}
+
+/// `s:method(...)` / `string.method(s, ...)`.
+pub fn string_method(name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
+    let subject = bytes_of(&arg(args, 0))?;
+    let text = || String::from_utf8_lossy(&subject).into_owned();
+    match name {
+        "lower" => Ok(vec![s(&String::from_utf8_lossy(&subject.to_ascii_lowercase()))]),
+        "upper" => Ok(vec![s(&String::from_utf8_lossy(&subject.to_ascii_uppercase()))]),
+        "len" => Ok(vec![LV::Num(subject.len() as f64)]),
+        "rep" => Ok(vec![s(&text().repeat(int_arg(&arg(args, 1), 0).max(0) as usize))]),
+        "sub" => {
+            let n = subject.len() as i64;
+            let mut i = int_arg(&arg(args, 1), 1);
+            let mut j = int_arg(&arg(args, 2), -1);
+            if i < 0 {
+                i = (n + i + 1).max(1);
+            } else if i == 0 {
+                i = 1;
+            }
+            if j < 0 {
+                j = n + j + 1;
+            } else if j > n {
+                j = n;
+            }
+            let out =
+                if i > j { Vec::new() } else { subject[(i - 1) as usize..j as usize].to_vec() };
+            Ok(vec![s(&String::from_utf8_lossy(&out))])
+        }
+        "match" => {
+            let pat = bytes_of(&arg(args, 1))?;
+            let init = int_arg(&arg(args, 2), 1);
+            match pob_lua_pattern::match_(&subject, &pat, init) {
+                Ok(Some(c)) => Ok(caps_to_lv(&c)),
+                Ok(None) => Ok(vec![LV::Nil]),
+                Err(e) => err(e.to_string()),
+            }
+        }
+        "find" => {
+            let pat = bytes_of(&arg(args, 1))?;
+            let init = int_arg(&arg(args, 2), 1);
+            let plain = truthy(&arg(args, 3));
+            match pob_lua_pattern::find(&subject, &pat, init, plain) {
+                Ok(Some(m)) => {
+                    let mut out = vec![LV::Num((m.start + 1) as f64), LV::Num(m.end as f64)];
+                    out.extend(caps_to_lv(&m.captures));
+                    Ok(out)
+                }
+                Ok(None) => Ok(vec![LV::Nil]),
+                Err(e) => err(e.to_string()),
+            }
+        }
+        "gsub" => {
+            let pat = bytes_of(&arg(args, 1))?;
+            let max_n = match arg(args, 3) {
+                LV::Nil => None,
+                v => Some(int_arg(&v, 0).max(0) as usize),
+            };
+            let result = match arg(args, 2) {
+                v @ (LV::Str(_) | LV::Num(_)) => {
+                    let repl = bytes_of(&v)?;
+                    pob_lua_pattern::gsub(&subject, &pat, Replacement::Str(&repl), max_n)
+                }
+                LV::Table(t) => {
+                    let lookup = |c: &Capture<'_>| -> Option<Vec<u8>> {
+                        let key = caps_to_lv(std::slice::from_ref(c)).remove(0);
+                        tostr(&t.borrow().get(&key)).map(String::into_bytes)
+                    };
+                    pob_lua_pattern::gsub(&subject, &pat, Replacement::Table(&lookup), max_n)
+                }
+                other => return err(format!("gsub replacement {other:?} is not supported")),
+            };
+            match result {
+                Ok((out, n)) => Ok(vec![s(&String::from_utf8_lossy(&out)), LV::Num(n as f64)]),
+                Err(e) => err(e.to_string()),
+            }
+        }
+        "format" => format(args),
+        _ => err(format!("string method {name} is not supported")),
+    }
+}
+
+/// `string.format` for `%s`, `%d`, `%i` and `%%`.
+fn format(args: &[LV]) -> RtResult<Vec<LV>> {
+    let fmt = bytes_of(&arg(args, 0))?;
+    let mut out = String::new();
+    let mut next = 1;
+    let mut i = 0;
+    while i < fmt.len() {
+        if fmt[i] == b'%' && i + 1 < fmt.len() {
+            match fmt[i + 1] {
+                b'%' => out.push('%'),
+                b's' => {
+                    out.push_str(&tostr(&arg(args, next)).unwrap_or_default());
+                    next += 1;
+                }
+                b'd' | b'i' => {
+                    out.push_str(&format!("{}", to_number(&arg(args, next)).unwrap_or(0.0) as i64));
+                    next += 1;
+                }
+                other => return err(format!("string.format %{} is not supported", other as char)),
+            }
+            i += 2;
+        } else {
+            out.push(fmt[i] as char);
+            i += 1;
+        }
+    }
+    Ok(vec![s(&out)])
+}
+
+/// A call of a known global, upvalue or helper by name.
+pub fn builtin(name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
+    match name {
+        "mod" => Ok(vec![make_mod(args)?]),
+        "flag" => {
+            let mut a = vec![arg(args, 0), s("FLAG"), LV::Bool(true)];
+            a.extend(args.iter().skip(1).cloned());
+            Ok(vec![make_mod(&a)?])
+        }
+        "tonumber" => Ok(vec![to_number(&arg(args, 0)).map_or(LV::Nil, LV::Num)]),
+        "tostring" => Ok(vec![match arg(args, 0) {
+            LV::Nil => s("nil"),
+            LV::Bool(b) => s(if b { "true" } else { "false" }),
+            v => tostr(&v).map_or(s("table"), |x| s(&x)),
+        }]),
+        "type" => Ok(vec![s(match arg(args, 0) {
+            LV::Nil => "nil",
+            LV::Bool(_) => "boolean",
+            LV::Num(_) => "number",
+            LV::Str(_) => "string",
+            LV::Table(_) => "table",
+        })]),
+        "unpack" | "table.unpack" => match arg(args, 0) {
+            LV::Table(t) => Ok(t.borrow().arr.clone()),
+            v => err(format!("unpack {v:?}")),
+        },
+        "select" => match arg(args, 0) {
+            LV::Str(x) if &*x == "#" => Ok(vec![LV::Num((args.len() - 1) as f64)]),
+            v => {
+                let n = int_arg(&v, 1).max(1) as usize;
+                Ok(args.iter().skip(n).cloned().collect())
+            }
+        },
+        "t_insert" | "table.insert" => {
+            let t = arg(args, 0);
+            match args.len() {
+                2 => {
+                    let n = len(&t)?;
+                    setindex(&t, add(&n, &LV::Num(1.0))?, arg(args, 1))?;
+                }
+                3 => {
+                    let LV::Table(tab) = &t else { return err("table.insert on a non-table") };
+                    let pos = int_arg(&arg(args, 1), 1).max(1) as usize;
+                    let mut b = tab.borrow_mut();
+                    let at = (pos - 1).min(b.arr.len());
+                    b.arr.insert(at, arg(args, 2));
+                }
+                _ => return err("wrong number of arguments to insert"),
+            }
+            Ok(Vec::new())
+        }
+        "copyTable" => Ok(vec![copy_table(&arg(args, 0))]),
+        "isValueInArray" => {
+            let found = ipairs(&arg(args, 0))?.iter().any(|(_, v)| eq(v, &arg(args, 1)));
+            Ok(vec![LV::Bool(found)])
+        }
+        "math.floor" | "m_floor" => {
+            Ok(vec![LV::Num(to_number(&arg(args, 0)).unwrap_or(f64::NAN).floor())])
+        }
+        "math.ceil" | "m_ceil" => {
+            Ok(vec![LV::Num(to_number(&arg(args, 0)).unwrap_or(f64::NAN).ceil())])
+        }
+        "math.abs" => Ok(vec![LV::Num(to_number(&arg(args, 0)).unwrap_or(f64::NAN).abs())]),
+        "math.min" | "m_min" => {
+            let v: Option<Vec<f64>> = args.iter().map(to_number).collect();
+            Ok(vec![v.and_then(|v| v.into_iter().reduce(f64::min)).map_or(LV::Nil, LV::Num)])
+        }
+        "math.max" | "m_max" => {
+            let v: Option<Vec<f64>> = args.iter().map(to_number).collect();
+            Ok(vec![v.and_then(|v| v.into_iter().reduce(f64::max)).map_or(LV::Nil, LV::Num)])
+        }
+        "bor" | "bit.bor" => {
+            Ok(vec![
+                LV::Num(args.iter().map(|a| int_arg(a, 0) as u32).fold(0, |x, y| x | y) as f64),
+            ])
+        }
+        "band" | "bit.band" => Ok(vec![LV::Num(
+            args.iter().map(|a| int_arg(a, 0) as u32).fold(u32::MAX, |x, y| x & y) as f64,
+        )]),
+        "bnot" | "bit.bnot" => Ok(vec![LV::Num((!(int_arg(&arg(args, 0), 0) as i32)) as f64)]),
+        "firstToUpper" => {
+            let text =
+                str_arg(args, 0).ok_or_else(|| RtError("firstToUpper of a non-string".into()))?;
+            Ok(vec![s(&helpers::first_to_upper(&text))])
+        }
+        "explodeFunc" => {
+            let chance =
+                to_number(&arg(args, 0)).ok_or_else(|| RtError("explode chance".into()))?;
+            let amount = str_arg(args, 1).unwrap_or_default();
+            let ty = str_arg(args, 2).unwrap_or_default();
+            Ok(opt_mods(helpers::explode_func(
+                chance,
+                &amount,
+                &ty,
+                tags_from(&args[args.len().min(3)..]),
+            )))
+        }
+        "grantedExtraSkill" => {
+            let name = str_arg(args, 0).unwrap_or_default();
+            Ok(opt_mods(helpers::granted_extra_skill(
+                &name,
+                level(&arg(args, 1)),
+                truthy(&arg(args, 2)),
+            )))
+        }
+        "triggerExtraSkill" => {
+            let name = str_arg(args, 0).unwrap_or_default();
+            let opts = arg(args, 2);
+            let get = |k: &str| match &opts {
+                LV::Table(t) => t.borrow().get(&s(k)),
+                _ => LV::Nil,
+            };
+            let source = tostr(&get("sourceSkill"));
+            let chance = tostr(&get("triggerChance"));
+            let options = TriggerOptions {
+                source_skill: source.as_deref(),
+                no_supports: truthy(&get("noSupports")),
+                trigger_chance: chance.as_deref(),
+                ignore_hexproof: truthy(&get("ignoreHexproof")),
+                on_crit: truthy(&get("onCrit")),
+            };
+            Ok(vec![mods_to_lv(helpers::trigger_extra_skill(&name, level(&arg(args, 1)), options))])
+        }
+        "extraSupport" => {
+            let name = str_arg(args, 0).unwrap_or_default();
+            let slot = str_arg(args, 2);
+            Ok(opt_mods(helpers::extra_support(
+                &name,
+                level(&arg(args, 1)),
+                slot.as_deref(),
+                truthy(&arg(args, 3)),
+            )))
+        }
+        "dealNoNonDamageType" => {
+            let ty = str_arg(args, 0).unwrap_or_default();
+            Ok(opt_mods(helpers::deal_no_non_damage_type(&ty, truthy(&arg(args, 1)))))
+        }
+        "timelessJewel" => {
+            let n = to_number(&arg(args, 0)).unwrap_or(0.0);
+            let name = str_arg(args, 2).unwrap_or_default();
+            Ok(opt_mods(helpers::timeless_jewel(n, &name)))
+        }
+        "string.lower" | "string.upper" | "string.len" | "string.sub" | "string.match"
+        | "string.find" | "string.gsub" | "string.format" | "string.rep" => {
+            string_method(&name["string.".len()..], args)
+        }
+        _ => err(format!("function {name} is not supported")),
+    }
+}
+
+/// Module-level tables entries reference (`gemIdLookup`, `conquerorList`, `dmgTypes`, ...).
+pub fn module_table(name: &str) -> RtResult<LV> {
+    use crate::generated::tables as t;
+    thread_local! {
+        static CACHE: RefCell<std::collections::HashMap<String, LV>> = RefCell::new(Default::default());
+    }
+    if let Some(v) = CACHE.with(|c| c.borrow().get(name).cloned()) {
+        return Ok(v);
+    }
+    let table = match name {
+        "gemIdLookup" => &t::GEM_ID_LOOKUP,
+        "conquerorList" => &t::CONQUEROR_LIST,
+        "flagTypes" => &t::FLAG_TYPES,
+        "suffixTypes" => &t::SUFFIX_TYPES,
+        "penTypes" => &t::PEN_TYPES,
+        "resourceTypes" => &t::RESOURCE_TYPES,
+        "regenTypes" => &t::REGEN_TYPES,
+        "degenTypes" => &t::DEGEN_TYPES,
+        "costTypes" => &t::COST_TYPES,
+        "baseCostTypes" => &t::BASE_COST_TYPES,
+        "dmgTypes" => {
+            let v = from_json(&serde_json::json!({
+                "physical": "Physical", "lightning": "Lightning", "cold": "Cold", "fire": "Fire", "chaos": "Chaos"
+            }));
+            CACHE.with(|c| c.borrow_mut().insert(name.to_string(), v.clone()));
+            return Ok(v);
+        }
+        "damageTypeList" => {
+            let v = from_json(&serde_json::from_str(t::DAMAGE_TYPE_LIST).expect("valid JSON"));
+            CACHE.with(|c| c.borrow_mut().insert(name.to_string(), v.clone()));
+            return Ok(v);
+        }
+        _ => return err(format!("module table {name} is not available")),
+    };
+    let lv = new_table();
+    for (k, v) in table.data {
+        setindex(&lv, s(k), from_json(&serde_json::from_str(v).expect("valid JSON")))?;
+    }
+    CACHE.with(|c| c.borrow_mut().insert(name.to_string(), lv.clone()));
+    Ok(lv)
+}
+
+/// A constant from JSON (captured upvalues are embedded as JSON).
+pub fn constant(json: &str) -> LV {
+    from_json(&serde_json::from_str(json).expect("valid JSON constant"))
+}
+
+/// A numeric `for` bound (`for i = a, b, c`): must be a number (or numeric string).
+pub fn for_num(v: &LV) -> RtResult<f64> {
+    to_number(v).ok_or_else(|| RtError(format!("'for' value must be a number: {v:?}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_format_like_luajit() {
+        assert_eq!(fmt_num(10.0), "10");
+        assert_eq!(fmt_num(-3.0), "-3");
+        assert_eq!(fmt_num(0.5), "0.5");
+        assert_eq!(fmt_num(1.0 / 3.0), "0.33333333333333");
+        assert_eq!(fmt_num(2.5e-7), "2.5e-07");
+        assert_eq!(fmt_num(1e20), "1e+20");
+    }
+
+    #[test]
+    fn tables_behave_like_lua() {
+        let t =
+            table(vec![Item::Pos(num(1.0)), Item::Keyed(s("a"), num(2.0)), Item::Pos(num(3.0))])
+                .unwrap();
+        assert_eq!(len(&t).unwrap().clone().to_string_lossy(), "2");
+        assert!(eq(&index(&t, &s("a")).unwrap(), &num(2.0)));
+        setindex(&t, num(3.0), s("x")).unwrap();
+        assert_eq!(len(&t).unwrap().to_string_lossy(), "3");
+        // Keyed nil values are not stored.
+        let t2 = table(vec![Item::Keyed(s("a"), LV::Nil)]).unwrap();
+        assert!(matches!(&t2, LV::Table(x) if x.borrow().is_empty()));
+    }
+
+    #[test]
+    fn mods_follow_create_mod() {
+        let tag = table(vec![
+            Item::Keyed(s("type"), s("Condition")),
+            Item::Keyed(s("var"), s("LowLife")),
+        ])
+        .unwrap();
+        let m = make_mod(&[s("Life"), s("BASE"), num(5.0), LV::Nil, tag]).unwrap();
+        // A nil in the source position leaves a hole before the tag.
+        let LV::Table(t) = &m else { panic!() };
+        assert_eq!(t.borrow().len(), 0);
+        let json = to_json(&m);
+        assert_eq!(json["name"], "Life");
+    }
+
+    impl LV {
+        fn to_string_lossy(&self) -> String {
+            tostr(self).unwrap_or_default()
+        }
+    }
+}

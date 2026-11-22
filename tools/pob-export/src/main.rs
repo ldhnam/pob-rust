@@ -8,6 +8,7 @@ mod assets;
 mod codegen;
 mod datasets;
 mod normalize;
+mod transpile;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -106,6 +107,15 @@ fn main() -> Result<()> {
             let (tables, arrays) = modparser_tables(&vm)?;
             let modparser = codegen::render_modparser(&tables, &arrays, &pin.tag, &pin.commit)?;
             let path = codegen::write_or_check(codegen::MODPARSER_PATH, &modparser, check)?;
+            eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
+            let src_path = pob_upstream::workspace_root()
+                .join("upstream/PathOfBuilding/src/Modules/ModParser.lua");
+            let src = std::fs::read_to_string(&src_path)
+                .with_context(|| format!("reading {}", src_path.display()))?;
+            let (functions, summary) = transpile::render(&vm, &src, &pin.tag, &pin.commit)?;
+            eprintln!("{summary}");
+            let functions = codegen::format_rust_pub(&functions)?;
+            let path = codegen::write_or_check(transpile::FUNCTIONS_PATH, &functions, check)?;
             eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
         }
     }

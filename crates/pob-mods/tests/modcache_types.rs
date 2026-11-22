@@ -178,3 +178,25 @@ fn unknown_fields_and_tags_are_rejected() {
     let ok = r#"{"name":"Life","type":"BASE","value":1}"#;
     assert!(serde_json::from_str::<Mod>(ok).is_ok());
 }
+
+#[test]
+fn every_mod_round_trips_through_serialize() {
+    let cache = load();
+    let mut bad = Vec::new();
+    for (line, e) in &cache {
+        for m in e.mods.iter().flatten() {
+            let json = serde_json::to_value(m).unwrap();
+            match serde_json::from_value::<Mod>(json.clone()) {
+                Ok(back) if &back == m => {}
+                Ok(back) => bad.push(format!("{line:?}: {m:?} != {back:?}")),
+                Err(err) => bad.push(format!("{line:?}: {json} -> {err}")),
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} mods don't round-trip:\n{}",
+        bad.len(),
+        bad[..bad.len().min(10)].join("\n")
+    );
+}

@@ -115,3 +115,26 @@ impl TryFrom<ModRepr> for Mod {
         })
     }
 }
+
+/// Serializes in upstream's shape (`name`, `type`, `value`, `flags`, `keywordFlags`, `source`,
+/// with tags under `tags`), which [`Mod`]'s `Deserialize` reads back.
+impl serde::Serialize for Mod {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(None)?;
+        m.serialize_entry("name", &self.name)?;
+        if let Some(ty) = self.ty {
+            m.serialize_entry("type", &ty)?;
+        }
+        m.serialize_entry("value", &self.value)?;
+        m.serialize_entry("flags", &self.flags)?;
+        m.serialize_entry("keywordFlags", &self.keyword_flags)?;
+        if self.source != ModSource::Unset {
+            m.serialize_entry("source", &self.source.to_string())?;
+        }
+        if !self.tags.is_empty() {
+            m.serialize_entry("tags", &self.tags)?;
+        }
+        m.end()
+    }
+}

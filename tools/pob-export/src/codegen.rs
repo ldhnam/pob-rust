@@ -284,6 +284,11 @@ fn sorted_entries(globals: &Json, table: &str) -> Result<Vec<(String, u64)>> {
 }
 
 /// Formats Rust source with the workspace's rustfmt settings.
+/// Formats generated Rust with rustfmt.
+pub fn format_rust_pub(src: &str) -> Result<String> {
+    format_rust(src)
+}
+
 fn format_rust(src: &str) -> Result<String> {
     let config = pob_upstream::workspace_root().join("rustfmt.toml");
     let mut child = Command::new("rustfmt")

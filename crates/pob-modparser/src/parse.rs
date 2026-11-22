@@ -7,7 +7,12 @@ use serde_json::Value;
 
 use crate::lua::tonumber;
 use crate::scan::{Caps, Found, scan};
-use crate::tables::{Entry, Names, Spec, tables};
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+use crate::generated::functions::{self, FuncEntry};
+use crate::lua_rt::{self as rt, LV};
+use crate::tables::{Entry, Names, Spec, mods_from_json, spec_from_json, tables};
 
 /// The result of parsing a line (upstream returns `modList, extra`).
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -18,11 +23,14 @@ pub struct Parsed {
     pub extra: Option<String>,
 }
 
-/// The line needs a table entry whose value is a Lua function that isn't ported yet.
+/// The line needs a table entry whose value is a Lua function that isn't ported yet (a stub),
+/// or whose transpiled function failed at runtime.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unported {
     pub table: &'static str,
     pub pattern: &'static str,
+    /// Set when a transpiled function failed (upstream would have raised).
+    pub runtime_error: Option<String>,
 }
 
 /// Counters a caller can inspect (e.g. the conformance harness).
@@ -35,7 +43,63 @@ pub struct ParseStats {
 type Result<T> = std::result::Result<T, Unported>;
 
 fn unported(table: &'static str, pattern: &'static str) -> Unported {
-    Unported { table, pattern }
+    Unported { table, pattern, runtime_error: None }
+}
+
+/// The transpiled function entries, by (table, pattern).
+fn func_index() -> &'static HashMap<(&'static str, &'static str), &'static FuncEntry> {
+    static INDEX: OnceLock<HashMap<(&'static str, &'static str), &'static FuncEntry>> =
+        OnceLock::new();
+    INDEX.get_or_init(|| functions::ENTRIES.iter().map(|e| ((e.table, e.pattern), e)).collect())
+}
+
+/// Calls a function entry with Lua arguments.
+fn call_entry(table: &'static str, pattern: &'static str, args: &[LV]) -> Result<Vec<LV>> {
+    let entry = func_index().get(&(table, pattern)).ok_or_else(|| unported(table, pattern))?;
+    let func = entry.func.ok_or_else(|| unported(table, pattern))?;
+    let up: Vec<LV> = entry.upvalues.iter().map(|j| rt::constant(j)).collect();
+    func(&up, args).map_err(|e| Unported { table, pattern, runtime_error: Some(e.0) })
+}
+
+/// A capture list as Lua arguments (`unpack(cap)`: up to the first missing capture).
+fn cap_args(caps: &Caps) -> Vec<LV> {
+    caps.iter().map_while(|c| c.as_deref().map(rt::s)).collect()
+}
+
+/// A function entry returning a spec table (`modTagList`, `preFlagList`), or `None` for nil.
+fn spec_result(
+    table: &'static str,
+    pattern: &'static str,
+    results: Vec<LV>,
+) -> Result<Option<Spec>> {
+    match rt::first(results) {
+        LV::Nil | LV::Bool(false) => Ok(None),
+        v => spec_from_json(&rt::to_json(&v)).map(Some).map_err(|e| Unported {
+            table,
+            pattern,
+            runtime_error: Some(e),
+        }),
+    }
+}
+
+/// `modTag(tonumber(tagCap[1]), unpack(tagCap))` if the first capture has a digit, else
+/// `modTag(tagCap[1], unpack(tagCap))`.
+fn call_mod_tag(pattern: &'static str, caps: &Caps) -> Result<Option<Spec>> {
+    let Some(first) = caps.first().and_then(|c| c.as_deref()) else {
+        return Err(Unported {
+            table: "modTagList",
+            pattern,
+            runtime_error: Some("attempt to index tagCap[1] (a nil value)".into()),
+        });
+    };
+    let lead = if first.bytes().any(|b| b.is_ascii_digit()) {
+        tonumber(first).map_or(LV::Nil, rt::num)
+    } else {
+        rt::s(first)
+    };
+    let mut args = vec![lead];
+    args.extend(cap_args(caps));
+    spec_result("modTagList", pattern, call_entry("modTagList", pattern, &args)?)
 }
 
 /// `mod(name, type, value, ...)` for a LIST mod wrapping another mod (`{ mod = effectMod }`).
@@ -159,6 +223,27 @@ fn scan_data<'t, T>(
     }
 }
 
+/// `scan` for spec tables, calling function entries with `call(pattern, caps)`.
+fn scan_spec(
+    line: &mut Vec<u8>,
+    table: &crate::tables::PatternTable<Spec>,
+    stats: &mut ParseStats,
+    call: impl Fn(&'static str, &Caps) -> Result<Option<Spec>>,
+) -> Result<Option<Spec>> {
+    let found = scan(line, table);
+    note(&found, stats);
+    match found {
+        None => Ok(None),
+        Some(f) => {
+            *line = f.rest;
+            match f.value {
+                Entry::Data(spec) => Ok(Some(spec.clone())),
+                Entry::Func => call(f.pattern, &f.caps),
+            }
+        }
+    }
+}
+
 /// `parseMod(line, order)`.
 pub fn parse_mod(line: &str, order: u8, stats: &mut ParseStats) -> Result<Parsed> {
     let t = tables();
@@ -190,7 +275,28 @@ pub fn parse_mod(line: &str, order: u8, stats: &mut ParseStats) -> Result<Parsed
     {
         return match f.value {
             Entry::Data(mods) => Ok(Parsed { mods: Some(mods.clone()), extra: None }),
-            Entry::Func => Err(unported("specialModList", f.pattern)),
+            Entry::Func => {
+                // `specialMod(tonumber(cap[1]), unpack(cap))`
+                let lead = f
+                    .caps
+                    .first()
+                    .and_then(|c| c.as_deref())
+                    .and_then(tonumber)
+                    .map_or(LV::Nil, rt::num);
+                let mut args = vec![lead];
+                args.extend(cap_args(&f.caps));
+                let mut results = call_entry("specialModList", f.pattern, &args)?.into_iter();
+                let mods = match results.next().unwrap_or(LV::Nil) {
+                    LV::Nil | LV::Bool(false) => None,
+                    v => Some(mods_from_json(rt::to_json(&v)).map_err(|e| Unported {
+                        table: "specialModList",
+                        pattern: f.pattern,
+                        runtime_error: Some(e),
+                    })?),
+                };
+                let extra = results.next().and_then(|v| rt::tostr(&v));
+                Ok(Parsed { mods, extra })
+            }
         };
     }
 
@@ -215,7 +321,9 @@ pub fn parse_mod(line: &str, order: u8, stats: &mut ParseStats) -> Result<Parsed
     let mut line: Vec<u8> = format!("{line} ").into_bytes();
 
     // Flag/tag specification at the start of the line.
-    let pre_flag: Option<Spec> = scan_data(&mut line, &t.pre_flag, stats)?.map(|(s, _)| s.clone());
+    let pre_flag: Option<Spec> = scan_spec(&mut line, &t.pre_flag, stats, |pattern, caps| {
+        spec_result("preFlagList", pattern, call_entry("preFlagList", pattern, &cap_args(caps))?)
+    })?;
     // Skill name at the start of the line.
     let mut skill_tag: Option<Spec> =
         scan_data(&mut line, &t.pre_skill_name, stats)?.map(|(s, _)| s.clone());
@@ -228,10 +336,10 @@ pub fn parse_mod(line: &str, order: u8, stats: &mut ParseStats) -> Result<Parsed
     let mut form_caps = form_caps;
 
     // Tags (per-charge, conditionals), up to two.
-    let mod_tag: Option<Spec> = scan_data(&mut line, &t.mod_tag, stats)?.map(|(s, _)| s.clone());
+    let mod_tag: Option<Spec> = scan_spec(&mut line, &t.mod_tag, stats, call_mod_tag)?;
     let mut mod_tag2: Option<Spec> = None;
     if mod_tag.is_some() {
-        mod_tag2 = scan_data(&mut line, &t.mod_tag, stats)?.map(|(s, _)| s.clone());
+        mod_tag2 = scan_spec(&mut line, &t.mod_tag, stats, call_mod_tag)?;
     }
 
     // Modifier name and skill name.

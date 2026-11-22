@@ -47,12 +47,44 @@ pub struct Report {
     pub unported_by_pattern: HashMap<(&'static str, &'static str), usize>,
     /// Unported lines per table.
     pub unported_by_table: BTreeMap<&'static str, usize>,
+    /// Lines whose transpiled function failed at runtime.
+    pub runtime_errors: usize,
+    /// Some runtime errors: (line, table, pattern, message).
+    pub runtime_examples: Vec<(String, &'static str, &'static str, String)>,
     /// Some mismatches: (line, ours, upstream).
     pub mismatch_examples: Vec<(String, String, String)>,
 }
 
 fn show(mods: &Option<Vec<Mod>>, extra: &Option<String>) -> String {
     format!("mods={mods:?} extra={extra:?}")
+}
+
+/// Numbers as `ModCache.lua` writes them (LuaJIT's `%.14g`), so a value upstream computes as
+/// 66.66666666666667 matches the cached 66.666666666667 (quirk Q16).
+fn round14(v: &mut serde_json::Value) {
+    match v {
+        serde_json::Value::Number(n) => {
+            if let Some(f) = n.as_f64() {
+                *v = serde_json::Value::String(crate::lua_rt::fmt_num(f));
+            }
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(round14),
+        serde_json::Value::Object(o) => o.values_mut().for_each(round14),
+        _ => {}
+    }
+}
+
+/// Mods compare equal, numbers at 14 significant digits.
+pub fn same_mods(a: &Option<Vec<Mod>>, b: &Option<Vec<Mod>>) -> bool {
+    if a == b {
+        return true;
+    }
+    let (Some(a), Some(b)) = (a, b) else { return false };
+    let mut ja = serde_json::to_value(a).expect("mods serialize");
+    let mut jb = serde_json::to_value(b).expect("mods serialize");
+    round14(&mut ja);
+    round14(&mut jb);
+    ja == jb
 }
 
 /// Runs every `step`-th line (1 = all).
@@ -65,9 +97,17 @@ pub fn run(fixture: &BTreeMap<String, Expected>, step: usize) -> Report {
         r.total += 1;
         let mut stats = ParseStats::default();
         let outcome = match parse_line(line, &mut stats) {
-            Err(u) => Outcome::Unported(u.table, u.pattern),
+            Err(u) => {
+                if let Some(msg) = &u.runtime_error {
+                    r.runtime_errors += 1;
+                    if r.runtime_examples.len() < 40 {
+                        r.runtime_examples.push((line.clone(), u.table, u.pattern, msg.clone()));
+                    }
+                }
+                Outcome::Unported(u.table, u.pattern)
+            }
             Ok(Parsed { mods, extra }) => {
-                if mods == expected.mods && extra == expected.extra {
+                if same_mods(&mods, &expected.mods) && extra == expected.extra {
                     Outcome::Pass
                 } else {
                     if r.mismatch_examples.len() < 60 {
@@ -114,6 +154,11 @@ impl std::fmt::Display for Report {
             "  ambiguous  {:6}           lines with an exact pattern tie in some scan",
             self.ambiguous
         )?;
+        writeln!(
+            f,
+            "  runtime    {:6}           unported lines where a transpiled function failed",
+            self.runtime_errors
+        )?;
         writeln!(f, "Unported by table:")?;
         for (t, n) in &self.unported_by_table {
             writeln!(f, "  {t:20} {n:6}")?;
@@ -123,6 +168,12 @@ impl std::fmt::Display for Report {
         writeln!(f, "Most needed function entries ({} distinct):", top.len())?;
         for ((t, p), n) in top.iter().take(25) {
             writeln!(f, "  {n:5}  {t}: {p:?}")?;
+        }
+        if !self.runtime_examples.is_empty() {
+            writeln!(f, "Runtime error examples:")?;
+            for (line, t, p, msg) in self.runtime_examples.iter().take(10) {
+                writeln!(f, "  {line:?}\n    {t}: {p:?}\n    {msg}")?;
+            }
         }
         if !self.mismatch_examples.is_empty() {
             writeln!(f, "Mismatch examples:")?;

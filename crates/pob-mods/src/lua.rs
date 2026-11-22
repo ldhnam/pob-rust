@@ -1,6 +1,6 @@
 //! Lua value conventions that upstream's mod tables rely on.
 
-use serde::{Deserialize, Deserializer, de};
+use serde::{Deserialize, Deserializer, Serialize, de};
 
 /// A number as upstream stores it. Parser captures sometimes stay strings (`div = "4"`,
 /// `value = "10"`); Lua converts numeric strings in arithmetic, so we read them as numbers
@@ -39,7 +39,7 @@ pub fn opt_number<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Err
 
 /// Upstream's actor references in tags (`actor = "enemy"`). `Parent` is relative: the minion's
 /// parent is the player, the player's parent is unset.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ActorRef {
     Player,
