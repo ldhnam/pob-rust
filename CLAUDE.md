@@ -1,0 +1,157 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+A from-scratch Rust rewrite of **Path of Building** (PoB), the Path of Exile build planner. The
+original is Lua.
+
+The goal is the same numbers as PoB. Every behaviour is checked against the original, which runs
+headless in an embedded LuaJIT and acts as the "oracle".
+
+Progress lives in `TASKS.md`:
+- Done: the data export, the GUI (desktop and wasm), the mod system and the ModParser.
+- Not started: the calc engine (M6+). There are no stats or DPS numbers yet.
+
+## Commands
+
+The commit gate. Use `pipefail`: piping clippy into `head` once hid a failure.
+
+```sh
+set -o pipefail
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo run -q --release -p pob-export -- codegen --check   # generated code is up to date
+```
+
+Run part of the test suite:
+
+```sh
+cargo test -p pob-modparser --test conformance                    # one integration test file
+cargo test -p pob-modparser --test conformance modcache_conforms  # one test by name filter
+cargo test -p pob-mods --lib store::                              # unit tests in one module
+```
+
+### PoB checkout
+
+The tools that run PoB need a local clone of it:
+- `cargo xtask fetch-upstream` clones it into `upstream/PathOfBuilding/`. That folder is
+  gitignored, and the clone is pinned in `upstream.toml`.
+- Grep that clone to see how PoB does something.
+
+### pob-export
+
+Exports data, fixtures and generated code from PoB:
+
+```sh
+cargo run --release -p pob-export -- export [--only gems,modcache,...] [--check]  # data/poe1/*.json + test fixtures
+cargo run --release -p pob-export -- codegen [--check]                           # crates/*/src/generated/
+cargo run --release -p pob-export -- assets [--check]                            # tree sprites -> assets/tree/
+```
+
+Datasets are listed in `DATASETS` in `tools/pob-export/src/datasets.rs`. Some datasets write test
+fixtures:
+- `modcache` writes `crates/pob-modparser/tests/fixtures/modcache.json`.
+- `jewelfuncs` writes `crates/pob-modparser/tests/fixtures/jewelfuncs.json`.
+- `modstore` writes `crates/pob-mods/tests/fixtures/modstore.json`.
+
+### ModParser reports and perf gate
+
+```sh
+cargo run --release -p pob-modparser --example conformance              # full ModCache report
+cargo run --release -p pob-modparser --example throughput -- 3 --min 50000
+```
+
+### GUI
+
+```sh
+cargo run --release -p pob-gui [-- build.xml]
+cargo xtask web && python3 -m http.server -d target/web 8080   # wasm build
+```
+
+The GUI reads debug hooks from environment variables. They are documented in
+`crates/pob-gui/src/debug.rs`. Examples: `POB_GUI_SCREENSHOT=out.png`, `POB_GUI_TAB=skills`,
+`POB_GUI_IMPORT=<code>`, `POB_GUI_TREE_URL=...`. Use them to check the UI without a human.
+
+## Architecture
+
+### The pipeline
+
+```text
+upstream/PathOfBuilding (Lua, gitignored)
+  -> tools/pob-lua-host   boots PoB in LuaJIT (mlua); the oracle
+  -> tools/pob-export     writes data/poe1/*.json, tests/fixtures/*.json, src/generated/*.rs
+  -> crates/*             engine reads the data; tests replay the fixtures
+```
+
+Never edit `*/src/generated/*` by hand. Change the generator in `tools/pob-export` (`codegen.rs`,
+`transpile/`), then rerun `codegen`. Codegen output must be deterministic: `--check` must pass on
+reruns. So sort anything that comes from a hash order.
+
+### Engine crates (bottom-up)
+
+- `pob-types`:
+  - flags such as `ModFlag`/`KeywordFlag`, generated from PoB's globals
+  - interned names (`ModName`, `StatKey`)
+  - `ModType`
+- `pob-lua-pattern`: a byte-exact port of LuaJIT's string patterns. The ModParser depends on its
+  exact semantics. It's differential-tested against LuaJIT, and a fuzz target is in `fuzz/`.
+- `pob-data`: serde types for the exported game data.
+- `pob-mods`: the mod system.
+  - `Mod` serializes in PoB's JSON shape.
+  - Storage: `ModList`/`ModDb`.
+  - Queries: `ModQuery` (sum/more/flag/override/list/tabulate).
+  - `eval.rs` is PoB's `EvalMod` (tags, conditions, multipliers).
+- `pob-modparser`: turns text lines into mods.
+  - `scan.rs` uses PoB's earliest/longest match rule over the generated pattern tables. A
+    required-literal prefilter plus an Aho-Corasick index make it fast.
+  - Many table entries are Lua functions. The transpiler turns them into Rust in
+    `generated/functions.rs`, and they run on a small Lua-like runtime in `lua_rt.rs` (`LV`
+    values, `Rc<RefCell>` tables, closures).
+  - Helpers cross the boundary as JSON.
+  - Radius jewels: `JewelFunc`/`jewel_func`.
+- `pob-tree`, `pob-build` (build XML and share codes), `pob-import` (build sites), `pob-gui`
+  (egui, laid out like PoB's UI). `pob-items`, `pob-skills`, `pob-calc` and `pob-cli` are mostly
+  stubs.
+
+### Parity rules
+
+- Copy PoB's behaviour faithfully, oddities included. Log each oddity in
+  `docs/upstream-quirks.md` (Q1…), with a test that pins it.
+- A behaviour change must keep the oracle fixtures passing:
+  - ModCache conformance is 100% over all 23,277 lines.
+  - Tests check `pass == total`.
+- Numbers are compared at 14 significant digits, because PoB's cache uses `%.14g`.
+- `serde_json` has `float_roundtrip` enabled workspace-wide. Keep it.
+
+## Conventions
+
+- **Task workflow.**
+  - Take the first unchecked task in `TASKS.md` and meet its "Done when".
+  - Check it off with `✅ <date>` and add a short note.
+  - Work on one branch per task (e.g. `feat/t3.7-jewel-funcs`).
+  - Commit, push, fast-forward merge into `main`, push `main`, then delete the branch locally and
+    on origin.
+- **Commits.** Conventional Commits, as in README:
+  - Subject format: `type(scope): summary`, ≤72 chars.
+  - **No task ids** (`T3.7`, `D1`) anywhere in the message. TASKS.md tracks tasks, not commits.
+  - Scope is the crate name without `pob-`.
+  - Git email is the GitHub noreply address set in the repo config.
+- **Code comments.** The owner is learning Rust.
+  - Say "Path of Building"/"PoB" in plain words, not "upstream".
+  - No task ids in comments.
+  - A `//!` overview per file.
+  - One-line notes on non-obvious Rust.
+  - Pointers like `(see docs/upstream-quirks.md, Q12)` are fine.
+  - Keep `docs/` in sync with the code.
+- **Pure Rust repo.** Never commit PoB's Lua source. Only tools read the gitignored clone.
+- **Rust specifics:**
+  - Edition 2024, so `gen` is a reserved word.
+  - `unsafe_code` is denied.
+  - `max_width = 100`.
+- **CI** (`.github/workflows/ci.yml`) is disabled on GitHub by the owner. Don't re-enable it;
+  run the gate locally.
+- **Never commit or upload user build codes.** Keep pasted ones in scratch space. Don't push test
+  builds to poe.ninja without approval.
