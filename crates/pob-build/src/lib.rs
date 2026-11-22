@@ -1,8 +1,10 @@
-//! Build files: PoB build XML (load/save, preserving everything not modelled) and share codes.
+//! Build files: Path of Building's build XML and share codes.
 //!
-//! [`BuildFile`] keeps the whole XML document; [`BuildData`] is the part the app edits. Saving
-//! writes `BuildData` back into the document, so unknown sections (calcs, config, party, ...) and
-//! unknown attributes survive untouched.
+//! A PoB build is an XML document. [`BuildFile`] keeps the whole document, and [`BuildData`] is
+//! the part the app edits (level, class, tree, skills, items, notes). Saving writes `BuildData`
+//! back into the kept document, so sections and attributes we don't model yet (calcs, config,
+//! party, ...) survive untouched. The [`xml`] module is the small XML tree, and [`code`] turns
+//! XML into a share code and back.
 
 pub mod code;
 pub mod xml;
@@ -14,6 +16,7 @@ use pob_items::{Item, ItemSet};
 use pob_skills::{GemInstance, SkillSet, SocketGroup};
 use xml::Element;
 
+/// Errors from loading a build. `thiserror` builds the `Display` text from `#[error(...)]`.
 #[derive(Debug, thiserror::Error)]
 pub enum BuildError {
     #[error("invalid build XML: {0}")]
@@ -32,9 +35,9 @@ pub struct BuildData {
     pub level: u32,
     pub class_name: String,
     pub ascend_class_name: String,
-    /// 1-based index of the main socket group (upstream `mainSocketGroup`).
+    /// 1-based index of the main socket group (PoB's `mainSocketGroup`).
     pub main_socket_group: usize,
-    /// The tab the build was saved on (upstream `viewMode`: `TREE`, `SKILLS`, `ITEMS`, `CALCS`,
+    /// The tab the build was saved on (PoB's `viewMode`: `TREE`, `SKILLS`, `ITEMS`, `CALCS`,
     /// `CONFIG`, `IMPORT`, `NOTES`, `PARTY`, ...).
     pub view_mode: String,
     pub tree: TreeSpecData,
@@ -51,15 +54,15 @@ pub struct TreeSpecData {
     pub class_id: u8,
     pub ascend_id: u8,
     pub secondary_ascend_id: u8,
-    /// Allocated node ids (as saved by upstream: start nodes included).
+    /// Allocated node ids (as PoB saves them: start nodes included).
     pub nodes: Vec<u32>,
-    /// Mastery node id → effect id.
+    /// Selected effect id of each mastery node, by node id.
     pub mastery_effects: BTreeMap<u32, u32>,
     /// The official tree URL saved alongside (informational; `nodes` is authoritative).
     pub url: Option<String>,
 }
 
-/// A loaded build document.
+/// A loaded build document: the full XML tree, including the parts we don't model.
 #[derive(Debug, Clone)]
 pub struct BuildFile {
     root: Element,
@@ -82,7 +85,7 @@ impl BuildFile {
         BuildFile::parse(&code::decode(code)?, data)
     }
 
-    /// A new, empty build document (what upstream's "new build" saves, minus calc caches).
+    /// A new, empty build document (what PoB's "new build" saves, minus the calc caches).
     pub fn new_empty() -> BuildFile {
         let mut root = Element::new("PathOfBuilding");
         for name in ["Build", "Tree", "Skills", "Items", "Notes", "Config"] {
@@ -102,9 +105,12 @@ impl BuildFile {
         code::encode(&self.to_xml(build, data))
     }
 
+    /// Reads the editable parts out of the document. Missing or unparsable values fall back to
+    /// PoB's defaults.
     fn read(&self, data: &GameData) -> Result<BuildData, BuildError> {
         let root = &self.root;
         let build = root.child("Build").ok_or(BuildError::Missing("Build"))?;
+        // Closure that reads a number attribute, or `default` if it's missing or not a number.
         let num = |e: &Element, k: &str, default: u32| {
             e.attr(k).and_then(|v| v.trim().parse().ok()).unwrap_or(default)
         };
@@ -115,6 +121,7 @@ impl BuildFile {
             ascend_class_name: build.attr("ascendClassName").unwrap_or("None").to_string(),
             main_socket_group: num(build, "mainSocketGroup", 1) as usize,
             view_mode: build.attr("viewMode").unwrap_or("TREE").to_string(),
+            // Struct update syntax: every other field comes from `BuildData::default()`.
             ..Default::default()
         };
 
@@ -150,6 +157,7 @@ impl BuildFile {
         if let Some(items) = root.child("Items") {
             for item in items.elements().filter(|e| e.name == "Item") {
                 let id = num(item, "id", 0);
+                // Item text, with each line trimmed and blank lines dropped.
                 let text = item
                     .text()
                     .lines()
@@ -177,6 +185,8 @@ impl BuildFile {
         Ok(out)
     }
 
+    /// Writes the editable parts into the document, updating existing elements in place so
+    /// unknown attributes and children are kept.
     fn write(&mut self, build: &BuildData, data: &GameData) {
         let root = &mut self.root;
         let b = root.child_or_insert("Build");
@@ -187,6 +197,8 @@ impl BuildFile {
         if !build.view_mode.is_empty() {
             b.set_attr("viewMode", &build.view_mode);
         }
+        // Add `targetVersion="3_0"` only if it's missing. `bool::then` runs the closure only
+        // when the condition is true.
         b.attrs
             .iter()
             .position(|(k, _)| k == "targetVersion")
@@ -216,7 +228,8 @@ impl BuildFile {
             spec.child_or_insert("URL").set_text(url);
         }
 
-        // Skills: rewrite the active set's groups, keeping unknown attributes by position.
+        // Skills: rewrite the active set's groups. The n-th group (and gem) reuses the n-th old
+        // element, so its unknown attributes are kept.
         let skills = root.child_or_insert("Skills");
         let set = active_child_mut(skills, "activeSkillSet", "SkillSet");
         set.set_attr("id", build.skills.id.max(1).to_string());
@@ -233,7 +246,8 @@ impl BuildFile {
             set.children.push(xml::Node::Element(el));
         }
 
-        // Items: rewrite <Item> elements; update the active item set's slots in place.
+        // Items: rewrite the <Item> elements (reusing the old element with the same id), placed
+        // before the first <ItemSet>. Then update the active item set's slots in place.
         let items = root.child_or_insert("Items");
         let old_items = items.take_children("Item");
         let insert_at = items
@@ -262,6 +276,7 @@ impl BuildFile {
                 }
             }
         }
+        // Add slots that the document doesn't have yet.
         for (name, id) in &build.item_set.slots {
             if !set.elements().any(|e| e.name == "Slot" && e.attr("name") == Some(name.as_str())) {
                 let mut e = Element::new("Slot");
@@ -275,7 +290,10 @@ impl BuildFile {
     }
 }
 
-/// The child of `parent` named `name` whose `id` equals `parent[active_attr]` (or the first).
+/// The child of `parent` named `name` whose `id` equals `parent[active_attr]`, or else the
+/// first child with that name. A missing `id` or active attribute counts as `"1"`.
+///
+/// The lifetime `'a` says the returned element borrows from `parent`.
 fn active_child<'a>(
     parent: Option<&'a Element>,
     active_attr: &str,
@@ -289,6 +307,8 @@ fn active_child<'a>(
         .or_else(|| parent.elements().find(|e| e.name == name))
 }
 
+/// Mutable version of [`active_child`]. If there is no such child, it creates one with `id="1"`
+/// and makes it the active one.
 fn active_child_mut<'a>(parent: &'a mut Element, active_attr: &str, name: &str) -> &'a mut Element {
     let active = parent.attr(active_attr).unwrap_or("1").to_string();
     let idx = parent
@@ -309,6 +329,9 @@ fn active_child_mut<'a>(parent: &'a mut Element, active_attr: &str, name: &str) 
     }
 }
 
+/// Reads the socket groups (`<Skill>`) and their gems from a skill set element.
+///
+/// Missing attributes, and PoB's literal `"nil"` values, fall back to defaults.
 fn read_skill_set(set: &Element, data: &GameData, id: u32) -> SkillSet {
     let flag = |e: &Element, k: &str, default: bool| e.attr(k).map_or(default, |v| v == "true");
     let num = |e: &Element, k: &str, default: u32| {
@@ -331,7 +354,8 @@ fn read_skill_set(set: &Element, data: &GameData, id: u32) -> SkillSet {
                     let gem_id = resolve_gem(data, g.attr("gemId"), g.attr("variantId"), skill_id);
                     let gem_name =
                         gem_id.as_ref().and_then(|k| data.gems.get(k)).map(|d| d.name.clone());
-                    // Upstream saves item/tree-granted skills with nameSpec="" and no gemId.
+                    // PoB saves skills granted by items or the tree with `nameSpec=""` and no
+                    // `gemId`, so keep an empty `nameSpec` as it is.
                     let name_spec =
                         g.attr("nameSpec").map(str::to_string).or_else(|| gem_name.clone());
                     let skill_name = data
@@ -360,8 +384,10 @@ fn read_skill_set(set: &Element, data: &GameData, id: u32) -> SkillSet {
     SkillSet { id, title: set.attr("title").unwrap_or_default().to_string(), groups }
 }
 
-/// Finds the gem data key like upstream's SkillsTab:Load: by game id + variant id, then by game
-/// id alone, then by granted skill id.
+/// Finds the gem data key the way PoB's skills tab does when it loads a build.
+///
+/// It tries the game id plus variant id, then the game id alone, then the granted skill id.
+/// The game id may also match the gem's key directly.
 fn resolve_gem(
     data: &GameData,
     game_id: Option<&str>,
@@ -380,6 +406,7 @@ fn resolve_gem(
         .map(|(k, _)| k.clone())
 }
 
+/// Writes a socket group's attributes; an empty label removes the attribute.
 fn write_group(el: &mut Element, g: &SocketGroup) {
     el.set_attr("enabled", g.enabled.to_string());
     el.set_attr("slot", &g.slot);
@@ -392,10 +419,11 @@ fn write_group(el: &mut Element, g: &SocketGroup) {
     el.set_attr("includeInFullDPS", g.include_in_full_dps.to_string());
 }
 
+/// Writes a gem's attributes.
 fn write_gem(el: &mut Element, g: &GemInstance, data: &GameData) {
     el.set_attr("nameSpec", &g.name_spec);
     el.set_attr("skillId", &g.skill_id);
-    // Item/tree-granted skills have no gem: leave gemId/variantId out, as upstream does.
+    // Skills granted by items or the tree have no gem: leave out gemId/variantId, as PoB does.
     if let Some(d) = data.gems.get(&g.gem_id) {
         el.set_attr("gemId", &d.game_id);
         el.set_attr("variantId", &d.variant_id);
@@ -409,7 +437,7 @@ fn write_gem(el: &mut Element, g: &GemInstance, data: &GameData) {
     el.set_attr("count", g.count.to_string());
 }
 
-/// Parses `{nodeId,effectId},{nodeId,effectId}`.
+/// Parses `{nodeId,effectId},{nodeId,effectId}`, skipping malformed pairs.
 fn parse_mastery_effects(s: &str) -> BTreeMap<u32, u32> {
     s.split('}')
         .filter_map(|part| {
@@ -424,8 +452,8 @@ fn parse_mastery_effects(s: &str) -> BTreeMap<u32, u32> {
 mod tests {
     use super::*;
 
-    /// Upstream writes item/tree-granted skills with `nameSpec=""`, no `gemId`, and literal "nil"
-    /// strings for unset numbers and flags.
+    /// PoB writes skills granted by items or the tree with `nameSpec=""` and no `gemId`, and
+    /// writes the literal string "nil" for unset numbers and flags.
     #[test]
     fn granted_skills_and_nil_attributes() {
         let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/poe1");
@@ -443,7 +471,7 @@ mod tests {
         assert!(!build.skills.groups[0].include_in_full_dps);
         assert_eq!(gem.display_name(), data.skills["AilmentBearer"].name);
 
-        // Saving keeps it as upstream wrote it: empty nameSpec, no gemId, source kept.
+        // Saving keeps it as PoB wrote it: empty nameSpec, no gemId, source kept.
         let saved = file.to_xml(&build, &data);
         let root = xml::parse(&saved).unwrap();
         let skill =

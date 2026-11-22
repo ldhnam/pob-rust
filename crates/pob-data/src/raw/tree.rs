@@ -1,9 +1,11 @@
-//! `data/poe1/tree/<version>/tree.json` (upstream `src/TreeData/<version>/tree.lua`) and
-//! `sprites.json`.
+//! Types for `data/poe1/tree/<version>/tree.json` and `sprites.json`.
 //!
-//! This is the file as upstream ships it. Upstream's `PassiveTree.lua` then filters it at load:
-//! nodes of the legacy alternate ascendancies (Warden, Warlock, Primalist) and their groups are
-//! removed, and so is the `root` node. The tree model (`pob-tree`) must apply the same filters.
+//! The *passive tree* is the big skill web a character spends points on. [`RawTree`] is one
+//! version of it: classes, groups of nodes, and the nodes themselves ([`RawTreeNode`]).
+//!
+//! This is the file exactly as Path of Building ships it. PoB then filters it while loading: it
+//! removes the nodes (and groups) of the old alternate ascendancies (Warden, Warlock,
+//! Primalist), and the `root` node. The tree model in `pob-tree` must apply the same filters.
 
 use std::collections::BTreeMap;
 
@@ -22,18 +24,21 @@ pub struct RawTree {
     /// Tree name, e.g. "Default".
     pub tree: String,
     pub classes: Vec<RawTreeClass>,
-    /// Bloodline / alternate ascendancies (3.25+ trees).
+    /// Bloodline / alternate ascendancies (trees from game version 3.25 on).
+    // `rename_all = "camelCase"` would expect `alternateAscendancies`, but this JSON key is
+    // snake_case, so `rename` sets it back. The same goes for `min_x` and friends below.
     #[serde(default, rename = "alternate_ascendancies")]
     pub alternate_ascendancies: Vec<RawAscendancy>,
     /// Layout constants: orbit radii, skills per orbit, class ids, attribute ids.
     pub constants: BTreeMap<String, Json>,
     /// Groups keyed by group id.
     pub groups: BTreeMap<String, RawTreeGroup>,
-    /// Nodes keyed by node id (`"root"` is a pseudo node upstream removes).
+    /// Nodes keyed by node id (`"root"` is a fake node that PoB removes).
     pub nodes: BTreeMap<String, RawTreeNode>,
     /// Node ids of jewel sockets, in socket order.
     pub jewel_slots: Vec<u32>,
     pub points: RawTreePoints,
+    /// Bounding box of the whole tree, in tree coordinates.
     #[serde(rename = "min_x")]
     pub min_x: f64,
     #[serde(rename = "min_y")]
@@ -44,6 +49,7 @@ pub struct RawTree {
     pub max_y: f64,
 }
 
+/// A character class, with its starting attributes and ascendancies.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RawTreeClass {
@@ -58,6 +64,7 @@ pub struct RawTreeClass {
     pub ascendancies: Vec<RawAscendancy>,
 }
 
+/// An ascendancy: a sub-class with its own small tree.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RawAscendancy {
@@ -68,6 +75,7 @@ pub struct RawAscendancy {
     pub flavour_text_rect: Option<BTreeMap<String, f64>>,
 }
 
+/// How many passive and ascendancy points a character can spend.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RawTreePoints {
@@ -75,6 +83,7 @@ pub struct RawTreePoints {
     pub ascendancy_points: u32,
 }
 
+/// A group: a cluster of nodes arranged in circles (orbits) around one centre point.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RawTreeGroup {
@@ -83,7 +92,8 @@ pub struct RawTreeGroup {
     /// Orbit indices used by nodes in this group.
     #[serde(default)]
     pub orbits: Vec<u32>,
-    /// Node ids in this group (strings; a few upstream files write numbers, see quirk Q8).
+    /// Node ids in this group, as strings. A few PoB files write a number instead, so a custom
+    /// deserializer accepts both (see docs/upstream-quirks.md, Q8).
     #[serde(default, deserialize_with = "crate::serde_util::id_list")]
     pub nodes: Vec<String>,
     pub is_proxy: Option<bool>,
@@ -101,14 +111,14 @@ pub struct RawTreeNode {
     pub group: Option<u32>,
     pub orbit: Option<u32>,
     pub orbit_index: Option<u32>,
-    /// Stat lines granted by the node (parsed by ModParser).
+    /// Stat lines granted by the node (turned into mods by the mod parser).
     #[serde(default)]
     pub stats: Vec<String>,
     #[serde(default)]
     pub reminder_text: Vec<String>,
     #[serde(default)]
     pub flavour_text: Vec<String>,
-    /// Connected node ids.
+    /// Ids of connected nodes. `in` is a Rust keyword, so the field is renamed.
     #[serde(default, rename = "in")]
     pub in_nodes: Vec<String>,
     #[serde(default)]
@@ -142,6 +152,7 @@ pub struct RawTreeNode {
     pub active_effect_image: Option<String>,
 }
 
+/// One effect a mastery node can be set to.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RawMasteryEffect {
@@ -161,20 +172,23 @@ pub struct RawExpansionJewel {
     pub parent: Option<String>,
 }
 
+/// Parses the text of one tree version's `tree.json`; `version` is e.g. `"3_30"`.
 pub fn parse_tree(version: &str, json: &str) -> Result<RawTree, DataError> {
     parse_json(&format!("tree/{version}/tree.json"), json)
 }
 
-/// Sprite sheet metadata for the GUI (kept as JSON until the GUI milestone).
+/// Parses sprite sheet metadata for the GUI (kept as untyped JSON until the GUI needs it).
 pub fn parse_tree_sprites(version: &str, json: &str) -> Result<Json, DataError> {
     parse_json(&format!("tree/{version}/sprites.json"), json)
 }
 
+/// Loads `tree/<version>/tree.json` from a data directory.
 #[cfg(feature = "fs")]
 pub fn load_tree(data_dir: &std::path::Path, version: &str) -> Result<RawTree, DataError> {
     parse_tree(version, &crate::read_file(data_dir, &format!("tree/{version}/tree.json"))?)
 }
 
+/// Loads `tree/<version>/sprites.json` from a data directory.
 #[cfg(feature = "fs")]
 pub fn load_tree_sprites(data_dir: &std::path::Path, version: &str) -> Result<Json, DataError> {
     parse_tree_sprites(

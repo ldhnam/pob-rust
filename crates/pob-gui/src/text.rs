@@ -1,11 +1,18 @@
-//! PoB/SimpleGraphic colour-coded text (`^0`-`^9`, `^xRRGGBB`) for egui.
+//! Colour-coded text in the format Path of Building (PoB) uses, turned into egui text.
+//!
+//! PoB strings embed colour escapes: `^0` to `^9` pick a preset colour and `^xRRGGBB` picks any
+//! hex colour. (The format comes from SimpleGraphic, PoB's graphics library.) `parse` splits a
+//! string into coloured runs and `job` builds an egui `LayoutJob` from them for drawing.
 
 use eframe::egui::{self, Color32, text::LayoutJob};
 
 /// PoB's default text colour.
 pub const DEFAULT: Color32 = Color32::WHITE;
 
-/// Splits text with colour escapes into coloured runs.
+/// Splits text with colour escapes into `(colour, text)` runs.
+///
+/// Text before the first escape uses [`DEFAULT`]. A `^` that doesn't start a valid escape is
+/// kept as plain text.
 pub fn parse(text: &str) -> Vec<(Color32, String)> {
     const DIGITS: [Color32; 10] = [
         Color32::from_rgb(0x00, 0x00, 0x00), // ^0 black
@@ -22,6 +29,8 @@ pub fn parse(text: &str) -> Vec<(Color32, String)> {
     let mut runs = Vec::new();
     let mut color = DEFAULT;
     let mut current = String::new();
+    // Scan bytes to find escapes quickly, but copy whole `char`s so multi-byte UTF-8 text
+    // stays intact.
     let bytes = text.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
@@ -38,6 +47,8 @@ pub fn parse(text: &str) -> Vec<(Color32, String)> {
             };
             if let Some((c, len)) = found {
                 if !current.is_empty() {
+                    // `mem::take` moves the string out and leaves an empty one behind, so we
+                    // don't need to clone it.
                     runs.push((color, std::mem::take(&mut current)));
                 }
                 color = c;
@@ -55,7 +66,7 @@ pub fn parse(text: &str) -> Vec<(Color32, String)> {
     runs
 }
 
-/// Colour-coded text as an egui layout job.
+/// Builds an egui `LayoutJob` (a styled text layout) from colour-coded text at `size` px.
 pub fn job(text: &str, size: f32) -> LayoutJob {
     let mut job = LayoutJob::default();
     for (color, run) in parse(text) {

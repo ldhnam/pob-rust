@@ -1,5 +1,9 @@
-//! `data/poe1/skills/*.json` (upstream `src/Data/Skills/*.lua`) and `skill_stat_map.json`
-//! (upstream `src/Data/SkillStatMap.lua`).
+//! Types for `data/poe1/skills/*.json` and `skill_stat_map.json`.
+//!
+//! A *granted effect* is what a gem (or item, or passive) actually gives you: an active skill
+//! or a support. [`RawSkill`] holds one, with its per-level numbers in [`RawSkillLevel`].
+//! The skill stat map says how shared skill stats become mods (see `mods.rs`). Path of Building
+//! keeps the same data in its Lua skill files and stat map.
 
 use std::collections::BTreeMap;
 
@@ -9,7 +13,7 @@ use serde_json::Value as Json;
 use super::mods::{RawModOrGroup, RawStatMapEntry};
 use crate::{DataError, parse_json};
 
-/// Upstream skill files, in upstream load order. Each is `skills/<name>.json`.
+/// The skill files, in the order PoB loads them. Each is `skills/<name>.json`.
 pub const SKILL_FILES: &[&str] = &[
     "act_str", "act_dex", "act_int", "other", "glove", "minion", "spectre", "sup_str", "sup_dex",
     "sup_int",
@@ -17,8 +21,12 @@ pub const SKILL_FILES: &[&str] = &[
 
 /// A granted effect (active skill or support), keyed by skill id.
 ///
-/// Fields holding a Lua function upstream (`preDamageFunc`, ...) contain a marker string such as
-/// `"<function Data/Skills/act_dex.lua:1234-1250>"`: that logic must be ported by hand.
+/// Some fields (`preDamageFunc`, ...) hold Lua functions in PoB. JSON can't store code, so the
+/// export writes a marker string such as `"<function Data/Skills/act_dex.lua:1234-1250>"`
+/// instead. The logic behind it must be ported to Rust by hand.
+///
+/// `#[serde(default)]` on a field means a missing key gives an empty `Vec`/map instead of an
+/// error.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RawSkill {
@@ -45,7 +53,7 @@ pub struct RawSkill {
     pub incremental_effectiveness: Option<f64>,
     pub cast_time: Option<f64>,
 
-    /// Skill types of this skill, by upstream `SkillType` name.
+    /// Skill types of this skill, by PoB's `SkillType` name.
     #[serde(default)]
     pub skill_types: Vec<String>,
     #[serde(default)]
@@ -100,7 +108,7 @@ pub struct RawSkill {
     #[serde(default)]
     pub flavour_text: Vec<String>,
 
-    // Lua functions upstream (marker strings; port by hand).
+    // Lua functions in PoB, exported as marker strings; to be ported by hand.
     pub pre_damage_func: Option<String>,
     pub initial_func: Option<String>,
     pub post_crit_func: Option<String>,
@@ -113,7 +121,7 @@ pub struct RawSkill {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RawSkillLevel {
     pub level: u32,
-    /// Stat values, matching the skill's `stats` order (`null` where upstream has a hole).
+    /// Stat values, in the skill's `stats` order (`null` where PoB's Lua array has a gap).
     #[serde(default)]
     pub values: Vec<Option<f64>>,
     /// How each value scales with effectiveness (1 = fixed, 2 = linear, 3 = effectiveness-scaled).
@@ -136,6 +144,7 @@ pub struct RawSkillLevel {
     pub mana_reservation_flat: Option<f64>,
     pub mana_reservation_percent: Option<f64>,
     pub life_reservation_percent: Option<f64>,
+    // The JSON key doesn't follow camelCase, so it's renamed by hand.
     #[serde(rename = "PvPDamageMultiplier")]
     pub pvp_damage_multiplier: Option<f64>,
 }

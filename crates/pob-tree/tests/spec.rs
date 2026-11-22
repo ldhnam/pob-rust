@@ -1,5 +1,8 @@
-//! Allocation logic must match upstream's PassiveSpec (fixture exported by
-//! `cargo run -p pob-export -- export --only tree_spec`).
+//! Checks that our allocation logic matches Path of Building's.
+//!
+//! The fixture `tests/fixtures/spec_3_30.json` records PoB's results: path distances per class
+//! and scripted allocate/deallocate scenarios with their tree URLs. Regenerate it with
+//! `cargo run -p pob-export -- export --only tree_spec`.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -42,10 +45,12 @@ fn path_distances_match_upstream() {
     }
 }
 
-/// Upstream scenarios. Exact: the URL codec both ways, point counts, and which nodes each step
-/// allocates *when there's one shortest path*. Where several shortest paths tie, upstream's pick
-/// depends on Lua table iteration order (quirk Q7), so we check the step allocates the same number
-/// of nodes and stays connected instead.
+/// Replays PoB's scenarios.
+///
+/// These must match exactly: the URL codec both ways, point counts, and which nodes each step
+/// allocates *when there's only one shortest path*. When several shortest paths tie, PoB's pick
+/// depends on Lua table order (see docs/upstream-quirks.md, Q7). For those steps we only check
+/// that the same number of nodes gets allocated.
 #[test]
 fn scenarios_match_upstream() {
     let (graph, fixture) = load();
@@ -53,7 +58,7 @@ fn scenarios_match_upstream() {
         let class = sc["class"].as_u64().unwrap() as u8;
         let url = sc["url"].as_str().unwrap();
 
-        // URL codec: exact both ways on upstream's final allocation.
+        // URL codec: must match exactly both ways on PoB's final allocation.
         let upstream_final = ids(&sc["steps"].as_array().unwrap().last().unwrap()["allocated"]);
         let decoded = PassiveSpec::decode_url(&graph, url).unwrap();
         assert_eq!(
@@ -70,7 +75,7 @@ fn scenarios_match_upstream() {
             (sc["used"].as_u64().unwrap() as u32, sc["ascUsed"].as_u64().unwrap() as u32)
         );
 
-        // Step by step, starting each step from upstream's previous state.
+        // Step by step, starting each step from PoB's previous state.
         let mut spec = PassiveSpec::new(&graph, class);
         spec.select_ascend(&graph, sc["ascend"].as_u64().unwrap() as u8);
         let mut prev: Vec<u32> = spec.alloc.iter().copied().collect();
@@ -78,6 +83,7 @@ fn scenarios_match_upstream() {
             let node = step["node"].as_u64().unwrap() as u32;
             let expected = ids(&step["allocated"]);
             spec.alloc = prev.iter().copied().collect();
+            // Run the step; `unique_path` says whether the exact result can be compared.
             let unique_path = match step["action"].as_str().unwrap() {
                 "alloc" => {
                     let paths = spec.paths(&graph);
@@ -111,11 +117,13 @@ fn scenarios_match_upstream() {
     }
 }
 
-/// Number of distinct shortest paths from the allocated set to `target` (small BFS count).
+/// Number of distinct shortest paths from the allocated set to `target`.
 fn count_shortest_paths(graph: &TreeGraph, alloc: &[u32], target: u32) -> u64 {
     let spec = PassiveSpec { alloc: alloc.iter().copied().collect(), ..Default::default() };
     let dist = spec.paths(graph).dist;
     // Count paths backwards: ways(n) = sum of ways(m) for neighbours m one step closer.
+    // `memo` caches results so each node is counted once. `ways` is a nested `fn`, not a
+    // closure, because a closure can't call itself recursively.
     let mut memo = std::collections::HashMap::new();
     fn ways(
         graph: &TreeGraph,

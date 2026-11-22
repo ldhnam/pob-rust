@@ -1,5 +1,8 @@
-//! `data/poe1/bases.json` (upstream `src/Data/Bases/*.lua`) and `uniques.json`
-//! (upstream `src/Data/Uniques/**`, as loaded into `data.uniques`).
+//! Types for `data/poe1/bases.json` and `uniques.json`.
+//!
+//! An *item base* is the plain item before any mods, like "Rusted Sword". [`RawItemBase`] holds
+//! one, with optional weapon, armour, flask and tincture stats. [`RawUniques`] holds every unique
+//! item as raw text, grouped the way Path of Building groups them.
 
 use std::collections::BTreeMap;
 
@@ -14,6 +17,7 @@ pub struct RawItemBase {
     /// Game metadata id (absent on a few PoB-only bases, e.g. "Mycelium Core").
     pub base_id: Option<String>,
     /// Item type, e.g. "One Handed Sword", "Body Armour".
+    // `type` is a Rust keyword, so the field is renamed.
     #[serde(rename = "type")]
     pub item_type: String,
     /// Sub type, e.g. "Armour/Evasion" or "Life".
@@ -24,7 +28,7 @@ pub struct RawItemBase {
     /// Tags used for affix weighting (set).
     #[serde(default, deserialize_with = "crate::serde_util::map_or_empty")]
     pub tags: BTreeMap<String, bool>,
-    /// Influence name → tag used for influenced affixes.
+    /// Influence name mapped to the tag used for influenced affixes.
     #[serde(default, deserialize_with = "crate::serde_util::map_or_empty")]
     pub influence_tags: BTreeMap<String, String>,
     /// Implicit mod text (lines separated by `\n`).
@@ -41,15 +45,19 @@ pub struct RawItemBase {
     pub enchant_mod_types: Vec<Vec<String>>,
     #[serde(default)]
     pub flavour_text: Vec<String>,
+    /// Requirements. PoB may write an empty table as `[]`, so a custom deserializer accepts that
+    /// too, and a missing key gives the default (all `None`).
     #[serde(default, deserialize_with = "crate::serde_util::struct_or_empty")]
     pub req: RawRequirements,
     pub weapon: Option<RawWeaponProps>,
+    /// Armour stats, read the same way as `req`.
     #[serde(default, deserialize_with = "crate::serde_util::struct_or_empty")]
     pub armour: RawArmourProps,
     pub flask: Option<RawFlaskProps>,
     pub tincture: Option<RawTinctureProps>,
 }
 
+/// Level and attribute requirements to equip an item.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RawRequirements {
@@ -59,6 +67,7 @@ pub struct RawRequirements {
     pub int: Option<u32>,
 }
 
+/// Base weapon stats. The JSON keys are PascalCase (`PhysicalMin`), hence `rename_all`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 pub struct RawWeaponProps {
@@ -69,6 +78,7 @@ pub struct RawWeaponProps {
     pub range: Option<f64>,
 }
 
+/// Base defence stats of armour and shields (PascalCase keys, like the weapon stats).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase", deny_unknown_fields)]
 pub struct RawArmourProps {
@@ -84,6 +94,7 @@ pub struct RawArmourProps {
     pub movement_penalty: Option<f64>,
 }
 
+/// Base flask stats: recovery, duration and charges.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RawFlaskProps {
@@ -97,6 +108,7 @@ pub struct RawFlaskProps {
     pub buff: Vec<String>,
 }
 
+/// Base tincture stats.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RawTinctureProps {
@@ -104,8 +116,10 @@ pub struct RawTinctureProps {
     pub mana_burn: Option<f64>,
 }
 
-/// Unique item texts grouped as upstream's `data.uniques` (item type file name, or `race`,
-/// `generated`, `new`). Each text is parsed later by the item model.
+/// Unique item texts, grouped like PoB's `data.uniques` table.
+///
+/// The key is the item type file name, or `race`, `generated` or `new`. Each text is parsed
+/// later by the item model.
 pub type RawUniques = BTreeMap<String, Vec<String>>;
 
 /// Parses the text of `bases.json`.
@@ -118,11 +132,13 @@ pub fn parse_uniques(json: &str) -> Result<RawUniques, DataError> {
     parse_json("uniques.json", json)
 }
 
+/// Loads `bases.json` from a data directory.
 #[cfg(feature = "fs")]
 pub fn load_bases(data_dir: &std::path::Path) -> Result<BTreeMap<String, RawItemBase>, DataError> {
     parse_bases(&crate::read_file(data_dir, "bases.json")?)
 }
 
+/// Loads `uniques.json` from a data directory.
 #[cfg(feature = "fs")]
 pub fn load_uniques(data_dir: &std::path::Path) -> Result<RawUniques, DataError> {
     parse_uniques(&crate::read_file(data_dir, "uniques.json")?)

@@ -1,10 +1,14 @@
-//! Port of upstream's mod parser (`Modules/ModParser.lua`): turns mod text from items, the passive
-//! tree and skills into [`pob_mods::Mod`]s.
+//! The mod parser: turns a line of mod text from an item, the passive tree or a skill (e.g.
+//! "10% increased Fire Damage") into [`pob_mods::Mod`]s. A *mod* (modifier) is one effect.
 //!
-//! [`generated::tables`] holds ModParser's lookup tables as exported from upstream (T3.2);
-//! [`parse_line`] is the pipeline (T3.3). Table entries that are Lua functions aren't ported yet:
-//! lines that need one return [`Unported`].
+//! It is a port of Path of Building's (PoB's) Lua module `ModParser`. [`generated::tables`]
+//! holds that module's pattern tables, exported by `pob-export codegen`, and [`parse_line`] runs
+//! the pipeline: it scans the tables for the best match (`scan`) and builds mods from the parts.
+//! Many table entries are Lua functions; they were transpiled to Rust
+//! (`generated::functions`) and run on the small Lua-like runtime in [`lua_rt`]. If one of
+//! them fails, the line returns [`Unported`].
 
+// `#[doc(hidden)]`: public so tests and examples can use it, but left out of the docs.
 #[doc(hidden)]
 pub mod conformance;
 pub mod dsl;
@@ -16,6 +20,7 @@ mod parse;
 mod scan;
 mod tables;
 
+// Re-exports, so callers can write `pob_modparser::parse_line` instead of the module path.
 pub use lua::tonumber;
 pub use parse::{
     JewelFunc, JewelNode, ParseStats, Parsed, Unported, jewel_func, parse_line, parse_mod,
@@ -71,6 +76,7 @@ mod tests {
             Some(serde_json::json!(["Str", "Dex", "StrDex"]))
         );
         // Keystones are added as `^name$`; a later loop over gems adds skill-specific entries.
+        // Spot-check one of each.
         assert!(
             get(&tables::SPECIAL_MOD_LIST, "^fireball fires an additional projectile").is_some()
         );
@@ -79,7 +85,8 @@ mod tests {
 
     #[test]
     fn every_pattern_compiles() {
-        // Our Lua pattern port must accept every upstream pattern (searched like `scan` does).
+        // Our Lua pattern matcher must accept every pattern in PoB's tables (searched the way
+        // `scan` does).
         let mut bad = Vec::new();
         for t in tables::ALL {
             let patterns = t.data.iter().map(|(p, _)| *p).chain(t.functions.iter().copied());

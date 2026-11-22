@@ -1,6 +1,10 @@
-//! Mod store conformance (T2.3): replays upstream-computed cases from
-//! `tests/fixtures/modstore.json` (exported by `cargo run -p pob-export -- export --only
-//! modstore`, which runs upstream's own `ModList`/`ModDB`/`MatchKeywordFlags`).
+//! Checks that `ModList`, `ModDb` and the query engine match Path of Building.
+//!
+//! The cases in `tests/fixtures/modstore.json` were computed by PoB's own Lua `ModList`,
+//! `ModDB` and `MatchKeywordFlags` (exported by `cargo run -p pob-export -- export --only
+//! modstore`). These tests replay keyword flag matching, store operations (add, replace,
+//! convert, merge) and queries, and compare. A final property test checks that `ModDb` and
+//! `ModList` always give the same query results.
 
 use pob_mods::{
     Mod, ModDb, ModList, ModStorage, ModStorageDyn, convert_mod_chain, match_keyword_flags,
@@ -9,12 +13,14 @@ use pob_mods::{
 use pob_types::{KeywordFlags, ModName};
 use serde_json::{Map, Value};
 
+/// Loads the fixture as untyped JSON.
 fn fixture() -> Value {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/modstore.json");
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
+/// Each case is `[query flags, mod flags, expected (0 or 1)]`.
 #[test]
 fn keyword_flags_match_upstream() {
     let f = fixture();
@@ -39,7 +45,10 @@ fn keyword_flags_match_upstream() {
     );
 }
 
-/// Upstream mod tables keep tags at positional keys ("1", "2", ...); move them into `tags`.
+/// Reads a mod from the fixture.
+///
+/// PoB's mod tables keep tags at numbered keys ("1", "2", ...), so this moves them into a
+/// `tags` array, in order, before deserializing.
 fn parse_mod(v: &Value) -> Mod {
     let mut obj: Map<String, Value> = v.as_object().unwrap().clone();
     let mut positional: Vec<(usize, Value)> =
@@ -52,6 +61,7 @@ fn parse_mod(v: &Value) -> Mod {
     serde_json::from_value(Value::Object(obj)).unwrap()
 }
 
+/// A store of either kind, chosen by the case (`"ModDB"` or `"ModList"`).
 enum Store {
     Db(ModDb),
     List(ModList),
@@ -66,6 +76,7 @@ impl Store {
         }
     }
 
+    /// The store as a trait object, so it can go into a mixed chain.
     fn dyn_mut(&mut self) -> &mut dyn ModStorageDyn {
         match self {
             Store::Db(s) => s,
@@ -73,8 +84,10 @@ impl Store {
         }
     }
 
-    /// Same layout as the Lua `dumpStore`: a ModDB by name (byte order, non-empty buckets), then
-    /// insertion order; a ModList in insertion order.
+    /// Lists the store's mods in the same order as the Lua side's `dumpStore`.
+    ///
+    /// A `ModDb` goes name by name (sorted by bytes, skipping empty buckets), then insertion
+    /// order within a name. A `ModList` is in insertion order.
     fn dump(&self) -> Vec<Value> {
         let mods: Vec<&Mod> = match self {
             Store::List(l) => l.iter().collect(),
@@ -89,6 +102,7 @@ impl Store {
     }
 }
 
+/// The fields of a mod that the fixture records. List values are dumped as `null`.
 fn dump_mod(m: &Mod) -> Value {
     let value = match &m.value {
         pob_mods::ModValue::Number(n) => serde_json::json!(n),
@@ -108,7 +122,7 @@ fn dump_mod(m: &Mod) -> Value {
     })
 }
 
-/// Normalizes upstream's dump for comparison (numbers as f64, missing source as "").
+/// Normalizes PoB's dump for comparison: numbers as `f64`, and a missing source as `""`.
 fn normalize(v: &Value) -> Value {
     let mut o = v.as_object().unwrap().clone();
     if let Some(n) = o.get("value").and_then(Value::as_f64) {
@@ -118,6 +132,8 @@ fn normalize(v: &Value) -> Value {
     Value::Object(o)
 }
 
+/// Each case runs a list of operations on a store (and maybe a parent store), then compares
+/// both stores' contents.
 #[test]
 fn store_operations_match_upstream() {
     let f = fixture();
@@ -140,6 +156,7 @@ fn store_operations_match_upstream() {
                     convert_mod_chain(&mut chain, old, m.unwrap());
                 }
                 "merge" => {
+                    // `chain` borrows `store` mutably; drop it first so we can borrow again.
                     drop(chain);
                     let Store::List(list) = &mut store else { panic!("merge needs a ModList") };
                     list.merge_mod(
@@ -161,6 +178,7 @@ fn store_operations_match_upstream() {
     }
 }
 
+/// `ModStorage` works as a generic bound (`impl ModStorage`), including `add_list`.
 #[test]
 fn storage_trait_is_usable_generically() {
     fn fill(s: &mut impl ModStorage) {
@@ -174,11 +192,12 @@ fn storage_trait_is_usable_generically() {
     assert_eq!(db.iter().count(), 1);
 }
 
-// ---- T2.4: queries ----
+// ---- Queries ----
 
 use pob_mods::{ModCfg, ModQuery, ModRead, ModValue};
 use pob_types::{ModFlags, ModType, Var};
 
+/// Builds a [`ModCfg`] from a fixture cfg. `false` in the fixture means "no cfg" (`None`).
 fn cfg_from(v: &Value) -> Option<ModCfg> {
     if v == &Value::Bool(false) {
         return None;
@@ -193,6 +212,7 @@ fn cfg_from(v: &Value) -> Option<ModCfg> {
     })
 }
 
+/// A value as the fixture writes it. List values other than strings use their debug text.
 fn value_json(v: &ModValue) -> Value {
     match v {
         ModValue::Number(n) => serde_json::json!(n),
@@ -204,6 +224,7 @@ fn value_json(v: &ModValue) -> Value {
     }
 }
 
+/// A number, or the string `"nil"` for `None` (how the fixture writes a missing result).
 fn num_or_nil(v: Option<f64>) -> Value {
     v.map_or(serde_json::json!("nil"), |n| serde_json::json!(n))
 }
@@ -222,6 +243,10 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// Runs one fixture query (`call["fn"]` names it, e.g. `"Sum"`) and returns its result as JSON.
+///
+/// PoB's `ModList` has no `HasMod`, so the Lua side writes `"skip"` for it unless every store
+/// in the chain is a `ModDB`; `has_mod_ok` mirrors that.
 fn run_call(q: &ModQuery, call: &Value, cfg: Option<&ModCfg>, has_mod_ok: bool) -> Value {
     let names: Vec<pob_types::ModName> = call
         .get("names")
@@ -252,6 +277,8 @@ fn run_call(q: &ModQuery, call: &Value, cfg: Option<&ModCfg>, has_mod_ok: bool) 
     }
 }
 
+/// Runs every fixture query against every store layout (`ModDb` or `ModList`, with or
+/// without a parent) and compares the results.
 #[test]
 fn queries_match_upstream() {
     let f = fixture();
@@ -302,6 +329,7 @@ fn queries_match_upstream() {
     );
 }
 
+/// Sets one condition and the `Stored` multiplier directly on a store, as the Lua side does.
 fn set_vars(store: &mut Store, condition: &str, stored: f64) {
     let (conds, mults) = match store {
         Store::Db(s) => (&mut s.conditions, &mut s.multipliers),
@@ -312,6 +340,7 @@ fn set_vars(store: &mut Store, condition: &str, stored: f64) {
 }
 
 impl Store {
+    /// The store as a read-only trait object, for building a [`ModQuery`].
     fn read(&self) -> &dyn ModRead {
         match self {
             Store::Db(s) => s,
@@ -330,11 +359,14 @@ impl Rng {
         self.0 ^= self.0 >> 27;
         self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
     }
+    /// A random element of `items`. `T: Copy` lets us return it by value.
     fn pick<T: Copy>(&mut self, items: &[T]) -> T {
         items[(self.next() % items.len() as u64) as usize]
     }
 }
 
+/// Property test: random mods go into both a `ModDb` and a `ModList`, and every query must
+/// give the same answer on both.
 #[test]
 fn mod_db_and_mod_list_give_equal_results() {
     let names = ["Life", "Mana", "Damage", "Speed", "SupportManaMultiplier", "Keystone"];

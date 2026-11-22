@@ -1,8 +1,9 @@
 //! Dev task runner. Usage: `cargo xtask <command>`.
 //!
-//! Commands:
-//!   fetch-upstream   Clone upstream PoB into upstream/PathOfBuilding/ (if missing) and check out
-//!                    the commit pinned in upstream.toml
+//! Commands (see `USAGE`):
+//! - `fetch-upstream`: clone the Lua Path of Building (PoB) into `upstream/PathOfBuilding/` if it
+//!   is missing, then check out the commit pinned in `upstream.toml` ([`fetch_upstream`]).
+//! - `web`: build the GUI for the browser into `target/web/` ([`build_web`]).
 
 use std::path::Path;
 use std::process::Command;
@@ -22,6 +23,7 @@ fn main() -> Result<()> {
     }
 }
 
+/// Help text printed with no command, or after an unknown one.
 const USAGE: &str = "usage: cargo xtask <command>
 
 commands:
@@ -30,6 +32,7 @@ commands:
   web              build the GUI for the browser into target/web/
                    (serve it with: python3 -m http.server -d target/web 8080)";
 
+/// Clones PoB if needed and checks out the pinned commit. Does nothing if it is already there.
 fn fetch_upstream() -> Result<()> {
     let pin = pob_upstream::read_pin()?;
     let dir = pob_upstream::checkout_dir();
@@ -47,14 +50,15 @@ fn fetch_upstream() -> Result<()> {
         let parent = dir.parent().context("upstream dir has no parent")?;
         std::fs::create_dir_all(parent)?;
         println!("cloning {} into {} (full history, blobs on demand)", pin.repo, dir.display());
-        // Partial clone: all commits and trees, file contents fetched lazily. Keeps `git log`/`blame`
-        // usable without downloading every historical version of every image.
+        // Partial clone: all commits and trees, file contents fetched lazily. Keeps `git log` and
+        // `git blame` usable without downloading every historical version of every image.
         git(
             parent,
             &["clone", "--filter=blob:none", "--no-checkout", &pin.repo, &dir.to_string_lossy()],
         )?;
     }
 
+    // `^{commit}` asks git whether the commit exists locally; `{{` is an escaped `{` in format!.
     if !git_ok(&dir, &["cat-file", "-e", &format!("{}^{{commit}}", pin.commit)]) {
         println!("fetching new upstream commits");
         git(&dir, &["fetch", "--tags", "origin"])?;
@@ -71,6 +75,7 @@ fn fetch_upstream() -> Result<()> {
     }
 }
 
+/// Runs `git` with `args` in `dir`, failing if it exits with an error.
 fn git(dir: &Path, args: &[&str]) -> Result<()> {
     let status = Command::new("git")
         .args(args)
@@ -83,6 +88,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
+/// Runs `git` quietly and reports only whether it succeeded.
 fn git_ok(dir: &Path, args: &[&str]) -> bool {
     Command::new("git")
         .args(args)
@@ -145,6 +151,7 @@ fn build_web() -> Result<()> {
     Ok(())
 }
 
+/// The page that loads the wasm build. `r#"..."#` is a raw string, so quotes need no escaping.
 const INDEX_HTML: &str = r#"<!doctype html>
 <html lang="en">
 <head>

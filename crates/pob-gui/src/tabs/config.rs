@@ -1,12 +1,14 @@
-//! Configuration tab header, laid out like upstream `Classes/ConfigTab.lua` (config set selector
-//! and search). The options themselves (upstream `Modules/ConfigOptions.lua`) feed the
-//! calculations, so they arrive with the calc engine (milestone M6).
+//! The Configuration tab's header, laid out like Path of Building's (PoB's) Config tab.
+//!
+//! It shows the config set selector, the search box and the empty option sections. The options
+//! themselves feed the calculations, so they arrive with the calculation engine. Until then the
+//! controls are disabled or inert.
 
 use eframe::egui::{self, FontId, Rect, vec2};
 
 use crate::ui::{style, widgets as w};
 
-/// Upstream's option sections, in order.
+/// PoB's option section titles, in display order.
 const SECTIONS: [&str; 7] = [
     "General",
     "Skill Options",
@@ -17,7 +19,10 @@ const SECTIONS: [&str; 7] = [
     "Custom Modifiers",
 ];
 
+/// Draws the tab. `search` is the search box text, kept by the app between frames.
 pub fn ui(ui: &mut egui::Ui, search: &mut String) {
+    // Controls are placed at fixed pixel offsets from the tab's top-left corner `o`, as in
+    // PoB. `at` turns an offset and size into a screen rectangle.
     let o = ui.max_rect().min;
     let at = |x: f32, y: f32, width: f32, height: f32| {
         Rect::from_min_size(o + vec2(x, y), vec2(width, height))

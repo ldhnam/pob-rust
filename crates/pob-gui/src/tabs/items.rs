@@ -1,4 +1,10 @@
-//! Items tab: equipment slots, the build's items, pasting item text, unique and base browsers.
+//! The Items tab, laid out like Path of Building's (PoB's): equipment slots, the build's items,
+//! pasting item text, and browsers for unique items and plain bases.
+//!
+//! [`BuildItems`] is the build's data (its items and which slot holds which). [`ItemsTab`] is
+//! the tab's own UI state. Its `ui` draws, from left to right: the equipped slots, the item
+//! list with the item database below it, and the selected item with its buttons. Items are
+//! stored as PoB item text; a *base* is the item type an item is built on (e.g. "Iron Ring").
 
 use eframe::egui::{self, Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
 use pob_data::GameData;
@@ -8,14 +14,17 @@ use pob_items::{Item, ItemHeader, ItemSet, Rarity, SLOTS};
 #[derive(Default)]
 pub struct BuildItems {
     pub items: Vec<Item>,
+    /// Which item id is equipped in each slot.
     pub set: ItemSet,
 }
 
 impl BuildItems {
+    /// One more than the highest id in use.
     fn next_id(&self) -> u32 {
         self.items.iter().map(|i| i.id).max().unwrap_or(0) + 1
     }
 
+    /// Adds an item from its text and returns its new id.
     pub fn add(&mut self, text: String) -> u32 {
         let id = self.next_id();
         self.items.push(Item { id, text });
@@ -23,17 +32,17 @@ impl BuildItems {
     }
 }
 
-/// An entry in the "Import from" database list (upstream `ItemDBControl`).
+/// An entry in the "Import from" database list.
 struct DbEntry {
     header: ItemHeader,
     item_type: String,
     text: String,
 }
 
-/// Databases offered by "Import from:" (upstream: Uniques, Rare Templates, Viscera; we have
-/// uniques and plain bases).
+/// Databases offered by "Import from:". PoB offers Uniques, Rare Templates and Viscera; we
+/// have uniques and plain bases.
 const DATABASES: [&str; 2] = ["Uniques", "Bases"];
-/// Slot filter (upstream `ItemDBControl` slot list).
+/// Slot filter choices for the database list, as in PoB.
 const DB_SLOTS: [&str; 13] = [
     "Any slot",
     "Weapon 1",
@@ -49,13 +58,18 @@ const DB_SLOTS: [&str; 13] = [
     "Jewel",
     "Other",
 ];
+/// Where the database search looks: names, mod text, or both.
 const SEARCH_MODES: [&str; 3] = ["Anywhere", "Names", "Modifiers"];
 
+/// The Items tab's state between frames.
 pub struct ItemsTab {
+    /// Every base name, sorted; used to find an item's base in its text.
     base_names: Vec<String>,
-    /// Uniques, then bases.
+    /// The two databases, indexed like `DATABASES`: uniques, then bases.
     db: [Vec<DbEntry>; 2],
+    /// Each database's item types for the type filter, starting with "Any type".
     db_types: [Vec<String>; 2],
+    /// The database filters' current choices (indices into the lists above).
     db_index: usize,
     db_slot: usize,
     db_type: usize,
@@ -64,14 +78,16 @@ pub struct ItemsTab {
     db_selected: Option<usize>,
     /// Selected row in the item list.
     selected: Option<usize>,
-    /// The item shown on the right (upstream `displayItem`): text and, for build items, its id.
+    /// The item shown on the right: its text and, for an item in the build, its id.
     display: Option<(String, Option<u32>)>,
-    /// Item text editor popup (upstream "Create custom" / "Edit..."): text and error.
+    /// The item text editor popup, when open ("Create custom..." / "Edit..."): text and error.
     editor: Option<(String, Option<String>)>,
+    /// Result of the last action: (text, is it an error).
     message: Option<(String, bool)>,
 }
 
 impl ItemsTab {
+    /// Builds the unique and base databases from the game data.
     pub fn new(data: &GameData) -> Self {
         let mut base_names: Vec<String> = data.bases.keys().cloned().collect();
         base_names.sort();
@@ -123,11 +139,12 @@ impl ItemsTab {
         }
     }
 
+    /// Reads an item's rarity, name and base from its text.
     fn header(&self, text: &str) -> Option<ItemHeader> {
         pob_items::parse_header(text, self.base_names.iter().map(String::as_str))
     }
 
-    /// The Items tab, laid out like upstream `ItemsTab.lua`.
+    /// Draws the Items tab and edits `items` in place.
     pub fn ui(&mut self, ui: &mut egui::Ui, data: &GameData, items: &mut BuildItems) {
         use crate::ui::{style, widgets as w};
         let o = ui.max_rect().min;
@@ -163,6 +180,7 @@ impl ItemsTab {
         for (n, slot) in SLOTS.iter().enumerate() {
             let y = 76.0 + n as f32 * 22.0;
             right_label(ui, 94.0, y, &format!("{slot}:"));
+            // The build's items whose base fits this slot: (id, coloured name).
             let fitting: Vec<(u32, String)> = items
                 .items
                 .iter()
@@ -208,6 +226,9 @@ impl ItemsTab {
                     picked
                 },
             );
+            // The closure returns `Some(None)` for "None", `Some(Some(id))` for an item, and
+            // `None` when nothing was clicked. `flatten` removes the extra layer that
+            // `dropdown_with` adds.
             match picked.flatten() {
                 Some(Some(id)) => {
                     items.set.slots.insert((*slot).to_string(), id);
@@ -225,7 +246,7 @@ impl ItemsTab {
         self.editor_popup(ui, items);
     }
 
-    /// Upstream `ItemListControl`: the build's items, with Sort and Del Unused.
+    /// Draws the list of the build's items, with Sort and Del Unused buttons, like PoB.
     fn item_list(
         &mut self,
         ui: &mut egui::Ui,
@@ -261,6 +282,8 @@ impl ItemsTab {
             items.items.sort_by(|a, b| names[&a.id].cmp(&names[&b.id]));
             self.selected = None;
         }
+        // Takes `items` as a parameter instead of capturing it, so `items` can still be
+        // changed between calls.
         let equipped = |id: u32, items: &BuildItems| items.set.slots.values().any(|v| *v == id);
         let unused = items.items.iter().any(|i| !equipped(i.id, items));
         if w::button(
@@ -294,7 +317,7 @@ impl ItemsTab {
             w::list(ui, rect, "item_list", rows.len(), 16.0, self.selected, |i| rows[i].clone());
         if let Some(i) = res.clicked {
             self.selected = Some(i);
-            // Ctrl + click equips the item in the first slot it fits (upstream).
+            // Ctrl + click equips the item in the first slot it fits, as in PoB.
             if ui.input(|inp| inp.modifiers.command) {
                 let item = &items.items[i];
                 if let Some(h) = self.header(&item.text)
@@ -314,7 +337,8 @@ impl ItemsTab {
             let header = self.header(&text);
             res.response.on_hover_ui_at_pointer(|ui| item_tooltip(ui, &text, header.as_ref()));
         }
-        // Delete key removes the selected item (upstream `OnSelDelete`).
+        // The Delete key removes the selected item, as in PoB, unless a text box has focus.
+        // It's also unequipped from any slot.
         if let Some(i) = self.selected.filter(|i| *i < items.items.len())
             && ui.memory(|m| m.focused().is_none())
             && ui.input(|inp| inp.key_pressed(egui::Key::Delete))
@@ -325,7 +349,9 @@ impl ItemsTab {
         }
     }
 
-    /// "Import from:" and the item database list (upstream `ItemDBControl`).
+    /// Draws "Import from:", its filters and the item database list.
+    ///
+    /// Click selects, double-click shows the item, Ctrl+click adds it to the build.
     fn database(&mut self, ui: &mut egui::Ui, o: egui::Pos2, bottom: f32, items: &mut BuildItems) {
         use crate::ui::{style, widgets as w};
         let at = |x: f32, y: f32, width: f32, height: f32| {
@@ -358,6 +384,7 @@ impl ItemsTab {
             self.db_slot = i;
             self.db_selected = None;
         }
+        // Borrowing one field (`db_types`) still lets us assign other fields like `db_type`.
         let types = &self.db_types[self.db_index];
         if let Some(i) = w::dropdown(
             ui,
@@ -386,6 +413,7 @@ impl ItemsTab {
             self.db_search_mode = i;
         }
 
+        // Apply the type, slot and search filters.
         let q = self.db_search.trim().to_lowercase();
         let type_filter = (self.db_type > 0).then(|| types[self.db_type].as_str());
         let entries: Vec<&DbEntry> = self.db[self.db_index]
@@ -447,11 +475,13 @@ impl ItemsTab {
         }
     }
 
-    /// Right column: Craft / Create custom and the tip, or the display item with its buttons.
+    /// Draws the right column: Craft / Create custom and a tip, or the shown item and its
+    /// buttons.
     fn display_item(&mut self, ui: &mut egui::Ui, o: egui::Pos2, items: &mut BuildItems) {
         use crate::ui::{style, widgets as w};
         let at =
             |x: f32, y: f32, width: f32| Rect::from_min_size(o + vec2(x, y), vec2(width, 20.0));
+        // Clone so the match doesn't keep `self.display` borrowed; the arms assign to it.
         match self.display.clone() {
             None => {
                 w::button(ui, at(0.0, 0.0, 120.0), "Craft item...", false, false)
@@ -515,9 +545,15 @@ impl ItemsTab {
         }
     }
 
-    /// Upstream's item text popup ("Create custom item from text" / "Edit item text").
+    /// Draws PoB's item text popup ("Create custom item from text" / "Edit item text").
+    ///
+    /// "Done" shows the text as the display item if it parses, otherwise keeps the popup open
+    /// with an error.
     fn editor_popup(&mut self, ui: &mut egui::Ui, _items: &mut BuildItems) {
         use crate::ui::widgets as w;
+        // `take` moves the editor state out and leaves `None`. The window closure then owns
+        // `text` and can also use `self`; the state is put back at the end if the popup stays
+        // open.
         let Some((mut text, error)) = self.editor.take() else { return };
         let mut keep = true;
         let title =
@@ -557,12 +593,13 @@ impl ItemsTab {
     }
 }
 
-/// An item's name with upstream's rarity colour code.
+/// An item's name prefixed with its rarity's colour code.
 fn coded_name(h: &ItemHeader) -> String {
     let c = rarity_color(h.rarity);
     format!("^x{:02X}{:02X}{:02X}{}", c.r(), c.g(), c.b(), h.name)
 }
 
+/// PoB's text colour for each item rarity.
 fn rarity_color(r: Rarity) -> Color32 {
     match r {
         Rarity::Normal => Color32::from_rgb(0xc8, 0xc8, 0xc8),
@@ -573,6 +610,7 @@ fn rarity_color(r: Rarity) -> Color32 {
     }
 }
 
+/// Draws an item: name and base in its rarity colour, then its mod lines.
 fn item_tooltip(ui: &mut egui::Ui, text: &str, header: Option<&ItemHeader>) {
     ui.set_max_width(440.0);
     if let Some(h) = header {
@@ -582,7 +620,8 @@ fn item_tooltip(ui: &mut egui::Ui, text: &str, header: Option<&ItemHeader>) {
         }
         ui.separator();
     }
-    // Mod lines: everything after the header, minus PoB's {tags} prefixes for readability.
+    // Mod lines: everything after the header lines (rarity, name, and base when it differs),
+    // without PoB's `{tags}` prefixes, for readability.
     for line in text.lines().skip(if header.is_some_and(|h| h.base != h.name) { 3 } else { 2 }) {
         let shown = line.trim().split('}').next_back().unwrap_or(line).trim();
         if !shown.is_empty() {

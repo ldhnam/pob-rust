@@ -1,110 +1,128 @@
 # 10 — Security
 
-PoB-style apps look harmless (a calculator for a game), but they parse untrusted input all day: users
-paste build codes and item text from strangers, open links from forums, and connect their game account.
-This doc lists what we protect, where the risks are, and the rules each component must follow.
+Path of Building (PoB) is the community build planner for Path of Exile, written in Lua. Apps like
+it look harmless (a calculator for a game), but they parse untrusted input all day: users paste
+build codes and item text from strangers, open links from forums, and connect their game account.
+This doc lists what we protect, where the risks are, and the rules each part must follow.
+Each measure is marked **built** or planned.
 
 ## 1. Assets to protect
 
 | Asset | Why it matters |
 |-------|----------------|
 | User's machine | Builds and item text come from strangers. Parsing them must never run code, write files, or hang the app |
-| PoE account access (OAuth tokens) | Grants access to the user's characters and stash. Theft = account privacy breach |
+| PoE account access (OAuth tokens) | Grants access to the user's characters and stash. Theft = privacy breach |
 | User privacy | Build files contain account and character names. Usage must not leak to third parties |
-| Release integrity | Users install our binaries and auto-updates. A compromised release or update channel hits everyone |
-| Developer machines and CI | Dev tools run upstream Lua code and process public builds |
+| Release integrity | Users install our binaries and updates. A compromised release or update channel hits everyone |
+| Developer machines and CI | Dev tools run PoB's Lua code and process public builds |
 
 ## 2. Threats and mitigations by area
 
 ### 2.1 Untrusted input parsing (engine crates, GUI)
 
-Inputs: build share codes, build XML, item text (clipboard), passive tree URLs, character JSON from
+Inputs: build share codes, build XML, item text (clipboard), passive tree links, character JSON from
 the PoE API, build site responses, data files.
 
-| Threat | Mitigation |
-|--------|------------|
-| **Decompression bomb**: a small build code inflates to gigabytes | Cap decompressed size (default 16 MB, far above real builds) and stream-decode with a limit. Same for any zip/zlib data |
-| XML attacks (entity expansion, external entities, deep nesting) | `quick-xml` doesn't expand custom entities or fetch external ones. Reject DOCTYPE. Cap nesting depth and attribute/element counts |
-| Pathological but valid builds (thousands of items/gems, huge trees, trigger loops) | Hard limits on collection sizes at load. Iteration caps in trigger/mirage resolution. Calc time budget in the GUI (cancel and report) |
-| Panics on malformed input (index out of range, unwrap) | Parsers return `Result`, never panic on input. **Fuzz** every parser (`cargo-fuzz`): build code, XML, item text, tree URL, Lua patterns. Fuzzing runs in CI on a schedule |
-| Path traversal from build content (e.g. a file name inside data) | Build content never names files we open. Build library paths are built from sanitized names inside the user's build folder only |
-| Malicious text in tooltips (PoB color codes, control characters, huge strings) | Render as plain text after parsing color escapes. Strip control characters. Cap string lengths |
+| Threat | Mitigation | Status |
+|--------|------------|--------|
+| **Decompression bomb**: a small build code inflates to gigabytes | Decoding stops at 16 MB (`pob_build::code`, `MAX_XML_BYTES`), far above real builds | **Built** for share codes |
+| XML attacks (entity expansion, external entities, deep nesting) | `quick-xml` doesn't fetch external entities. We reject DOCTYPE and any entity other than the five standard ones and character references. Input capped at 16 MB, nesting at 64 levels (`pob_build::xml`) | **Built**. Caps on element/attribute counts: planned |
+| Bad Lua patterns hanging the matcher | Step budget (10 million steps by default) and LuaJIT's recursion limit (`pob-lua-pattern`) | **Built** |
+| Pathological but valid builds (thousands of items, trigger loops) | Size limits on collections at load. Iteration caps for triggers/mirages. Calc time budget in the GUI | Planned (M5–M7) |
+| Panics on malformed input | Parsers return `Result`. **Fuzz** every parser with `cargo-fuzz` | **Built** for Lua patterns (`fuzz/fuzz_targets/lua_pattern.rs`, plus a stable test with 20,000 random inputs). Build code, XML, item text, tree link targets and scheduled fuzzing: planned |
+| Path traversal from build content | Build content never names files we open. The GUI opens and saves only the path the user types. A future build library builds paths from cleaned names inside the build folder | **Built** (no file names from content). Build library: planned |
+| Malicious text in tooltips (colour codes, control characters, huge strings) | PoB colour codes are parsed into styled text, never interpreted otherwise | **Built**. Stripping control characters and capping string lengths: planned |
 
 ### 2.2 Network and account import (`pob-import`)
 
+**Built** (build site links, desktop only, `crates/pob-import/src/lib.rs`):
+- Host allowlist: only `pobb.in` and `poe.ninja`. Users can't make the app fetch arbitrary URLs.
+- HTTPS only. TLS through `ureq`'s default `rustls`, with certificate checks always on and Mozilla's
+  root certificates bundled (`webpki-roots`). No "ignore TLS errors" option.
+- Redirects are followed by hand (at most 3), and every hop is checked against the allowlist.
+- 20 s timeout, 4 MB response cap. The response must look like a build code, and is then treated
+  like pasted input (§2.1 limits apply).
+- Generic User-Agent `pob-rust/<version>` with no personal data.
+
+**Planned** (account import, M10):
+
 | Threat | Mitigation |
 |--------|------------|
-| OAuth token theft | OAuth 2 with PKCE (public client), minimal scopes, short-lived tokens. Store refresh tokens in the **OS keychain** (`keyring` crate), never in build files, settings files, or logs |
-| Token or cookie leakage in logs and crash reports | Redact `Authorization` headers and token fields in `tracing` output. No request/response body logging by default |
-| MITM | HTTPS only (`rustls`), certificate validation always on, no "ignore TLS errors" option |
-| SSRF / unexpected hosts when importing from links | Allowlist of known build sites and API hosts. Users can't make the app fetch arbitrary URLs. Matters most if the engine is later run as a web service |
-| Hostile responses from build sites | Treated exactly like pasted input (§2.1 limits apply). Response size cap and timeouts |
-| API abuse / bans | Honor GGG rate-limit headers. Send a `User-Agent` as GGG's API policy requires. Never put the user's personal data in it without their consent |
+| OAuth token theft | OAuth 2 with PKCE (public client), minimal scopes, short-lived tokens. Refresh tokens in the **OS keychain** (`keyring` crate), never in build files, settings or logs |
+| Tokens leaking into logs and crash reports | Redact `Authorization` headers and token fields in logs. No request/response body logging by default |
+| API abuse / bans | Honour GGG's rate-limit headers. Send the `User-Agent` GGG's API policy requires, without the user's personal data unless they agree |
 
 ### 2.3 Privacy
 
-- **No telemetry** by default. Any future opt-in telemetry is documented and anonymous.
-- Build files can contain account and character names (`<Import>`). Exports offer to strip them. The
-  parity corpus is anonymized before commit (see `tests/corpus/README.md`).
-- The web build fetches game data from its own origin only. No third-party CDNs or analytics.
+- **No telemetry. Built:** the app sends nothing anywhere except the build site downloads the user
+  asks for. Any future opt-in telemetry must be documented and anonymous.
+- Build files can contain account and character names (`<Import>`). Planned: exports offer to
+  strip them. The corpus is anonymized before commit (see `tests/corpus/README.md`).
+- **Built:** the web build fetches game data and art from its own origin only. No third-party CDNs
+  or analytics.
 
 ### 2.4 Supply chain
 
 | Control | Status |
 |---------|--------|
-| `cargo-deny`: advisories (RustSec), license allowlist, banned sources, no unknown registries or git deps | ✅ `deny.toml`, runs in CI |
+| `cargo-deny`: advisories (RustSec), license allowlist, no unknown registries or git dependencies | ⚠️ `deny.toml` is in place, but `cargo deny check licenses` **currently fails** on two GUI/network dependencies: `epaint_default_fonts` (egui's bundled fonts: OFL-1.1 and Ubuntu-font-1.0) and `webpki-roots` (CDLA-Permissive-2.0). They need to be allowed or excepted in `deny.toml`. The CI `deny` job would fail until then |
 | `Cargo.lock` committed (we ship binaries) | ✅ |
-| Toolchain pinned (`rust-toolchain.toml`) | ✅ channel `stable`. Pin an exact version before the first release |
-| Upstream PoB pinned by full commit SHA, and the fetch verifies HEAD equals the pin | ✅ `upstream.toml`, `cargo xtask fetch-upstream` |
-| GitHub Actions pinned by commit SHA, `permissions: contents: read` by default | ⚠️ permissions done. Pin action SHAs before making the repo public |
-| Dependabot / Renovate for Cargo and Actions | ⬜ when the repo goes on GitHub |
-| New dependencies reviewed (maintenance, `unsafe` use, transitive weight) | Process: mention the reason in the PR |
+| Toolchain pinned (`rust-toolchain.toml`) | ⚠️ channel `stable` only. Pin an exact version before the first release |
+| PoB pinned by full commit SHA; tools check the checkout matches | ✅ `upstream.toml`. `cargo xtask fetch-upstream` checks out the pin and verifies HEAD; the tools refuse to run on another commit |
+| GitHub Actions pinned by commit SHA, `permissions: contents: read` by default | ⚠️ permissions done. Actions use version tags (`@v4`); pin SHAs before going public |
+| CI running these checks | ⚠️ `.github/workflows/ci.yml` exists, but the workflow is disabled on GitHub for now |
+| Dependabot / Renovate for Cargo and Actions | ⬜ planned (before going public) |
+| New dependencies reviewed (maintenance, `unsafe` use, size) | Process: give the reason in the PR |
 
 ### 2.5 `unsafe` code
 
-- Workspace lint `unsafe_code = "deny"`. Engine crates have **zero** `unsafe`.
-- Exceptions need `#[allow(unsafe_code)]` on the smallest scope with a `SAFETY:` comment explaining why.
+- Workspace lint `unsafe_code = "deny"`. **Built:** the engine and app crates have no `unsafe`.
+- Exceptions need `#[allow(unsafe_code)]` on the smallest scope with a comment explaining why.
   Current exceptions:
-  - `tools/parity` (dev tool only): `Lua::unsafe_new_with` to load Lua's `debug` library for tracebacks.
-- Any future `unsafe` in shipped crates (e.g. performance work) also needs a Miri test.
+  - `tools/pob-lua-host` (dev tool, used by `parity` and `pob-export`): `Lua::unsafe_new_with` to
+    load Lua's `debug` library for tracebacks and the transpiler's source lookups.
+- Any future `unsafe` in shipped crates also needs a Miri test.
 
-### 2.6 Dev tooling: running upstream Lua (`tools/parity`, `tools/pob-export`)
+### 2.6 Dev tools that run PoB's Lua (`tools/parity`, `tools/pob-export`)
 
-The oracle runs upstream PoB's Lua code inside an embedded LuaJIT with file access, and feeds it
-public builds.
+These tools run PoB's Lua code inside an embedded LuaJIT with file access, and feed it builds.
 
-- Only code from the **pinned upstream commit** is executed. `require_checkout` refuses to run if the
-  clone's HEAD isn't the pin.
-- The VM removes `os.execute`, `io.popen`, `package.loadlib` and native module loading before any
-  build is processed (upstream doesn't use them in headless mode). ✅ implemented in `driver.rs`.
-- The oracle doesn't use the network (`lcurl` is stubbed out).
-- In CI, the oracle runs in an unprivileged container job with a read-only checkout and no secrets.
-- Exported data (`data/*.json`) is reviewed as a diff in PRs like code, since the app trusts it.
+- **Built:** only code from the **pinned PoB commit** runs. `require_checkout` refuses to run if
+  the clone's HEAD isn't the pin.
+- **Built:** before any build is processed, the VM removes `os.execute`, `io.popen`,
+  `package.loadlib` and the native module search path (PoB doesn't use them headless). See
+  `tools/pob-lua-host/src/driver.rs`.
+- **Built:** no network. `lcurl` is replaced by a stub.
+- Planned: run the oracle in CI in an unprivileged container with a read-only checkout and no
+  secrets. Today it only runs locally.
+- Exported data (`data/*.json`) and generated code are reviewed as diffs like code, since the app
+  trusts them.
 
-### 2.7 Releases and updates
+### 2.7 Releases and updates — planned (M11)
 
 | Threat | Mitigation |
 |--------|------------|
-| Tampered downloads | Release builds come only from CI (no local builds uploaded). Publish SHA-256 checksums. Sign artifacts (macOS: Developer ID + notarization; Windows: Authenticode) |
-| Compromised update channel | Auto-update downloads are verified against an **ed25519 signature** (e.g. minisign) with the public key embedded in the app, before anything is replaced. HTTPS alone isn't enough. Updates never run scripts |
-| Downgrade attacks | Updater refuses versions older than the installed one unless the user asks |
-| Leaked signing keys | Keys live in CI secrets / hardware tokens, with a documented rotation procedure |
+| Tampered downloads | Release builds only from CI. Publish SHA-256 checksums. Sign artifacts (macOS: Developer ID + notarization; Windows: Authenticode) |
+| Compromised update channel | Updates are verified against an **ed25519 signature** (e.g. minisign) with the public key built into the app, before anything is replaced. HTTPS alone isn't enough. Updates never run scripts |
+| Downgrade attacks | The updater refuses older versions unless the user asks |
+| Leaked signing keys | Keys live in CI secrets or hardware tokens, with a written rotation procedure |
 
 ### 2.8 Web build (wasm)
 
-- Strict Content-Security-Policy: no inline scripts, no `eval`, `connect-src` limited to our origin
-  and the allowlisted APIs.
-- Subresource Integrity on static assets. Builds live in the URL fragment or local storage, never sent
-  to our server unless the user shares them.
-- Account import isn't offered on web until there's a design for OAuth tokens in the browser.
+- **Built:** account import and build link import are not offered on the web.
+- Planned: a strict Content-Security-Policy (no inline scripts, no `eval`, `connect-src` limited to
+  our origin and allowlisted APIs). Today `index.html` (written by `cargo xtask web`) has no CSP
+  and loads the app with a small inline module script.
+- Planned: Subresource Integrity on static assets. Builds kept in the URL fragment or local
+  storage, never sent to a server unless the user shares them.
 
 ## 3. Secure development checklist (per PR)
 
-- [ ] New input parsing: has size/depth limits, returns errors instead of panicking, and has a fuzz target or a ticket for one.
+- [ ] New input parsing: has size/depth limits, returns errors instead of panicking, and has a fuzz target or a task for one.
 - [ ] No secrets, tokens, or personal data in code, tests, fixtures, logs, or the corpus.
-- [ ] No new `unsafe` without an `#[allow]` + `SAFETY:` comment, and an entry in §2.5.
+- [ ] No new `unsafe` without an `#[allow]` + comment, and an entry in §2.5.
 - [ ] New dependency: justified in the PR, `cargo deny check` passes.
-- [ ] Network code: host allowlist, timeouts, response size cap, TLS validation on.
+- [ ] Network code: host allowlist, timeouts, response size cap, TLS checks on.
 
 ## 4. Reporting vulnerabilities
 
@@ -112,13 +130,15 @@ See [SECURITY.md](../SECURITY.md). Use GitHub's private vulnerability reporting,
 
 ## 5. Security work in the roadmap
 
-Tracked in [TASKS.md](../TASKS.md) next to the feature that introduces the risk:
+Progress is tracked in [TASKS.md](../TASKS.md), next to the feature that brings the risk:
 
-| Task | Milestone |
-|------|-----------|
-| Fuzz target for `pob-lua-pattern` | M3 (T3.1) |
-| Decompression cap + XML limits + fuzz targets for build code/XML/item text/tree URL | M4–M5 |
-| Calc iteration caps and GUI time budget | M6–M7, M9 |
-| OAuth with PKCE + OS keychain + log redaction | M10 (account import) |
-| Pin Actions SHAs, Dependabot, exact toolchain pin | before going public |
-| Signed releases + signed auto-updates | M11 |
+| Work | Milestone | Status |
+|------|-----------|--------|
+| Fuzz target and step budget for `pob-lua-pattern` | M3 | **Done** |
+| Share code decompression cap, XML DOCTYPE/depth/size limits, build site network rules | M9 | **Done** |
+| Fix the `cargo deny` license failures | — | To do |
+| XML count caps, fuzz targets for build code, XML, item text, tree links | M4–M5 | Planned |
+| Calc iteration caps and GUI time budget | M6–M7 | Planned |
+| OAuth with PKCE, OS keychain, log redaction | M10 (account import) | Planned |
+| Pin Actions SHAs, Dependabot, private vulnerability reporting, exact toolchain pin | before going public | Planned |
+| Signed releases and signed updates | M11 | Planned |

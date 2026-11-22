@@ -1,8 +1,10 @@
-//! Converts upstream PoB's Lua data into `data/poe1/*.json` (and generated Rust code).
+//! Converts the Lua Path of Building (PoB) data into `data/poe1/*.json` and generated Rust code.
 //!
-//! Upstream is booted headless (see `pob-lua-host`) so data files are evaluated in exactly the
-//! environment upstream uses: the same globals (`ModFlag`, `KeywordFlag`, `SkillType`, ...) and the
-//! same mod constructor functions. See docs/03-data-pipeline.md.
+//! PoB is booted headless (see `pob-lua-host`), so data files are evaluated in exactly the
+//! environment PoB uses: the same globals (`ModFlag`, `KeywordFlag`, `SkillType`, ...) and the
+//! same mod constructor functions. Subcommands: `export` (datasets in [`datasets`]), `assets`
+//! (tree sprites, [`assets`]), `codegen` (Rust tables in [`codegen`], ModParser functions in
+//! [`transpile`]) and `globals`. See docs/03-data-pipeline.md.
 
 mod assets;
 mod codegen;
@@ -19,7 +21,7 @@ use serde_json::{Map, Value as Json};
 #[derive(Parser)]
 #[command(about = "Export upstream PoB data for pob-rust")]
 struct Cli {
-    /// Print upstream's console output to stderr.
+    /// Print PoB's console output to stderr.
     #[arg(long, global = true)]
     verbose: bool,
     #[command(subcommand)]
@@ -28,9 +30,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Print upstream's global enum tables (ModFlag, KeywordFlag, SkillType) as JSON.
+    /// Print PoB's global enum tables (ModFlag, KeywordFlag, SkillType) as JSON.
     Globals,
-    /// Export upstream data files to data/poe1/*.json.
+    /// Export PoB's data files to data/poe1/*.json.
     Export {
         /// Only export these datasets (comma-separated), e.g. `--only gems`.
         #[arg(long, value_delimiter = ',')]
@@ -39,13 +41,13 @@ enum Command {
         #[arg(long)]
         check: bool,
     },
-    /// Copy passive tree sprite sheets into assets/tree/<version>/ (for the GUI).
+    /// Copy passive tree sprite sheets into `assets/tree/<version>/` (for the GUI).
     Assets {
         /// Don't write; fail if assets are missing or differ (for CI).
         #[arg(long)]
         check: bool,
     },
-    /// Generate Rust code from upstream data (crates/pob-types/src/generated/).
+    /// Generate Rust code from PoB's data (the crates' src/generated/ directories).
     Codegen {
         /// Don't write; fail if the generated files are out of date (for CI).
         #[arg(long)]
@@ -53,7 +55,7 @@ enum Command {
     },
 }
 
-/// Global enum tables defined in upstream `src/Data/Global.lua`.
+/// Global enum tables defined in PoB's `src/Data/Global.lua`.
 const GLOBAL_ENUMS: &[&str] = &["ModFlag", "KeywordFlag", "SkillType"];
 
 fn main() -> Result<()> {
@@ -122,10 +124,10 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-/// Loads `Modules/ModParser.lua` again with its lookup tables exposed (they're locals), and
-/// returns them split into data and function entries, plus the array tables.
-/// Loads `Modules/ModParser.lua` again with its lookup tables exposed in the global
-/// `__pobexport_modparser` (they're locals): a one-line patch before the final `return`.
+/// Loads `Modules/ModParser.lua` again with its lookup tables exposed.
+///
+/// The tables are locals of the file, so we patch in one line before the final `return` that
+/// copies them into the global `__pobexport_modparser`.
 pub fn load_exposed_modparser(vm: &UpstreamVm) -> Result<()> {
     let path =
         pob_upstream::workspace_root().join("upstream/PathOfBuilding/src/Modules/ModParser.lua");
@@ -149,11 +151,16 @@ pub fn load_exposed_modparser(vm: &UpstreamVm) -> Result<()> {
     Ok(())
 }
 
+/// Reads ModParser's lookup tables for codegen.
+///
+/// Returns two JSON values: each table split into plain-data entries and the keys of entries
+/// that hold functions, and the array-shaped tables.
 fn modparser_tables(vm: &UpstreamVm) -> Result<(Json, Json)> {
     load_exposed_modparser(vm)?;
-    // Two cluster jewel skills share an enchant line (quirk Q15), so which one upstream's
-    // `clusterJewelSkills` keeps depends on `pairs` order and changes between runs. Rebuild those
-    // entries deterministically: sorted order, a current skill over a legacy (`old_do_not_use`) one.
+    // Two cluster jewel skills share an enchant line (see docs/upstream-quirks.md, Q15), so which
+    // one PoB's `clusterJewelSkills` keeps depends on `pairs` order and changes between runs.
+    // Rebuild those entries deterministically: sorted order, and a current skill wins over a
+    // legacy (`old_do_not_use`) one.
     vm.exec(
         "deterministic clusterJewelSkills",
         r#"local function sortedKeys(t)
@@ -180,8 +187,8 @@ fn modparser_tables(vm: &UpstreamVm) -> Result<(Json, Json)> {
                 { modLib.createMod("JewelData", "LIST", { key = "clusterJewelSkill", value = c.id }) }
         end"#,
     )?;
-    // `extraSupport(name, ...)` looks up `data.gemForBaseName[(skill name.." Support"):lower()]` and
-    // that gem's granted effects; precompute it per skill id.
+    // The Lua helper `extraSupport(name, ...)` looks up the support gem named "<skill> Support"
+    // and its granted effects. Precompute that per skill id, so the Rust port needs no gem data.
     vm.exec(
         "supportGemInfo",
         r#"local info = {}
@@ -199,6 +206,8 @@ fn modparser_tables(vm: &UpstreamVm) -> Result<(Json, Json)> {
         end
         __pobexport_modparser.supportGemInfo = info"#,
     )?;
+    // Split each table: entries containing a function (anywhere inside) go to `functions`,
+    // the rest to `data`.
     let tables: Table = vm.eval(
         "split ModParser tables",
         r#"local function hasFunction(v, depth)
@@ -230,7 +239,7 @@ fn modparser_tables(vm: &UpstreamVm) -> Result<(Json, Json)> {
     Ok((json::table_to_json(&tables)?, Json::Object(array_json)))
 }
 
-/// Reads the global enum tables from a booted upstream VM.
+/// Reads the global enum tables from a booted PoB VM.
 fn global_enums(vm: &UpstreamVm) -> Result<Json> {
     let globals = vm.lua().globals();
     let mut out = Map::new();

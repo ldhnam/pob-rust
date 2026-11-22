@@ -1,7 +1,11 @@
-//! Radius jewel functions (T3.7) against upstream (`tests/fixtures/jewelfuncs.json`, from
-//! `pob-export export --only jewelfuncs`). Upstream's ModCache leaves out `JewelFunc` lines, so
-//! the fixture records what upstream's own functions do: every jewel line from the unique items
-//! (plus a sample line per `jewelFuncList` key) runs on the same synthetic nodes, CalcSetup style.
+//! Radius jewel functions compared with Path of Building (PoB).
+//!
+//! A radius jewel changes the passive nodes near it; its line parses to a `JewelFunc` mod.
+//! PoB's ModCache leaves those lines out, so a separate fixture (`tests/fixtures/jewelfuncs.json`,
+//! from `pob-export export --only jewelfuncs`) records what PoB's own functions do: every jewel
+//! line from the unique items (plus a sample line per `jewelFuncList` key) runs on the same
+//! made-up nodes, called the way PoB's calc setup calls them. We run each line the same way and
+//! compare every step.
 
 use pob_modparser::conformance::same_mods;
 use pob_modparser::lua_rt::{self as rt, LV};
@@ -18,6 +22,7 @@ struct Fixture {
     cases: Vec<Case>,
 }
 
+/// A test node. `rename_all = "camelCase"` maps JSON keys like `isTattoo` to `is_tattoo`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct NodeSpec {
@@ -28,6 +33,7 @@ struct NodeSpec {
     mods: Vec<Mod>,
 }
 
+/// One jewel line and PoB's results for it.
 #[derive(Deserialize)]
 struct Case {
     line: String,
@@ -38,6 +44,7 @@ struct Case {
     data: Option<Value>,
 }
 
+/// The result of one call: the node's mods afterwards, or the error message.
 #[derive(Deserialize)]
 struct Step {
     /// Lua serializes an empty list as `{}`, so this is a list or an empty object.
@@ -59,7 +66,10 @@ fn step_mods(v: &Value) -> Vec<Mod> {
     }
 }
 
-/// What a case does here, or why it can't run.
+/// Runs one case with our parser: the steps and final `data` numbers, or why it can't run.
+///
+/// `Other` functions get a fresh `data` table per node; the other kinds share one across all
+/// nodes and finish with a `None` call.
 fn run_case(case: &Case, nodes: &[NodeSpec]) -> Result<(Vec<Step>, Option<Value>), String> {
     let mut stats = ParseStats::default();
     let Parsed { mods, extra } =
@@ -106,7 +116,8 @@ fn run_case(case: &Case, nodes: &[NodeSpec]) -> Result<(Vec<Step>, Option<Value>
     Ok((steps, Some(Value::Object(numbers))))
 }
 
-/// Numbers compared at 14 significant digits (as everywhere upstream values are compared).
+/// Compares the numbers of two `data` objects at 14 significant digits, as everywhere we
+/// compare with PoB's values (see docs/upstream-quirks.md, Q16).
 fn same_numbers(a: &Value, b: &Value) -> bool {
     let norm = |v: &Value| -> Vec<(String, String)> {
         let mut out: Vec<_> = v

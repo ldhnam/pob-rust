@@ -1,5 +1,8 @@
-//! Build share codes: `base64url(zlib(xml))`, as upstream (`Deflate` + `common.base64` with
-//! `+`/`/` replaced by `-`/`_`).
+//! Build share codes, the short strings people paste to share a build.
+//!
+//! A code is the build XML compressed with zlib, then base64 encoded with `-` and `_` in place
+//! of `+` and `/` (so it is safe in a URL). This is the same format Path of Building uses.
+//! [`encode`] makes a code and [`decode`] reads one.
 
 use std::io::{Read, Write};
 
@@ -18,13 +21,17 @@ pub fn encode(xml: &str) -> String {
     base64_encode(&compressed).replace('+', "-").replace('/', "_")
 }
 
-/// Decodes a share code to build XML. Accepts both base64 alphabets, optional padding and
-/// surrounding whitespace. Decompression is capped at [`MAX_XML_BYTES`] (zip bomb protection).
+/// Decodes a share code to build XML.
+///
+/// Accepts both base64 alphabets, optional padding and whitespace. Decompression stops at
+/// [`MAX_XML_BYTES`], so a tiny code that expands to gigabytes (a "zip bomb") can't use up
+/// memory.
 pub fn decode(code: &str) -> Result<String, BuildError> {
     let cleaned: String = code.trim().chars().filter(|c| !c.is_whitespace()).collect();
     let bytes =
         base64_decode(&cleaned.replace('-', "+").replace('_', "/")).ok_or(BuildError::BadCode)?;
     let mut out = Vec::new();
+    // Read at most one byte past the limit, so we can tell "too large" from "exactly at it".
     ZlibDecoder::new(&bytes[..])
         .take(MAX_XML_BYTES as u64 + 1)
         .read_to_end(&mut out)
@@ -35,8 +42,10 @@ pub fn decode(code: &str) -> Result<String, BuildError> {
     String::from_utf8(out).map_err(|_| BuildError::BadCode)
 }
 
+/// The standard base64 alphabet.
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
+/// Standard base64 encoding with `=` padding.
 fn base64_encode(data: &[u8]) -> String {
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
@@ -53,6 +62,8 @@ fn base64_encode(data: &[u8]) -> String {
     out
 }
 
+/// Lenient base64 decoding: padding is optional. Returns `None` on a character outside the
+/// alphabet.
 fn base64_decode(s: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(s.len() * 3 / 4);
     let (mut acc, mut bits) = (0u32, 0);

@@ -1,5 +1,9 @@
-//! Prints the ModCache conformance report:
+//! Prints the ModCache conformance report (how many lines of Path of Building's parsed-mod
+//! cache we parse identically):
 //! `cargo run --release -p pob-modparser --example conformance [-- --all-mismatches]`.
+//!
+//! `--all-mismatches` prints every mismatch example the report kept (up to 60), not just the
+//! first 15.
 
 fn main() {
     let fixture = pob_modparser::conformance::load_fixture();

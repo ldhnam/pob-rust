@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-# GUI toolkit trial prototypes (T9.0) and the fuzz targets (nightly, libFuzzer) have their own
-# workspaces; see prototypes/README.md and fuzz/Cargo.toml.
+# The GUI toolkit trial prototype and the fuzz targets (nightly, libFuzzer) have their own
+# workspaces; see prototypes/Cargo.toml and fuzz/Cargo.toml.
 exclude = ["prototypes", "fuzz"]
 members = [
     "crates/pob-lua-pattern",

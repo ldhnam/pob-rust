@@ -1,9 +1,10 @@
-//! Dev-tool helper: reads `upstream.toml` and locates the pinned upstream PoB checkout.
+//! Dev-tool helper: reads `upstream.toml` and finds the pinned Path of Building (PoB) checkout.
 //!
-//! The checkout is a full-history git clone at `upstream/PathOfBuilding/` (gitignored, never committed),
-//! created and moved to the pinned commit by `cargo xtask fetch-upstream`. It doubles as a local copy of
-//! upstream for searching, `git log` and `git blame` while porting.
-//! Set `POB_UPSTREAM_DIR` to use an existing clone somewhere else instead.
+//! The checkout is a full-history git clone of the Lua PoB at `upstream/PathOfBuilding/`
+//! (gitignored, never committed). `cargo xtask fetch-upstream` creates it and moves it to the
+//! pinned commit. It doubles as a local copy of PoB for searching, `git log` and `git blame` while
+//! porting. Set `POB_UPSTREAM_DIR` to use an existing clone somewhere else instead.
+//! Main entry points: [`read_pin`] and [`require_checkout`].
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -11,12 +12,16 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 
+/// The whole `upstream.toml` file; the pin lives under its `[upstream]` table.
+///
+/// `#[derive(Deserialize)]` lets serde (here via the `toml` crate) fill the struct from the file,
+/// matching field names to keys.
 #[derive(Debug, Clone, Deserialize)]
 struct UpstreamFile {
     upstream: Pin,
 }
 
-/// The pinned upstream revision from `upstream.toml`.
+/// The pinned PoB revision from `upstream.toml`: repository URL, release tag and commit SHA.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Pin {
     pub repo: String,
@@ -25,6 +30,8 @@ pub struct Pin {
 }
 
 /// Root of the cargo workspace (this crate lives at `tools/pob-upstream`).
+///
+/// `env!("CARGO_MANIFEST_DIR")` is filled in at compile time with this crate's directory.
 pub fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
@@ -47,7 +54,7 @@ pub fn read_pin() -> Result<Pin> {
     Ok(pin)
 }
 
-/// Where the upstream clone lives (whether or not it exists yet).
+/// Where the PoB clone lives (whether or not it exists yet).
 pub fn checkout_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("POB_UPSTREAM_DIR") {
         return PathBuf::from(dir);
@@ -61,7 +68,9 @@ pub fn head_commit(dir: &Path) -> Option<String> {
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-/// The upstream clone root, checked out at the pinned commit, or an error telling the user how to fix it.
+/// The PoB clone root, checked out at the pinned commit.
+///
+/// Returns an error telling the user how to fix it when the clone is missing or at another commit.
 pub fn require_checkout() -> Result<PathBuf> {
     let pin = read_pin()?;
     let dir = checkout_dir();

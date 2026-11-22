@@ -1,4 +1,9 @@
-//! Serde helpers for Lua-shaped JSON.
+//! Serde helpers for JSON that came out of Lua tables.
+//!
+//! Path of Building stores its data as Lua tables. Lua has no separate "empty map" value, so an
+//! empty table is exported as `[]` even where a map is expected. Lua also doesn't care whether an
+//! id is a string or a number. These helpers let our strict types accept both shapes. They are
+//! used through `#[serde(deserialize_with = "...")]` on individual fields.
 
 use std::collections::BTreeMap;
 
@@ -8,13 +13,22 @@ use std::marker::PhantomData;
 use serde::de::{self, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
-/// Deserializes a map, also accepting `[]`: Lua has no distinct empty map, so an empty table is
-/// exported as an empty array. (A visitor, not an untagged enum, so inner errors stay precise.)
+/// Deserializes a map, and also accepts `[]` as an empty map.
+///
+/// Lua has no separate empty map, so an empty table is exported as an empty array. A non-empty
+/// array is still an error.
+///
+/// It uses a serde *visitor* (an object whose `visit_*` methods serde calls for each JSON shape)
+/// rather than an untagged enum. With an untagged enum, serde would replace an error inside a
+/// value with a vague "did not match any variant", while the visitor keeps the precise message.
+/// The lifetime `'de` is the lifetime of the input being parsed; serde threads it through so
+/// values may borrow from the input.
 pub fn map_or_empty<'de, D, V>(d: D) -> Result<BTreeMap<String, V>, D::Error>
 where
     D: Deserializer<'de>,
     V: Deserialize<'de>,
 {
+    // `PhantomData<V>` lets the struct mention `V` without storing a value of that type.
     struct MapOrEmpty<V>(PhantomData<V>);
 
     impl<'de, V: Deserialize<'de>> Visitor<'de> for MapOrEmpty<V> {
@@ -33,6 +47,7 @@ where
         }
 
         fn visit_seq<A: SeqAccess<'de>>(self, mut access: A) -> Result<Self::Value, A::Error> {
+            // Peek at the first element, skipping its value: any element means a non-empty array.
             if access.next_element::<IgnoredAny>()?.is_some() {
                 return Err(de::Error::custom("expected a map, got a non-empty array"));
             }
@@ -40,10 +55,15 @@ where
         }
     }
 
+    // `deserialize_any` lets the input decide which `visit_*` method runs (JSON is
+    // self-describing, so the parser knows whether it sees a map or an array).
     d.deserialize_any(MapOrEmpty(PhantomData))
 }
 
-/// Deserializes a struct, also accepting `[]` (Lua's empty table) as `T::default()`.
+/// Deserializes a struct, and also accepts `[]` (Lua's empty table) as `T::default()`.
+///
+/// Works like [`map_or_empty`]. For a map, it hands the map back to `T`'s own `Deserialize`
+/// impl, so `T`'s field rules (such as `deny_unknown_fields`) still apply.
 pub fn struct_or_empty<'de, D, T>(d: D) -> Result<T, D::Error>
 where
     D: Deserializer<'de>,
@@ -73,9 +93,12 @@ where
     d.deserialize_any(StructOrEmpty(PhantomData))
 }
 
-/// Deserializes a list of ids written as strings or numbers (upstream data mixes both; Lua
-/// doesn't distinguish them), as strings.
+/// Deserializes a list of ids, each written as a string or a number, into strings.
+///
+/// PoB's data mixes both forms because Lua doesn't care about the difference.
 pub fn id_list<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    // `untagged`: serde tries each variant in order and keeps the first that fits, with no
+    // tag field in the JSON saying which one it is.
     #[derive(Deserialize)]
     #[serde(untagged)]
     enum Id {
@@ -92,6 +115,7 @@ pub fn id_list<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error>
         .collect())
 }
 
+// `#[cfg(test)]` compiles this module only for `cargo test`.
 #[cfg(test)]
 mod tests {
     use super::*;

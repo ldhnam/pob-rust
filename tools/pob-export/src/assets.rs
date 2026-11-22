@@ -1,21 +1,23 @@
-//! Copies passive tree sprite sheets from upstream into `assets/tree/<version>/`.
+//! Copies passive tree sprite sheets from Path of Building (PoB) into `assets/tree/<version>/`.
 //!
-//! `data/poe1/tree/<version>/sprites.json` names each sheet by its CDN URL; upstream loads the
-//! local copy by file name, looking in `TreeData/` first and then `TreeData/<version>/`
-//! (`PassiveTreeClass:LoadImage`; downloading is disabled upstream). We use the same lookup. A
-//! sheet upstream can't find is reported, not invented: upstream draws without it too.
+//! `data/poe1/tree/<version>/sprites.json` names each sheet by its CDN URL. PoB loads the local
+//! copy by file name, looking in `TreeData/` first and then `TreeData/<version>/` (in
+//! `PassiveTreeClass:LoadImage`; PoB has downloading turned off). We use the same lookup. A sheet
+//! PoB can't find is reported, not invented: PoB draws without it too.
 
 use std::collections::BTreeSet;
 
 use anyhow::{Context, Result, bail};
 
-/// Sheets referenced by the sprite metadata but absent from upstream (upstream draws without them).
+/// Sheets the sprite metadata names but PoB doesn't ship, as `(tree version, file name)`.
+///
+/// PoB draws without them.
 pub const KNOWN_MISSING: &[(&str, &str)] = &[("3_30", "jewel-3.png"), ("3_30", "jewel-radius.png")];
 
 /// Copies (or in check mode verifies) every sprite sheet for the exported tree versions.
 pub fn copy_tree_assets(check: bool) -> Result<()> {
     let root = pob_upstream::workspace_root();
-    let tree_data = std::path::Path::new("TreeData"); // cwd is upstream src/ (set by the VM boot)
+    let tree_data = std::path::Path::new("TreeData"); // cwd is PoB's src/ (set by the VM boot)
     let tree_data = if tree_data.is_dir() {
         tree_data.to_path_buf()
     } else {
@@ -97,7 +99,7 @@ mod tests {
     use super::*;
 
     /// Every sheet the committed sprite metadata references is in `assets/` (except the known
-    /// gaps that upstream lacks too). Runs without the upstream clone.
+    /// gaps that PoB lacks too). Runs without the PoB checkout.
     #[test]
     fn committed_assets_cover_sprite_metadata() {
         let root = pob_upstream::workspace_root();

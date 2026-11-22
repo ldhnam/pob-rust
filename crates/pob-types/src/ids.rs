@@ -1,7 +1,8 @@
-//! Ids shared across crates.
+//! Small id types shared across crates: [`ActorId`], [`NodeId`] and [`ItemId`].
 
-/// One of the actors a calculation tracks (upstream `env.player`, `env.minion`, `env.enemy`,
-/// and tag `actor = "enemy"` / `"parent"` / `"player"`).
+/// One of the actors a calculation tracks: the player, their minion, or the enemy.
+///
+/// Mod tags can name an actor too, e.g. `actor = "enemy"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ActorId {
     Player,
@@ -10,8 +11,9 @@ pub enum ActorId {
 }
 
 impl ActorId {
-    /// Parses an upstream actor name as written in tags (`"player"`, `"minion"`, `"enemy"`).
-    /// `"parent"` is relative to the current actor and is resolved by the calc, not here.
+    /// Parses an actor name as written in tags (`"player"`, `"minion"`, `"enemy"`).
+    ///
+    /// `"parent"` is relative to the current actor, so the calc resolves it, not this function.
     pub fn from_name(s: &str) -> Option<ActorId> {
         match s {
             "player" => Some(ActorId::Player),
@@ -21,6 +23,7 @@ impl ActorId {
         }
     }
 
+    /// The name as written in tags, e.g. `"player"`.
     pub fn name(self) -> &'static str {
         match self {
             ActorId::Player => "player",

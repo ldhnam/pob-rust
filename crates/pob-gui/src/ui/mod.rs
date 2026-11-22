@@ -1,6 +1,7 @@
-//! Upstream-style look (task M9b): colours, fonts and widget styling taken from upstream PoB's
-//! controls (`Classes/ButtonControl.lua`, `DropDownControl.lua`, `EditControl.lua`,
-//! `CheckBoxControl.lua`) and layout constants from `Modules/Build.lua`.
+//! A small widget kit that copies the look of Path of Building (PoB).
+//!
+//! `style` holds PoB's colours, fonts, layout sizes and the global egui theme. `widgets` draws
+//! PoB-style buttons, drop-downs, text boxes, check boxes and labels at exact positions.
 
 pub mod style;
 pub mod widgets;

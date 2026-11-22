@@ -1,12 +1,18 @@
-//! Upstream PoB's controls, drawn at absolute positions like upstream lays them out.
+//! Path of Building's (PoB's) controls, drawn at exact pixel positions the way PoB lays them out.
 //!
-//! upstream: Classes/ButtonControl.lua, DropDownControl.lua, EditControl.lua, CheckBoxControl.lua
+//! Each function draws one control in a given `Rect` and returns what the user did with it this
+//! frame: a `Response` (clicked, changed, hovered...), a picked index, or a [`ListResult`].
+//! Controls: `button`, `dropdown`, `edit` and `edit_number`, `checkbox`, `label`, `section`,
+//! `list`. egui needs a stable `Id` per control to remember hover and focus between frames, so
+//! each control builds one from an `id_salt` string or its label and position.
 
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Response, Sense, Ui, pos2, vec2};
 
 use super::style::*;
 
-/// Border and fill colours for a control's state (upstream `ButtonControl:Draw`).
+/// Border and fill colours for a control's state, as PoB's buttons pick them.
+///
+/// `hot` means hovered or selected.
 fn colours(enabled: bool, hot: bool, pressed: bool) -> (Color32, Color32) {
     let border = if !enabled {
         BORDER_OFF
@@ -27,6 +33,7 @@ fn colours(enabled: bool, hot: bool, pressed: bool) -> (Color32, Color32) {
     (border, fill)
 }
 
+/// White text, or grey when disabled.
 fn text_colour(enabled: bool) -> Color32 {
     if enabled { Color32::WHITE } else { BORDER_OFF }
 }
@@ -38,20 +45,27 @@ pub fn frame_box(ui: &Ui, rect: Rect, border: Color32, fill: Color32) {
     p.rect_filled(rect.shrink(1.0), 0.0, fill);
 }
 
-/// Text size for a control of the given height (upstream draws `height - 4` px text).
+/// Text size for a control of the given height.
+///
+/// PoB draws `height - 4` px text. Our font looks larger at the same size (see `TEXT_SIZE`),
+/// so we use `height - 6`, kept between 10 and `TEXT_SIZE`.
 fn font_for(height: f32) -> FontId {
     FontId::proportional((height - 6.0).clamp(10.0, TEXT_SIZE))
 }
 
-/// A push button. `locked` draws it as selected (upstream's mode buttons for the open tab).
+/// A push button. `locked` draws it as selected (PoB uses this for the open tab's button).
+///
+/// A disabled button only senses hover, so callers can still show a hover text explaining
+/// why it's off.
 pub fn button(ui: &mut Ui, rect: Rect, label: &str, enabled: bool, locked: bool) -> Response {
+    // Hash the label and position into the id, so two buttons with the same label differ.
     let id = ui.scope_id().with(("button", label, rect.min.x as i32, rect.min.y as i32));
     let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
     let pressed = enabled && resp.is_pointer_button_down_on();
     let (border, fill) = colours(enabled, resp.hovered() || locked, pressed);
     frame_box(ui, rect, border, fill);
     if enabled && label.contains('^') {
-        // Colour-coded label (upstream Notes colour buttons), centred.
+        // Colour-coded label (the Notes tab's colour buttons), centred.
         let plain: String = crate::text::parse(label).into_iter().map(|(_, r)| r).collect();
         let w = text_width(ui, &plain, font_for(rect.height()));
         coded_text(
@@ -73,7 +87,7 @@ pub fn button(ui: &mut Ui, rect: Rect, label: &str, enabled: bool, locked: bool)
     resp
 }
 
-/// Upstream `main:DrawArrow(x, y, w, h, "DOWN")`: a small downward triangle centred at `c`.
+/// Draws a small downward triangle centred at `c`, like PoB's drop-down arrow.
 fn down_arrow(ui: &Ui, c: egui::Pos2, size: f32, colour: Color32) {
     let h = size / 2.0;
     let points =
@@ -82,6 +96,8 @@ fn down_arrow(ui: &Ui, c: egui::Pos2, size: f32, colour: Color32) {
 }
 
 /// A drop-down list. Returns the index picked this frame, if any.
+///
+/// `S: AsRef<str>` lets callers pass `&[&str]` or `&[String]` alike.
 pub fn dropdown<S: AsRef<str>>(
     ui: &mut Ui,
     rect: Rect,
@@ -106,10 +122,15 @@ pub fn dropdown<S: AsRef<str>>(
             picked
         },
     )
+    // `dropdown_with` gives `Some(contents result)` while open; our result is itself an
+    // `Option`, so `flatten` merges the two.
     .flatten()
 }
 
 /// A drop-down whose list is drawn by `contents`.
+///
+/// Shows `text` in the closed box. Returns `Some(contents' result)` on frames when the list is
+/// open, and `None` when it's closed or disabled.
 pub fn dropdown_with<R>(
     ui: &mut Ui,
     rect: Rect,
@@ -159,7 +180,7 @@ pub fn dropdown_with<R>(
         .map(|r| r.inner)
 }
 
-/// A single-line text box with upstream's `prompt:` label drawn inside it.
+/// A single-line text box with PoB's `prompt:` label drawn inside it, on the left.
 pub fn edit(
     ui: &mut Ui,
     rect: Rect,
@@ -171,8 +192,10 @@ pub fn edit(
     edit_coloured(ui, rect, id_salt, prompt, text, hint, Color32::WHITE)
 }
 
-/// A number box (upstream `EditControl` with the `%D` filter): digits only, at most `max_len`,
-/// clamped to `range`. While focused the typed text is kept, so it can be cleared and retyped.
+/// A number box, like PoB's digits-only text box: at most `max_len` digits, clamped to `range`.
+///
+/// While focused, the typed text is kept in egui's memory, so the box can be cleared and
+/// retyped without snapping back to the old value.
 pub fn edit_number(
     ui: &mut Ui,
     rect: Rect,
@@ -200,7 +223,7 @@ pub fn edit_number(
     resp
 }
 
-/// [`edit`] with a text colour (upstream colours gem names by their attribute).
+/// [`edit`] with a text colour (the Skills tab colours gem names by their attribute).
 pub fn edit_coloured(
     ui: &mut Ui,
     rect: Rect,
@@ -221,7 +244,9 @@ pub fn edit_coloured(
         pos2(text_left, rect.top() + 1.0),
         pos2(rect.right() - 2.0, rect.bottom() - 1.0),
     );
-    // Reserve the frame's place below the text edit; its colour depends on the edit's state.
+    // Reserve the frame's place below the text edit; its colour depends on the edit's state,
+    // which we only know after drawing the edit. A `Noop` shape holds the slot in the paint
+    // order, and `painter().set` fills it in afterwards.
     let frame_idx = ui.painter().add(egui::Shape::Noop);
     let resp = ui.put(
         inner,
@@ -254,7 +279,7 @@ pub fn edit_coloured(
     resp
 }
 
-/// A plain text label (upstream `LabelControl`), `^` colour codes supported.
+/// A plain text label with its top-left at `pos`; `^` colour codes are supported.
 pub fn label(ui: &Ui, pos: egui::Pos2, text: &str, size: f32) {
     let mut x = pos.x;
     for (colour, run) in crate::text::parse(text) {
@@ -270,7 +295,7 @@ pub fn text_width(ui: &Ui, text: &str, font: FontId) -> f32 {
     ui.painter().layout_no_wrap(text.to_string(), font, Color32::WHITE).size().x
 }
 
-/// A check box with its label to the left (upstream `CheckBoxControl`).
+/// A check box with its label to the left, like PoB's. Clicking flips `value`.
 pub fn checkbox(ui: &mut Ui, rect: Rect, label: &str, value: &mut bool, enabled: bool) -> Response {
     let id = ui.scope_id().with(("checkbox", label));
     let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
@@ -298,7 +323,7 @@ pub fn checkbox(ui: &mut Ui, rect: Rect, label: &str, value: &mut bool, enabled:
     resp
 }
 
-/// A titled box (upstream `SectionControl`).
+/// A titled box, like PoB's sections: a grey frame with its title on a tab at the top left.
 pub fn section(ui: &Ui, rect: Rect, title: &str) {
     let p = ui.painter();
     p.rect_filled(rect, 0.0, grey(0.66));
@@ -317,8 +342,9 @@ pub fn section(ui: &Ui, rect: Rect, title: &str) {
     );
 }
 
-/// Draws one list row like upstream `ListControl` (selected: white border, 0.33 fill;
-/// hovered: 0.8 border).
+/// Draws one list row's highlight, like PoB's lists.
+///
+/// Selected rows get a white border and grey 0.33 fill; hovered rows a grey 0.8 border.
 pub fn list_row(ui: &Ui, rect: Rect, selected: bool, hovered: bool) {
     if !(selected || hovered) {
         return;
@@ -327,7 +353,7 @@ pub fn list_row(ui: &Ui, rect: Rect, selected: bool, hovered: bool) {
     frame_box(ui, rect, border, FILL_HOT);
 }
 
-/// Colour-coded text (upstream `^7`, `^xRRGGBB`) at `pos`, vertically centred, clipped to `clip`.
+/// Colour-coded text (`^7`, `^xRRGGBB`) from `pos`, vertically centred, clipped to `clip`.
 pub fn coded_text(ui: &Ui, pos: egui::Pos2, text: &str, size: f32, clip: Rect) {
     let painter = ui.painter().with_clip_rect(clip);
     let mut x = pos.x;
@@ -340,6 +366,7 @@ pub fn coded_text(ui: &Ui, pos: egui::Pos2, text: &str, size: f32, clip: Rect) {
 }
 
 /// What happened in a [`list`] this frame.
+/// Row indices are `None` when nothing happened on a row.
 pub struct ListResult {
     pub response: Response,
     pub hovered: Option<usize>,
@@ -348,8 +375,11 @@ pub struct ListResult {
     pub secondary_clicked: Option<usize>,
 }
 
-/// A scrolling list (upstream `ListControl`): 1 px border, `row_h` rows of colour-coded text,
+/// A scrolling list, like PoB's: 1 px border, rows `row_h` tall of colour-coded text,
 /// selected and hovered rows highlighted, scrolled by whole rows with the mouse wheel.
+///
+/// Only visible rows are drawn, and `row_text` is called just for those, so long lists stay
+/// cheap. `impl Fn(usize) -> String` accepts any closure that maps a row index to its text.
 pub fn list(
     ui: &mut Ui,
     rect: Rect,
@@ -364,6 +394,8 @@ pub fn list(
     let response = ui.interact(rect, id, Sense::click());
     let inner = rect.shrink(2.0);
     let visible = (inner.height() / row_h).floor().max(1.0) as usize;
+    // Scroll state lives in egui's memory: the first visible row, plus leftover wheel pixels
+    // that don't yet add up to a whole row.
     let (mut scroll, mut scroll_px) =
         ui.data(|d| d.get_temp::<(usize, f32)>(id)).unwrap_or((0, 0.0));
     if response.hovered() {
@@ -376,6 +408,7 @@ pub fn list(
     ui.data_mut(|d| d.insert_temp(id, (scroll, scroll_px)));
     let scrollbar = len > visible;
     let text_w = inner.width() - if scrollbar { 14.0 } else { 0.0 };
+    // The row under the pointer, if any (ignoring the scrollbar).
     let hovered = response
         .hover_pos()
         .filter(|p| p.x < inner.left() + text_w)

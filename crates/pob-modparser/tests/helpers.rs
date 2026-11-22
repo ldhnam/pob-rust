@@ -1,5 +1,7 @@
-//! T3.4: ModParser helpers. Where a ModCache line's upstream function entry is just a helper
-//! call, the helper's result must equal upstream's recorded mods.
+//! Tests for the ModParser helpers in `pob_modparser::helpers` and the mod DSL.
+//!
+//! For ModCache lines (Path of Building's cache of parsed mod text) whose Lua function entry is
+//! just a helper call, our helper's result must equal the mods PoB recorded.
 
 use pob_modparser::conformance::load_fixture;
 use pob_modparser::dsl::{Arg, ModBuild, create_mod, flag, list_value, md};
@@ -11,6 +13,7 @@ use pob_modparser::{mods, tag};
 use pob_mods::{Mod, ModList, ModValue};
 use pob_types::{ModFlags, ModType};
 
+/// The mods PoB recorded for `line` in the ModCache fixture.
 fn upstream(line: &str) -> Vec<Mod> {
     let fixture = load_fixture();
     let e = &fixture[line];
@@ -93,7 +96,8 @@ fn create_mod_reads_varargs_by_position() {
     assert_eq!(m.source.to_string(), "Tree:1");
     assert_eq!(m.flags, ModFlags::from_bits_retain(1));
     assert_eq!(m.tags.len(), 1);
-    // mod(name, type, value, nil, tag): the nil leaves a hole, so ipairs never sees the tag (Q10).
+    // mod(name, type, value, nil, tag): the nil leaves a hole, so ipairs never sees the tag
+    // (see docs/upstream-quirks.md, Q10).
     let m = create_mod(
         "Life",
         ModType::Base,

@@ -1,9 +1,18 @@
 //! A Lua 5.1 lexer and recursive-descent parser, enough for ModParser function entries.
+//!
+//! The [`Lexer`] cuts source text into tokens ([`Tok`]): names, strings, numbers, operators and
+//! keywords. The [`Parser`] reads those tokens and builds the syntax tree from `ast.rs`.
+//! *Recursive descent* means there is one method per grammar rule (`statement`, `expr`, `table`,
+//! ...), and each method calls the methods for the smaller rules inside it, recursing for
+//! nested code. Binary operators use precedence climbing (see [`Parser::sub_expr`]).
 
 use anyhow::{Result, anyhow, bail};
 
+// `*` imports every public item of the module (`Expr`, `Stat`, ...).
 use super::ast::*;
 
+/// One token. Operators and keywords borrow their text from the `OPS` and `KEYWORDS` tables,
+/// hence `&'static str` (a string that lives for the whole program).
 #[derive(Debug, Clone, PartialEq)]
 enum Tok {
     Name(String),
@@ -14,18 +23,25 @@ enum Tok {
     Eof,
 }
 
+/// Lua's reserved words.
 const KEYWORDS: &[&str] = &[
     "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in", "local",
     "nil", "not", "or", "repeat", "return", "then", "true", "until", "while",
 ];
 
+/// Lua's operators and punctuation. Longer ones come first, so `...` is tried before `..` and `.`.
 const OPS: &[&str] = &[
     "...", "..", "==", "~=", "<=", ">=", "+", "-", "*", "/", "%", "^", "#", "<", ">", "=", "(",
     ")", "{", "}", "[", "]", ";", ":", ",", ".",
 ];
 
+/// Turns source text into tokens, one `next()` call at a time.
+///
+/// The lifetime `'a` ties the lexer to the source string it borrows. It works on bytes because
+/// Lua syntax is ASCII; string contents are decoded as UTF-8 at the end.
 struct Lexer<'a> {
     src: &'a [u8],
+    /// Byte offset of the next unread character.
     pos: usize,
 }
 
@@ -34,11 +50,15 @@ impl<'a> Lexer<'a> {
         Lexer { src: src.as_bytes(), pos: 0 }
     }
 
+    /// The byte `off` places ahead, or 0 past the end (so callers need no bounds checks).
     fn peek(&self, off: usize) -> u8 {
         self.src.get(self.pos + off).copied().unwrap_or(0)
     }
 
-    /// `[[...]]` / `[==[...]==]` starting at `pos` (which is at `[`). Returns the content.
+    /// Reads a long bracket `[[...]]` or `[==[...]==]` starting at `pos` (which is at `[`).
+    ///
+    /// Returns the content, or `None` (without moving) if this isn't a long bracket. As in Lua, a
+    /// newline right after the opening bracket is dropped.
     fn long_bracket(&mut self) -> Option<String> {
         let start = self.pos;
         let mut p = self.pos + 1;
@@ -66,6 +86,7 @@ impl<'a> Lexer<'a> {
         Some(String::from_utf8_lossy(content).into_owned())
     }
 
+    /// Skips whitespace, `-- line comments` and `--[[ block comments ]]`.
     fn skip_space_and_comments(&mut self) {
         loop {
             while self.peek(0).is_ascii_whitespace() {
@@ -85,6 +106,7 @@ impl<'a> Lexer<'a> {
         }
     }
 
+    /// Reads the next token, or `Tok::Eof` at the end.
     fn next(&mut self) -> Result<Tok> {
         self.skip_space_and_comments();
         if self.pos >= self.src.len() {
@@ -130,6 +152,7 @@ impl<'a> Lexer<'a> {
         if c == b'"' || c == b'\'' {
             return self.string(c);
         }
+        // `if cond && let Some(s) = ...` (a let chain) only enters the block when both parts match.
         if c == b'['
             && (self.peek(1) == b'[' || self.peek(1) == b'=')
             && let Some(s) = self.long_bracket()
@@ -145,6 +168,8 @@ impl<'a> Lexer<'a> {
         bail!("unexpected character {:?} at byte {}", c as char, self.pos)
     }
 
+    /// Reads a quoted string starting at the opening quote, decoding escapes like `\n` and
+    /// `\65`.
     fn string(&mut self, quote: u8) -> Result<Tok> {
         self.pos += 1;
         let mut out: Vec<u8> = Vec::new();
@@ -192,9 +217,12 @@ impl<'a> Lexer<'a> {
     }
 }
 
+/// A recursive-descent parser over a [`Lexer`].
 pub struct Parser<'a> {
     lex: Lexer<'a>,
+    /// The current token, not yet consumed.
     tok: Tok,
+    /// The token after `tok`, if [`Parser::peek2`] has already read it.
     ahead: Option<Tok>,
 }
 
@@ -205,6 +233,10 @@ impl<'a> Parser<'a> {
         Ok(Parser { lex, tok, ahead: None })
     }
 
+    /// Consumes the current token and returns it.
+    ///
+    /// `std::mem::replace` swaps the next token into `self.tok` and hands back the old one,
+    /// avoiding a clone.
     fn bump(&mut self) -> Result<Tok> {
         let next = match self.ahead.take() {
             Some(t) => t,
@@ -213,6 +245,7 @@ impl<'a> Parser<'a> {
         Ok(std::mem::replace(&mut self.tok, next))
     }
 
+    /// Looks one token past the current one without consuming anything.
     fn peek2(&mut self) -> Result<&Tok> {
         if self.ahead.is_none() {
             self.ahead = Some(self.lex.next()?);
@@ -220,6 +253,7 @@ impl<'a> Parser<'a> {
         Ok(self.ahead.as_ref().expect("just set"))
     }
 
+    /// Whether the current token is operator `op`. `matches!` tests a value against a pattern.
     fn is_op(&self, op: &str) -> bool {
         matches!(&self.tok, Tok::Op(o) if *o == op)
     }
@@ -257,6 +291,7 @@ impl<'a> Parser<'a> {
         self.function_body()
     }
 
+    /// `(params) body end`, the part after `function` (and after the name, if any).
     fn function_body(&mut self) -> Result<Function> {
         self.expect_op("(")?;
         let mut params = Vec::new();
@@ -281,11 +316,13 @@ impl<'a> Parser<'a> {
         Ok(Function { params, vararg, body })
     }
 
+    /// Whether the current token ends a block.
     fn block_end(&self) -> bool {
         matches!(&self.tok, Tok::Eof)
             || ["end", "else", "elseif", "until"].iter().any(|k| self.is_kw(k))
     }
 
+    /// A list of statements up to a block end. In Lua, `return` must be the last statement.
     fn block(&mut self) -> Result<Vec<Stat>> {
         let mut out = Vec::new();
         while !self.block_end() {
@@ -305,6 +342,8 @@ impl<'a> Parser<'a> {
         Ok(out)
     }
 
+    /// One statement. The current keyword decides which kind; anything else must be an
+    /// assignment or a call.
     fn statement(&mut self) -> Result<Stat> {
         if self.is_kw("local") {
             self.bump()?;
@@ -334,6 +373,7 @@ impl<'a> Parser<'a> {
                 self.bump()?;
                 self.name()?;
             }
+            // Parsed only to skip past it; the generator rejects it anyway.
             self.function_body()?;
             return Ok(Stat::FunctionDecl);
         }
@@ -449,12 +489,16 @@ impl<'a> Parser<'a> {
         Ok(out)
     }
 
+    /// A full expression.
     pub fn expr(&mut self) -> Result<Expr> {
         self.sub_expr(0)
     }
 
+    /// The binary operator at the current token, if any, with its left and right priority.
     fn binop(&self) -> Option<(BinOp, u8, u8)> {
-        // (op, left priority, right priority), as in Lua 5.1's lparser.c.
+        // (op, left priority, right priority), copied from Lua 5.1's own parser (lparser.c).
+        // A right priority lower than the left one makes the operator right-associative:
+        // `a .. b .. c` is `a .. (b .. c)`.
         let (op, l, r) = match &self.tok {
             Tok::Kw("or") => (BinOp::Or, 1, 1),
             Tok::Kw("and") => (BinOp::And, 2, 2),
@@ -476,8 +520,14 @@ impl<'a> Parser<'a> {
         Some((op, l, r))
     }
 
+    /// Unary operators bind tighter than everything except `^`, so `-x^2` is `-(x^2)`.
     const UNARY_PRIORITY: u8 = 8;
 
+    /// Parses an expression whose binary operators all have a left priority above `limit`.
+    ///
+    /// This is precedence climbing: read one operand, then, while the next operator binds more
+    /// tightly than `limit`, consume it and parse its right side with that operator's right
+    /// priority as the new limit. So `1 + 2 * 3` groups as `1 + (2 * 3)`.
     fn sub_expr(&mut self, limit: u8) -> Result<Expr> {
         let mut left = if self.is_kw("not") || self.is_op("-") || self.is_op("#") {
             let op = match self.bump()? {
@@ -500,6 +550,7 @@ impl<'a> Parser<'a> {
         Ok(left)
     }
 
+    /// A literal, table constructor, function, or a name/parenthesised expression with suffixes.
     fn simple(&mut self) -> Result<Expr> {
         let e = match &self.tok {
             Tok::Num(n) => {
@@ -507,6 +558,7 @@ impl<'a> Parser<'a> {
                 self.bump()?;
                 Expr::Num(n)
             }
+            // Take ownership of the string by consuming the token, instead of cloning it.
             Tok::Str(_) => match self.bump()? {
                 Tok::Str(s) => Expr::Str(s),
                 _ => unreachable!(),
@@ -534,6 +586,7 @@ impl<'a> Parser<'a> {
         Ok(e)
     }
 
+    /// A name or a parenthesised expression: the start of a suffixed expression.
     fn primary(&mut self) -> Result<Expr> {
         if self.is_op("(") {
             self.bump()?;
@@ -544,6 +597,8 @@ impl<'a> Parser<'a> {
         Ok(Expr::Name(self.name()?))
     }
 
+    /// A primary expression followed by any number of `.name`, `[key]`, `:method(args)` and
+    /// `(args)` suffixes, e.g. `a.b[c]:d(e)`.
     fn suffixed(&mut self) -> Result<Expr> {
         let mut e = self.primary()?;
         loop {
@@ -569,6 +624,7 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Call arguments: `(a, b)`, or a single string or table literal (`f "x"`, `f { ... }`).
     fn call_args(&mut self) -> Result<Vec<Expr>> {
         if let Tok::Str(_) = &self.tok {
             return match self.bump()? {
@@ -589,6 +645,8 @@ impl<'a> Parser<'a> {
         Ok(args)
     }
 
+    /// A table constructor `{ ... }`. Fields are separated by `,` or `;`, with an optional
+    /// trailing one.
     fn table(&mut self) -> Result<Expr> {
         self.expect_op("{")?;
         let mut fields = Vec::new();
@@ -600,6 +658,7 @@ impl<'a> Parser<'a> {
                 self.expect_op("=")?;
                 fields.push(Field::Keyed(k, self.expr()?));
             } else if matches!(self.tok, Tok::Name(_)) && matches!(self.peek2()?, Tok::Op("=")) {
+                // `name = x` needs a second token of lookahead to tell it from a positional `name`.
                 let n = self.name()?;
                 self.expect_op("=")?;
                 fields.push(Field::Named(n, self.expr()?));

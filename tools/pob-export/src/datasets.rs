@@ -1,10 +1,13 @@
-//! Data exports: each dataset loads upstream's raw Lua data file(s) in the booted VM, converts the
-//! result to JSON, checks it against upstream's in-memory `data` tables, and writes
-//! `data/poe1/<name>.json`.
+//! Data exports from the Lua Path of Building (PoB).
 //!
-//! We export the *raw* files (what upstream commits), not upstream's post-processed runtime state:
-//! `Data.lua` mutates loaded tables (links gems to skills, adds generated gems, installs
-//! metatables). That post-processing is reimplemented in `pob-data`.
+//! Each [`Dataset`] in [`DATASETS`] loads PoB's raw Lua data file(s) in the booted VM, converts
+//! the result to JSON, checks it against PoB's in-memory `data` tables, and returns files for
+//! `data/poe1/` (or test fixtures under `crates/`). [`write_or_check`] writes them.
+//!
+//! We export the *raw* files (what PoB commits), not PoB's post-processed runtime state:
+//! `Data.lua` changes loaded tables (links gems to skills, adds generated gems, installs
+//! metatables). That post-processing is reimplemented in `pob-data`. The Lua code each export
+//! runs sits in raw strings (`r#"..."#`), so it needs no escaping.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -26,8 +29,10 @@ pub type ExportedFiles = Vec<(String, Json)>;
 pub struct Dataset {
     /// Name used with `--only`.
     pub name: &'static str,
-    /// Loads the raw data and verifies it against upstream. Returns the files to write, as
+    /// Loads the raw data and verifies it against PoB. Returns the files to write, as
     /// (path relative to `data/poe1`, content).
+    ///
+    /// `fn(...)` is a plain function pointer type, so each entry can name its export function.
     pub export: fn(&UpstreamVm) -> Result<ExportedFiles>,
 }
 
@@ -55,8 +60,8 @@ const MODCACHE_FIXTURE: &str = "crates/pob-modparser/tests/fixtures/modcache.jso
 /// Where the mod store conformance fixture goes (relative to the workspace root).
 const MODSTORE_FIXTURE: &str = "crates/pob-mods/tests/fixtures/modstore.json";
 
-/// Passive tree versions to export: the latest and the previous one (T1.8). Older versions are
-/// added when builds that need them enter the parity corpus.
+/// Passive tree versions to export, oldest first. Older versions are added when builds that
+/// need them enter the parity corpus.
 const TREE_VERSIONS: &[&str] = &["3_28", "3_29", "3_30"];
 
 /// How a simple data file is shaped and checked.
@@ -68,28 +73,32 @@ enum Shape {
     Plain,
 }
 
-/// A data file that upstream loads with a plain `LoadModule(path)` and stores in `data`.
+/// A data file that PoB loads with a plain `LoadModule(path)` and stores in `data`.
 struct SimpleTable {
     /// Output path relative to `data/poe1`.
     out: &'static str,
     /// Lua expression producing the fresh raw table.
     load: &'static str,
-    /// Lua expression for upstream's runtime copy (top-level entry counts must match).
+    /// Lua expression for PoB's runtime copy (top-level entry counts must match).
     runtime: &'static str,
     shape: Shape,
     /// Whether Lua functions are expected (exported as markers). Otherwise one is an error.
     allow_functions: bool,
 }
 
+/// Shorthand for an affix-table entry. `const fn` lets it run at compile time, inside a `const`.
 const fn affixes(out: &'static str, load: &'static str, runtime: &'static str) -> SimpleTable {
     SimpleTable { out, load, runtime, shape: Shape::Affixes, allow_functions: false }
 }
 
+/// Shorthand for a plain-data entry.
 const fn plain(out: &'static str, load: &'static str, runtime: &'static str) -> SimpleTable {
     SimpleTable { out, load, runtime, shape: Shape::Plain, allow_functions: false }
 }
 
-/// Affix tables, enchantments, essences, cluster jewels and misc tables (T1.6).
+/// Affix tables, enchantments, essences, cluster jewels and misc tables.
+///
+/// An *affix* is a modifier an item can roll, such as a prefix or suffix.
 const SIMPLE_TABLES: &[SimpleTable] = &[
     affixes("mods/explicit.json", r#"LoadModule("Data/ModExplicit")"#, "data.itemMods.Explicit"),
     affixes(
@@ -139,7 +148,7 @@ const SIMPLE_TABLES: &[SimpleTable] = &[
         shape: Shape::Plain,
         allow_functions: true,
     },
-    // Only the 7 source files; upstream derives per-weapon-type entries from "Weapon" at load.
+    // Only the 7 source files; PoB derives per-weapon-type entries from "Weapon" at load.
     plain(
         "enchantments.json",
         r#"{ Helmet = LoadModule("Data/EnchantmentHelmet"), Boots = LoadModule("Data/EnchantmentBoots"),
@@ -164,7 +173,7 @@ const SIMPLE_TABLES: &[SimpleTable] = &[
     ),
 ];
 
-/// Item type file names, in the order upstream's Data.lua loads them (`itemTypes` list there).
+/// Item type file names, in the order PoB's Data.lua loads them (its `itemTypes` list).
 const ITEM_TYPES: &[&str] = &[
     "axe", "bow", "claw", "dagger", "fishing", "mace", "staff", "sword", "wand", "helmet", "body",
     "gloves", "boots", "shield", "quiver", "amulet", "ring", "belt", "jewel", "flask", "tincture",
@@ -178,8 +187,10 @@ pub fn install_helpers(vm: &UpstreamVm) -> Result<()> {
     Ok(())
 }
 
-/// Same mod constructors upstream's Data.lua passes to skill and stat map files
-/// (`makeSkillMod`, `makeFlagMod`, `makeSkillDataMod`; local functions there, so copied here).
+/// The mod constructors PoB's Data.lua passes to skill and stat map files.
+///
+/// These are `makeSkillMod`, `makeFlagMod` and `makeSkillDataMod`. They are local functions in
+/// Data.lua, so we can't reach them and define copies here instead.
 const MOD_CONSTRUCTORS_LUA: &str = r#"
 function __pobexport_mod(modName, modType, modVal, flags, keywordFlags, ...)
     return { name = modName, type = modType, value = modVal, flags = flags or 0, keywordFlags = keywordFlags or 0, ... }
@@ -218,7 +229,7 @@ fn export_gems(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let gems = json::table_to_json(&raw)?;
     let exported = gems.as_object().context("Gems.lua did not return a table of gems")?;
 
-    // Upstream's runtime data.gems = the raw gems + Vaal "AltX"/"AltY" variants generated in
+    // PoB's runtime `data.gems` is the raw gems plus Vaal "AltX"/"AltY" variants generated in
     // Data.lua's setupGem loop. Every raw gem must be there, and nothing else may be added.
     let runtime: Table = vm.eval("data.gems", "return data.gems")?;
     let mut generated = 0;
@@ -249,19 +260,20 @@ fn export_gems(vm: &UpstreamVm) -> Result<ExportedFiles> {
     Ok(vec![("gems.json".into(), gems)])
 }
 
-/// Upstream's skill data files, in the order Data.lua loads them (`skillTypes` list there).
+/// PoB's skill data files, in the order Data.lua loads them (its `skillTypes` list).
 const SKILL_FILES: &[&str] = &[
     "act_str", "act_dex", "act_int", "other", "glove", "minion", "spectre", "sup_str", "sup_dex",
     "sup_int",
 ];
 
 /// `Data/Skills/*.lua`: granted effects (active skills and supports) keyed by skill id.
-/// One output file per upstream file: `skills/<file>.json`.
+/// One output file per Lua file: `skills/<file>.json`.
 fn export_skills(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let skill_type_names = global_id_names(vm, "SkillType")?;
     let mut files = Vec::new();
     let mut total = 0;
     for file in SKILL_FILES {
+        // `{{` and `}}` are escaped braces in `format!`; the Lua code gets `{}`.
         let code = format!(
             r#"local skills = {{}}
             LoadModule("Data/Skills/{file}")(skills, __pobexport_mod, __pobexport_flag, __pobexport_skill)
@@ -279,7 +291,7 @@ fn export_skills(vm: &UpstreamVm) -> Result<ExportedFiles> {
         files.push((format!("skills/{file}.json"), skills));
     }
 
-    // Upstream's runtime data.skills holds exactly the skills from these files.
+    // PoB's runtime `data.skills` holds exactly the skills from these files.
     let runtime: usize = vm.eval(
         "count data.skills",
         "local n = 0 for _ in pairs(data.skills) do n = n + 1 end return n",
@@ -291,7 +303,8 @@ fn export_skills(vm: &UpstreamVm) -> Result<ExportedFiles> {
     Ok(files)
 }
 
-/// Shapes one skill: skill type ids to names, explicit `values`/`mods`/`tags` arrays.
+/// Shapes one skill: skill type ids become names, and positional parts become explicit
+/// `values`/`mods`/`tags` arrays.
 fn normalize_skill(skill: &mut Json, skill_types: &BTreeMap<u64, String>) -> Result<()> {
     normalize::normalize_mods(skill)?;
     let obj = skill.as_object_mut().context("skill is not a table")?;
@@ -336,8 +349,10 @@ fn normalize_stat_map_entry(entry: &mut Json) -> Result<()> {
     Ok(())
 }
 
-/// In a mod list, each element is a mod (has `name`) or a group of mods sharing one stat value,
-/// written upstream as `{ mod1, mod2, div = 60 }`. Groups become `{ "mods": [...], div... }`.
+/// Normalizes the groups in a mod list.
+///
+/// Each element is a mod (has `name`) or a group of mods sharing one stat value, written in PoB
+/// as `{ mod1, mod2, div = 60 }`. Groups become `{ "mods": [...], div... }`.
 fn normalize_mod_list(list: &mut [Json]) -> Result<()> {
     for item in list.iter_mut() {
         let is_mod = item.as_object().is_some_and(|o| o.contains_key("name"));
@@ -349,8 +364,9 @@ fn normalize_mod_list(list: &mut [Json]) -> Result<()> {
     Ok(())
 }
 
-/// `levels` (keyed by gem level) to a list of `{ "level": N, "values": [...], named fields... }`,
-/// sorted by level.
+/// Converts `levels` (keyed by gem level) to a list sorted by level.
+///
+/// Each item is `{ "level": N, "values": [...], named fields... }`.
 fn normalize_levels(levels: Json) -> Result<Json> {
     let entries: Vec<(u64, Json)> = match levels {
         Json::Array(items) => {
@@ -421,14 +437,16 @@ fn export_bases(vm: &UpstreamVm) -> Result<ExportedFiles> {
     Ok(vec![("bases.json".into(), bases)])
 }
 
-/// Unique items as item text, grouped like upstream's runtime `data.uniques`: one list per item
-/// type file, plus `race`, `generated` (built at load by `Uniques/Special/Generated.lua`) and `new`.
+/// Unique items as item text, grouped like PoB's runtime `data.uniques`.
+///
+/// There is one list per item type file, plus `race`, `generated` (built at load by
+/// `Uniques/Special/Generated.lua`) and `new`.
 fn export_uniques(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let runtime: Table = vm.eval("data.uniques", "return data.uniques")?;
     let uniques = json::table_to_json(&runtime)?;
     let groups = uniques.as_object().context("data.uniques is not a table")?;
 
-    // Per-type lists must be exactly upstream's raw files (Data.lua doesn't modify them).
+    // Per-type lists must match PoB's raw files exactly (Data.lua doesn't change them).
     for t in ITEM_TYPES {
         let raw: Table = vm.eval(
             &format!("load Data/Uniques/{t}"),
@@ -454,6 +472,7 @@ fn export_uniques(vm: &UpstreamVm) -> Result<ExportedFiles> {
 fn export_tables(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let mut files = Vec::new();
     for t in SIMPLE_TABLES {
+        // A closure that builds Lua code counting a table's top-level entries.
         let count_expr =
             |expr: &str| format!("local n = 0 for _ in pairs({expr}) do n = n + 1 end return n");
         let raw: Table = vm.eval(t.out, &format!("return __pobexport_strip({})", t.load))?;
@@ -502,6 +521,7 @@ fn normalize_affixes(table: &mut Json) -> Result<()> {
     Ok(())
 }
 
+/// Counts the function marker strings (see `normalize::STRIP_FUNCTIONS_LUA`) anywhere in `v`.
 fn count_function_markers(v: &Json) -> usize {
     match v {
         Json::String(s) => usize::from(s.starts_with("<function ")),
@@ -512,7 +532,7 @@ fn count_function_markers(v: &Json) -> usize {
 }
 
 /// `Data/Minions.lua` and `Data/Spectres.lua`: monster data keyed by monster id.
-/// Upstream merges spectres into `data.minions` at load (adding `limit`); we keep two files.
+/// PoB merges spectres into `data.minions` at load (adding `limit`); we keep two files.
 fn export_minions(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let mut files = Vec::new();
     let mut total = 0;
@@ -545,12 +565,15 @@ fn export_minions(vm: &UpstreamVm) -> Result<ExportedFiles> {
 
 /// `Data/StatDescriptions/*.lua`: stat description scopes, one output file per scope.
 ///
-/// Upstream's table mixes three things: `scope[i]` = descriptor, `scope[statId]` = i, and
-/// `scope.parent`. Each descriptor is `{ [1] = { variant, ... }, stats = { ... } }` and each variant
-/// is `{ limit = ..., text = ..., [1..] = { k = formatter, v = stat index } }`. We export
+/// A *stat description* turns internal stat values into the text shown on items and skills.
+/// PoB's table mixes three things: `scope[i]` = descriptor, `scope[statId]` = i, and
+/// `scope.parent`. Each descriptor is `{ [1] = { variant, ... }, stats = { ... } }` and each
+/// variant is `{ limit = ..., text = ..., [1..] = { k = formatter, v = stat index } }`. We export
 /// `{ parent, descriptions: [{ stats, variants: [{ limit, text, special: [...] }] }], index }`.
 fn export_stat_descriptions(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let dir = std::path::Path::new("Data/StatDescriptions");
+    // The relative path works because the VM boot set the working directory to PoB's `src/`.
+    // `filter_map` with `?` inside the closure skips any entry that fails a step.
     let mut scopes: Vec<String> = std::fs::read_dir(dir)
         .with_context(|| format!("listing {}", dir.display()))?
         .filter_map(|e| e.ok()?.file_name().to_str()?.strip_suffix(".lua").map(str::to_string))
@@ -581,6 +604,8 @@ fn export_stat_descriptions(vm: &UpstreamVm) -> Result<ExportedFiles> {
     Ok(files)
 }
 
+/// Turns one exported scope `{ parent, descriptions, index }` into the output shape: the
+/// descriptors as a list in index order, and a checked stat-id -> descriptor index map.
 fn shape_stat_scope(v: Json) -> Result<Json> {
     let mut obj = match v {
         Json::Object(obj) => obj,
@@ -623,6 +648,8 @@ fn shape_stat_scope(v: Json) -> Result<Json> {
     Ok(Json::Object(out))
 }
 
+/// Shapes one descriptor: its positional variant list becomes `variants`, and each variant's
+/// positional formatter list becomes `special`.
 fn shape_descriptor(d: Json) -> Result<Json> {
     let mut d = normalize::positional_to_field(d, "langs")?;
     let obj = d.as_object_mut().context("descriptor is not a table")?;
@@ -649,9 +676,9 @@ fn shape_descriptor(d: Json) -> Result<Json> {
 fn export_trees(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let mut files = Vec::new();
     for ver in TREE_VERSIONS {
-        // tree.lua is plain data read with io.open + loadstring upstream (PassiveTree.lua).
-        // Node and group tables are keyed by integer id: stringify the keys so they stay id-keyed
-        // maps in JSON even when the ids happen to be 1..n.
+        // PoB reads tree.lua as plain data with io.open + loadstring (in PassiveTree.lua), so
+        // we do the same. Node and group tables are keyed by integer id: stringify the keys so
+        // they stay id-keyed maps in JSON even when the ids happen to be 1..n.
         let raw: Table = vm.eval(
             &format!("load TreeData/{ver}/tree.lua"),
             &format!(
@@ -676,7 +703,7 @@ fn export_trees(vm: &UpstreamVm) -> Result<ExportedFiles> {
         }
         let (nodes, groups) = expected_runtime_tree_counts(&tree)?;
 
-        // Compare with upstream's own loader.
+        // Compare with PoB's own loader.
         let (rt_nodes, rt_groups): (usize, usize) = vm
             .eval(
                 &format!("LoadTree {ver}"),
@@ -716,12 +743,12 @@ fn export_trees(vm: &UpstreamVm) -> Result<ExportedFiles> {
     Ok(files)
 }
 
-/// Node and group counts upstream's PassiveTree ends up with (PassiveTree.lua):
+/// Node and group counts PoB's passive tree ends up with after loading (PassiveTree.lua):
 /// - when the tree has `alternate_ascendancies`, nodes of the legacy alternate ascendancies
 ///   Warden, Warlock and Primalist are removed, along with every group containing such a node;
 /// - the `root` node is removed.
 ///
-/// The raw export keeps everything; the Rust tree loader must apply the same filters (T4.1).
+/// The raw export keeps everything; the Rust tree loader must apply the same filters.
 fn expected_runtime_tree_counts(tree: &Json) -> Result<(usize, usize)> {
     const LEGACY_ALTERNATE_ASCENDANCIES: &[&str] = &["Warden", "Warlock", "Primalist"];
     let nodes = tree["nodes"].as_object().context("tree.nodes")?;
@@ -746,7 +773,8 @@ fn expected_runtime_tree_counts(tree: &Json) -> Result<(usize, usize)> {
     Ok((kept_nodes, kept_groups))
 }
 
-/// `Data/ModCache.lua`: upstream's cache of parsed mod lines, `line -> { mods, leftover }`.
+/// `Data/ModCache.lua`: PoB's cache of parsed mod lines, `line -> { mods, leftover }`.
+///
 /// Exported as the ModParser conformance fixture: every line must parse to exactly these mods.
 fn export_modcache(vm: &UpstreamVm) -> Result<ExportedFiles> {
     // Entries are `{ modList or nil, extra or nil }`; name the two slots so nil holes survive.
@@ -773,7 +801,7 @@ fn export_modcache(vm: &UpstreamVm) -> Result<ExportedFiles> {
         bail!("ModCache contains Lua functions");
     }
 
-    // Every file entry must be in upstream's runtime cache (which can hold more: lines parsed
+    // Every file entry must be in PoB's runtime cache (which can hold more: lines parsed
     // during startup that weren't in the file).
     let missing: usize = vm.eval(
         "compare parseModCache",
@@ -799,10 +827,13 @@ fn export_modcache(vm: &UpstreamVm) -> Result<ExportedFiles> {
 /// Where the radius jewel function fixture goes (relative to the workspace root).
 const JEWELFUNCS_FIXTURE: &str = "crates/pob-modparser/tests/fixtures/jewelfuncs.json";
 
-/// Radius jewel function behaviour (T3.7): upstream's ModCache leaves out `JewelFunc` lines (they
-/// hold closures), so this fixture records what upstream's own functions do instead. Every unique
-/// item line and exact `jewelFuncList` key is parsed by upstream; each `JewelFunc` it yields runs
-/// on fixed synthetic nodes (the CalcSetup calling pattern), and the resulting mods are recorded.
+/// Radius jewel function behaviour, as a test fixture.
+///
+/// A radius jewel changes passive tree nodes near it, through a Lua function (`JewelFunc`).
+/// PoB's ModCache leaves out `JewelFunc` lines (they hold closures), so this fixture records what
+/// PoB's own functions do instead. PoB parses every unique item line and every exact
+/// `jewelFuncList` key; each `JewelFunc` it yields runs on fixed synthetic nodes (the way
+/// CalcSetup calls them), and the resulting mods are recorded.
 fn export_jewelfuncs(vm: &UpstreamVm) -> Result<ExportedFiles> {
     crate::load_exposed_modparser(vm)?;
     let raw: Table = vm.eval("jewel function cases", JEWELFUNCS_LUA)?;
@@ -812,6 +843,8 @@ fn export_jewelfuncs(vm: &UpstreamVm) -> Result<ExportedFiles> {
     Ok(vec![(JEWELFUNCS_FIXTURE.into(), fixture)])
 }
 
+/// Lua code that builds the jewel function cases. `r##"..."##` is a raw string that may itself
+/// contain `"#`.
 const JEWELFUNCS_LUA: &str = r##"
 local function newModList() local o = new("ModList"); return o:ModList() end
 local M = modLib.createMod
@@ -904,9 +937,11 @@ end
 return { nodes = specs, cases = cases }
 "##;
 
-/// Mod store conformance cases (T2.3–T2.5): upstream's `MatchKeywordFlags` over many flag pairs,
-/// and sequences of `ModList`/`ModDB` operations with the resulting contents, computed by
-/// upstream's own classes. `pob-mods` replays the same operations and must get the same result.
+/// Mod store conformance cases, as a test fixture.
+///
+/// Covers PoB's `MatchKeywordFlags` over many flag pairs, and sequences of `ModList`/`ModDB`
+/// operations with the resulting contents, computed by PoB's own classes. `pob-mods` replays the
+/// same operations and must get the same result.
 fn export_modstore(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let raw: Table = vm.eval("modstore cases", MODSTORE_LUA)?;
     let fixture = json::table_to_json(&raw)?;
@@ -924,7 +959,7 @@ fn export_modstore(vm: &UpstreamVm) -> Result<ExportedFiles> {
     Ok(vec![(MODSTORE_FIXTURE.into(), fixture)])
 }
 
-/// Builds the mod store cases inside upstream's VM. Ops are data (see `pob-mods`
+/// Lua code that builds the mod store cases inside PoB's VM. Ops are data (see `pob-mods`
 /// `tests/modstore.rs`), so the Rust side can replay them exactly.
 const MODSTORE_LUA: &str = r##"
 local band, bor = bit.band, bit.bor
@@ -1388,9 +1423,12 @@ return { keyword_flags = kw, store_ops = cases, query_mods = queryMods, query_cf
 /// Bump when the export format changes (it's recorded in the manifest).
 pub const EXPORT_FORMAT_VERSION: u32 = 1;
 
-/// Builds `data/poe1/manifest.json` from the files currently in `data/poe1`: the upstream pin, the
-/// export format version, and a SHA-256 + size per file. `GameData` loading checks against it.
+/// Builds `data/poe1/manifest.json` from the files currently in `data/poe1`.
+///
+/// It records the pinned PoB version, the export format version, and a SHA-256 hash and size per
+/// file. `GameData` loading checks the files against it.
 pub fn build_manifest(tag: &str, commit: &str) -> Result<Json> {
+    // A `use` inside a function only applies within that function.
     use sha2::{Digest, Sha256};
     let dir = pob_upstream::workspace_root().join(DATA_DIR);
     let mut files = serde_json::Map::new();
@@ -1424,8 +1462,8 @@ pub fn build_manifest(tag: &str, commit: &str) -> Result<Json> {
     }))
 }
 
-/// Test fixture for `pob-tree`'s layout: upstream PassiveTree's computed node positions
-/// (`node.x`, `node.y`, rounded to 1e-3) per exported tree version.
+/// Test fixture for `pob-tree`'s layout: the node positions PoB's passive tree computes
+/// (`node.x`, `node.y`, rounded to 1e-3), one file per exported tree version.
 fn export_tree_positions(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let mut files = Vec::new();
     for ver in TREE_VERSIONS {
@@ -1449,8 +1487,10 @@ fn export_tree_positions(vm: &UpstreamVm) -> Result<ExportedFiles> {
     Ok(files)
 }
 
-/// Test fixture for `pob-tree`'s allocation logic, computed by upstream's PassiveSpec on the
-/// latest tree: path distances from each class start, and scripted allocate/deallocate scenarios
+/// Test fixture for `pob-tree`'s allocation logic, computed by PoB's PassiveSpec on the tree a
+/// new build uses (the latest).
+///
+/// It holds path distances from each class start, and scripted allocate/deallocate scenarios
 /// with the resulting node sets, point counts and tree URL.
 fn export_tree_spec(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let raw: Table = vm.eval(

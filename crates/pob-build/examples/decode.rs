@@ -1,5 +1,7 @@
 //! Prints a summary of a build code read from a file:
 //! `cargo run -p pob-build --example decode -- code.txt`.
+//!
+//! Shows level, class, tree, item count and the first few enabled socket groups.
 fn main() {
     let path = std::env::args().nth(1).expect("usage: decode <file with a build code>");
     let code = std::fs::read_to_string(path).expect("reading code");

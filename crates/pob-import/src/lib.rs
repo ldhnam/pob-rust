@@ -1,9 +1,11 @@
 //! Importing builds from the network. Desktop only.
 //!
-//! Build sites: pobb.in and poe.ninja PoB links, with the same URL rules as upstream's
-//! `Modules/BuildSiteTools.lua`. Network rules from docs/10-security.md §2.2: only allowlisted
-//! hosts, HTTPS only, timeouts, a response size cap, redirects only to allowlisted hosts, and a
-//! generic User-Agent with no personal data.
+//! Supports build links from pobb.in and poe.ninja, recognised with the same URL rules as
+//! Path of Building's build site code. [`parse_link`] turns pasted text into a [`BuildLink`],
+//! [`unsupported_link_hint`] explains links we can't use, and [`download_code`] fetches the
+//! build code. Network rules from docs/10-security.md §2.2: only allowlisted hosts, HTTPS only,
+//! timeouts, a response size cap, redirects only to allowlisted hosts, and a generic User-Agent
+//! with no personal data.
 
 use std::io::Read;
 use std::time::Duration;
@@ -16,6 +18,7 @@ pub enum Site {
 }
 
 impl Site {
+    /// The site's name for display, e.g. `"pobb.in"`.
     pub fn label(self) -> &'static str {
         match self {
             Site::PobbIn => "pobb.in",
@@ -40,11 +43,14 @@ pub const ALLOWED_HOSTS: &[&str] = &["pobb.in", "poe.ninja"];
 pub const MAX_RESPONSE_BYTES: u64 = 4 * 1024 * 1024;
 /// Total time allowed for one download.
 pub const TIMEOUT: Duration = Duration::from_secs(20);
+/// Most redirects followed for one download.
 const MAX_REDIRECTS: usize = 3;
 
-/// Recognises a build link. Accepts the forms upstream accepts (`https://pobb.in/<id>`,
-/// `https://poe.ninja/pob/<id>`, `https://poe.ninja/poe1/pob/<id>`) plus the `pob://pobbin/<id>`
-/// and `pob://poeninja/<id>` protocol links; the scheme and `www.` are optional.
+/// Recognises a build link.
+///
+/// Accepts the forms PoB accepts (`https://pobb.in/<id>`, `https://poe.ninja/pob/<id>`,
+/// `https://poe.ninja/poe1/pob/<id>`), plus the `pob://pobbin/<id>` and `pob://poeninja/<id>`
+/// protocol links. The scheme and `www.` are optional, and matching ignores case.
 pub fn parse_link(text: &str) -> Option<BuildLink> {
     let text = text.trim();
     if let Some(rest) = strip_ci_prefix(text, "pob:") {
@@ -62,11 +68,11 @@ pub fn parse_link(text: &str) -> Option<BuildLink> {
         .unwrap_or(text);
     let rest = strip_ci_prefix(rest, "www.").unwrap_or(rest);
     if let Some(path) = strip_ci_prefix(rest, "pobb.in/") {
-        // Upstream: `pobb%.in/(.+)%s*$`.
+        // As in PoB, everything after `pobb.in/` is the id.
         return pobb_in(path);
     }
     if let Some(path) = strip_ci_prefix(rest, "poe.ninja/") {
-        // Upstream: `poe%.ninja/?p?o?e?1?/pob/(%w+)%s*$`.
+        // As in PoB: an optional `poe1/`, then `pob/`, then an id of letters and digits.
         let path = path.strip_prefix("poe1/").unwrap_or(path);
         let id = path.strip_prefix("pob/")?;
         return poe_ninja(id);
@@ -104,6 +110,7 @@ pub fn unsupported_link_hint(text: &str) -> Option<String> {
     })
 }
 
+/// Builds a pobb.in link from an id, rejecting ids with whitespace, `?` or `#`.
 fn pobb_in(id: &str) -> Option<BuildLink> {
     let id = id.trim().trim_end_matches('/');
     if id.is_empty() || id.contains(char::is_whitespace) || id.contains(['?', '#']) {
@@ -116,6 +123,7 @@ fn pobb_in(id: &str) -> Option<BuildLink> {
     })
 }
 
+/// Builds a poe.ninja link from an id, which must be ASCII letters and digits only.
 fn poe_ninja(id: &str) -> Option<BuildLink> {
     let id = id.trim().trim_end_matches('/');
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
@@ -128,6 +136,10 @@ fn poe_ninja(id: &str) -> Option<BuildLink> {
     })
 }
 
+/// Strips `prefix` from the start of `s`, ignoring ASCII case.
+///
+/// The lifetime `'a` says the returned slice borrows from `s`, not from `prefix`. The
+/// `is_char_boundary` check avoids a panic when slicing in the middle of a multi-byte character.
 fn strip_ci_prefix<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
     (s.len() >= prefix.len()
         && s.is_char_boundary(prefix.len())
@@ -152,11 +164,16 @@ pub enum ImportError {
     NotACode,
 }
 
-/// Downloads the raw build code for a link (blocking; run it off the UI thread).
+/// Downloads the raw build code for a link.
+///
+/// This blocks until done, so run it off the UI thread. Redirects are followed by hand, and
+/// every hop is checked against [`ALLOWED_HOSTS`]. The response must look like a base64 code.
 pub fn download_code(link: &BuildLink) -> Result<String, ImportError> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(TIMEOUT))
         .max_redirects(0) // followed manually, so every hop is checked against the allowlist
+        // Return error statuses as normal responses, so we can handle redirects and report
+        // the status ourselves.
         .http_status_as_error(false)
         .user_agent(concat!("pob-rust/", env!("CARGO_PKG_VERSION")))
         .build()
@@ -178,6 +195,8 @@ pub fn download_code(link: &BuildLink) -> Result<String, ImportError> {
         if status != 200 {
             return Err(ImportError::Status(status));
         }
+        // Read at most one byte past the limit, so an oversized body is detected without being
+        // read in full.
         let mut body = Vec::new();
         resp.body_mut()
             .as_reader()
@@ -200,6 +219,9 @@ pub fn download_code(link: &BuildLink) -> Result<String, ImportError> {
 }
 
 /// Rejects anything but HTTPS to an allowlisted host.
+///
+/// A host containing `@` (user info) or `:` (a port) is rejected too, since either could hide
+/// the real host.
 fn check_allowed(url: &str) -> Result<(), ImportError> {
     let rest =
         url.strip_prefix("https://").ok_or_else(|| ImportError::HostNotAllowed(url.to_string()))?;
@@ -210,7 +232,9 @@ fn check_allowed(url: &str) -> Result<(), ImportError> {
     Ok(())
 }
 
-/// Turns a `Location` header into an absolute URL (absolute, or a path on the same host).
+/// Turns a redirect's `Location` header into an absolute URL.
+///
+/// The header is either already absolute or a path on the current host.
 fn resolve_redirect(current: &str, location: &str) -> String {
     if location.starts_with("https://") || location.starts_with("http://") {
         return location.to_string();

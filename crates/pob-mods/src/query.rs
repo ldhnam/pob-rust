@@ -1,10 +1,14 @@
-//! Mod queries (upstream `ModStore:Sum/More/Flag/Override/List/Tabulate/Max/Min/HasMod` and the
-//! `*Internal` methods of `ModList`/`ModDB`), over a store and its parents.
+//! The mod query engine: [`ModQuery`] and the [`ModRead`] trait it reads stores through.
 //!
-//! Upstream links a store to its parent and every query recurses into it. A [`ModQuery`] is a
-//! read-only view over a child-to-parent chain of stores ("layers"); queries walk the layers in
-//! order, the way upstream recurses. `EvalMod` (tags) is evaluated against the whole view, as
-//! upstream evaluates against the store the query started on.
+//! A *mod* (modifier) is one effect, like "+10 to Strength". Queries answer questions such as
+//! "what is the total BASE Life?" (`sum`), "what is the MORE multiplier?" (`more`) or "is this
+//! flag set?" (`flag`). They port Path of Building's `ModStore` query methods (`Sum`, `More`,
+//! `Flag`, `Override`, `List`, `Tabulate`, `Max`, `Min`, `HasMod`).
+//!
+//! In PoB a store links to a parent store and every query recurses into it. A [`ModQuery`] is
+//! a read-only view over that child-to-parent chain ("layers"); queries walk the layers in the
+//! same order. Tags are evaluated against the whole view, as PoB evaluates them against the
+//! store the query started on.
 
 use std::collections::HashMap;
 use std::ops::ControlFlow;
@@ -14,16 +18,28 @@ use pob_types::{KeywordFlags, ModFlags, ModName, ModType, StatKey, Var};
 use crate::precision::{high_precision, round};
 use crate::{Actor, GemLookup, Mod, ModCfg, ModDb, ModList, ModValue};
 
-/// Upstream's per-query `globalLimits` table (`EvalMod` caps tag scaling by `globalLimitKey`).
+/// Running totals for tags with a global limit, keyed by the tag's `globalLimitKey`.
+///
+/// One table lives for one query, so mods sharing a key can't add up past the cap together.
 pub type GlobalLimits = HashMap<String, f64>;
 
-/// Read access to one store, for queries (object-safe so a chain can mix lists and databases).
+/// Read access to one store, for queries.
+///
+/// The trait is *object-safe* (usable as `dyn ModRead`), so one chain can mix [`ModList`]s
+/// and [`ModDb`]s.
 pub trait ModRead {
-    /// Calls `f` on every mod named `name`, in insertion order, until it breaks.
+    /// Calls `f` on every mod named `name`, in insertion order, until `f` returns `Break`.
+    ///
+    /// The `'s` lifetime ties the `&Mod` that `f` receives to `self`, so callers may keep those
+    /// references while the store is borrowed. `&mut dyn FnMut` takes any closure without
+    /// making this method generic (generic methods would break object safety).
     fn for_each_named<'s>(&'s self, name: ModName, f: &mut dyn FnMut(&'s Mod) -> ControlFlow<()>);
+    /// The condition `var` set directly on this store, if any.
     fn condition(&self, var: Var) -> Option<bool>;
+    /// The multiplier `var` set directly on this store, if any.
     fn multiplier(&self, var: Var) -> Option<f64>;
-    /// Upstream passes a `globalLimits` table to `EvalMod` from `ModDB` queries only.
+    /// Whether queries on this store track global limits. PoB does this for `ModDB` queries
+    /// only, not `ModList` ones.
     fn uses_global_limits(&self) -> bool;
 }
 
@@ -72,8 +88,11 @@ pub struct TabulateRow<'a> {
     pub m: &'a Mod,
 }
 
-/// A query view over a store and its parents, optionally attached to an actor (upstream
-/// `modDB.actor`) for `EvalMod`/`GetStat`, and to gem data lookups.
+/// A read-only query view over a store and its parents.
+///
+/// It can also carry the actor that owns the store (needed by tags that read stats or other
+/// actors) and gem data lookups. It holds only references, so it is cheap to build and clone.
+/// `'a` is how long those borrowed stores, actor and lookups live.
 #[derive(Clone)]
 pub struct ModQuery<'a> {
     layers: Vec<&'a dyn ModRead>,
@@ -81,17 +100,19 @@ pub struct ModQuery<'a> {
     gems: Option<&'a dyn GemLookup>,
 }
 
-/// Lua truthiness: everything except `nil` and `false`.
+/// Lua truthiness: everything except `nil` and `false` counts as true, even 0.
+/// (`nil` is the `None` case, handled by callers.)
 fn truthy(v: &ModValue) -> bool {
     !matches!(v, ModValue::Bool(false))
 }
 
 impl<'a> ModQuery<'a> {
+    /// A view over `store` alone, with no actor or gem lookups.
     pub fn new(store: &'a dyn ModRead) -> Self {
         ModQuery { layers: vec![store], actor: None, gems: None }
     }
 
-    /// Attaches the actor whose `modDB` this is (upstream `modDB.actor`).
+    /// Attaches the actor that owns this store.
     pub fn with_actor(mut self, actor: &'a dyn Actor) -> Self {
         self.actor = Some(actor);
         self
@@ -103,6 +124,7 @@ impl<'a> ModQuery<'a> {
         self
     }
 
+    /// The attached actor, if any.
     pub fn actor(&self) -> Option<&'a dyn Actor> {
         self.actor
     }
@@ -111,8 +133,10 @@ impl<'a> ModQuery<'a> {
         self.gems
     }
 
-    /// Upstream `GetStat(stat, cfg)`: the actor's special cases, else `actor.output[stat]`,
-    /// else `cfg.skillStats[stat]`, else 0.
+    /// Reads a stat, like PoB's `GetStat`.
+    ///
+    /// Tries the actor's special cases, then the actor's output, then the config's
+    /// `skill_stats`, and falls back to 0.
     pub fn get_stat(&self, stat: StatKey, cfg: Option<&ModCfg>) -> f64 {
         if let Some(actor) = self.actor {
             if let Some(v) = actor.special_stat(stat, cfg) {
@@ -125,24 +149,28 @@ impl<'a> ModQuery<'a> {
         cfg.and_then(|c| c.skill_stats.get(&stat).copied()).unwrap_or(0.0)
     }
 
-    /// Adds the next parent (upstream `store.parent`).
+    /// Adds the next parent store to the end of the chain.
     pub fn with_parent(mut self, parent: &'a dyn ModRead) -> Self {
         self.layers.push(parent);
         self
     }
 
+    /// The stores in the chain, child first.
     pub fn layers(&self) -> &[&'a dyn ModRead] {
         &self.layers
     }
 
+    /// The flag and source filters from `cfg` (no filtering when `cfg` is `None`).
     fn filters(cfg: Option<&ModCfg>) -> (ModFlags, KeywordFlags, Option<&str>) {
         cfg.map_or((ModFlags::empty(), KeywordFlags::empty(), None), |c| {
             (c.flags, c.keyword_flags, c.source.as_deref())
         })
     }
 
-    /// Calls `f(layer, mod)` for each mod named in `names` that has type `ty` (any type when
-    /// `None`) and passes the cfg filters, layer by layer, names in order within a layer.
+    /// Calls `f(layer index, mod)` for each matching mod until `f` returns `Break`.
+    ///
+    /// A mod matches if its name is in `names`, it has type `ty` (any type when `None`), and it
+    /// passes the `cfg` filters. Order: layer by layer, and names in order within a layer.
     fn scan(
         &self,
         names: &[ModName],
@@ -153,6 +181,8 @@ impl<'a> ModQuery<'a> {
         let (flags, kw, source) = Self::filters(cfg);
         for (li, layer) in self.layers.iter().enumerate() {
             for name in names {
+                // The closure can only stop `for_each_named`; `stop` tells us to stop the
+                // outer loops too.
                 let mut stop = false;
                 layer.for_each_named(*name, &mut |m: &'a Mod| {
                     if (ty.is_none() || m.ty == ty)
@@ -171,7 +201,8 @@ impl<'a> ModQuery<'a> {
         }
     }
 
-    /// The value a matching mod contributes: `EvalMod` if it has tags, else its value.
+    /// The value a matching mod contributes: evaluated through its tags if it has any, else
+    /// its plain value. `None` means a tag didn't match.
     fn value_of(
         &self,
         m: &Mod,
@@ -181,28 +212,32 @@ impl<'a> ModQuery<'a> {
         if m.tags.is_empty() { Some(m.value.clone()) } else { self.eval_mod(m, cfg, limits) }
     }
 
-    /// Upstream `Sum(modType, cfg, ...)`.
+    /// Adds up the values of matching mods of type `ty` (PoB's `Sum`).
     pub fn sum(&self, ty: ModType, cfg: Option<&ModCfg>, names: &[ModName]) -> f64 {
         let mut result = 0.0;
         let mut limits: Vec<Option<GlobalLimits>> = self.fresh_limits();
         self.scan(names, Some(ty), cfg, |li, m| {
             let v = self.value_of(m, cfg, limits[li].as_mut());
-            // `EvalMod(...) or 0`; Lua would fail on a non-number, we count it as 0.
+            // A failed tag counts as 0, as in PoB. Lua would fail on a non-number; we count
+            // it as 0 too.
             result += v.and_then(|v| v.as_number()).unwrap_or(0.0);
             ControlFlow::Continue(())
         });
         result
     }
 
-    /// Upstream `More(cfg, ...)`: each name's mods multiply, and the product is rounded to 2
-    /// decimals (or to the mod's `highPrecisionMods` digits) per name, then per layer.
+    /// Multiplies matching `MORE` mods together (PoB's `More`). 10% more is a factor of 1.1.
+    ///
+    /// Within a layer, each name's product is rounded to 2 decimals. If a mod seen so far is
+    /// listed in the high-precision table, the running result is instead rounded *down* to
+    /// that many digits. The layers' results are then multiplied together.
     pub fn more(&self, cfg: Option<&ModCfg>, names: &[ModName]) -> f64 {
         let (flags, kw, source) = Self::filters(cfg);
         let mut total = 1.0;
         for layer in &self.layers {
             let mut limits = layer.uses_global_limits().then(GlobalLimits::new);
             let mut result = 1.0;
-            // Declared once per layer upstream, so it carries over between names.
+            // PoB declares this once per layer, so the precision carries over between names.
             let mut precision: Option<u32> = None;
             for name in names {
                 let mut product = 1.0;
@@ -231,7 +266,7 @@ impl<'a> ModQuery<'a> {
         total
     }
 
-    /// Upstream `Flag(cfg, ...)`: whether any matching `FLAG` mod is set.
+    /// Whether any matching `FLAG` mod is set (PoB's `Flag`).
     pub fn flag(&self, cfg: Option<&ModCfg>, names: &[ModName]) -> bool {
         let mut found = false;
         self.scan(names, Some(ModType::Flag), cfg, |_, m| {
@@ -244,7 +279,7 @@ impl<'a> ModQuery<'a> {
         found
     }
 
-    /// Upstream `Override(cfg, ...)`: the first matching `OVERRIDE` value.
+    /// The first matching `OVERRIDE` value, child stores first (PoB's `Override`).
     pub fn override_value(&self, cfg: Option<&ModCfg>, names: &[ModName]) -> Option<ModValue> {
         let mut found = None;
         self.scan(names, Some(ModType::Override), cfg, |_, m| match self.value_of(m, cfg, None) {
@@ -262,7 +297,7 @@ impl<'a> ModQuery<'a> {
         self.override_value(cfg, names).and_then(|v| v.as_number())
     }
 
-    /// Upstream `List(cfg, ...)`: the values of matching `LIST` mods.
+    /// The values of all matching `LIST` mods, in order (PoB's `List`).
     pub fn list(&self, cfg: Option<&ModCfg>, names: &[ModName]) -> Vec<ModValue> {
         let mut out = Vec::new();
         self.scan(names, Some(ModType::List), cfg, |_, m| {
@@ -274,8 +309,9 @@ impl<'a> ModQuery<'a> {
         out
     }
 
-    /// Upstream `Tabulate(modType, cfg, ...)`: matching mods with their values, skipping zero
-    /// values (except `OVERRIDE` mods). `ty = None` matches every type.
+    /// Matching mods with their values (PoB's `Tabulate`), used to show breakdowns.
+    ///
+    /// Zero values are skipped, except on `OVERRIDE` mods. `ty = None` matches every type.
     pub fn tabulate(
         &self,
         ty: Option<ModType>,
@@ -296,8 +332,10 @@ impl<'a> ModQuery<'a> {
         out
     }
 
-    /// Upstream `Max(cfg, ...)`: the largest `MAX` value above 0, or `None` (upstream starts
-    /// from `nil` and compares with `max or 0`).
+    /// The largest matching `MAX` value above 0, or `None` (PoB's `Max`).
+    ///
+    /// PoB starts from `nil` and compares with "max or 0", so values at or below 0 never win
+    /// (see docs/upstream-quirks.md, Q13).
     pub fn max(&self, cfg: Option<&ModCfg>, names: &[ModName]) -> Option<f64> {
         let mut max: Option<f64> = None;
         for row in self.tabulate(Some(ModType::Max), cfg, names) {
@@ -310,7 +348,7 @@ impl<'a> ModQuery<'a> {
         max
     }
 
-    /// Upstream `Min(cfg, ...)`: the smallest `MIN` value.
+    /// The smallest matching `MIN` value, or `None` (PoB's `Min`).
     pub fn min(&self, cfg: Option<&ModCfg>, names: &[ModName]) -> Option<f64> {
         let mut min: Option<f64> = None;
         for row in self.tabulate(Some(ModType::Min), cfg, names) {
@@ -323,7 +361,7 @@ impl<'a> ModQuery<'a> {
         min
     }
 
-    /// Upstream `HasMod(modType, cfg, ...)`: whether any mod matches (tags are not evaluated).
+    /// Whether any mod of type `ty` matches (PoB's `HasMod`). Tags are not evaluated.
     pub fn has_mod(&self, ty: ModType, cfg: Option<&ModCfg>, names: &[ModName]) -> bool {
         let mut found = false;
         self.scan(names, Some(ty), cfg, |_, _| {
@@ -333,7 +371,8 @@ impl<'a> ModQuery<'a> {
         found
     }
 
-    /// Upstream `Combine(modType, cfg, ...)`.
+    /// Runs the query that fits `ty` (PoB's `Combine`): `more` for `MORE`, `flag` for `FLAG`,
+    /// and so on, with `sum` for every other type.
     pub fn combine(&self, ty: ModType, cfg: Option<&ModCfg>, names: &[ModName]) -> Combined {
         match ty {
             ModType::More => Combined::Number(self.more(cfg, names)),
@@ -345,25 +384,30 @@ impl<'a> ModQuery<'a> {
         }
     }
 
-    /// Upstream `GetCondition(var, cfg, noMod)`: set on any layer, or (unless `no_mod`) a
-    /// `Condition:<var>` flag mod.
+    /// Whether condition `var` holds (PoB's `GetCondition`).
+    ///
+    /// True if any layer sets it, or (unless `no_mod`) a `Condition:<var>` flag mod is set.
     pub fn get_condition(&self, var: Var, cfg: Option<&ModCfg>, no_mod: bool) -> bool {
         self.layers.iter().any(|l| l.condition(var) == Some(true))
             || (!no_mod && self.flag(cfg, &[ModName::new(&format!("Condition:{var}"))]))
     }
 
-    /// Upstream `GetMultiplier(var, cfg, noMod)`: a `Multiplier:<var>` override, else the
-    /// multipliers set on every layer plus `Multiplier:<var>` base mods.
+    /// The value of multiplier `var` (PoB's `GetMultiplier`).
+    ///
+    /// A `Multiplier:<var>` override wins. Otherwise it is the multipliers set on every layer
+    /// plus `Multiplier:<var>` BASE mods. With `no_mod`, only the values set on layers count.
     pub fn get_multiplier(&self, var: Var, cfg: Option<&ModCfg>, no_mod: bool) -> f64 {
         let name = ModName::new(&format!("Multiplier:{var}"));
         if !no_mod && let Some(v) = self.override_value(cfg, &[name]) {
-            // Upstream returns the override as is; a non-number would break its callers.
+            // PoB returns the override as is; a non-number would break its callers, so we
+            // turn it into 0.
             return v.as_number().unwrap_or(0.0);
         }
         let set: f64 = self.layers.iter().map(|l| l.multiplier(var).unwrap_or(0.0)).sum();
         set + if no_mod { 0.0 } else { self.sum(ModType::Base, cfg, &[name]) }
     }
 
+    /// One empty global-limit table per layer, or `None` for layers that don't use them.
     fn fresh_limits(&self) -> Vec<Option<GlobalLimits>> {
         self.layers.iter().map(|l| l.uses_global_limits().then(GlobalLimits::new)).collect()
     }

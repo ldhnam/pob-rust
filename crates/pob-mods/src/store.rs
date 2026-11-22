@@ -1,9 +1,14 @@
-//! Mod storage (upstream `Classes/ModList.lua`, `Classes/ModDB.lua`, and the storage half of
-//! `Classes/ModStore.lua`) and the flag matching every query uses.
+//! Mod storage, and the flag matching that every query uses.
 //!
-//! Upstream links stores with a `parent` pointer. Here a store doesn't own its parent; calls that
-//! fall through to the parent (`replace_mod`, `convert_mod`) return the mod back when this store
-//! had no match, and [`replace_mod_chain`] walks a child-to-parent list of stores.
+//! A *mod* (modifier) is one effect, like "+10 to Strength". [`ModList`] keeps mods in one flat
+//! list; [`ModDb`] buckets them by name for faster lookups. Both implement [`ModStorage`] (add,
+//! replace, convert, scale). [`ModCfg`] is the query configuration, and [`Mod::matches`] plus
+//! [`match_keyword_flags`] decide whether a mod passes a query's filters. This ports Path of
+//! Building's `ModList` and `ModDB` classes and the storage half of `ModStore`.
+//!
+//! In PoB each store points to a parent store. Here a store doesn't own its parent. Calls that
+//! fall through to the parent (replace, convert) hand the mod back when this store had no
+//! match, and [`replace_mod_chain`] / [`convert_mod_chain`] walk a child-to-parent list.
 
 use std::collections::HashMap;
 
@@ -11,48 +16,55 @@ use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillTypes, StatKey, V
 
 use crate::{Mod, ModValue, Tag};
 
-/// The query configuration (upstream `cfg`): the flag filters every query uses, plus the skill
-/// context `EvalMod` reads for tags. Fields are `None`/empty when upstream's `cfg` lacks them.
+/// The query configuration (PoB's `cfg`): the filters every query uses, plus the skill context
+/// that tags read.
+///
+/// Fields are `None` or empty when PoB's `cfg` doesn't set them. The comments name the tags
+/// that read each field.
 #[derive(Debug, Clone, Default)]
 pub struct ModCfg {
+    /// The query's mod flags. A mod matches only if all its flags are in here.
     pub flags: ModFlags,
+    /// The query's keyword flags (see [`match_keyword_flags`]).
     pub keyword_flags: KeywordFlags,
     /// Only mods whose source kind (the part before `:`) equals this, e.g. `"Tree"`.
     pub source: Option<String>,
-    /// `cfg.skillName` / `cfg.summonSkillName` (`SkillName` tags).
+    /// The skill's name, and the summoned minion skill's name (`SkillName` tags).
     pub skill_name: Option<String>,
     pub summon_skill_name: Option<String>,
-    /// `cfg.skillTypes` (`SkillType` tags).
+    /// The skill's types (`SkillType` tags).
     pub skill_types: Option<SkillTypes>,
-    /// `cfg.skillGrantedEffect.id` (`SkillId` tags).
+    /// The skill's granted effect id (`SkillId` tags).
     pub skill_id: Option<String>,
-    /// `cfg.skillGrantedEffect.baseFlags` or `cfg.baseFlags` (`BaseFlag` tags), e.g. `"spell"`.
+    /// The skill's base flags, e.g. `"spell"` (`BaseFlag` tags).
     pub base_flags: Option<Vec<String>>,
-    /// `cfg.skillCond`: per-skill conditions checked by `Condition` tags.
+    /// Per-skill conditions, checked by `Condition` tags next to the store's own.
     pub skill_cond: HashMap<Var, bool>,
-    /// `cfg.skillDist` (`DistanceRamp`, `MeleeProximity`).
+    /// Distance to the target (`DistanceRamp`, `MeleeProximity`).
     pub skill_dist: Option<f64>,
-    /// `cfg.skillPart` (`SkillPart`).
+    /// The selected skill part (`SkillPart`).
     pub skill_part: Option<u32>,
-    /// `cfg.slotName` (`SlotName`, `SocketedIn`).
+    /// The item slot the skill or item is in (`SlotName`, `SocketedIn`).
     pub slot_name: Option<String>,
-    /// `cfg.socketNum`, `cfg.socketColor` and the gem colour counts (`SocketedIn`).
+    /// The gem's socket number, socket colour, and the counts of red, green and blue gems
+    /// in the item (`SocketedIn`).
     pub socket_num: Option<u32>,
     pub socket_color: Option<String>,
     pub strength_gems: Option<f64>,
     pub dexterity_gems: Option<f64>,
     pub intelligence_gems: Option<f64>,
-    /// `cfg.skillGem` (`SocketedIn` keyword checks, via [`crate::GemLookup::gem_is_type`]).
+    /// The skill's gem (`SocketedIn` keyword checks, via [`gem_is_type`](crate::gem_is_type)).
     pub skill_gem: Option<GemInfo>,
-    /// `cfg.skillStats`: fallback values for `GetStat`.
+    /// Fallback stat values for [`ModQuery::get_stat`](crate::ModQuery::get_stat).
     pub skill_stats: HashMap<StatKey, f64>,
-    /// `cfg.actor` (`ActorCondition` without a variable), e.g. `"enemy"`.
+    /// Which actor the query is for, e.g. `"enemy"` (`ActorCondition` without a variable).
     pub actor: Option<String>,
-    /// `cfg.item`: the item an `ItemCondition` checks when the slot is empty.
+    /// The item an `ItemCondition` checks when the slot is empty. `Arc` is a shared,
+    /// thread-safe pointer, so cloning the config doesn't copy the item.
     pub item: Option<std::sync::Arc<dyn crate::ItemView>>,
 }
 
-/// The gem a skill comes from, as `calcLib.gemIsType` sees it: its name and tags.
+/// The gem a skill comes from, as [`gem_is_type`](crate::gem_is_type) sees it: name and tags.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct GemInfo {
     pub name: String,
@@ -60,9 +72,11 @@ pub struct GemInfo {
     pub tags: Vec<String>,
 }
 
-/// Upstream `MatchKeywordFlags` (`Data/Global.lua`): a mod with no keyword flags matches any
-/// query; otherwise it matches if the query has *any* of its keyword flags, or *all* of them when
-/// the mod sets `KeywordFlag.MatchAll`.
+/// Whether a mod's keyword flags pass a query's (PoB's `MatchKeywordFlags`).
+///
+/// A mod with no keyword flags matches any query. Otherwise it matches if the query has *any*
+/// of its keyword flags, or *all* of them when the mod sets `MatchAll`. The `MatchAll` bit
+/// itself is ignored on both sides.
 pub fn match_keyword_flags(query: KeywordFlags, mod_flags: KeywordFlags) -> bool {
     let match_all = mod_flags.contains(KeywordFlags::MatchAll);
     let mod_masked = mod_flags.difference(KeywordFlags::MatchAll);
@@ -75,22 +89,23 @@ pub fn match_keyword_flags(query: KeywordFlags, mod_flags: KeywordFlags) -> bool
 }
 
 impl Mod {
-    /// Whether this mod passes a query's flag, keyword flag and source filters (the condition
-    /// shared by every `*Internal` query upstream, minus the name and type checks).
+    /// Whether this mod passes a query's flag, keyword flag and source filters.
+    ///
+    /// Every PoB query runs this check; the name and type checks are done separately.
     pub fn matches(
         &self,
         flags: ModFlags,
         keyword_flags: KeywordFlags,
         source: Option<&str>,
     ) -> bool {
-        // `band(flags, mod.flags) == mod.flags`: the query has every flag the mod needs.
+        // The query must have every flag the mod needs.
         flags.contains(self.flags)
             && match_keyword_flags(keyword_flags, self.keyword_flags)
             && source.is_none_or(|s| self.source.kind() == s)
     }
 
-    /// Upstream `modLib.compareModParams`: same name, type, flags, keyword flags and tags (the
-    /// source and value are not compared).
+    /// Same name, type, flags, keyword flags and tags (PoB's `modLib.compareModParams`).
+    /// The source and value are not compared.
     pub fn same_params(&self, other: &Mod) -> bool {
         self.name == other.name
             && self.ty == other.ty
@@ -99,7 +114,7 @@ impl Mod {
             && self.tags == other.tags
     }
 
-    /// The key `ReplaceMod`/`ConvertMod` match on: name, type, flags, keyword flags and source.
+    /// The fields a replace matches on: name, type, flags, keyword flags and source.
     fn same_slot(&self, other: &Mod) -> bool {
         self.name == other.name
             && self.ty == other.ty
@@ -109,10 +124,15 @@ impl Mod {
     }
 }
 
-/// Storage shared by [`ModList`] and [`ModDb`] (upstream `ModStore` plus `AddMod`/`AddList`).
+/// Write access shared by [`ModList`] and [`ModDb`] (PoB's `ModStore` plus `AddMod`/`AddList`).
 pub trait ModStorage {
+    /// Appends one mod.
     fn add_mod(&mut self, m: Mod);
 
+    /// Appends every mod in `mods`.
+    ///
+    /// `where Self: Sized` leaves this generic method out of `dyn ModStorage`, since a trait
+    /// object can't have generic methods. The same applies to the scale methods below.
     fn add_list(&mut self, mods: impl IntoIterator<Item = Mod>)
     where
         Self: Sized,
@@ -122,21 +142,25 @@ pub trait ModStorage {
         }
     }
 
-    /// Upstream `ReplaceModInternal`: replaces the first mod with the same name, type, flags,
-    /// keyword flags and source. Returns the mod back if nothing here matched, so the caller can
-    /// try the parent store.
+    /// Replaces the first mod with the same name, type, flags, keyword flags and source.
+    ///
+    /// Returns the mod back if nothing here matched, so the caller can try the parent store.
+    /// Ports PoB's `ReplaceModInternal`.
     fn replace_mod_internal(&mut self, m: Mod) -> Option<Mod>;
 
-    /// Upstream `ConvertModInternal`: replaces the first mod named `old_name` (with the new
-    /// mod's type, flags, keyword flags and source) by `m`. Returns the mod back if nothing
-    /// matched.
+    /// Replaces the first mod named `old_name` that has `m`'s type, flags, keyword flags and
+    /// source with `m` (which may have a new name).
+    ///
+    /// Returns the mod back if nothing matched. Ports PoB's `ConvertModInternal`.
     fn convert_mod_internal(&mut self, old_name: ModName, m: Mod) -> Option<Mod>;
 
-    /// Upstream `ModStore:ScaleAddMod(mod, scale, replace)`: adds the mod with its value scaled
-    /// (rounded like upstream), or replaces the matching mod when `replace`. Unscalable mods
-    /// (a `GlobalEffect` tag with `unscalable`) and `scale == 1` add the mod unchanged. With
-    /// `replace`, a scaled mod with no match in this store is dropped (upstream also tries the
-    /// parent; use [`replace_mod_chain`] for that).
+    /// Adds the mod with its value multiplied by `scale`, or replaces the matching mod when
+    /// `replace` is set (PoB's `ScaleAddMod`).
+    ///
+    /// The value is rounded the way PoB rounds it. Unscalable mods (a `GlobalEffect` tag with
+    /// `unscalable`) and `scale == 1` are added unchanged, even with `replace`. With `replace`,
+    /// a scaled mod with no match in this store is dropped. PoB also tries the parent; use
+    /// [`replace_mod_chain`] for that.
     fn scale_add_mod(&mut self, m: Mod, scale: f64, replace: bool)
     where
         Self: Sized,
@@ -156,7 +180,8 @@ pub trait ModStorage {
         }
     }
 
-    /// Upstream `ModStore:ScaleAddList(modList, scale, replace)`.
+    /// Calls [`scale_add_mod`](Self::scale_add_mod) for each mod (PoB's `ScaleAddList`).
+    /// With `scale == 1` every mod is simply added.
     fn scale_add_list(&mut self, mods: impl IntoIterator<Item = Mod>, scale: f64, replace: bool)
     where
         Self: Sized,
@@ -170,14 +195,20 @@ pub trait ModStorage {
         }
     }
 
+    /// Conditions set directly on this store, e.g. `LowLife = true`.
     fn conditions(&self) -> &HashMap<Var, bool>;
+    /// Mutable access to [`conditions`](Self::conditions).
     fn conditions_mut(&mut self) -> &mut HashMap<Var, bool>;
+    /// Multipliers set directly on this store, e.g. `PowerCharge = 3`.
     fn multipliers(&self) -> &HashMap<Var, f64>;
+    /// Mutable access to [`multipliers`](Self::multipliers).
     fn multipliers_mut(&mut self) -> &mut HashMap<Var, f64>;
 }
 
-/// Upstream `ModStore:ReplaceMod` over a child-to-parent chain: replaces in the first store that
-/// has a match, else adds to the first (child) store.
+/// Replaces a mod across a child-to-parent chain of stores (PoB's `ReplaceMod`).
+///
+/// Replaces in the first store that has a match; if none does, adds `m` to the first (child)
+/// store.
 pub fn replace_mod_chain(chain: &mut [&mut dyn ModStorageDyn], m: Mod) {
     let mut pending = Some(m);
     for store in chain.iter_mut() {
@@ -191,7 +222,9 @@ pub fn replace_mod_chain(chain: &mut [&mut dyn ModStorageDyn], m: Mod) {
     }
 }
 
-/// Upstream `ModStore:ConvertMod` over a child-to-parent chain.
+/// Converts a mod across a child-to-parent chain of stores (PoB's `ConvertMod`).
+///
+/// Works like [`replace_mod_chain`], matching on `old_name` instead of `m`'s name.
 pub fn convert_mod_chain(chain: &mut [&mut dyn ModStorageDyn], old_name: ModName, m: Mod) {
     let mut pending = Some(m);
     for store in chain.iter_mut() {
@@ -205,13 +238,15 @@ pub fn convert_mod_chain(chain: &mut [&mut dyn ModStorageDyn], old_name: ModName
     }
 }
 
-/// Object-safe part of [`ModStorage`], for parent chains mixing lists and databases.
+/// The object-safe part of [`ModStorage`], so a chain (`&mut dyn ModStorageDyn`) can mix
+/// lists and databases.
 pub trait ModStorageDyn {
     fn add_dyn(&mut self, m: Mod);
     fn replace_dyn(&mut self, m: Mod) -> Option<Mod>;
     fn convert_dyn(&mut self, old_name: ModName, m: Mod) -> Option<Mod>;
 }
 
+// A blanket impl: every type that implements `ModStorage` gets `ModStorageDyn` for free.
 impl<T: ModStorage> ModStorageDyn for T {
     fn add_dyn(&mut self, m: Mod) {
         self.add_mod(m);
@@ -224,7 +259,9 @@ impl<T: ModStorage> ModStorageDyn for T {
     }
 }
 
-/// Mods in a flat list, in insertion order (upstream `ModList`).
+/// Mods in one flat list, in insertion order (PoB's `ModList`).
+///
+/// Cheap to build and append to; queries scan the whole list.
 #[derive(Debug, Clone, Default)]
 pub struct ModList {
     pub mods: Vec<Mod>,
@@ -233,17 +270,20 @@ pub struct ModList {
 }
 
 impl ModList {
+    /// An empty list.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Upstream `ModList:MergeMod`: a `BASE`/`INC`/`MORE` mod with the same params as an existing
-    /// one (see [`Mod::same_params`]) is added into it; anything else is appended unless
-    /// `skip_non_additive`.
+    /// Merges a mod into the list (PoB's `ModList:MergeMod`).
+    ///
+    /// A `BASE`, `INC` or `MORE` mod with the same params as an existing one (see
+    /// [`Mod::same_params`]) has its value added to that mod. Anything else is appended,
+    /// unless `skip_non_additive` is set.
     pub fn merge_mod(&mut self, m: Mod, skip_non_additive: bool) {
         if matches!(m.ty, Some(ModType::Base | ModType::Inc | ModType::More)) {
             if let Some(existing) = self.mods.iter_mut().find(|e| e.same_params(&m)) {
-                // Upstream copies the existing mod and adds the values (Lua `+`).
+                // PoB copies the existing mod and adds the values. Only numbers can be added.
                 if let (ModValue::Number(a), ModValue::Number(b)) = (&mut existing.value, &m.value)
                 {
                     *a += *b;
@@ -256,14 +296,17 @@ impl ModList {
         }
     }
 
+    /// All mods, in insertion order.
     pub fn iter(&self) -> impl Iterator<Item = &Mod> {
         self.mods.iter()
     }
 
+    /// Number of mods.
     pub fn len(&self) -> usize {
         self.mods.len()
     }
 
+    /// True if the list has no mods.
     pub fn is_empty(&self) -> bool {
         self.mods.is_empty()
     }
@@ -315,7 +358,9 @@ impl ModStorage for ModList {
     }
 }
 
-/// Mods bucketed by name (upstream `ModDB`). Within a name, mods keep insertion order.
+/// Mods grouped by name (PoB's `ModDB`). Within a name, mods keep insertion order.
+///
+/// Queries look up only the names they ask for instead of scanning every mod.
 #[derive(Debug, Clone, Default)]
 pub struct ModDb {
     pub mods: HashMap<ModName, Vec<Mod>>,
@@ -324,6 +369,7 @@ pub struct ModDb {
 }
 
 impl ModDb {
+    /// An empty database.
     pub fn new() -> Self {
         Self::default()
     }
@@ -333,13 +379,14 @@ impl ModDb {
         self.mods.get(&name).map_or(&[], Vec::as_slice)
     }
 
-    /// Upstream `ModDB:AddDB`: appends every mod of `other`.
+    /// Appends a copy of every mod in `other` (PoB's `ModDB:AddDB`).
     pub fn add_db(&mut self, other: &ModDb) {
         for (name, list) in &other.mods {
             self.mods.entry(*name).or_default().extend(list.iter().cloned());
         }
     }
 
+    /// All mods. Names come in no fixed order (it's a `HashMap`); within a name, insertion order.
     pub fn iter(&self) -> impl Iterator<Item = &Mod> {
         self.mods.values().flatten()
     }
@@ -352,8 +399,9 @@ impl ModStorage for ModDb {
 
     fn replace_mod_internal(&mut self, mut m: Mod) -> Option<Mod> {
         let list = self.mods.entry(m.name).or_default();
-        // Upstream skips mods that were themselves put in by a replace (`curMod.replaced`) and
-        // marks the new mod, so one mod is replaced at most once per store (quirk Q12).
+        // PoB skips mods that were themselves put in by a replace and marks the new mod, so a
+        // mod is replaced at most once per store (see docs/upstream-quirks.md, Q12). `ModList`
+        // has no such check.
         match list.iter_mut().find(|cur| m.same_slot(cur) && !cur.replaced) {
             Some(slot) => {
                 m.replaced = true;
@@ -376,7 +424,8 @@ impl ModStorage for ModDb {
         });
         match found {
             Some(i) => {
-                // Moves the mod from the old name's bucket to the new name's.
+                // Moves the mod from the old name's bucket to the end of the new name's, and
+                // marks it so later converts skip it (Q12, as above).
                 old.remove(i);
                 m.converted = true;
                 self.mods.entry(m.name).or_default().push(m);
@@ -400,9 +449,12 @@ impl ModStorage for ModDb {
     }
 }
 
-/// Builds a mod the way upstream's `mod(name, type, value, ...)` helper does, for tests and
-/// for code that creates mods directly.
+/// Constructors and builder-style setters, for tests and for code that creates mods directly.
 impl Mod {
+    /// A mod with no flags, source or tags, like PoB's `mod(name, type, value)` helper.
+    ///
+    /// `impl Into<ModName>` lets callers pass a `&str` or a `ModName`; `impl Into<ModValue>`
+    /// accepts an `f64` or a `bool` (see the `From` impls below).
     pub fn new(name: impl Into<ModName>, ty: ModType, value: impl Into<ModValue>) -> Mod {
         Mod {
             name: name.into(),
@@ -417,31 +469,35 @@ impl Mod {
         }
     }
 
+    /// Sets the mod flags.
     pub fn with_flags(mut self, flags: ModFlags) -> Mod {
         self.flags = flags;
         self
     }
 
+    /// Sets the keyword flags.
     pub fn with_keyword_flags(mut self, keyword_flags: KeywordFlags) -> Mod {
         self.keyword_flags = keyword_flags;
         self
     }
 
+    /// Sets the source from a PoB source string, e.g. `"Tree:47175"`.
     pub fn with_source(mut self, source: &str) -> Mod {
         self.source = crate::ModSource::parse(source);
         self
     }
 
-    /// Whether `ModDb::replace_mod_internal` put this mod in (upstream `mod.replaced`).
+    /// Whether a [`ModDb`] replace put this mod in.
     pub fn is_replaced(&self) -> bool {
         self.replaced
     }
 
-    /// Whether `ModDb::convert_mod_internal` put this mod in (upstream `mod.converted`).
+    /// Whether a [`ModDb`] convert put this mod in.
     pub fn is_converted(&self) -> bool {
         self.converted
     }
 
+    /// Appends a tag.
     pub fn with_tag(mut self, tag: Tag) -> Mod {
         self.tags.push(tag);
         self
@@ -460,11 +516,12 @@ impl From<bool> for ModValue {
     }
 }
 
-/// The value scaling of upstream `ScaleAddMod`.
+/// Multiplies a mod's value by `scale` and rounds it the way PoB's `ScaleAddMod` does.
 fn scale_mod_value(m: &mut Mod, scale: f64) {
     use crate::precision::{DEFAULT_HIGH_PRECISION, high_precision, round};
     use crate::{DataValue, ListValue};
-    // A table value: scale the nested mod, or the field `keyOfScaledMod` names.
+    // A `LIST` value: scale the nested mod, or the field that `keyOfScaledMod` names (rounded
+    // to 2 decimals). Other list shapes are left alone.
     if let ModValue::List(l) = &mut m.value {
         match &mut **l {
             ListValue::Mod(p) => return scale_mod_value_number(&mut p.inner, scale),
@@ -486,6 +543,8 @@ fn scale_mod_value(m: &mut Mod, scale: f64) {
     }
     scale_mod_value_number(m, scale);
 
+    // A number: high-precision mods, and any value with decimals, are rounded down to that
+    // many digits. Whole numbers are rounded to 2 decimals and then cut to an integer.
     fn scale_mod_value_number(m: &mut Mod, scale: f64) {
         let ModValue::Number(v) = &mut m.value else { return };
         let precision =
@@ -496,7 +555,7 @@ fn scale_mod_value(m: &mut Mod, scale: f64) {
                 let power = 10f64.powi(p as i32);
                 (*v * scale * power).floor() / power
             }
-            // `m_modf(round(v * scale, 2))`: the integer part, toward zero.
+            // PoB keeps the integer part of `round(v * scale, 2)`, cutting toward zero.
             None => round(*v * scale, 2).trunc(),
         };
     }

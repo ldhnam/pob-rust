@@ -1,6 +1,10 @@
 //! Lua pattern matching (`string.find`, `string.match`, `string.gmatch`, `string.gsub`), ported
-//! from LuaJIT's `lib_string.c` (the Lua 5.1 `lstrlib` matcher, which upstream Path of Building
-//! runs on) so that ModParser patterns behave exactly as upstream.
+//! from LuaJIT's `lib_string.c`. Path of Building (PoB) runs on LuaJIT, so its mod-parsing
+//! patterns only behave the same here if the matcher is a faithful copy.
+//!
+//! The public entry points are [`find`], [`match_`], [`gmatch`] and [`gsub`] (plus `_with`
+//! variants that take [`MatchLimits`]). They all drive a private `State`, whose `do_match` walks
+//! the pattern and the subject together and backtracks on failure, just like the C code.
 //!
 //! Matching works on bytes, like Lua strings. Positions are 0-based byte offsets in the Rust API
 //! ([`Match::start`], [`Match::end`]); position captures (`()`) report Lua's 1-based position.
@@ -83,6 +87,9 @@ impl Default for MatchLimits {
 }
 
 /// A captured value, as Lua returns it.
+///
+/// The lifetime `'s` ties the capture to the subject string: `Str` borrows bytes from it
+/// instead of copying them, so a `Capture` can't outlive the text it points into.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Capture<'s> {
     /// A substring (bytes of the subject).
@@ -92,8 +99,10 @@ pub enum Capture<'s> {
 }
 
 impl<'s> Capture<'s> {
-    /// The captured text (lossy if a capture split a UTF-8 sequence), or the position as text,
-    /// the way Lua would convert it to a string.
+    /// The captured text, or the position as text, the way Lua would convert it to a string.
+    ///
+    /// Text is lossy if a capture split a UTF-8 sequence. `Cow` ("clone on write") lets valid
+    /// UTF-8 be returned as a borrowed `&str` and only allocates a `String` when it must.
     pub fn to_str(&self) -> Cow<'s, str> {
         match self {
             Capture::Str(b) => String::from_utf8_lossy(b),
@@ -135,7 +144,8 @@ impl<'s> Match<'s> {
 const ESC: u8 = b'%';
 const SPECIALS: &[u8] = b"^$*+?.([%-";
 
-/// Capture lengths while matching.
+/// The state of one capture slot while matching: still open, a position capture, or closed
+/// with a known length.
 #[derive(Clone, Copy)]
 enum CapLen {
     Unfinished,
@@ -143,6 +153,10 @@ enum CapLen {
     Len(usize),
 }
 
+/// The matcher's working state for one call (LuaJIT's `MatchState`).
+///
+/// `'s` is the lifetime of the subject and `'p` of the pattern. They are separate so a
+/// result can borrow from the subject without also holding on to the pattern.
 struct State<'s, 'p> {
     src: &'s [u8],
     pat: &'p [u8],
@@ -153,7 +167,11 @@ struct State<'s, 'p> {
     capture: [(usize, CapLen); MAX_CAPTURES],
 }
 
-/// LuaJIT's `lj_char_bits` classes (ASCII only; bytes >= 128 are in no class).
+/// Tests byte `c` against a `%a`-style class letter `cl`, using LuaJIT's ASCII-only rules
+/// (bytes >= 128 are in no class).
+///
+/// An upper-case letter means the complement (`%D` is "not a digit"). Returns `None` when
+/// `cl` isn't a class letter.
 fn char_class(c: u8, cl: u8) -> Option<bool> {
     let t = match cl.to_ascii_lowercase() {
         b'a' => c.is_ascii_alphabetic(),
@@ -171,7 +189,10 @@ fn char_class(c: u8, cl: u8) -> Option<bool> {
     Some(if cl.is_ascii_lowercase() { t } else { !t })
 }
 
-/// `match_class(c, cl)`: `%a`-style classes, `%z`/`%Z`, or a literal escaped character.
+/// LuaJIT's `match_class(c, cl)`: matches `%a`-style classes, `%z`/`%Z` (the NUL byte), or
+/// a literal escaped character such as `%.`.
+///
+/// `cl & 0xc0 == 0x40` is a quick "is this a letter-range byte" check copied from the C code.
 fn match_class(c: u8, cl: u8) -> bool {
     if (cl & 0xc0) == 0x40 {
         if let Some(t) = char_class(c, cl) {
@@ -200,16 +221,22 @@ impl<'s, 'p> State<'s, 'p> {
         }
     }
 
-    /// The pattern byte at `p`, or 0 past the end (LuaJIT reads the NUL terminator).
+    /// The pattern byte at `p`, or 0 past the end.
+    ///
+    /// C strings end in a NUL byte and LuaJIT reads it as a stop marker, so returning 0 here
+    /// lets the ported code keep the same checks.
     fn p(&self, p: usize) -> u8 {
         self.pat.get(p).copied().unwrap_or(0)
     }
 
+    /// Counts one matcher step and fails once the budget in [`MatchLimits`] is used up.
     fn step(&mut self) -> Result<()> {
         self.steps += 1;
         if self.steps > self.max_steps { Err(Error::StepLimit) } else { Ok(()) }
     }
 
+    /// Turns a back-reference digit (`'1'`..`'9'`) into a capture index, failing if that
+    /// capture doesn't exist or is still open.
     fn check_capture(&self, l: u8) -> Result<usize> {
         let l = l.wrapping_sub(b'1') as usize;
         if l >= self.level || matches!(self.capture[l].1, CapLen::Unfinished) {
@@ -218,6 +245,7 @@ impl<'s, 'p> State<'s, 'p> {
         Ok(l)
     }
 
+    /// The most recent capture that is still open, which a `)` closes.
     fn capture_to_close(&self) -> Result<usize> {
         (0..self.level)
             .rev()
@@ -225,7 +253,8 @@ impl<'s, 'p> State<'s, 'p> {
             .ok_or(Error::InvalidPatternCapture)
     }
 
-    /// `classend`: the pattern index just past the single-character class at `p`.
+    /// LuaJIT's `classend`: the pattern index just past the single-character class at `p`
+    /// (a plain byte, a `%x` escape, or a `[...]` set).
     fn class_end(&self, mut p: usize) -> Result<usize> {
         let c = self.p(p);
         p += 1;
@@ -241,7 +270,7 @@ impl<'s, 'p> State<'s, 'p> {
                     p += 1;
                 }
                 loop {
-                    // look for a `]`
+                    // Look for the closing `]`.
                     if self.p(p) == 0 {
                         return Err(Error::MissingBracket);
                     }
@@ -260,7 +289,9 @@ impl<'s, 'p> State<'s, 'p> {
         }
     }
 
-    /// `matchbracketclass(c, p, ec)`: `p` at `[`, `ec` at the closing `]`.
+    /// LuaJIT's `matchbracketclass`: does byte `c` match the `[...]` set that starts at `p`
+    /// and ends at `ec` (the index of the closing `]`)? Handles `^` negation, `%` classes and
+    /// `a-z` ranges.
     fn match_bracket_class(&self, c: u8, mut p: usize, ec: usize) -> bool {
         let mut sig = true;
         if self.p(p + 1) == b'^' {
@@ -289,7 +320,7 @@ impl<'s, 'p> State<'s, 'p> {
         !sig
     }
 
-    /// `singlematch(c, p, ep)`.
+    /// LuaJIT's `singlematch`: does byte `c` match the single pattern item from `p` to `ep`?
     fn single_match(&self, c: u8, p: usize, ep: usize) -> bool {
         match self.p(p) {
             b'.' => true,
@@ -299,11 +330,13 @@ impl<'s, 'p> State<'s, 'p> {
         }
     }
 
-    /// `singlematch` at subject position `s` (false at the end of the subject).
+    /// [`Self::single_match`] at subject position `s` (false at the end of the subject).
     fn single_at(&self, s: usize, p: usize, ep: usize) -> bool {
         s < self.src.len() && self.single_match(self.src[s], p, ep)
     }
 
+    /// `%bxy`: matches a balanced run from `x` to its matching `y` (like brackets), returning
+    /// the subject position just past it.
     fn match_balance(&self, s: usize, p: usize) -> Result<Option<usize>> {
         if self.p(p) == 0 || self.p(p + 1) == 0 {
             return Err(Error::UnbalancedPattern);
@@ -330,12 +363,14 @@ impl<'s, 'p> State<'s, 'p> {
         }
     }
 
+    /// Greedy repetition (`*` and `+`): take as many matching bytes as possible, then give
+    /// them back one at a time until the rest of the pattern matches.
     fn max_expand(&mut self, s: usize, p: usize, ep: usize) -> Result<Option<usize>> {
         let mut i = 0;
         while self.single_at(s + i, p, ep) {
             i += 1;
         }
-        // keeps trying to match with the maximum repetitions
+        // Try the rest of the pattern with the most repetitions first.
         loop {
             self.step()?;
             if let Some(res) = self.do_match(s + i, ep + 1)? {
@@ -348,6 +383,8 @@ impl<'s, 'p> State<'s, 'p> {
         }
     }
 
+    /// Lazy repetition (`-`): try the rest of the pattern first and take one more byte only
+    /// when that fails.
     fn min_expand(&mut self, mut s: usize, p: usize, ep: usize) -> Result<Option<usize>> {
         loop {
             self.step()?;
@@ -361,6 +398,7 @@ impl<'s, 'p> State<'s, 'p> {
         }
     }
 
+    /// Opens a capture at `(` and matches the rest; removes it again if that fails.
     fn start_capture(&mut self, s: usize, p: usize, what: CapLen) -> Result<Option<usize>> {
         let level = self.level;
         if level >= MAX_CAPTURES {
@@ -375,6 +413,7 @@ impl<'s, 'p> State<'s, 'p> {
         Ok(res)
     }
 
+    /// Closes the newest open capture at `)` and matches the rest; reopens it if that fails.
     fn end_capture(&mut self, s: usize, p: usize) -> Result<Option<usize>> {
         let l = self.capture_to_close()?;
         self.capture[l].1 = CapLen::Len(s - self.capture[l].0); // close capture
@@ -385,6 +424,7 @@ impl<'s, 'p> State<'s, 'p> {
         Ok(res)
     }
 
+    /// A back reference `%1`..`%9`: the subject must repeat that capture's text here.
     fn match_capture(&self, s: usize, l: u8) -> Result<Option<usize>> {
         let l = self.check_capture(l)?;
         let (init, len) = match self.capture[l] {
@@ -400,7 +440,10 @@ impl<'s, 'p> State<'s, 'p> {
         }
     }
 
-    /// LuaJIT's `match(ms, s, p)`, with its `goto init` tail calls as a loop.
+    /// LuaJIT's `match(ms, s, p)`: matches the pattern from `p` against the subject from `s`.
+    ///
+    /// Returns the subject position where the match ends, or `None`. This wrapper tracks
+    /// recursion depth and the step budget; [`Self::match_inner`] does the work.
     fn do_match(&mut self, s: usize, p: usize) -> Result<Option<usize>> {
         self.depth += 1;
         if self.depth > MAX_DEPTH {
@@ -412,11 +455,13 @@ impl<'s, 'p> State<'s, 'p> {
         res
     }
 
+    /// The body of LuaJIT's `match`. The C code uses `goto init` for tail calls; here that
+    /// becomes `continue` in a loop.
     fn match_inner(&mut self, mut s: usize, mut p: usize) -> Result<Option<usize>> {
         loop {
             match self.p(p) {
                 b'(' => {
-                    // start capture (position capture if `()`)
+                    // Start a capture (a position capture if it's `()`).
                     return if self.p(p + 1) == b')' {
                         self.start_capture(s, p + 2, CapLen::Position)
                     } else {
@@ -449,7 +494,7 @@ impl<'s, 'p> State<'s, 'p> {
                     continue;
                 }
                 ESC if self.p(p + 1).is_ascii_digit() => {
-                    // back reference %1-%9 (and %0, an invalid index)
+                    // Back reference `%1`..`%9` (`%0` is an invalid index and errors).
                     match self.match_capture(s, self.p(p + 1))? {
                         Some(next) => {
                             s = next;
@@ -464,11 +509,13 @@ impl<'s, 'p> State<'s, 'p> {
                     return Ok((s == self.src.len()).then_some(s));
                 }
                 _ => {
-                    // a single-character pattern item, maybe with a repetition suffix
+                    // A single-character pattern item, maybe with a repetition suffix.
                     let ep = self.class_end(p)?;
                     let m = self.single_at(s, p, ep);
                     match self.p(ep) {
                         b'?' => {
+                            // `if a && let ...` (a let chain) runs the body only when both
+                            // the condition holds and the pattern matches.
                             if m && let Some(res) = self.do_match(s + 1, ep + 1)? {
                                 return Ok(Some(res));
                             }
@@ -492,11 +539,13 @@ impl<'s, 'p> State<'s, 'p> {
         }
     }
 
-    /// The captures of the last match (`push_captures` without the whole-match fallback).
+    /// The captures of the last match (LuaJIT's `push_captures` without the whole-match
+    /// fallback).
     fn captures(&self) -> Result<Vec<Capture<'s>>> {
         (0..self.level).map(|i| self.capture_value(i)).collect()
     }
 
+    /// The value of capture `i`, or an error if it was never closed.
     fn capture_value(&self, i: usize) -> Result<Capture<'s>> {
         match self.capture[i] {
             (_, CapLen::Unfinished) => Err(Error::UnfinishedCapture),
@@ -518,8 +567,10 @@ fn start_offset(len: usize, init: i64) -> usize {
     (start.max(0) as usize).min(len)
 }
 
-/// Upstream `string.find(s, pattern, init, plain)`. `init` is Lua's 1-based start (1 for the
-/// default). Searches literally when `plain` or when the pattern has no special characters.
+/// Lua's `string.find(s, pattern, init, plain)`.
+///
+/// `init` is Lua's 1-based start (pass 1 for the default). Searches literally when `plain` is
+/// set or when the pattern has no special characters.
 pub fn find<'s>(s: &'s [u8], pat: &[u8], init: i64, plain: bool) -> Result<Option<Match<'s>>> {
     find_with(s, pat, init, plain, MatchLimits::default())
 }
@@ -551,7 +602,7 @@ pub fn find_with<'s>(
     search(s, pat_c, st, limits)
 }
 
-/// Upstream `string.match(s, pattern, init)`: the captures, or the whole match.
+/// Lua's `string.match(s, pattern, init)`: the captures, or the whole match.
 pub fn match_<'s>(s: &'s [u8], pat: &[u8], init: i64) -> Result<Option<Vec<Capture<'s>>>> {
     let st = start_offset(s.len(), init);
     Ok(search(s, pattern_bytes(pat), st, MatchLimits::default())?.map(|m| m.values(s)))
@@ -584,8 +635,9 @@ fn search<'s>(
     }
 }
 
-/// Upstream `string.gmatch(s, pattern)`: an iterator over successive matches. As in Lua 5.1, a
-/// leading `^` is not an anchor here.
+/// Lua's `string.gmatch(s, pattern)`: an iterator over successive matches.
+///
+/// As in Lua 5.1, a leading `^` is not an anchor here.
 pub fn gmatch<'s, 'p>(s: &'s [u8], pat: &'p [u8]) -> GMatch<'s, 'p> {
     GMatch { s, pat: pattern_bytes(pat), pos: 0, limits: MatchLimits::default(), done: false }
 }
@@ -599,6 +651,8 @@ pub struct GMatch<'s, 'p> {
     done: bool,
 }
 
+// `'_` means "some lifetime we don't need to name": the items only borrow from the subject
+// (`'s`), not from the pattern.
 impl<'s> Iterator for GMatch<'s, '_> {
     type Item = Result<Match<'s>>;
 
@@ -634,6 +688,9 @@ impl<'s> Iterator for GMatch<'s, '_> {
 }
 
 /// What `gsub` replaces each match with.
+///
+/// The callback variants are trait objects (`dyn Fn`/`dyn FnMut`), so any closure fits
+/// without making `gsub` generic. `FnMut` allows the closure to change its own state.
 pub enum Replacement<'r> {
     /// A string with `%0`-`%9` capture references (`%x` for any other `x` gives `x`).
     Str(&'r [u8]),
@@ -644,7 +701,8 @@ pub enum Replacement<'r> {
     Table(&'r dyn Fn(&Capture<'_>) -> Option<Vec<u8>>),
 }
 
-/// Upstream `string.gsub(s, pattern, repl, n)`: the result and the number of matches replaced.
+/// Lua's `string.gsub(s, pattern, repl, n)`: the result and the number of matches replaced.
+///
 /// `max_n = None` replaces every match.
 pub fn gsub(
     s: &[u8],
@@ -682,7 +740,7 @@ pub fn gsub_with(
             add_value(&state, &mut out, src, e, &mut repl)?;
         }
         match e {
-            Some(e) if e > src => src = e, // non-empty match: skip it
+            Some(e) if e > src => src = e, // Non-empty match: continue after it.
             _ if src < s.len() => {
                 out.push(s[src]);
                 src += 1;
@@ -697,7 +755,7 @@ pub fn gsub_with(
     Ok((out, n))
 }
 
-/// `add_value`: appends the replacement for the match `s[start..end]`.
+/// LuaJIT's `add_value`: appends the replacement for the match `s[start..end]` to `out`.
 fn add_value(
     state: &State<'_, '_>,
     out: &mut Vec<u8>,
@@ -706,7 +764,8 @@ fn add_value(
     repl: &mut Replacement<'_>,
 ) -> Result<()> {
     let whole = &state.src[start..end];
-    // `push_onecapture(i)`: capture i, or the whole match when the pattern has no captures.
+    // Like LuaJIT's `push_onecapture(i)`: capture `i`, or the whole match when the pattern has
+    // no captures.
     let one = |i: usize| -> Result<Capture<'_>> {
         if i >= state.level {
             if i == 0 { Ok(Capture::Str(whole)) } else { Err(Error::InvalidCaptureIndex) }
@@ -722,7 +781,7 @@ fn add_value(
                 if c != ESC {
                     out.push(c);
                 } else {
-                    i += 1; // skip ESC
+                    i += 1; // Skip the `%`.
                     let d = news.get(i).copied().unwrap_or(0);
                     if !d.is_ascii_digit() {
                         // `%x` gives `x`; a trailing `%` adds the string's NUL terminator.
@@ -776,5 +835,6 @@ pub mod str {
     }
 }
 
+// `#[cfg(test)]` compiles the unit tests in `tests.rs` only for `cargo test`.
 #[cfg(test)]
 mod tests;

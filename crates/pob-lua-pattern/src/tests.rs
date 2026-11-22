@@ -1,4 +1,7 @@
-//! Cases adapted from the Lua 5.1 test suite (`pm.lua`), with LuaJIT's results.
+//! Unit tests for the matcher, mostly cases adapted from the Lua 5.1 test suite (`pm.lua`).
+//!
+//! The expected values are what LuaJIT returns. The small helpers below convert results to
+//! Lua's 1-based positions so the asserts read like the Lua originals.
 
 use super::*;
 
@@ -219,6 +222,7 @@ fn plain_find() {
 #[test]
 fn random_bytes_never_panic() {
     let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+    // A `move` closure takes ownership of `x`, so each call updates its own copy of the state.
     let mut next = move || {
         x ^= x >> 12;
         x ^= x << 25;

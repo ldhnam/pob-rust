@@ -1,5 +1,9 @@
-//! ModParser's lookup tables, typed from the generated JSON ([`crate::generated::tables`]) once
-//! on first use.
+//! ModParser's lookup tables in typed form.
+//!
+//! The generated module [`crate::generated::tables`] stores each table entry as JSON text.
+//! [`tables`] parses all of them into a [`Tables`] value once, on first use. Pattern tables
+//! become [`PatternTable`]s, whose entries carry a [`Prefilter`] and are indexed by a
+//! [`LiteralIndex`] so `scan` can skip patterns that can't match.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
@@ -10,12 +14,12 @@ use serde_json::{Map, Value};
 use crate::generated::tables as generated_tables;
 use crate::scan::{LiteralIndex, Prefilter};
 
-/// A table entry's value: plain data, or a Lua function not ported yet.
+/// A table entry's value: plain data, or a Lua function.
 #[derive(Debug, Clone)]
 pub enum Entry<T> {
     Data(T),
-    /// The value is (or contains) a Lua function; parsing a line that needs it reports
-    /// [`crate::Unported`].
+    /// The value is (or contains) a Lua function. The parser looks up its transpiled version
+    /// by table name and pattern; where it can't run one, the line reports [`crate::Unported`].
     Func,
 }
 
@@ -27,12 +31,16 @@ pub struct Pattern<T> {
     pub value: Entry<T>,
 }
 
-/// A table: patterns sorted by pattern text (upstream iterates with `pairs`).
+/// A pattern table, with entries sorted by pattern text.
+///
+/// PoB walks these tables with `pairs`, whose order is unspecified; sorting gives us a fixed
+/// order. Only exact ties are affected (see `ParseStats::ambiguous`).
 #[derive(Debug)]
 pub struct PatternTable<T> {
     pub name: &'static str,
     pub entries: Vec<Pattern<T>>,
-    /// Scanned with `find(..., plain)` (`scan(line, list, true)`).
+    /// Patterns are plain text, searched with `find(..., plain)` (`scan(line, list, true)` in
+    /// the Lua code).
     pub plain: bool,
     /// The entries' prefilter literals, for finding candidates in one pass.
     pub index: LiteralIndex,
@@ -43,7 +51,7 @@ pub struct PatternTable<T> {
 #[derive(Debug, Clone)]
 pub struct Names {
     pub names: Vec<String>,
-    /// Set when the value was a table (upstream merges its flags, tags and keys like a spec).
+    /// Set when the value was a table (PoB merges its flags, tags and keys like a spec).
     pub spec: Option<Spec>,
 }
 
@@ -69,11 +77,11 @@ pub struct Spec {
     pub keyword_flags: u64,
     pub tag: Option<Tag>,
     pub tag_list: Option<Vec<Tag>>,
-    /// Every key, for upstream's `misc[k] = v` merge (`addToMinion`, `playerTag`, ...).
+    /// Every key, for PoB's `misc[k] = v` merge (`addToMinion`, `playerTag`, ...).
     pub raw: Map<String, Value>,
 }
 
-/// All tables.
+/// All the tables the parser uses, built by [`tables`].
 pub struct Tables {
     pub form: PatternTable<String>,
     pub mod_name: PatternTable<Names>,
@@ -92,7 +100,7 @@ pub struct Tables {
     pub degen: HashMap<String, Names>,
     pub unsupported: HashSet<String>,
     pub cluster_jewel_skills: HashMap<String, Vec<Mod>>,
-    /// `jewelFuncList` patterns (all functions, T3.7).
+    /// `jewelFuncList` patterns, each with its prefilter (every entry is a function).
     pub jewel_funcs: Vec<(&'static str, Prefilter)>,
     /// The `jewel_funcs` prefilter literals.
     pub jewel_index: LiteralIndex,
@@ -100,8 +108,10 @@ pub struct Tables {
     pub nearby_rewrites: Vec<(String, String)>,
 }
 
-/// Upstream mod tables keep tags at positional keys ("1", "2", ...); move them into `tags`,
-/// recursively (nested mods in LIST values have them too).
+/// Moves a Lua mod table's tags from positional keys ("1", "2", ...) into a `tags` array, so
+/// the JSON deserializes as a typed mod.
+///
+/// Works recursively, since nested mods in LIST values have them too.
 pub fn normalize_lua_mods(v: &mut Value) {
     match v {
         Value::Array(a) => a.iter_mut().for_each(normalize_lua_mods),
@@ -134,7 +144,8 @@ pub fn normalize_lua_mods(v: &mut Value) {
     }
 }
 
-/// A list of mods from upstream JSON (an empty Lua table is `[]`).
+/// A list of mods from exported JSON. An empty Lua table may export as `{}` or `[]`; both mean
+/// no mods.
 pub fn mods_from_json(mut v: Value) -> Result<Vec<Mod>, String> {
     normalize_lua_mods(&mut v);
     match v {
@@ -144,6 +155,7 @@ pub fn mods_from_json(mut v: Value) -> Result<Vec<Mod>, String> {
     }
 }
 
+/// A `modNameList`-style value: a name, an array of names, or a table of names plus spec keys.
 fn names_from_json(v: &Value) -> Result<Names, String> {
     match v {
         Value::String(s) => Ok(Names::one(s.clone())),
@@ -170,6 +182,7 @@ fn names_from_json(v: &Value) -> Result<Names, String> {
     }
 }
 
+/// A flag/tag spec from a JSON object (an empty Lua table may come out as `[]`).
 pub fn spec_from_json(v: &Value) -> Result<Spec, String> {
     let raw = match v {
         Value::Object(o) => o.clone(),
@@ -191,6 +204,11 @@ pub fn spec_from_json(v: &Value) -> Result<Spec, String> {
     })
 }
 
+/// Builds a [`PatternTable`]: converts each data entry with `f`, adds the function entries,
+/// sorts by pattern and builds the literal index.
+///
+/// `impl Fn(Value) -> ...` takes any closure as the converter. The generated JSON is trusted,
+/// so a bad entry panics.
 fn build<T>(
     t: &'static generated_tables::Table,
     plain: bool,
@@ -219,6 +237,7 @@ fn build<T>(
     PatternTable { name: t.name, entries, plain, index }
 }
 
+/// Builds an exact-match table (looked up by the whole key, not scanned).
 fn map<T>(
     t: &'static generated_tables::Table,
     f: impl Fn(Value) -> Result<T, String>,
@@ -234,6 +253,9 @@ fn map<T>(
 }
 
 /// The tables, built on first use.
+///
+/// `OnceLock` runs the closure once (even if several threads ask at the same time) and then
+/// returns the same `&'static` reference every time.
 pub fn tables() -> &'static Tables {
     static TABLES: OnceLock<Tables> = OnceLock::new();
     TABLES.get_or_init(|| {

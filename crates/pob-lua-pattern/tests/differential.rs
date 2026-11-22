@@ -1,9 +1,15 @@
-//! Differential tests: every call runs through real LuaJIT (vendored by `mlua`, the same build
-//! our upstream oracle uses) and through this crate, and the results must be identical.
+//! Differential tests: every call runs through real LuaJIT and through this crate, and the
+//! results must be identical.
+//!
+//! LuaJIT comes from the `mlua` crate, the same build the project uses to run Path of
+//! Building's Lua code for comparisons. `LUA_HELPERS` and the `ours_*` functions encode each
+//! result as the same text (`S<hex>` for strings, `P<n>` for positions), so a plain string
+//! comparison finds any difference. `check` runs every operation on one subject/pattern pair.
 
 use mlua::{Lua, Value};
 use pob_lua_pattern::{Capture, Replacement, find, gmatch, gsub, match_};
 
+/// Lua helpers that call each string function under `pcall` and encode the result as text.
 const LUA_HELPERS: &str = r##"
 local function enc(v)
     if type(v) == "number" then return "P" .. tostring(v) end
@@ -41,6 +47,7 @@ end
 function run_gsub(s, p, r, n) return pack(pcall(string.gsub, s, p, r, n)) end
 "##;
 
+/// Encodes bytes as `S` + hex, matching `enc` in `LUA_HELPERS`.
 fn enc_bytes(b: &[u8]) -> String {
     let hex: String = b.iter().map(|x| format!("{x:02x}")).collect();
     format!("S{hex}")
@@ -94,6 +101,7 @@ fn ours_gsub(s: &[u8], p: &[u8], r: &[u8], n: Option<usize>) -> String {
     }
 }
 
+/// A LuaJIT interpreter with `LUA_HELPERS` loaded: the reference ("oracle") we compare to.
 struct Oracle {
     lua: Lua,
 }
@@ -104,6 +112,8 @@ impl Oracle {
         lua.load(LUA_HELPERS).exec().unwrap();
         Oracle { lua }
     }
+    /// Calls the global Lua function `f`. `impl IntoLuaMulti` accepts any tuple of
+    /// arguments `mlua` can convert to Lua values.
     fn call(&self, f: &str, args: impl mlua::IntoLuaMulti) -> String {
         let func: mlua::Function = self.lua.globals().get(f).unwrap();
         func.call::<String>(args).unwrap()
@@ -271,6 +281,8 @@ impl Rng {
     fn below(&mut self, n: usize) -> usize {
         (self.next() % n as u64) as usize
     }
+    /// Picks one item. The `'a` lifetime says the result borrows from the items' data, not
+    /// from the outer slice.
     fn pick<'a>(&mut self, items: &[&'a [u8]]) -> &'a [u8] {
         items[self.below(items.len())]
     }

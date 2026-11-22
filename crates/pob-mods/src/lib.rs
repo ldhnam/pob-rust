@@ -1,5 +1,10 @@
-//! Mods (upstream `modLib.createMod` tables), their tags and values, `ModList`/`ModDb` storage,
-//! and (from T2.4) the query engine.
+//! Mods, the stores that hold them, and the engine that queries them.
+//!
+//! A *mod* (modifier) is one effect, like "+10 to Strength". [`Mod`] holds its name, type,
+//! value, flags and *tags* (conditions such as "while on Low Life"). [`ModList`] and [`ModDb`]
+//! store mods, [`ModQuery`] sums them up (`sum`, `more`, `flag`, ...), and `EvalMod` (in
+//! `eval.rs`) applies each mod's tags first. This is a port of Path of Building's Lua classes
+//! `ModStore`, `ModList` and `ModDB`.
 
 mod actor;
 mod eval;
@@ -31,26 +36,29 @@ pub use value::{
     SelfDamage, SkillGrant,
 };
 
-/// One modifier.
+/// One modifier, e.g. "+10 to Strength" is name `Strength`, type `BASE`, value 10.
+///
+/// `#[serde(try_from = "ModRepr")]` makes serde read a `ModRepr` first and then convert it
+/// with the `TryFrom` impl below, which can reject bad data.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(try_from = "ModRepr")]
 pub struct Mod {
     pub name: ModName,
-    /// `None` where upstream data passes `nil` as the type (quirk Q2).
+    /// `None` where PoB's data passes `nil` as the type (see docs/upstream-quirks.md, Q2).
     pub ty: Option<ModType>,
     pub value: ModValue,
     pub flags: ModFlags,
     pub keyword_flags: KeywordFlags,
     pub source: ModSource,
     pub tags: Vec<Tag>,
-    /// Upstream sets `mod.replaced` on a mod put in by `ModDB:ReplaceMod`, and `mod.converted`
-    /// on one put in by `ModDB:ConvertMod`; such mods aren't matched by later replaces/converts
-    /// in the same store (quirk Q12).
+    /// Set on a mod added by a replace (`replaced`) or a convert (`converted`). Later replaces
+    /// and converts in the same store skip such mods, as in PoB (see docs/upstream-quirks.md,
+    /// Q12). `pub(crate)` keeps these visible inside this crate only.
     pub(crate) replaced: bool,
     pub(crate) converted: bool,
 }
 
-/// A mod as upstream writes it.
+/// A mod in the shape PoB writes it (field names like `keywordFlags`), before checking.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ModRepr {
@@ -67,6 +75,7 @@ struct ModRepr {
     tags: Vec<Option<Tag>>,
 }
 
+/// A mod's raw value. `#[serde(untagged)]` tries each variant in order until one fits.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum RawValue {
@@ -83,8 +92,8 @@ impl TryFrom<ModRepr> for Mod {
             (_, RawValue::Bool(b)) => ModValue::Bool(b),
             (_, RawValue::Number(n)) => ModValue::Number(n),
             (Some(ModType::List), RawValue::List(l)) => ModValue::List(Box::new(l)),
-            // A numeric mod whose value stayed a string (`value = "10"`): Lua converts it in
-            // arithmetic, so it's a number (quirk Q11).
+            // A numeric mod whose value stayed a string (`value = "10"`). Lua converts such
+            // strings in arithmetic, so we read it as a number (see docs/upstream-quirks.md, Q11).
             (_, RawValue::List(l)) => match l {
                 ListValue::Str(s) => ModValue::Number(
                     lua::parse_number(&s)
@@ -99,8 +108,8 @@ impl TryFrom<ModRepr> for Mod {
                 }
             },
         };
-        // Upstream walks tags with `ipairs`, which stops at the first nil: tags after a hole are
-        // never seen (quirk Q10).
+        // PoB walks tags with Lua's `ipairs`, which stops at the first nil, so tags after a
+        // hole are never seen. `map_while` does the same (see docs/upstream-quirks.md, Q10).
         let tags = r.tags.into_iter().map_while(|t| t).collect();
         Ok(Mod {
             name: r.name,
@@ -116,8 +125,8 @@ impl TryFrom<ModRepr> for Mod {
     }
 }
 
-/// Serializes in upstream's shape (`name`, `type`, `value`, `flags`, `keywordFlags`, `source`,
-/// with tags under `tags`), which [`Mod`]'s `Deserialize` reads back.
+/// Writes a mod in PoB's shape (`name`, `type`, `value`, `flags`, `keywordFlags`, `source`,
+/// `tags`), which [`Mod`]'s `Deserialize` reads back.
 impl serde::Serialize for Mod {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;

@@ -1,4 +1,4 @@
-//! Developer hooks (environment variables), used to check the UI without a human at the screen:
+//! Developer hooks, driven by environment variables, to check the UI without a human watching:
 //!
 //! - `POB_GUI_SCREENSHOT=<path.png>`: after ~2 s (so background loading finishes), save a PNG of
 //!   the window and quit.
@@ -10,22 +10,29 @@
 //! - `POB_GUI_TREE_URL=<tree link>`: start with that tree allocated.
 //! - `POB_GUI_HOVER_NODE=<node id>`: draw the tree as if that node were hovered.
 //! - `POB_GUI_TREE_VIEW=<x>,<y>,<zoom>`: start the tree view centred on a tree position.
+//!
+//! [`DebugHooks`] handles the screenshot and bench hooks. The others are read where they apply
+//! (in `app.rs` and the tab modules).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use eframe::egui;
 
+/// State for the screenshot and bench hooks, checked once per frame.
 #[derive(Default)]
 pub struct DebugHooks {
     bench: Option<Bench>,
     screenshot: Option<String>,
     started: Option<web_time::Instant>,
     requested: bool,
+    /// Set by the screenshot callback, which egui runs later. `Arc<AtomicBool>` is a flag that
+    /// both sides can share and update safely without a lock.
     done: Arc<AtomicBool>,
 }
 
 impl DebugHooks {
+    /// Reads `POB_GUI_SCREENSHOT` and `POB_GUI_BENCH` from the environment.
     pub fn from_env() -> Self {
         Self {
             screenshot: std::env::var("POB_GUI_SCREENSHOT").ok(),
@@ -34,7 +41,9 @@ impl DebugHooks {
         }
     }
 
-    /// Call once per frame.
+    /// Runs the active hooks; call once per frame.
+    ///
+    /// Both hooks call `request_repaint` so egui keeps drawing frames even with no input.
     pub fn frame(&mut self, ctx: &egui::Context) {
         if let Some(b) = &mut self.bench {
             if b.tick() {
@@ -50,6 +59,8 @@ impl DebugHooks {
             .unwrap_or(2.0);
         if !self.requested && started.elapsed() > web_time::Duration::from_secs_f64(delay) {
             self.requested = true;
+            // The callback needs its own handles: cloning the `Arc` and the `Context` is cheap
+            // (it copies a pointer), and `move` gives those copies to the closure.
             let done = self.done.clone();
             let repaint = ctx.clone();
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(

@@ -1,7 +1,10 @@
-//! Upstream's parsed-mod cache (`tests/fixtures/modcache.json`, exported by
-//! `cargo run -p pob-export -- export --only modcache`). It's the conformance target for the
-//! ModParser port (milestone M3): every line must parse to exactly these mods and leftover text.
-//! For now this only checks that the fixture is complete and well-formed.
+//! Checks the ModCache fixture itself: Path of Building's (PoB's) cache of parsed mod text,
+//! exported to `tests/fixtures/modcache.json` by
+//! `cargo run -p pob-export -- export --only modcache`.
+//!
+//! Every line must parse to exactly these mods and leftover text; `tests/conformance.rs` checks
+//! that. This file only checks that the fixture is complete and well-formed. It reads mods as
+//! `RawMod` (the untyped export format), so it doesn't depend on the parser.
 
 use std::collections::BTreeMap;
 
@@ -11,7 +14,7 @@ use serde::Deserialize;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CacheEntry {
-    /// Parsed mods; absent when upstream couldn't parse the line.
+    /// Parsed mods; absent when PoB couldn't parse the line.
     mods: Option<Vec<RawMod>>,
     /// Text left over after parsing (absent when the whole line was consumed).
     extra: Option<String>,
@@ -33,7 +36,7 @@ fn modcache_fixture_is_complete() {
     assert_eq!(mods[0].value, Some(serde_json::json!(10)));
     assert_eq!(strength.extra, None, "fully parsed: nothing left over");
 
-    // A line upstream can't parse: no mods, and the whole line (plus a trailing space) left over.
+    // A line PoB can't parse: no mods, and the whole line (plus a trailing space) left over.
     let unparsed = &cache["(10-15)% increased Energy Shield Recharge Rate"];
     assert!(unparsed.mods.is_none());
     assert_eq!(unparsed.extra.as_deref(), Some("(10-15)% increased Energy Shield Recharge Rate "));

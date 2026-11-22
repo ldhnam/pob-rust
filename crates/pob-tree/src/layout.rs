@@ -1,11 +1,18 @@
-//! Node positions and connections for drawing the tree (port of the layout parts of upstream
-//! `Classes/PassiveTree.lua`: load filters, `CalcOrbitAngles`, `ProcessNode`).
+//! Node positions and connections for drawing the passive tree.
+//!
+//! This ports the layout parts of Path of Building's passive tree class: the load filters,
+//! orbit angles (`CalcOrbitAngles`) and node positions (`ProcessNode`). [`TreeLayout::from_raw`]
+//! turns a [`RawTree`] into positioned [`TreeNode`]s, [`TreeGroup`]s and drawn edges.
+//! [`TreeLayout::connector`] says whether an edge is drawn as a line or an arc.
+//!
+//! Nodes sit in *groups*. Each group has a centre, and its nodes sit on circles around it
+//! called *orbits*. A node's position comes from its group centre, orbit radius and slot angle.
 
 use std::collections::{BTreeMap, HashMap};
 
 use pob_data::raw::{RawTree, RawTreeNode};
 
-/// Legacy alternate ascendancies upstream hides at load (PassiveTree.lua).
+/// Old alternate ascendancies that PoB hides when it loads a tree.
 const LEGACY_ALTERNATE_ASCENDANCIES: &[&str] = &["Warden", "Warlock", "Primalist"];
 
 /// What a node is, for drawing and allocation rules.
@@ -26,7 +33,7 @@ pub struct TreeNode {
     pub id: u32,
     pub name: String,
     pub kind: NodeKind,
-    /// Position in tree units (same space as upstream's `node.x`, `node.y`).
+    /// Position in tree units (the same space as PoB's `node.x`, `node.y`).
     pub x: f64,
     pub y: f64,
     pub group: u32,
@@ -39,11 +46,12 @@ pub struct TreeNode {
     /// Sprite key for masteries' inactive icon.
     pub inactive_icon: Option<String>,
     pub is_blighted: bool,
-    /// Angle on its orbit (radians, clockwise from up), as upstream's `node.angle`.
+    /// Angle on its orbit (radians, clockwise from straight up), like PoB's `node.angle`.
     pub angle: f64,
-    /// Whether upstream shows and uses this node (it's in `PassiveSpec.nodes`). False for proxy
-    /// nodes, nodes in proxy groups and cluster jewel sub-sockets, which only appear inside a
-    /// socketed cluster jewel. Hidden nodes are positioned but not drawn.
+    /// Whether PoB shows and uses this node (it's in PoB's `PassiveSpec.nodes`).
+    ///
+    /// False for proxy nodes, nodes in proxy groups and cluster jewel sub-sockets. Those only
+    /// appear inside a socketed cluster jewel. Hidden nodes are positioned but not drawn.
     pub in_spec: bool,
 }
 
@@ -54,9 +62,9 @@ pub struct TreeGroup {
     pub x: f64,
     pub y: f64,
     pub orbits: Vec<u32>,
-    /// Set when the group holds ascendancy nodes (upstream `group.ascendancyName`).
+    /// Set when the group holds ascendancy nodes (PoB's `group.ascendancyName`).
     pub ascendancy: Option<String>,
-    /// Set when the group holds an ascendancy start node (upstream `group.isAscendancyStart`).
+    /// Set when the group holds an ascendancy start node (PoB's `group.isAscendancyStart`).
     pub is_ascendancy_start: bool,
     pub is_proxy: bool,
 }
@@ -65,7 +73,7 @@ pub struct TreeGroup {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ConnectorShape {
     Line,
-    /// Arc along an orbit: centre, radius, start angle and signed sweep (radians, clockwise from up).
+    /// Arc along an orbit: centre, radius, start angle and sweep (radians, clockwise from up).
     Arc {
         cx: f64,
         cy: f64,
@@ -92,13 +100,15 @@ pub struct TreeLayout {
 }
 
 impl TreeLayout {
-    /// Computes the layout of a raw tree, applying upstream's load filters. Nodes without a group
-    /// (no position) are skipped.
+    /// Computes the layout of a raw tree, applying PoB's load filters.
+    ///
+    /// Nodes without a group (so without a position) are skipped.
     pub fn from_raw(tree: &RawTree) -> TreeLayout {
         let skills_per_orbit = constant_list(tree, "skillsPerOrbit");
         let orbit_radii = constant_list(tree, "orbitRadii");
         let orbit_angles: Vec<Vec<f64>> =
             skills_per_orbit.iter().map(|&n| calc_orbit_angles(n as usize)).collect();
+        // Only trees that have alternate ascendancies contain the old ones to filter out.
         let filter_legacy = !tree.alternate_ascendancies.is_empty();
 
         let mut nodes = Vec::new();
@@ -106,6 +116,7 @@ impl TreeLayout {
             if key == "root" || (filter_legacy && is_legacy_alternate(raw)) {
                 continue;
             }
+            // `let ... else`: bind both values if present, otherwise skip this node.
             let (Some(id), Some(group_id)) = (key.parse::<u32>().ok(), raw.group) else { continue };
             let Some(group) = tree.groups.get(&group_id.to_string()) else { continue };
             let orbit = raw.orbit.unwrap_or(0) as usize;
@@ -115,6 +126,7 @@ impl TreeLayout {
             else {
                 continue;
             };
+            // Angles run clockwise from up, so x uses sin and y uses -cos (screen y points down).
             nodes.push(TreeNode {
                 id,
                 name: raw.name.clone().unwrap_or_default(),
@@ -138,6 +150,8 @@ impl TreeLayout {
         nodes.sort_by_key(|n| n.id);
         let index: HashMap<u32, usize> = nodes.iter().enumerate().map(|(i, n)| (n.id, i)).collect();
 
+        // Collect each connection once, as (lower index, higher index), keeping only those PoB
+        // draws.
         let mut edges = Vec::new();
         for n in &nodes {
             let raw = &tree.nodes[&n.id.to_string()];
@@ -175,7 +189,7 @@ impl TreeLayout {
                 is_ascendancy_start: false,
                 is_proxy: raw.is_proxy == Some(true),
             });
-            // Same as upstream PassiveTree.lua: a group takes the ascendancy of its nodes.
+            // As in PoB: a group takes the ascendancy of its nodes.
             if n.ascendancy.is_some() {
                 g.ascendancy = n.ascendancy.clone();
             }
@@ -186,9 +200,10 @@ impl TreeLayout {
         TreeLayout { nodes, index, edges, bounds, groups, orbit_radii }
     }
 
-    /// Shape of the connection between two nodes (upstream `BuildConnector`): an arc along the
-    /// orbit when both are on the same orbit of the same group and less than 180 degrees apart,
-    /// otherwise a straight line.
+    /// Shape of the connection between two nodes, like PoB's `BuildConnector`.
+    ///
+    /// When both nodes are on the same orbit of the same group (and not the centre, orbit 0),
+    /// it's an arc along that orbit, going the short way round. Otherwise it's a straight line.
     pub fn connector(&self, a: usize, b: usize) -> ConnectorShape {
         let (na, nb) = (&self.nodes[a], &self.nodes[b]);
         if na.group != nb.group || na.orbit != nb.orbit || na.orbit == 0 {
@@ -215,15 +230,16 @@ impl TreeLayout {
         ConnectorShape::Arc { cx: g.x, cy: g.y, radius, start, sweep }
     }
 
+    /// Looks up a node by its id.
     pub fn node(&self, id: u32) -> Option<&TreeNode> {
         self.index.get(&id).map(|&i| &self.nodes[i])
     }
 }
 
-/// Upstream `PassiveTreeClass:CalcOrbitAngles`: angles (radians) of node slots on an orbit.
+/// Angles (radians) of the node slots on an orbit, like PoB's `CalcOrbitAngles`.
 pub fn calc_orbit_angles(nodes_in_orbit: usize) -> Vec<f64> {
     let degrees: Vec<f64> = match nodes_in_orbit {
-        // Every 30 and 45 degrees (GGG skilltree-export README, 3.17).
+        // Every 30 and 45 degrees (from the game's official tree export notes, version 3.17).
         16 => vec![
             0., 30., 45., 60., 90., 120., 135., 150., 180., 210., 225., 240., 270., 300., 315.,
             330.,
@@ -234,12 +250,13 @@ pub fn calc_orbit_angles(nodes_in_orbit: usize) -> Vec<f64> {
             140., 150., 160., 170., 180., 190., 200., 210., 220., 225., 230., 240., 250., 260.,
             270., 280., 290., 300., 310., 315., 320., 330., 340., 350.,
         ],
-        // Uniformly spaced; upstream loops `for i = 0, n` (inclusive), so there are n + 1 entries.
+        // Evenly spaced. PoB's loop includes both ends (0 to n), so there are n + 1 entries.
         n => (0..=n).map(|i| 360.0 * i as f64 / n as f64).collect(),
     };
     degrees.into_iter().map(f64::to_radians).collect()
 }
 
+/// Reads a list of numbers from the tree's `constants` (e.g. `orbitRadii`), or an empty list.
 fn constant_list(tree: &RawTree, key: &str) -> Vec<f64> {
     tree.constants
         .get(key)
@@ -248,12 +265,14 @@ fn constant_list(tree: &RawTree, key: &str) -> Vec<f64> {
         .unwrap_or_default()
 }
 
+/// Whether the node belongs to one of the old alternate ascendancies that PoB hides.
+/// `pub(crate)` shares it with `spec.rs` without making it public.
 pub(crate) fn is_legacy_alternate(raw: &RawTreeNode) -> bool {
     raw.ascendancy_name.as_deref().is_some_and(|a| LEGACY_ALTERNATE_ASCENDANCIES.contains(&a))
 }
 
-/// Node type, with upstream's precedence (PassiveTree.lua): class start, ascendancy start,
-/// mastery, socket, keystone, notable, normal.
+/// Node kind, checked in PoB's order: class start, ascendancy start, mastery, jewel socket,
+/// keystone, notable, normal. The first match wins.
 pub(crate) fn node_kind(raw: &RawTreeNode) -> NodeKind {
     let yes = |b: Option<bool>| b == Some(true);
     if raw.class_start_index.is_some() {
@@ -273,8 +292,8 @@ pub(crate) fn node_kind(raw: &RawTreeNode) -> NodeKind {
     }
 }
 
-/// Connections upstream doesn't draw: to masteries, to class starts, and across the
-/// ascendancy boundary.
+/// Whether PoB draws a connection. It skips connections to masteries and class starts, and
+/// connections across the ascendancy boundary.
 fn is_drawn_connection(a: &TreeNode, b: &TreeNode) -> bool {
     let hidden = |n: &TreeNode| matches!(n.kind, NodeKind::Mastery | NodeKind::ClassStart);
     !hidden(a) && !hidden(b) && a.ascendancy == b.ascendancy

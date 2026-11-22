@@ -1,15 +1,21 @@
-//! JSON shaping helpers: turn Lua's mixed tables into explicit, typed-friendly JSON, and write
-//! JSON in a compact-but-diffable layout.
+//! JSON shaping helpers for exported Path of Building (PoB) data.
+//!
+//! A Lua table can hold a list part and named fields at once (a *mixed table*). These helpers
+//! turn such tables into explicit JSON that maps cleanly onto Rust types
+//! ([`positional_to_field`], [`normalize_mods`], [`id_set_to_names`]), and write JSON in a
+//! compact but diffable layout ([`to_diffable_string`]).
 
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value as Json};
 
-/// Lua code (run once per VM) defining `__pobexport_strip(t)`: a deep copy of `t` where every
-/// function is replaced by a marker string naming its upstream source location, e.g.
-/// `"<function Data/Skills/act_dex.lua:1234-1250>"`. Functions are calc logic that must be ported
-/// by hand; the marker keeps them visible instead of silently dropping them.
+/// Lua code (run once per VM) defining `__pobexport_strip(t)`.
+///
+/// It returns a deep copy of `t` where every function is replaced by a marker string naming
+/// where PoB defines it, e.g. `"<function Data/Skills/act_dex.lua:1234-1250>"`. Functions are
+/// calculation logic that must be ported by hand; the marker keeps them visible instead of
+/// silently dropping them.
 pub const STRIP_FUNCTIONS_LUA: &str = r#"
 function __pobexport_strip(t, seen)
     seen = seen or {}
@@ -69,9 +75,11 @@ pub fn positional_to_field(v: Json, field: &str) -> Result<Json> {
     }
 }
 
-/// Recursively finds mod tables (objects with `name`, `flags` and `keywordFlags`, which upstream's
-/// `mod()` constructors always set; `type` can be missing in buggy upstream mods) and moves their
-/// positional tags into a `tags` array.
+/// Recursively finds mod tables and moves their positional tags into a `tags` array.
+///
+/// A *mod* (modifier) is one effect like "+10 to Strength". A mod table is recognised by having
+/// `name`, `flags` and `keywordFlags`, which PoB's `mod()` constructors always set. (`type` isn't
+/// used because a few buggy PoB mods lack it.)
 pub fn normalize_mods(v: &mut Json) -> Result<()> {
     match v {
         Json::Array(items) => {
@@ -120,6 +128,7 @@ pub fn id_set_to_names(v: &Json, names: &BTreeMap<u64, String>) -> Result<Json> 
         _ => bail!("expected an id set, got {v}"),
     }
     ids.sort_unstable();
+    // Collecting into `Result<_>` stops at the first unknown id and returns its error.
     ids.iter().map(|id| lookup(names, *id)).collect::<Result<_>>().map(Json::Array)
 }
 
@@ -133,13 +142,16 @@ pub fn id_list_to_names(v: &Json, names: &BTreeMap<u64, String>) -> Result<Json>
         .map(Json::Array)
 }
 
+/// The name for `id`, or an error if the id is unknown.
 fn lookup(names: &BTreeMap<u64, String>, id: u64) -> Result<Json> {
     names.get(&id).map(|n| Json::String(n.clone())).with_context(|| format!("unknown id {id}"))
 }
 
-/// Serializes JSON with keys sorted, 2-space indentation, and any array/object whose compact form
-/// fits within `INLINE_WIDTH` characters kept on one line. This keeps big numeric tables (skill
-/// levels, affix weights) small while diffs stay line-oriented.
+/// Serializes JSON with sorted keys and 2-space indentation.
+///
+/// Any array or object whose compact form fits within `INLINE_WIDTH` characters stays on one
+/// line. This keeps big numeric tables (skill levels, affix weights) small while diffs stay
+/// line-oriented.
 pub fn to_diffable_string(v: &Json) -> String {
     let mut out = String::new();
     write_value(&mut out, v, 0);
@@ -147,8 +159,10 @@ pub fn to_diffable_string(v: &Json) -> String {
     out
 }
 
+/// Widest compact array or object, counting its indentation, that stays on one line.
 const INLINE_WIDTH: usize = 120;
 
+/// Writes `v` at indentation `indent`, inline if it fits, otherwise one entry per line.
 fn write_value(out: &mut String, v: &Json, indent: usize) {
     let compact = serde_json::to_string(v).expect("JSON values always serialize");
     if compact.len() + indent <= INLINE_WIDTH || !matches!(v, Json::Array(_) | Json::Object(_)) {

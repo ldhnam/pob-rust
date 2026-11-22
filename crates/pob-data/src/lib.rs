@@ -1,12 +1,13 @@
 //! Game data model and loader.
 //!
-//! Data is exported from upstream PoB by `tools/pob-export` into `data/poe1/*.json`.
-//! [`raw`] mirrors those files one-to-one (upstream field names, strict: unknown fields are an
-//! error, so upstream format changes are caught on the next export).
-
+//! The tool `tools/pob-export` dumps Path of Building's game data (gems, skills, items, mods,
+//! passive trees, ...) into `data/poe1/*.json`. The [`raw`] module mirrors those files
+//! one-to-one, with PoB's own field names. The types are strict: an unknown field is an error,
+//! so a format change in PoB shows up on the next export instead of being silently dropped.
+//! [`GameData`] bundles every dataset into one value.
 //!
-//! Parsing is pure (`parse_*` take the JSON text). File loading (`load_*`) is behind the default
-//! `fs` feature, so the web build can disable it and pass data in as bytes.
+//! The `parse_*` functions only take JSON text, so they work anywhere. The `load_*` functions
+//! read files and sit behind the default `fs` feature, so the web build can turn it off.
 
 mod game_data;
 pub mod raw;
@@ -16,7 +17,10 @@ pub use game_data::{
     DataCounts, GameData, Manifest, ManifestFile, SUPPORTED_EXPORT_FORMAT, UpstreamPin,
 };
 
-/// Errors from loading game data.
+/// Errors from loading or parsing game data.
+///
+/// `thiserror` generates the `Display` and `Error` impls from the `#[error(...)]` messages.
+/// The `Io` variant only exists when the `fs` feature is on, thanks to `#[cfg(feature = "fs")]`.
 #[derive(Debug, thiserror::Error)]
 pub enum DataError {
     #[cfg(feature = "fs")]
@@ -28,7 +32,11 @@ pub enum DataError {
     Format(String),
 }
 
-/// Deserializes one JSON data file's text; `file` names it in errors.
+/// Parses one JSON data file's text into any type serde can build.
+///
+/// `file` is only used to name the file in error messages. The bound `DeserializeOwned` means
+/// the result owns its data and doesn't borrow from `text`. `pub(crate)` keeps the helper
+/// private to this crate.
 pub(crate) fn parse_json<T: serde::de::DeserializeOwned>(
     file: &str,
     text: &str,
@@ -36,7 +44,7 @@ pub(crate) fn parse_json<T: serde::de::DeserializeOwned>(
     serde_json::from_str(text).map_err(|source| DataError::Json { file: file.to_string(), source })
 }
 
-/// Reads `<data_dir>/<file>` as text.
+/// Reads `<data_dir>/<file>` as text. Only built with the `fs` feature.
 #[cfg(feature = "fs")]
 pub(crate) fn read_file(data_dir: &std::path::Path, file: &str) -> Result<String, DataError> {
     let path = data_dir.join(file);

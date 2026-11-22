@@ -1,11 +1,20 @@
-//! Rust code generation for transpiled ModParser function entries. The output calls
-//! `pob_modparser::lua_rt` (aliased `rt`); every value is an `LV`.
+//! Rust code generation for transpiled ModParser function entries.
+//!
+//! [`generate`] walks a parsed Lua [`Function`] and returns Rust source text. Each AST node is
+//! turned into a Rust snippet with `format!`, and the snippets nest the same way the AST does: a
+//! statement's text contains its expressions' text. The output calls `pob_modparser::lua_rt`
+//! (imported as `rt`), and every Lua value is an `LV`, the runtime's dynamic value type.
+//! Anything the generator can't translate returns `Err(reason)`, which makes the entry a stub.
+//!
+//! Lua locals become Rust variables named `l_<name>_<n>`; temporaries are `t<n>`. The counter
+//! keeps names unique, so Lua's shadowing rules don't clash with Rust's.
 
 use std::collections::{BTreeMap, HashMap};
 
 use super::ast::*;
 
-/// How an upvalue of an entry is provided.
+/// How an upvalue (a variable the Lua function captured from outside) is provided to the
+/// generated code.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Upvalue {
     /// A per-entry constant (string, number, boolean, nil or data table): `up[index]`.
@@ -19,6 +28,8 @@ pub enum Upvalue {
 }
 
 /// Global constant tables folded at transpile time (`ModFlag.Attack` -> a number).
+///
+/// `type` makes a short alias for a longer type; it is not a new type.
 pub type Constants = HashMap<String, BTreeMap<String, f64>>;
 
 /// Plain-data `data.<name>` values (as JSON) that entries read, embedded as constants.
@@ -72,7 +83,10 @@ pub const BUILTINS: &[&str] = &[
 /// Library tables whose functions map to `rt::builtin("lib.fn", ...)`.
 const LIBS: &[&str] = &["math", "string", "table", "bit"];
 
-/// Generates one Rust function. `Err` carries why the entry stays a stub.
+/// Generates one Rust function named `fn_name`. `Err` carries why the entry stays a stub.
+///
+/// The function has the signature `fn(up: &[LV], args: &[LV]) -> RtResult<Vec<LV>>`: captured
+/// values, call arguments, and the list of Lua return values.
 pub fn generate(
     fn_name: &str,
     f: &Function,
@@ -100,32 +114,43 @@ pub fn generate(
     Ok(out)
 }
 
+/// Code generator state for one function (and the closures nested in it).
+///
+/// The `'a` references borrow lookup tables owned by the caller for the duration of `generate`.
 struct Gen<'a> {
+    /// A stack of scopes, innermost last. Each maps a Lua local name to its Rust variable name.
     scopes: Vec<HashMap<String, String>>,
     /// Index into `scopes` where the current (innermost) function's scopes start; locals below it
     /// are captured copies (read-only).
     fn_base: usize,
+    /// Source of unique suffixes for variable names.
     counter: usize,
     upvalues: &'a HashMap<String, Upvalue>,
     constants: &'a Constants,
     data_values: &'a DataValues,
+    /// Parameter count of the current function; `...` starts at this argument index.
     nparams: usize,
 }
 
+/// A Lua string literal as Rust code. `{s:?}` prints `s` as a quoted, escaped Rust string.
 fn lit_str(s: &str) -> String {
     format!("rt::s({s:?})")
 }
 
+/// A Lua number literal as Rust code. `{n:?}` keeps the full precision, and `_f64` fixes the
+/// type.
 fn lit_num(n: f64) -> String {
     format!("rt::num({n:?}_f64)")
 }
 
 impl Gen<'_> {
+    /// A fresh temporary variable name.
     fn tmp(&mut self) -> String {
         self.counter += 1;
         format!("t{}", self.counter)
     }
 
+    /// Declares Lua local `name` in the innermost scope and returns its unique Rust name.
     fn declare(&mut self, name: &str) -> String {
         self.counter += 1;
         let clean: String =
@@ -135,6 +160,7 @@ impl Gen<'_> {
         id
     }
 
+    /// The Rust name of the visible Lua local `name`, searching from the innermost scope out.
     fn local(&self, name: &str) -> Option<&String> {
         self.scopes.iter().rev().find_map(|s| s.get(name))
     }
@@ -145,6 +171,10 @@ impl Gen<'_> {
     }
 
     /// A nested function as a Rust closure over copies of the visible locals and `up`.
+    ///
+    /// The closure is a `move` closure: it owns its copies, so it can outlive the current
+    /// function. Because they are copies, the inner function can read outer locals but not
+    /// assign to them (see [`Gen::own_local`]).
     fn closure(&mut self, f: &Function) -> Result<String, String> {
         let visible: Vec<String> = {
             // Inner scopes shadow outer ones; sorted so codegen output is stable.
@@ -170,6 +200,7 @@ impl Gen<'_> {
             let id = self.declare(p);
             body.push_str(&format!("let mut {id} = rt::arg(args, {i});\n"));
         }
+        // Restore the outer state before using `?`, so an error doesn't leave it half-changed.
         let inner = self.block(&f.body);
         self.scopes.pop();
         self.fn_base = saved_base;
@@ -182,6 +213,7 @@ impl Gen<'_> {
         ))
     }
 
+    /// A list of statements in a new scope.
     fn block(&mut self, stats: &[Stat]) -> Result<String, String> {
         self.scopes.push(HashMap::new());
         let mut out = String::new();
@@ -192,9 +224,12 @@ impl Gen<'_> {
         Ok(out)
     }
 
+    /// One statement as Rust code (one or more lines).
     fn stat(&mut self, s: &Stat) -> Result<String, String> {
         Ok(match s {
             Stat::Local(names, exprs) => {
+                // The common case `local x = e` needs no temporary. Otherwise `rt::adjust` pads
+                // or cuts the values to the number of names, as Lua does.
                 if names.len() == 1 && exprs.len() == 1 {
                     let v = self.expr(&exprs[0])?;
                     let id = self.declare(&names[0]);
@@ -211,6 +246,7 @@ impl Gen<'_> {
                 }
             }
             Stat::Assign(targets, exprs) => {
+                // Evaluate all values first, then assign, so `a, b = b, a` swaps correctly.
                 let vals = self.expr_list(exprs)?;
                 let t = self.tmp();
                 let mut out = format!("let {t} = rt::adjust({vals}, {});\n", targets.len());
@@ -252,6 +288,8 @@ impl Gen<'_> {
                 out.push('\n');
                 out
             }
+            // Lua's numeric `for` becomes a `while` loop. The bounds and step are evaluated once,
+            // and a negative step counts down.
             Stat::NumFor(var, start, stop, step, body) => {
                 let (s, e) = (self.expr(start)?, self.expr(stop)?);
                 let st = match step {
@@ -270,8 +308,10 @@ impl Gen<'_> {
                      let mut {id} = rt::num({ti});\n{b}{ti} += {tst};\n}} }}\n"
                 )
             }
+            // `for ... in s:gmatch(pattern)` becomes a Rust `for` over the runtime's matches.
             Stat::GenFor(names, exprs, body) if matches!(&exprs[..], [Expr::Method(_, m, a)] if m == "gmatch" && a.len() == 1) =>
             {
+                // `let ... else` destructures the slice; the match guard above ensures it fits.
                 let [Expr::Method(obj, _, args)] = &exprs[..] else { unreachable!() };
                 let (o, p) = (self.expr(obj)?, self.expr(&args[0])?);
                 let tv = self.tmp();
@@ -287,6 +327,7 @@ impl Gen<'_> {
                 self.scopes.pop();
                 format!("for {tv} in rt::gmatch(&{o}, &{p})? {{\n{binds}{b}}}\n")
             }
+            // Otherwise only `pairs(t)` and `ipairs(t)` (the real globals, not locals) work.
             Stat::GenFor(names, exprs, body) => {
                 let iter = match &exprs[..] {
                     [Expr::Call(callee, args)] if args.len() == 1 => match &**callee {
@@ -323,6 +364,7 @@ impl Gen<'_> {
                 format!("while rt::truthy(&{c}) {{\n{b}}}\n")
             }
             Stat::Repeat(body, cond) => {
+                // One scope for body and condition: in Lua, `until` can see the body's locals.
                 self.scopes.push(HashMap::new());
                 let mut b = String::new();
                 for s in body {
@@ -385,6 +427,10 @@ impl Gen<'_> {
         }
     }
 
+    /// A function call producing all its results (`Vec<LV>`).
+    ///
+    /// Built-ins and library functions (`string.format`) become `rt::builtin("name", ...)`;
+    /// calls of Lua values (locals, captured closures) go through `rt::call`.
     fn call(&mut self, callee: &Expr, args: &[Expr]) -> Result<String, String> {
         let name = match callee {
             Expr::Name(n) => {
@@ -432,6 +478,7 @@ impl Gen<'_> {
         Ok(format!("rt::builtin({name:?}, &{a})?"))
     }
 
+    /// An expression producing exactly one value (`LV`). Calls keep only their first result.
     fn expr(&mut self, e: &Expr) -> Result<String, String> {
         Ok(match e {
             Expr::Nil => "LV::Nil".into(),
@@ -457,6 +504,8 @@ impl Gen<'_> {
                 }
             }
             Expr::Index(obj, key) => {
+                // `&**obj` turns `&Box<Expr>` into `&Expr` so it can be matched as a pattern.
+                // A global constant (`ModFlag.Attack`) is folded to its number.
                 if let (Expr::Name(g), Expr::Str(k)) = (&**obj, &**key)
                     && self.local(g).is_none()
                     && !self.upvalues.contains_key(g)
@@ -489,6 +538,8 @@ impl Gen<'_> {
             }
             Expr::Call(..) | Expr::Method(..) => format!("rt::first({})", self.multi(e)?),
             Expr::Table(fields) => {
+                // As in Lua, a call or `...` as the last positional item expands to all its
+                // values (`rt::Item::Multi`).
                 let mut items = Vec::new();
                 for (i, f) in fields.iter().enumerate() {
                     let last = i + 1 == fields.len();
@@ -518,6 +569,8 @@ impl Gen<'_> {
                 let (x, y) = (self.expr(a)?, self.expr(b)?);
                 let (ta, tb) = (self.tmp(), self.tmp());
                 match op {
+                    // `and`/`or` short-circuit: `y` sits inside an `if`, so it runs only when
+                    // needed, and the result is one of the operands, as in Lua.
                     BinOp::And => format!(
                         "{{ let {ta} = {x}; if rt::truthy(&{ta}) {{ {y} }} else {{ {ta} }} }}"
                     ),
@@ -537,6 +590,7 @@ impl Gen<'_> {
                             BinOp::Ne => format!("LV::Bool(!rt::eq(&{ta}, &{tb}))"),
                             BinOp::Lt => format!("LV::Bool(rt::lt(&{ta}, &{tb})?)"),
                             BinOp::Le => format!("LV::Bool(rt::le(&{ta}, &{tb})?)"),
+                            // `a > b` is `b < a`, as Lua defines it.
                             BinOp::Gt => format!("LV::Bool(rt::lt(&{tb}, &{ta})?)"),
                             BinOp::Ge => format!("LV::Bool(rt::le(&{tb}, &{ta})?)"),
                             BinOp::And | BinOp::Or => unreachable!(),

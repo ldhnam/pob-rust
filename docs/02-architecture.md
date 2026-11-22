@@ -1,69 +1,87 @@
 # 02 — Architecture
 
+How the Cargo workspace is laid out and how data flows through it. "PoB" means Path of Building,
+the original Lua build planner we are rewriting.
+
 ## 1. Principles
 
-1. **Core = pure functions over data.** No filesystem, network, clock, or global state in the
-   engine crates. Everything compiles to `wasm32-unknown-unknown`.
-2. **Layered crates with one-way dependencies.** UI and IO depend on the engine. The engine never
+1. **The core is pure functions over data.** Engine crates do no file, network or clock access
+   and keep no hidden global state. They compile to `wasm32-unknown-unknown` (the CI workflow
+   checks this). Exceptions: interned string keys live in global tables (see §4), and the
+   ModParser builds its lookup tables once and caches them.
+2. **Crates depend one way only.** The GUI and network code depend on the engine. The engine never
    depends on them.
-3. **Mirror upstream structure inside the calc crate.** One Rust module per upstream Lua module
-   (`calc_offence.rs` ↔ `CalcOffence.lua`) until parity is reached.
-4. **Data is loaded once, shared immutably** (`Arc<GameData>`). Builds and calc environments borrow it.
-5. **Determinism.** Same inputs give bit-identical outputs, with no `HashMap` iteration in
-   result-affecting paths (use `IndexMap`/`BTreeMap` or sorted vectors).
+3. **Mirror PoB's structure inside the calc crate** (planned). One Rust module per Lua module
+   (`offence.rs` ↔ `CalcOffence.lua`) until our numbers match PoB's.
+4. **Game data is loaded once and shared read-only.** The GUI holds it as `Arc<GameData>` (`Arc` is
+   a thread-safe shared pointer).
+5. **Determinism.** The same inputs give bit-identical outputs. Code that affects results must not
+   depend on `HashMap` iteration order (use `BTreeMap`, sorted vectors, or per-key lists).
 
 ## 2. Workspace layout
 
 ```
 pob-rust/
-├── Cargo.toml                 # [workspace]
-├── upstream.toml              # pinned upstream PoB commit (used only by tools/, never by the app)
-├── data/                      # exported game data (JSON, committed, git-diffable)
-│   └── poe1/                  # manifest.json + gems, skills/, mods/, bases, uniques, tree/<ver>/, stat_descriptions/, ...
+├── Cargo.toml              # [workspace]
+├── upstream.toml           # the pinned PoB release (used only by tools/, never by the app)
+├── data/poe1/              # exported game data (JSON, committed): manifest.json, gems, skills/, mods/, tree/<ver>/, ...
+├── assets/                 # fonts and passive tree sprite sheets for the GUI
 ├── crates/
-│   ├── pob-lua-pattern/       # exact port of Lua 5.1 pattern matching (find/match/gsub/gmatch)
-│   ├── pob-types/             # ModFlag, KeywordFlag, SkillType bitflags; ids; StatKey interning
-│   ├── pob-data/              # GameData model + loader (JSON → typed structs, MessagePack cache)
-│   ├── pob-mods/              # Mod, ModValue, Tag, ModList, ModDb, query engine (EvalMod)
-│   ├── pob-modparser/         # mod text → Vec<Mod>  (huge; isolated for compile times)
-│   ├── pob-tree/              # PassiveTree graph, PassiveSpec, pathing, jewels, URL codec
-│   ├── pob-items/             # Item model, item text parse/serialize, ranges, influences
-│   ├── pob-skills/            # Gem/skill instances, socket groups, support matching
-│   ├── pob-calc/              # Calc engine: setup, perform, active_skill, offence, defence, triggers, mirages, breakdown
-│   ├── pob-build/             # Build aggregate, config options, XML (de)serialize, build codes
-│   ├── pob-import/            # (feature "net") PoE API/OAuth, pobb.in/pastebin; native only
-│   ├── pob-cli/               # `pob` binary: calc/diff/decode/encode/export
-│   └── pob-gui/               # eframe app (native + wasm)
+│   ├── pob-lua-pattern/    # built: exact port of Lua pattern matching (find/match/gmatch/gsub)
+│   ├── pob-types/          # built: ModFlags, KeywordFlags, SkillTypes; ModType; ids; interned keys
+│   ├── pob-data/           # built: raw game data types + loader (JSON, MessagePack cache)
+│   ├── pob-mods/           # built: Mod, ModValue, Tag, ModList, ModDb, ModQuery, EvalMod
+│   ├── pob-modparser/      # built: mod text → mods (lookup tables and functions generated from PoB)
+│   ├── pob-tree/           # partly built: tree layout, allocation, paths, tree URLs. Planned: jewels, masteries
+│   ├── pob-items/          # partly built: item header (rarity/name/base), slots, item sets. Planned: full item parsing
+│   ├── pob-skills/         # partly built: skill sets, socket groups, gems. Planned: support matching
+│   ├── pob-calc/           # planned: the calc engine (empty placeholder today)
+│   ├── pob-build/          # built: build XML load/save (keeps unknown parts), share codes. Planned: config options
+│   ├── pob-import/         # built: pobb.in / poe.ninja build links (desktop only). Planned: PoE account import
+│   ├── pob-cli/            # planned: `pob` command-line tool (prints "not implemented yet")
+│   └── pob-gui/            # built: egui/eframe app, desktop and web
 ├── tools/
-│   ├── pob-export/            # mlua-based converter: upstream Lua data → data/*.json  (+ codegen)
-│   ├── parity/                # runs upstream headless (embedded LuaJIT) + pob-calc, diffs outputs
-│   ├── pob-lua-host/          # shared: boots upstream PoB headless in embedded LuaJIT (used by parity + pob-export)
-│   ├── pob-upstream/          # shared: reads upstream.toml, locates the upstream clone
-│   └── xtask/                 # `cargo xtask fetch-upstream`: clones upstream into upstream/PathOfBuilding/ at the pinned commit
+│   ├── pob-export/         # PoB Lua data → data/poe1/*.json, test fixtures, and generated Rust code
+│   ├── parity/             # oracle: runs PoB headless and caches its computed stats
+│   ├── pob-lua-host/       # shared: boots PoB headless in an embedded LuaJIT (used by parity + pob-export)
+│   ├── pob-upstream/       # shared: reads upstream.toml, finds the local PoB clone
+│   └── xtask/              # `cargo xtask fetch-upstream` and `cargo xtask web`
+├── tests/corpus/           # build files used for parity testing
+├── fuzz/                   # fuzz targets (separate workspace, nightly)
+├── prototypes/             # GUI toolkit trial (separate workspace)
 └── docs/
 ```
 
-**No upstream Lua source is committed to this repo.** `upstream/PathOfBuilding/` is a gitignored,
-full-history local clone of upstream, checked out at the pinned commit by `cargo xtask fetch-upstream`.
-Use it to search upstream code, `git log`/`git blame` while porting, and diff between upstream releases. Every crate under `crates/`
-builds and runs without it. Only `tools/pob-export` (data refresh) and `tools/parity` (oracle) need it.
+**No PoB Lua code is committed to this repo.** `upstream/PathOfBuilding/` is a gitignored,
+full-history clone of PoB, checked out at the pinned commit by `cargo xtask fetch-upstream`. Use
+it to search PoB's code, and for `git log`/`git blame` while porting. Every crate under `crates/`
+builds and runs without it. Only `tools/pob-export` (data refresh) and `tools/parity` (oracle)
+need it. Set `POB_UPSTREAM_DIR` to use a clone somewhere else.
 
+### Dependency graph (today)
 
-### Dependency graph
+Workspace crates each crate uses, as listed in the `Cargo.toml` files today:
 
-```
-pob-lua-pattern ─┐
-pob-types ───────┼─► pob-data ─► pob-mods ─► pob-modparser ─┐
-                 │                                          ├─► pob-tree ─┐
-                 │                                          ├─► pob-items ├─► pob-calc ─► pob-build ─┬─► pob-cli
-                 │                                          └─► pob-skills┘                          ├─► pob-gui
-                 │                                                                                    └─► pob-import (net)
-```
+| Crate | Uses |
+|-------|------|
+| `pob-mods` | `pob-types` |
+| `pob-modparser` | `pob-mods`, `pob-types`, `pob-lua-pattern` |
+| `pob-tree` | `pob-data` |
+| `pob-build` | `pob-data`, `pob-items`, `pob-skills` |
+| `pob-gui` | `pob-build`, `pob-data`, `pob-items`, `pob-skills`, `pob-tree`; `pob-import` on desktop only |
+| `pob-lua-pattern`, `pob-types`, `pob-data`, `pob-items`, `pob-skills`, `pob-import`, `pob-calc`, `pob-cli` | none |
 
-`pob-modparser` is used by `pob-data` consumers (items, tree, uniques). It sits below items, tree, and skills
-because tree nodes and item lines are both parsed into mods.
+`pob-modparser` does not depend on `pob-data`: the game data it needs (gem ids, cluster jewel
+skills, and so on) is generated into its own tables by `pob-export codegen`.
 
-## 3. Core data flow
+*Planned:* `pob-calc` will sit on top of `pob-data`, `pob-mods`, `pob-modparser`, `pob-tree`,
+`pob-items` and `pob-skills`. `pob-cli` and `pob-gui` will call it. Tree nodes and item lines will
+be parsed into mods by `pob-modparser`.
+
+## 3. Core data flow (planned)
+
+This is the plan for M6 onward. Today the GUI reads build files with `pob-build` and shows
+them; nothing computes stats yet.
 
 ```
           ┌─────────────┐     ┌─────────────┐
@@ -92,49 +110,62 @@ because tree nodes and item lines are both parsed into mods.
           ┌──────────────┼───────────────┐
           ▼              ▼               ▼
        pob-cli        pob-gui      parity tool
-      (JSON out)   (sidebar/calcs)  (diff vs upstream)
+      (JSON out)   (sidebar/calcs)  (diff vs PoB)
 ```
 
-### Incremental recalculation
+### Recalculation and speed targets (planned)
 
-Upstream recalculates everything when anything changes, and caches parsed mods for items and nodes.
-We do the same at first. Performance targets (release build, typical endgame build):
+PoB recalculates everything when anything changes, and caches parsed mods for items and nodes.
+We will do the same at first. Targets (release build, typical endgame build):
 
 | Operation | Target |
 |-----------|--------|
 | Full `build_output` | < 10 ms |
 | `misc_calculator` delta (one node or item) | < 5 ms |
-| Node power for whole tree (~1,500 candidates) | < 2 s on 8 cores (rayon) |
+| Node power for the whole tree (~1,500 candidates) | < 2 s on 8 cores (rayon) |
 
-Upstream takes seconds for power reports, so this is our clearest user-visible win. Parallelism comes
-from cloning a *base env* per worker. `Env` must be `Clone + Send`.
+PoB takes seconds for power reports, so this is our clearest visible win. Each worker thread
+clones a *base env*, so `Env` must be `Clone + Send`.
 
 ## 4. Key type decisions (details in [04](04-calc-engine.md))
 
-| Upstream | Rust |
-|----------|------|
-| `mod.type` string | `enum ModType { Base, Inc, More, Flag, Override, List, Max, Min, Chance, Dummy, NumericFlag }` (`NumericFlag` is upstream's lower-case `"Flag"`, see Q9) |
-| `mod.value` | `enum ModValue { Number(f64), Bool(bool), List(ListValue) }`, where `ListValue` is an enum of known payloads |
-| `mod.name` string | `ModName(u32)`, interned. Unknown names are allowed, since parser output defines the universe |
-| `ModFlag.*` / `KeywordFlag.*` | `bitflags!` u64 generated from `Data/Global.lua` |
-| `SkillType.*` | `bitflags!` or `FixedBitSet` generated from exported data |
-| `output["TotalDPS"]` | `Output` = `Vec<f64>` indexed by `StatKey` (interned), plus side maps for bool/table values |
-| `breakdown[...]` | `Breakdown` structs, built only when `CalcMode::Main` asks for them |
-| `env.player.modDB.parent` chain | `ModDb` + borrowed layers: `ModQuery<'a> { layers: [&'a ModDb; N] }` |
-| actor cross references | `ActorId { Player, Minion, Enemy }` + `Env` owns all actors |
+| PoB (Lua) | Rust | Status |
+|-----------|------|--------|
+| `mod.type` string | `enum ModType { Base, Inc, More, Flag, Override, List, Max, Min, Chance, Dummy, NumericFlag }` in `pob-types`. `NumericFlag` is PoB's lower-case `"Flag"` (quirk Q9) | built |
+| `mod.value` | `enum ModValue { Number(f64), Bool(bool), List(Box<ListValue>) }`. `ListValue` is an enum of the payload shapes found in the ModCache | built |
+| `mod.name` string | `ModName`, an interned `u32` id. Unknown names are allowed, since parser output defines the set | built |
+| `ModFlag.*` / `KeywordFlag.*` | `bitflags!` `u64` types, generated from `Data/Global.lua` | built |
+| `SkillType.*` | `SkillType` enum (generated) + `SkillTypes`, a hand-written `[u64; 3]` bit set (135 types don't fit 128 bits) | built |
+| `env.player.modDB.parent` chain | `ModQuery<'a>`: a read-only view over a child-to-parent list of stores (`Vec<&dyn ModRead>`), plus the actor and gem lookups `EvalMod` needs | built |
+| actor | `ActorId { Player, Minion, Enemy }` in `pob-types`; the `Actor` trait in `pob-mods` is how `EvalMod` reads an actor | built |
+| `output["TotalDPS"]` | `Output`: `Vec<f64>` indexed by `StatKey` (interned), plus side maps for bool/table values | planned |
+| `breakdown[...]` | `Breakdown` structs, built only when the Calcs tab asks for them | planned |
+| actor storage | `Env` owns all actors | planned |
 
-## 5. Error handling and logging
+*Interning* stores each string once in a global table and hands out a small `u32` id. `ModName`,
+`StatKey` and `Var` each have their own table (`pob-types`, thread-safe, works on wasm).
+Interned strings are never freed, so only parser and calc names are interned, never raw user text.
 
-- Engine crates return `Result<_, PobError>` (thiserror) only at boundaries (load data, parse build).
-  Calc functions don't fail. Unknown mods are collected as `unsupported` lines, as upstream does.
-- `tracing` for diagnostics. Calc hot paths use no logging unless the `trace-calc` feature is on.
+## 5. Errors
+
+- **Built:** each crate has its own error enum made with `thiserror`: `DataError` (`pob-data`),
+  `BuildError` (`pob-build`), `UrlError` (`pob-tree`), `ImportError` (`pob-import`). They are
+  returned only at boundaries (loading data, reading a build, downloading).
+- **Built:** the ModParser does not fail on unknown text. Like PoB, it returns the text it could
+  not use as leftover (`Parsed::extra`).
+- **Planned:** calc functions don't fail. Unknown mods are collected as "unsupported" lines, as
+  PoB does.
 
 ## 6. Tooling and conventions
 
-- Rust stable (pin in `rust-toolchain.toml`). Edition 2024.
-- `cargo fmt`, `clippy -D warnings`, `cargo nextest`, `cargo deny`.
-- Each ported function carries `/// upstream: CalcOffence.lua `calcs.offence` (L1234–L1890 @ <commit>)`.
-- Fixed-point is **not** used. Upstream uses Lua doubles, so we use `f64` everywhere and replicate the
-  exact rounding helpers.
-- CI: Linux/macOS/Windows build, wasm build check, unit tests, ModCache conformance, parity corpus
-  (nightly for the full corpus, PR for a smoke subset).
+- Rust stable (`rust-toolchain.toml`), edition 2024.
+- Before a commit: `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace`, `cargo deny check`.
+- Ported code names its Lua source (file and function) in a comment, so PoB changes can be traced
+  to Rust.
+- No fixed-point numbers. Lua uses doubles, so we use `f64` everywhere and copy PoB's rounding
+  helpers exactly.
+- CI (`.github/workflows/ci.yml`, written but paused): commit message check, fmt, clippy, tests
+  on Linux/macOS/Windows (including ModCache conformance), a ModParser speed check, a wasm build
+  check, and `cargo deny`. *Planned:* the parity corpus (a small set per PR, the full set
+  nightly).

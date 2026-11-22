@@ -1,12 +1,17 @@
-//! What `EvalMod` and `GetStat` need from the calculation environment: actors (upstream
-//! `modDB.actor` and its `player`/`minion`/`enemy`/`parent` links), their outputs and items, and
-//! gem data lookups. The calc engine implements these; tests use small mocks.
+//! Traits for what `EvalMod` and `GetStat` need from the calculation.
+//!
+//! An *actor* is the player, a minion or the enemy. [`Actor`] gives access to an actor's mods,
+//! its links to other actors, its computed outputs and its items ([`ItemView`]). [`GemLookup`]
+//! answers questions about skill gems. The calc engine implements these traits; tests use
+//! small mocks. Using traits keeps this crate independent of the calc engine.
 
 use pob_types::{StatKey, Var};
 
 use crate::{ActorRef, GemInfo, ModCfg, ModQuery};
 
-/// An item as `ItemCondition` tags see it (upstream `Item`).
+/// An item, as `ItemCondition` tags see it.
+///
+/// `Send + Sync` means items can be shared across threads; the calc runs in parallel.
 pub trait ItemView: std::fmt::Debug + Send + Sync {
     fn name(&self) -> &str;
     /// `"NORMAL"`, `"MAGIC"`, `"RARE"`, `"UNIQUE"`, `"RELIC"`.
@@ -16,21 +21,28 @@ pub trait ItemView: std::fmt::Debug + Send + Sync {
     fn corrupted(&self) -> bool;
     fn shaper(&self) -> bool;
     fn elder(&self) -> bool;
-    /// Upstream `Item:FindModifierSubstring(substring, slotName)` (both lower case).
+    /// True if one of the item's mod lines contains `substring` (both lower case), like PoB's
+    /// `Item:FindModifierSubstring`.
     fn find_modifier_substring(&self, substring: &str, slot: &str) -> bool;
 }
 
-/// An actor (upstream `actor` table) as seen by `EvalMod`/`GetStat`.
+/// An actor (player, minion or enemy) as seen by `EvalMod` and `GetStat`.
+///
+/// Methods that return `&dyn Actor` or `&dyn ItemView` hand back a *trait object*: a reference
+/// to some type that implements the trait, chosen at runtime.
 pub trait Actor {
-    /// The actor's mod store chain (`actor.modDB` and its parents), with this actor attached.
+    /// A query over the actor's mod stores (its `ModDb` and the parents it chains to), with
+    /// this actor attached.
     fn mod_query(&self) -> ModQuery<'_>;
-    /// The raw `actor[name]` link: `player`, `minion`, `enemy` or `parent`.
+    /// The raw link to another actor: `player`, `minion`, `enemy` or `parent`.
+    /// See [`get_actor`] for the lookup with fallbacks.
     fn link(&self, which: ActorRef) -> Option<&dyn Actor>;
-    /// `actor.output[stat]`.
+    /// The actor's computed value for `stat`, if any.
     fn output(&self, stat: StatKey) -> Option<f64>;
 
     /// `GetStat`'s special cases (`ManaReservedPercent`, `LifeReservedPercent`,
-    /// `ManaUnreserved`), which read the actor's active skills. `None` falls back to the output.
+    /// `ManaUnreserved`), which read the actor's active skills. `None` means "use `output`".
+    /// The default method bodies here return "nothing", so mocks only override what they need.
     fn special_stat(&self, _stat: StatKey, _cfg: Option<&ModCfg>) -> Option<f64> {
         None
     }
@@ -38,25 +50,28 @@ pub trait Actor {
     fn all_one_hand_added(&self, _var: Var) -> Option<bool> {
         None
     }
-    /// Whether the actor has an item list (`actor.itemList`).
+    /// Whether the actor has equipped items at all.
     fn has_item_list(&self) -> bool {
         false
     }
-    /// The item in a slot (`actor.itemList[slot]`).
+    /// The item in a slot, e.g. `"Ring 1"`.
     fn item(&self, _slot: &str) -> Option<&dyn ItemView> {
         None
     }
-    /// Every equipped item with its slot (`actor.itemList`, for `allSlots`).
+    /// Every equipped item with its slot (for tags with `allSlots`).
     fn items(&self) -> Vec<(String, &dyn ItemView)> {
         Vec::new()
     }
-    /// The minion's monster tags (`actor.minionData.monsterTags`), for minion actors.
+    /// The minion's monster tags, for minion actors.
     fn monster_tags(&self) -> Option<&[String]> {
         None
     }
 }
 
-/// Upstream `getActor(self, actorType)`: `"player"` falls back to the parent's or enemy's player.
+/// Finds the actor that `which` refers to, starting from `actor`.
+///
+/// Like PoB's `getActor`, a missing `Player` link falls back to the parent's player, then the
+/// enemy's player. Other kinds use the direct link.
 pub fn get_actor(actor: &dyn Actor, which: ActorRef) -> Option<&dyn Actor> {
     match which {
         ActorRef::Player => actor
@@ -67,13 +82,14 @@ pub fn get_actor(actor: &dyn Actor, which: ActorRef) -> Option<&dyn Actor> {
     }
 }
 
-/// Gem data lookups `EvalMod` needs (upstream `calcLib.gemIsType` and
+/// Skill gem lookups that `EvalMod` needs (PoB's `calcLib.gemIsType` and
 /// `calcLib.getGameIdFromGemName`).
 pub trait GemLookup {
-    /// `calcLib.getGameIdFromGemName(name, dropVaal)`.
+    /// The game id for a gem name. With `drop_vaal`, a Vaal gem maps to its non-Vaal id.
     fn game_id_for_name(&self, name: &str, drop_vaal: bool) -> Option<String>;
 
-    /// `calcLib.gemIsType(gem, type, includeTransfigured)`.
+    /// True if `gem` is of type `ty` (see [`gem_is_type`](crate::gem_is_type)). With
+    /// `include_transfigured`, a transfigured gem also matches its base gem's name.
     fn gem_is_type(&self, gem: &GemInfo, ty: &str, include_transfigured: bool) -> bool {
         crate::gem_is_type(gem, ty)
             || (include_transfigured && {

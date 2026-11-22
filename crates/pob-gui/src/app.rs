@@ -1,4 +1,13 @@
-//! The application: top tabs, left sidebar, and the open build's state.
+//! The application window: top bar, left sidebar, tab area, and the open build's state.
+//!
+//! [`App`] owns everything: the game data, the open [`Build`], and one state struct per tab.
+//! egui is an *immediate-mode* GUI: there are no long-lived widget objects. Every frame, eframe
+//! calls `App::ui`, which redraws the whole window from the current state, and each widget call
+//! returns what the user did to it this frame (clicked, changed, ...). So "handling an event"
+//! is just an `if` right after drawing the widget.
+//!
+//! The layout copies Path of Building (PoB): a top bar, a 312 px sidebar on the left with the
+//! tab buttons and main skill, and the selected tab's contents in the rest of the window.
 
 use std::sync::Arc;
 use web_time::{Duration, Instant};
@@ -14,7 +23,7 @@ use pob_tree::{PassiveSpec, TreeGraph};
 use crate::debug::DebugHooks;
 use crate::tabs;
 
-/// Top-level tabs, in upstream's order.
+/// The main tabs, in PoB's order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Tree,
@@ -27,6 +36,7 @@ pub enum Tab {
 }
 
 impl Tab {
+    /// Every tab, for looking one up by name.
     pub const ALL: [Tab; 7] = [
         Tab::Tree,
         Tab::Skills,
@@ -37,6 +47,8 @@ impl Tab {
         Tab::Notes,
     ];
 
+    /// The tab's display name. `&'static str` means the string lives for the whole program
+    /// (it's a literal baked into the binary).
     pub fn label(self) -> &'static str {
         match self {
             Tab::Tree => "Tree",
@@ -49,11 +61,12 @@ impl Tab {
         }
     }
 
+    /// Finds a tab by its label, ignoring case (used by the `POB_GUI_TAB` debug hook).
     fn from_name(name: &str) -> Option<Tab> {
         Tab::ALL.into_iter().find(|t| t.label().eq_ignore_ascii_case(name))
     }
 
-    /// Upstream's `viewMode` name for this tab.
+    /// The name PoB saves in a build file's `viewMode` attribute for this tab.
     fn view_mode(self) -> &'static str {
         match self {
             Tab::Tree => "TREE",
@@ -66,13 +79,13 @@ impl Tab {
         }
     }
 
-    /// The tab for an upstream `viewMode`; modes we don't have yet (party, compare) open the tree.
+    /// The tab for a saved `viewMode`; modes we don't have yet (party, compare) open the tree.
     fn from_view_mode(mode: &str) -> Tab {
         Tab::ALL.into_iter().find(|t| t.view_mode().eq_ignore_ascii_case(mode)).unwrap_or(Tab::Tree)
     }
 }
 
-/// The open build (grows as tabs gain features).
+/// The open build: what the user is editing (grows as tabs gain features).
 pub struct Build {
     /// Passive tree version, e.g. `3_30`.
     pub tree_version: String,
@@ -81,12 +94,13 @@ pub struct Build {
     pub level: u32,
     pub notes: String,
     pub skills: SkillSet,
-    /// Index of the main socket group (upstream `mainSocketGroup`, 0-based here).
+    /// Index of the main socket group. PoB's `mainSocketGroup` counts from 1; we count from 0.
     pub main_socket_group: usize,
     pub items: tabs::items::BuildItems,
 }
 
 impl Build {
+    /// An empty build on the newest tree version (the last key of the sorted map).
     pub fn new(data: &GameData, graphs: &BTreeMap<String, TreeGraph>) -> Self {
         let tree_version = data.trees.keys().next_back().cloned().unwrap_or_default();
         let spec = graphs.get(&tree_version).map(|g| PassiveSpec::new(g, 0)).unwrap_or_default();
@@ -102,14 +116,18 @@ impl Build {
     }
 }
 
-/// Passive points available at a level (upstream: level - 1, plus 22 from quests at level 1+;
-/// shown as a guide until bandits and other sources are modelled).
+/// Passive points available at a level: one per level after 1, plus 22 from quests, as PoB
+/// counts them.
+///
+/// It's only a guide until bandits and other point sources are modelled.
 fn available_points(level: u32) -> u32 {
     level.saturating_sub(1) + 22
 }
 
+/// The whole application state. eframe keeps one `App` alive and calls `ui` on it every frame.
 pub struct App {
     pub data: Arc<GameData>,
+    /// Each tree version's node graph, built once at startup, keyed like `data.trees`.
     pub graphs: BTreeMap<String, TreeGraph>,
     pub build: Build,
     tab: Tab,
@@ -119,26 +137,32 @@ pub struct App {
     import_export: tabs::import_export::ImportExportTab,
     /// The build's XML document (keeps everything we don't edit).
     file: BuildFile,
-    /// A build link being downloaded in the background: (site label, result channel).
+    /// A build link being downloaded on a background thread: (site label, result channel).
+    /// The thread sends its result through the channel; `poll_download` checks it each frame.
     #[cfg(not(target_arch = "wasm32"))]
     download: Option<(&'static str, std::sync::mpsc::Receiver<Result<String, String>>)>,
-    /// Upstream `buildName`: the file name, or "Unnamed build".
+    /// The name shown in the top bar: the file name, or "Unnamed build".
     build_name: String,
     /// Where Save writes (the opened or last saved file).
     save_path: Option<String>,
-    /// Level box text and upstream's Auto/Manual level mode.
+    /// Level box text, and PoB's Auto/Manual level mode (Auto sets the level from points).
     level_text: String,
     level_auto: bool,
-    /// The pending import goes to a new build (upstream "Import to a new build").
+    /// Whether the pending import makes a new build (PoB's "Import to a new build").
     import_new: bool,
     /// Configuration tab search text.
     config_search: String,
+    /// When the program started, and the time it took to draw the first frame.
     started: Instant,
     startup: Option<Duration>,
     debug: DebugHooks,
 }
 
 impl App {
+    /// Sets up the theme and builds the initial state, then applies startup options.
+    ///
+    /// `open_path` is a build file from the command line. `CreationContext<'_>` borrows
+    /// eframe's setup data; `'_` lets the compiler pick the lifetime, since we only use it here.
     pub fn new(
         cc: &eframe::CreationContext<'_>,
         data: Arc<GameData>,
@@ -203,6 +227,9 @@ impl App {
     }
 
     /// Replaces the open build with a loaded one.
+    ///
+    /// If the build's tree version isn't available, it keeps the current version, drops
+    /// unknown nodes and shows a warning.
     fn load_build(&mut self, file: BuildFile, data: BuildData) {
         let version = if self.data.trees.contains_key(&data.tree.tree_version) {
             data.tree.tree_version.clone()
@@ -237,11 +264,13 @@ impl App {
             items: tabs::items::BuildItems { items: data.items, set: data.item_set },
         };
         self.file = file;
-        // A new build starts with a fresh, centred tree view (upstream loads it per build).
+        // A new build starts with a fresh, centred tree view, as in PoB.
         self.tree_view.reset_view();
     }
 
-    /// The open build as file data.
+    /// Collects the open build into the form the build file code saves.
+    ///
+    /// The file counts `main_socket_group` from 1, so it's converted here.
     fn build_data(&self) -> BuildData {
         let tree = self.data.trees.get(&self.build.tree_version);
         let class = tree.and_then(|t| t.classes.get(self.build.spec.class_id as usize));
@@ -284,6 +313,7 @@ impl App {
             .map_or_else(|| path.to_string(), |s| s.to_string_lossy().into_owned());
     }
 
+    /// Opens a build file and reports the result on the Import/Export tab.
     fn open_file(&mut self, path: &str) {
         let result = std::fs::read_to_string(path)
             .map_err(|e| e.to_string())
@@ -291,7 +321,7 @@ impl App {
         match result {
             Ok((file, data)) => {
                 self.import_export.message = Some((format!("Opened {path}"), false));
-                // Like upstream: an opened build returns to the tab it was saved on.
+                // Like PoB: an opened build returns to the tab it was saved on.
                 let tab = Tab::from_view_mode(&data.view_mode);
                 self.load_build(file, data);
                 self.tab = tab;
@@ -303,6 +333,9 @@ impl App {
         }
     }
 
+    /// Carries out a button press from the Import/Export tab.
+    ///
+    /// The tab only returns an `Action`; the work happens here because it needs the whole app.
     fn handle_import_export(&mut self, action: tabs::import_export::Action, ctx: &egui::Context) {
         use tabs::import_export::Action;
         match action {
@@ -344,6 +377,7 @@ impl App {
         if let Some(link) = pob_import::parse_link(text) {
             let (tx, rx) = std::sync::mpsc::channel();
             let site = link.site.label();
+            // `move` gives the thread ownership of `link` and the sending end `tx`.
             std::thread::spawn(move || {
                 let _ = tx.send(pob_import::download_code(&link).map_err(|e| e.to_string()));
             });
@@ -370,6 +404,7 @@ impl App {
         self.import_code(text, "Build imported");
     }
 
+    /// Decodes a build code and loads it; `success` is the message shown when it works.
     fn import_code(&mut self, code: &str, success: &str) {
         match BuildFile::from_code(code, &self.data) {
             Ok((file, data)) => {
@@ -381,7 +416,7 @@ impl App {
                     self.build_name = "Unnamed build".into();
                     self.save_path = None;
                 }
-                // Like upstream (ImportTab.lua): after an import, show the tree.
+                // Like PoB: after an import, show the tree.
                 self.tab = Tab::Tree;
             }
             Err(e) => self.import_export.message = Some((e.to_string(), true)),
@@ -389,11 +424,16 @@ impl App {
     }
 
     /// Finishes a background link download, if one completed.
+    ///
+    /// While it's still running, this asks egui to redraw in 100 ms so we check again even if
+    /// the user doesn't move the mouse.
     #[cfg(not(target_arch = "wasm32"))]
     fn poll_download(&mut self, ctx: &egui::Context) {
         let Some((site, rx)) = &self.download else { return };
         match rx.try_recv() {
             Ok(result) => {
+                // Copy the `&'static str` out of `self.download` so the borrow of
+                // `self.download` ends and we can clear it on the next line.
                 let site = *site;
                 self.download = None;
                 match result {
@@ -417,6 +457,7 @@ impl App {
 
     /// Saves to the build's file, or asks for a path on the Import/Export tab.
     fn save(&mut self, ctx: &egui::Context) {
+        // Clone the path so we don't hold a borrow of `self` while calling a `&mut self` method.
         match self.save_path.clone() {
             Some(path) => {
                 self.handle_import_export(tabs::import_export::Action::SaveFile(path), ctx)
@@ -425,20 +466,24 @@ impl App {
         }
     }
 
+    /// Sends the user to the Import/Export tab to type a file path (there's no file dialog yet).
     fn save_as(&mut self) {
         self.tab = Tab::ImportExport;
         self.import_export.message =
             Some(("Enter a file path and press Save to save the build.".into(), false));
     }
 
-    /// The top bar (upstream `Build.lua` "Controls: top bar"). Returns the y where the
-    /// sidebar's controls start (upstream moves the build name below the bar on narrow windows).
+    /// Draws the top bar: Save buttons, build name, points, level and class drop-downs.
+    ///
+    /// Returns the y where the sidebar's controls start. On narrow windows PoB moves the build
+    /// name below the bar, which pushes the sidebar down, and we do the same.
     fn top_bar(&mut self, ui: &mut egui::Ui, screen: Rect) -> f32 {
         use crate::ui::widgets as w;
         let o = screen.min;
         let at = |x: f32, y: f32, width: f32, height: f32| {
             Rect::from_min_size(o + egui::vec2(x, y), egui::vec2(width, height))
         };
+        // A cloned `Context` (a cheap shared handle) so we can pass it on while `ui` is borrowed.
         let ctx = ui.ctx().clone();
 
         // Left side.
@@ -451,7 +496,8 @@ impl App {
             self.save_as();
         }
 
-        // Right side, anchored at the centre line.
+        // Right side, anchored at the centre line. Positions are measured leftwards and
+        // rightwards from it, as in PoB.
         let anchor = screen.width() / 2.0 + 6.0;
         let narrow = anchor < 800.0;
         let (tree, graph) = (
@@ -461,6 +507,7 @@ impl App {
         let (used, asc_used) = graph.map_or((0, 0), |g| self.build.spec.count_alloc(g));
         let used_max = available_points(self.build.level);
         let asc_max = tree.map_or(8, |t| t.points.ascendancy_points);
+        // Points box: "used / max" for passives and for ascendancy, red when over the limit.
         let mono = egui::FontId::monospace(crate::ui::style::TEXT_SIZE);
         let points_text = format!("{used:3} / {used_max:3}   {asc_used} / {asc_max}");
         let pd_width = w::text_width(ui, &points_text, mono.clone()) + 8.0;
@@ -478,6 +525,7 @@ impl App {
             galley,
             Color32::WHITE,
         );
+        // The lowest level that has enough points for what's allocated.
         let required = (used + 1).saturating_sub(22).clamp(1, 100);
         ui.interact(pd, ui.scope_id().with("points"), egui::Sense::hover()).on_hover_text(format!(
             "Required Level: {required}\nPassive points: {used} used of {used_max}\nAscendancy points: {asc_used} used of {asc_max}"
@@ -503,11 +551,13 @@ impl App {
                 self.level_auto = false;
             }
         }
+        // While the user isn't typing, keep the box in sync with the real level.
         if !resp.has_focus() {
             self.level_text = self.build.level.to_string();
         }
 
-        // Class, ascendancy, bloodline and loadout drop-downs.
+        // Class, ascendancy, bloodline and loadout drop-downs. Each `if let ... && ...` runs
+        // only when a drop-down returned a new choice that differs from the current one.
         let mut x = level_rect.right() + 10.0;
         if let (Some(tree), Some(graph)) = (tree, graph) {
             let spec = &mut self.build.spec;
@@ -562,7 +612,7 @@ impl App {
         }
         w::dropdown(ui, at(x, 4.0, 190.0, 20.0), "loadouts", &["No Loadouts"], Some(0), false);
 
-        // Build name: in the top bar, or below it on narrow windows (upstream `buildNameConditional`).
+        // Build name: in the top bar, or below it on narrow windows, like PoB.
         let font = egui::FontId::proportional(crate::ui::style::TEXT_SIZE);
         let label = "Current build:  ";
         let label_w = w::text_width(ui, label, font.clone());
@@ -593,7 +643,9 @@ impl App {
         if narrow { 60.0 } else { 36.0 }
     }
 
-    /// The sidebar (upstream `Build.lua` "Controls: Side bar").
+    /// Draws the sidebar: tab buttons, main skill drop-downs and the stats box.
+    ///
+    /// `top` is the y returned by `top_bar`.
     fn sidebar(&mut self, ui: &mut egui::Ui, screen: Rect, top: f32) {
         use crate::ui::widgets as w;
         let o = screen.min + egui::vec2(4.0, top);
@@ -643,13 +695,16 @@ impl App {
         ) {
             self.build.main_socket_group = options[i].0;
         }
-        // The group's active skills (upstream `mainSkill`).
+        // The chosen group's active (non-support) skills, for PoB's main skill drop-down.
         let group_index = options
             .iter()
             .find(|(i, _)| *i == self.build.main_socket_group)
             .or(options.first())
             .map(|(i, _)| *i);
         let skill_rect = at(0.0, 118.0, 300.0, 18.0);
+        // Borrow `self.data` on its own: the closure below can then read it while
+        // `self.build.skills` is borrowed mutably. Rust allows borrows of different fields,
+        // but a closure that named `self` would borrow all of `self`.
         let data = &self.data;
         match group_index.and_then(|i| self.build.skills.groups.get_mut(i)) {
             Some(group) => {
@@ -684,7 +739,7 @@ impl App {
             }
         }
 
-        // Stat box (upstream `statBox`): needs the calculation engine (milestone M6).
+        // Stats box: needs the calculation engine, so it shows a note for now.
         let stats = at(0.0, 142.0, 300.0, 0.0);
         let mut y = stats.top();
         for line in
@@ -696,6 +751,7 @@ impl App {
     }
 }
 
+/// eframe calls `ui` every frame (on input, or when a repaint was requested).
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         use crate::ui::style;
@@ -709,8 +765,9 @@ impl eframe::App for App {
         #[cfg(not(target_arch = "wasm32"))]
         self.poll_download(ui.ctx());
 
-        // Layout from upstream `buildMode:OnFrame`: tab contents right of a 312 px sidebar and
-        // below a 32 px top bar; bars are drawn over the contents.
+        // Layout copied from PoB: tab contents right of a 312 px sidebar and below a 32 px top
+        // bar (28 px plus a 4 px line). The tab is drawn first and clipped to its area; the
+        // bars are drawn after, on top of it.
         let screen = ui.max_rect();
         let side = style::SIDE_BAR_WIDTH;
         let bar = style::TOP_BAR_HEIGHT + style::RULE_WIDTH;
@@ -769,8 +826,9 @@ impl eframe::App for App {
 }
 
 impl App {
-    /// Moves the tree to another version, dropping nodes that don't exist there
-    /// (upstream `PassiveSpec` conversion).
+    /// Moves the tree to another version, dropping nodes that don't exist there.
+    ///
+    /// PoB converts trees the same way.
     fn convert_tree(&mut self, version: &str) {
         let Some(graph) = self.graphs.get(version) else { return };
         let spec = &mut self.build.spec;
@@ -785,6 +843,10 @@ impl App {
         self.tree_view.set_message(msg);
     }
 
+    /// Draws the selected tab's contents.
+    ///
+    /// Each arm passes separate fields (`&self.data`, `&mut self.build.skills`, ...) rather
+    /// than `self`, so one tab can borrow its own state mutably next to the shared data.
     fn tab_contents(&mut self, ui: &mut egui::Ui) {
         match self.tab {
             Tab::Tree => {

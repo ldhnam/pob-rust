@@ -1,4 +1,7 @@
-//! The oracle: upstream PoB computing outputs for builds.
+//! The oracle: the original Lua Path of Building (PoB) computing outputs for builds.
+//!
+//! [`Oracle`] wraps a booted Lua VM. Load a build with [`Oracle::new_build`] or
+//! [`Oracle::load_xml`], then read its computed stats as JSON with [`Oracle::outputs`].
 
 use std::path::Path;
 
@@ -9,12 +12,13 @@ use serde_json::{Map, Value as Json};
 
 pub use pob_lua_host::absolute;
 
-/// Upstream PoB, booted and ready to load builds.
+/// The Lua PoB, booted and ready to load builds.
 pub struct Oracle {
     vm: UpstreamVm,
 }
 
 impl Oracle {
+    /// Boots PoB from its checkout root. This takes about two seconds.
     pub fn boot(upstream_root: &Path, verbose: bool) -> Result<Self> {
         Ok(Self { vm: UpstreamVm::boot(upstream_root, verbose)? })
     }
@@ -32,6 +36,9 @@ impl Oracle {
     }
 
     /// Snapshot of the currently loaded build's computed outputs.
+    ///
+    /// Returns `{"player": ..., "minion": ...}`, copied from PoB's `build.calcsTab.mainEnv`.
+    /// `minion` is `null` when the build has no minion.
     pub fn outputs(&self) -> Result<Json> {
         let build: Table = self.vm.lua().globals().get("build")?;
         let calcs_tab: Table = build.get("calcsTab").context("build.calcsTab missing")?;
@@ -51,7 +58,10 @@ impl Oracle {
         Ok(Json::Object(out))
     }
 
-    /// Upstream reports load/calc errors through `main.promptMsg` instead of raising.
+    /// Turns a PoB error message into a Rust error.
+    ///
+    /// PoB reports load and calculation errors by setting `main.promptMsg` (a message box)
+    /// instead of raising a Lua error, so we check that field after each load.
     fn check_build_loaded(&self) -> Result<()> {
         let main_obj: Table = self.vm.lua().globals().get("__mainObject__")?;
         let main: Table = main_obj.get("main")?;

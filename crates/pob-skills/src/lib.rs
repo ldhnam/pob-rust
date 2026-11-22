@@ -1,7 +1,14 @@
-//! Gems and socket groups: the skill setup of a build (upstream `SkillsTab`; fields mirror the
-//! `<Skill>` / `<Gem>` elements of PoB build XML).
+//! Gems and socket groups: the skill setup of a build. Early stage, mostly not built yet.
+//!
+//! A *socket group* is a set of linked gems in one item, such as an active skill gem plus the
+//! support gems that modify it. [`SkillSet`] holds [`SocketGroup`]s, and each group holds
+//! [`GemInstance`]s. The fields mirror the `<SkillSet>`, `<Skill>` and `<Gem>` elements of
+//! Path of Building's build XML, and its skills tab.
+//!
+//! Still to come: checking which supports can apply to which skills.
 
-/// Item slots a socket group can be in (upstream slot names; empty = not in an item).
+/// Item slots a socket group can be in, by PoB's slot names. The empty string means the group
+/// isn't in an item.
 pub const SLOTS: &[&str] = &[
     "",
     "Weapon 1",
@@ -26,7 +33,7 @@ pub struct GemInstance {
     /// Granted effect id, e.g. `Fireball`.
     pub skill_id: String,
     /// Display name as written in the build (`nameSpec`). Empty for skills granted by items or
-    /// the passive tree (upstream saves them with `nameSpec=""`).
+    /// the passive tree (PoB saves them with `nameSpec=""`).
     pub name_spec: String,
     /// The granted skill's name from game data, used for display when `name_spec` is empty.
     /// Not saved.
@@ -39,7 +46,7 @@ pub struct GemInstance {
     /// Whether the gem's first/second granted effect is enabled (Vaal gems have two).
     pub enable_global1: bool,
     pub enable_global2: bool,
-    /// Number of copies (e.g. for minion counts); upstream defaults to 1.
+    /// Number of copies (e.g. for minion counts); PoB defaults to 1.
     pub count: u32,
 }
 
@@ -52,6 +59,8 @@ impl GemInstance {
             .unwrap_or("")
     }
 
+    /// A gem with default settings (enabled, no quality, count 1). `name` sets both
+    /// `name_spec` and `skill_name`.
     pub fn new(gem_id: &str, skill_id: &str, name: &str, level: u32) -> Self {
         Self {
             gem_id: gem_id.to_string(),
@@ -69,7 +78,7 @@ impl GemInstance {
     }
 }
 
-/// A socket group (upstream `<Skill>`).
+/// A socket group (PoB's `<Skill>` element).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SocketGroup {
     pub label: String,
@@ -78,10 +87,12 @@ pub struct SocketGroup {
     pub enabled: bool,
     pub include_in_full_dps: bool,
     pub gems: Vec<GemInstance>,
-    /// 1-based index of the main active skill within the group (upstream `mainActiveSkill`).
+    /// 1-based index of the main active skill within the group (PoB's `mainActiveSkill`).
     pub main_active_skill: usize,
 }
 
+/// Written by hand instead of derived, because a new group starts enabled with main active
+/// skill 1, not `false` and 0.
 impl Default for SocketGroup {
     fn default() -> Self {
         Self {
@@ -96,7 +107,7 @@ impl Default for SocketGroup {
 }
 
 impl SocketGroup {
-    /// Display name: the label, else the gem names joined with " + ", else "<No gems>".
+    /// Display name: the label, else the gem names joined with `" + "`, else `"<No gems>"`.
     pub fn display_name(&self) -> String {
         if !self.label.trim().is_empty() {
             return self.label.clone();
@@ -108,7 +119,7 @@ impl SocketGroup {
     }
 }
 
-/// A set of socket groups (upstream `<SkillSet>`).
+/// A set of socket groups (PoB's `<SkillSet>` element).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SkillSet {
     pub id: u32,

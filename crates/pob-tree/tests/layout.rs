@@ -1,5 +1,7 @@
-//! Node positions must match upstream's PassiveTree (fixture exported by
-//! `cargo run -p pob-export -- export --only tree_positions`).
+//! Checks that our tree layout matches Path of Building's.
+//!
+//! The fixtures `tests/fixtures/node_positions_<version>.json` hold PoB's node positions.
+//! Regenerate them with `cargo run -p pob-export -- export --only tree_positions`.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -63,8 +65,8 @@ fn connectors_follow_orbits() {
     assert!(layout.groups.values().any(|g| g.is_ascendancy_start && g.ascendancy.is_some()));
 }
 
-/// The nodes we draw are exactly the nodes upstream's PassiveSpec uses (and our allocation graph
-/// has): proxy nodes and cluster jewel sub-sockets are hidden.
+/// The nodes we draw are exactly the nodes PoB's passive spec uses, which is also what our
+/// allocation graph has. Proxy nodes and cluster jewel sub-sockets are hidden.
 #[test]
 fn drawn_nodes_match_spec_nodes() {
     for ver in pob_data::raw::TREE_VERSIONS {

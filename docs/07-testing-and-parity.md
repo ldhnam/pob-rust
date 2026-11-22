@@ -1,79 +1,145 @@
 # 07 — Testing and Parity
 
-**Definition of correct: same numbers as upstream PoB at the pinned commit.** Everything here exists
-to measure that cheaply and continuously.
+Path of Building (PoB) is the community build planner for Path of Exile, written in Lua.
+**Our definition of correct: the same results as PoB at the pinned commit** (set in
+`upstream.toml`). Everything here exists to measure that cheaply and often.
+
+Terms used below:
+- **Oracle:** the original Lua PoB, run inside our tools, used as the source of right answers.
+- **Fixture:** a file of recorded oracle answers, committed under `crates/*/tests/fixtures/`, that
+  tests compare against. Tests then don't need Lua or the PoB checkout.
+- **Conformance:** the share of inputs where our code gives exactly PoB's answer. Used for the mod
+  parser, measured against PoB's own cache of parsed mods (`Data/ModCache.lua`).
+- **Parity:** the same idea for whole builds: our calculated stats versus PoB's.
 
 ## 1. Test layers
 
-| Layer | What | Where | When |
-|-------|------|-------|------|
-| Unit | Lua pattern engine, mod store queries, URL/codes, item parsing, tree pathing | each crate `tests/` | every PR |
-| Ported upstream specs | Translate `spec/System/Test*_spec.lua` (busted) cases to Rust tests | `crates/*/tests/upstream_*` | every PR |
-| **ModCache conformance** | Every entry of upstream `Data/ModCache.lua` | `pob-modparser/tests/modcache.rs` | every PR |
-| **Build parity** | Corpus of builds, all `mainOutput` stats diffed vs upstream headless | `tools/parity` | smoke subset per PR, full corpus nightly |
-| Round-trip | XML load→save→load. Item text parse→serialize. Tree URL decode→encode | crate tests + corpus | every PR |
-| Cross round-trip | Our saved XML loads in upstream headless with identical outputs | `tools/parity --cross` | nightly |
-| Performance | `criterion` benches: full calc, misc calc, node power | `benches/` | tracked in CI, alert on >10% regressions |
-| Fuzz | `cargo-fuzz` on build code decode, XML parse, item text parse, Lua patterns | `fuzz/` | periodic |
+| Layer | What | Where | Status |
+|-------|------|-------|--------|
+| Unit | Lua patterns, mod store, codes, tree links, item headers, tree paths | each crate | **Built** |
+| Oracle fixtures | Recorded PoB answers for mod store queries, `EvalMod`, jewel functions, tree positions, tree paths and links | `crates/*/tests/fixtures/` | **Built** |
+| Differential | Every Lua pattern call also run in real LuaJIT; results must match | `crates/pob-lua-pattern/tests/differential.rs` | **Built** |
+| **ModCache conformance** | Every one of the 23,277 lines in PoB's ModCache | `crates/pob-modparser/tests/conformance.rs` | **Built**, 100% |
+| Data checks | Exported JSON, generated code and tree art are current; counts and hashes match | `pob-export ... --check`, `crates/pob-data/tests/` | **Built** |
+| Round trip | Build XML load → save → load, share codes, tree links | `crates/pob-build/tests/`, `crates/pob-tree/tests/` | **Built**. Item text: planned (M4) |
+| Performance | ModParser speed gate | `crates/pob-modparser/examples/throughput.rs` | **Built**. `criterion` benches for calcs: planned |
+| Fuzz | `cargo-fuzz` targets | `fuzz/` | **Built** for Lua patterns. Build code, XML, item text, tree links: planned |
+| **Build parity** | Corpus builds, all main stats compared with the oracle | `tools/parity` | Planned (needs the calc engine, M6) |
+| Cross round trip | Our saved XML loads in PoB with identical results | `tools/parity` | Planned |
+| Ported PoB specs | PoB's `spec/System/Test*_spec.lua` cases as Rust tests | crate tests | Planned |
 
-## 2. The oracle: upstream PoB headless
+### Fixtures
 
-`cargo run -p parity -- oracle` (a Rust binary):
+`tools/pob-export` boots PoB and writes the fixtures. Regenerate one with
+`cargo run -p pob-export -- export --only <name>`:
 
-1. Requires the local upstream clone `upstream/PathOfBuilding/` to be at the pinned commit (`cargo xtask fetch-upstream`).
-2. Starts an embedded **LuaJIT** VM (`mlua` with `luajit` + `vendored` features), so no system Lua is needed.
-3. Provides the native modules upstream's headless mode expects (`lua-utf8`, zlib/`lzip`, `lcurl` stub)
-   as Rust functions registered into the VM.
-4. Runs `HeadlessWrapper.lua` from the upstream checkout. For each build: `loadBuildFromXML` → read outputs → serialize to JSON.
-   The small driver snippet is a string constant inside the Rust tool, not a `.lua` file in the repo.
-- Dump per build (canonical, sorted JSON):
-  - `build.calcsTab.mainOutput` (player), `.Minion` sub-output, plus enemy output if exposed.
-  - `calcFullDPS` result.
-  - For each socket group: main-skill output (iterate `mainSocketGroup`) for broader coverage.
-  - Parsed mod lists for each item and allocated node (for faster root-causing).
-- Oracle outputs are **cached by (upstream commit, build hash)** under `target/parity-cache/`.
-  Regenerated only when the pin in `upstream.toml` changes.
+| Name | File | Used by |
+|------|------|---------|
+| `modcache` | `crates/pob-modparser/tests/fixtures/modcache.json` | ModCache conformance |
+| `jewelfuncs` | `crates/pob-modparser/tests/fixtures/jewelfuncs.json` | jewel function tests (162 lines, all match) |
+| `modstore` | `crates/pob-mods/tests/fixtures/modstore.json` | flag matching, `ModList`/`ModDb` operations, queries, `EvalMod` |
+| `tree_positions` | `crates/pob-tree/tests/fixtures/node_positions_<version>.json` | tree layout |
+| `tree_spec` | `crates/pob-tree/tests/fixtures/spec_3_30.json` | paths, point counts, tree links |
+
+`crates/pob-build/tests/fixtures/upstream_saved/` holds build files saved by PoB itself.
+
+`cargo run -p pob-export -- export --check` (also `codegen --check`, `assets --check`) fails if a
+committed file is out of date.
+
+### Conformance and speed
+
+- `modcache_conforms_fully` parses every ModCache line and fails on any mismatch, unported entry,
+  runtime error or ambiguous match. `parsing_is_order_independent` checks that shared state between
+  calls doesn't change results.
+- For a readable report: `cargo run --release -p pob-modparser --example conformance`.
+- Speed gate: `cargo run --release -p pob-modparser --example throughput -- 3 --min 50000`.
+  It fails below 50,000 lines/s. Measured: about 133,000 lines/s warm.
+
+## 2. The oracle: PoB without a window
+
+**Built.** `cargo run -p parity -- oracle` (a Rust program):
+
+1. Needs the local PoB clone at `upstream/PathOfBuilding/`, checked out at the pinned commit
+   (`cargo xtask fetch-upstream`). It refuses to run otherwise.
+2. Starts an embedded **LuaJIT** VM (`mlua` with the `luajit` and `vendored` features), so no
+   system Lua is needed. The VM setup lives in `tools/pob-lua-host`, shared with `pob-export`.
+3. Provides what PoB's headless mode expects from its host: Rust versions of `Inflate`/`Deflate`,
+   `GetTime` and `NewFileSearch` (PoB's own versions are empty stubs), a minimal `lua-utf8`
+   module, and a stubbed `lcurl` (no network).
+4. Boots PoB with our own copy of `HeadlessWrapper.lua`'s steps, kept as strings in
+   `tools/pob-lua-host/src/driver.rs` (no `.lua` files in the repo). For each build it calls
+   `loadBuildFromXML` and reads the results.
+
+Output per build: sorted JSON with the `player` and `minion` output tables (these include
+`FullDPS`). Results are cached in `target/parity-cache/<commit>/<build-hash>.json`. The hash
+covers the build XML and the oracle version, so results are recomputed only when the pin, the
+oracle or the build changes.
+
+Usage: `oracle --new-build` (default new character), `oracle tests/corpus` (all builds),
+`--print`, `--no-cache`, `--verbose`.
+
+**Planned:** per-socket-group main skill outputs, parsed mod lists per item and node (to find
+causes faster), and the order in which PoB writes output stats (for `--explain`, §4).
 
 ## 3. Build corpus
 
-| Source | Count goal | Notes |
-|--------|-----------|-------|
-| Upstream `spec/TestBuilds` | all | Old (3.13) but has reference outputs |
-| Hand-made minimal builds | ~50 | One mechanic each (e.g. "only Cyclone + Brutality", "CoC + Ice Spear", "Bleed Gladiator", "Ward + EHP"). Written as part of each calc slice |
-| Public shared builds (pobb.in / poe.ninja exports) | 500–2,000 | Diverse classes/ascendancies/skills. Store as XML in `tests/corpus/` (or LFS). Respect the site's ToS and rate limits. Strip account/character names |
-| Generated fuzz builds | ongoing | Random valid tree + random gems/items from data, to catch crashes and gross diffs |
+| Source | Status | Notes |
+|--------|--------|-------|
+| PoB's `spec/TestBuilds` | **Used as input** | Their stored reference outputs are stale (PoB stopped running that test in 2022), so the oracle recomputes them |
+| Hand-made minimal builds | **6 built** in `tests/corpus/hand/` (goal ~50) | One mechanic each. Format and tags in `tests/corpus/README.md` |
+| Public shared builds (pobb.in, poe.ninja) | Planned (goal 500–2,000) | Anonymized. Respect site rules and rate limits |
+| Generated builds | Planned | Random valid tree, gems and items, to catch crashes |
 
-Tag each build with mechanics (`minion`, `trigger`, `dot`, `totem`, `mirage`, `ward`, …), automatically
-from the oracle's skill flags, so we can report parity per mechanic.
+Planned: tag builds by mechanic automatically from the oracle's skill flags, to report parity per
+mechanic. Today tags are written by hand in the corpus README.
 
-## 4. Diff report
+## 4. Diff report — planned
 
-`cargo run -p parity -- run [--filter tag=minion] [--build <file>]` gives:
+`cargo run -p parity -- run [--filter tag=minion] [--build <file>]` will print something like:
 
 ```
-corpus: 1,214 builds   upstream: 2f9c1a3   ours: 8e0d77b
+corpus: 1,214 builds   PoB: 2f9c1a3   ours: 8e0d77b
 exact-match builds: 1,032 (85.0%)   within-tolerance: 1,140 (93.9%)   crashed: 3
 top failing stats (by #builds):  TotalDot 41 | IgniteDPS 37 | EffectiveMovementSpeedMod 22 ...
 per-mechanic parity: hit 98.7% | dot 88.1% | minion 79.4% | trigger 71.0% ...
 ```
 
-- For a failing build, `--explain <build> <stat>` prints both values, the **first stat in calc
-  order that diverges** (needs the dependency order from upstream's `output` write sequence, which the oracle records),
+- `--explain <build> <stat>` will print both values, the **first stat in calc order that differs**,
   and the mod lists that differ.
-- Output: terminal + `parity-report.json` + HTML artifact in CI, plus a trend graph over time.
+- Output: terminal, `parity-report.json`, and an HTML report from CI.
+
+None of `run`, `--explain` or `--cross` exists yet. Only `oracle` does.
 
 ## 5. Gates
 
-| Gate | Threshold | Applies from |
-|------|-----------|--------------|
-| ModCache conformance | 100% minus documented known-diffs | M3 |
-| Smoke parity subset (~50 builds) | 100% within tolerance for implemented slices | M6 |
-| Full corpus parity | ≥ 95% → ≥ 99% builds within tolerance | M7 → 1.0 |
-| No crashes on corpus | 0 | M6 |
-| Round-trip XML | 100% semantic equality | M5 |
+| Gate | Threshold | Applies from | Status |
+|------|-----------|--------------|--------|
+| ModCache conformance | 100% | M3 | **Enforced** by `modcache_conforms_fully` |
+| ModParser speed | ≥ 50k lines/s | M3 | **Enforced** by the throughput example (and a CI job) |
+| Round trip XML | 100% for the corpus | M5 | Corpus builds round-trip today; full gate at M5 |
+| Smoke parity subset (~50 builds) | 100% within tolerance for built slices | M6 | Planned |
+| No crashes on corpus | 0 | M6 | Planned |
+| Full corpus parity | ≥ 95%, then ≥ 99% within tolerance | M7, then 1.0 | Planned |
 
-## 6. Known-diff registry
+## 6. Known-diff registry — planned
 
-`tests/known_diffs.toml`: each entry has the build/line, stat, reason (`upstream-nondeterminism`,
-`upstream-bug-reported #1234`, `not-yet-ported`), and an expiry milestone. CI fails on new diffs *and* on
-stale entries that now pass, so the list stays honest.
+A planned `tests/known_diffs.toml` would list accepted differences: build or line, stat, reason
+(for example a PoB bug or not yet ported), and the milestone by which it should be gone. CI would
+fail on new differences *and* on listed ones that now pass. ModParser reached 100% with no known
+differences, so the file doesn't exist yet. PoB behaviour we copy on purpose, even when odd, is
+logged in [upstream-quirks.md](upstream-quirks.md).
+
+## 7. CI
+
+`.github/workflows/ci.yml` exists, but the owner has **disabled the workflow on GitHub for now**.
+Its jobs, which all pass when run locally:
+
+- `commit-messages` (pull requests only): every commit subject is a Conventional Commit of at most 72 characters
+- `fmt`: `cargo fmt --all --check`
+- `clippy`: `cargo clippy --workspace --all-targets -- -D warnings`
+- `test`: `cargo test --workspace` on Linux, macOS and Windows
+- `modparser-perf`: the speed gate above
+- `wasm`: `cargo check --target wasm32-unknown-unknown` for the engine crates and `pob-gui`
+- `deny`: `cargo-deny`. Note: `cargo deny check licenses` currently fails, see [10](10-security.md) §2.4
+
+Not in CI yet: the `--check` data commands (they need the PoB checkout), the oracle, fuzzing.

@@ -1,12 +1,21 @@
-//! Transpiles ModParser's Lua function entries to Rust (T3.5–T3.7).
+//! Transpiles ModParser's Lua function entries to Rust.
 //!
-//! The upstream VM tells us, for each function entry, where its source is
-//! (`debug.getinfo`: first/last line) and what it captured (`debug.getupvalue`). We parse that
-//! source with a small Lua parser and generate Rust that calls `pob_modparser::lua_rt`. Entries
-//! made in a loop share their source; their captured values (e.g. a skill name) become per-entry
-//! constants. Captured functions defined in ModParser (e.g. the closures `getSimpleConv` returns)
-//! are transpiled too. Entries using something the generator can't translate stay stubs (with the
-//! reason), and the parser keeps reporting them as unported.
+//! ModParser is the Path of Building (PoB) module that turns mod text into mods. Many of its
+//! lookup-table entries are Lua functions rather than plain data; this module translates them.
+//! The pipeline:
+//! 1. [`collect`] asks the running Lua VM, for each function entry, where its source is
+//!    (`debug.getinfo`: first and last line) and what it captured (`debug.getupvalue`). A
+//!    captured outer variable is called an *upvalue* in Lua.
+//! 2. `parse_at` finds that source in `ModParser.lua` and parses it with [`parser`] into the
+//!    syntax tree in [`ast`].
+//! 3. [`emit`] turns the tree into Rust text that calls `pob_modparser::lua_rt`.
+//! 4. [`render`] writes all functions plus an index table (`ENTRIES`) into `functions.rs`.
+//!
+//! Entries made in a loop share their source; their captured values (e.g. a skill name) become
+//! per-entry constants, so one Rust function serves them all. Captured functions defined in
+//! ModParser (e.g. the closures `getSimpleConv` returns) are transpiled too. An entry using
+//! something the generator can't translate becomes a stub that records the reason, and the Rust
+//! mod parser keeps reporting it as unported.
 
 pub mod ast;
 pub mod emit;
@@ -24,19 +33,23 @@ use emit::{BUILTINS, Constants, DataValues, MODULE_TABLES, Upvalue};
 /// Where generated functions go, relative to the workspace root.
 pub const FUNCTIONS_PATH: &str = "crates/pob-modparser/src/generated/functions.rs";
 
-/// A function's source span and captures.
+/// A function's source span and captures, as reported by the Lua VM.
 #[derive(Debug, Clone)]
 struct FnMeta {
+    /// First and last line of the function in `ModParser.lua` (1-based).
     first: usize,
     last: usize,
     nparams: usize,
     upvalues: Vec<UpMeta>,
 }
 
+/// One captured variable (upvalue) of a function.
 #[derive(Debug, Clone)]
 struct UpMeta {
     name: String,
+    /// The Lua type name: `"string"`, `"table"`, `"function"`, ...
     kind: String,
+    /// The value as JSON, when it is plain data.
     value: Option<Json>,
     /// A captured function defined in ModParser.lua.
     func: Option<Box<FnMeta>>,
@@ -46,6 +59,9 @@ struct UpMeta {
 
 impl FnMeta {
     /// Identifies functions that can share generated code.
+    ///
+    /// Two functions match when they have the same source span, parameter count and upvalue
+    /// names and kinds (recursively for captured functions); only the upvalue values differ.
     fn shape_key(&self) -> String {
         let mut k = format!("{}:{}:{}|", self.first, self.last, self.nparams);
         for u in &self.upvalues {
@@ -64,14 +80,21 @@ impl FnMeta {
     }
 }
 
+/// One function entry of a ModParser table.
 struct Entry {
+    /// The table it belongs to, e.g. `specialModList`.
     table: String,
+    /// Its key in that table: the text pattern it handles.
     key: String,
     /// Jewel function type (`Other`, `Self`, ...), empty for other tables.
     kind: String,
     func: FnMeta,
 }
 
+/// Lua code that walks the exposed ModParser tables and returns metadata for every function entry.
+///
+/// It follows captured functions and arrays of functions up to 4 levels deep, and skips
+/// functions the Rust runtime provides itself (`__pobexport_builtins`).
 const COLLECT_LUA: &str = r#"
 local builtin = {}
 for _, n in ipairs(__pobexport_builtins) do builtin[n] = true end
@@ -131,6 +154,8 @@ end
 return out
 "#;
 
+/// Converts one Lua metadata table from `COLLECT_LUA` into an [`FnMeta`], recursing into captured
+/// functions.
 fn read_fn(t: &Table) -> Result<FnMeta> {
     let mut upvalues = Vec::new();
     let ups: Table = t.get("upvalues")?;
@@ -189,6 +214,9 @@ fn collect(vm: &UpstreamVm) -> Result<Vec<Entry>> {
 }
 
 /// Finds and parses the function defined on lines `first..=last` with `nparams` parameters.
+///
+/// The first line may hold more than one `function` keyword, so each one is tried until a parse
+/// succeeds with the right parameter count. `Err` is a reason string that ends up in the stub.
 fn parse_at(
     lines: &[&str],
     first: usize,
@@ -207,7 +235,7 @@ fn parse_at(
         if before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
             continue;
         }
-        // `local function name(...)`: parse from the parameter list.
+        // For `local function name(...)`, drop the name and parse `function(...)` instead.
         let rest = &text[off + "function".len()..];
         let trimmed = rest.trim_start();
         let src = if trimmed.starts_with('(') {
@@ -234,7 +262,8 @@ fn parse_at(
     Err(format!("couldn't parse the source: {last_err}"))
 }
 
-/// Global constant tables to fold (`ModFlag.Attack` etc.).
+/// Global constant tables to fold: the generated code uses the number behind `ModFlag.Attack`
+/// directly instead of looking it up at run time.
 fn constants(vm: &UpstreamVm) -> Result<Constants> {
     let mut out = Constants::new();
     for name in ["ModFlag", "KeywordFlag", "SkillType"] {
@@ -249,8 +278,9 @@ fn constants(vm: &UpstreamVm) -> Result<Constants> {
     Ok(out)
 }
 
-/// `data.<name>` values ModParser reads that are plain data (no functions), as JSON.
+/// `data.<name>` values ModParser reads that are plain data (no functions), as JSON text.
 fn data_values(vm: &UpstreamVm, src: &str) -> Result<DataValues> {
+    // Find every `data.<name>` in the source (but not `x.data.<name>`) and collect the names.
     let mut names: Vec<&str> = src
         .match_indices("data.")
         .filter(|(i, _)| {
@@ -302,14 +332,20 @@ fn data_values(vm: &UpstreamVm, src: &str) -> Result<DataValues> {
 }
 
 /// Generates Rust functions, sharing code between functions with the same shape.
+///
+/// The lifetime `'a` says `lines` borrows from the ModParser source string, which must outlive
+/// the generator.
 struct Generator<'a> {
     lines: Vec<&'a str>,
     consts: Constants,
     data_values: DataValues,
+    /// All generated function definitions so far.
     code: String,
+    /// Shape key -> generated function name, or the reason it couldn't be generated.
     memo: HashMap<String, Result<String, String>>,
 }
 
+/// `Generator<'_>` lets the compiler infer the lifetime, since these methods don't need its name.
 impl Generator<'_> {
     /// The generated function for `f` (or why it can't be generated).
     fn ensure(&mut self, f: &FnMeta) -> Result<String, String> {
@@ -322,6 +358,10 @@ impl Generator<'_> {
         result
     }
 
+    /// Generates the Rust function for `f` and appends it to `code`. Returns its name.
+    ///
+    /// First decides how each upvalue will be provided (see [`Upvalue`]), generating captured
+    /// functions on the way.
     fn generate(&mut self, f: &FnMeta) -> Result<String, String> {
         let mut upvalues = HashMap::new();
         for (i, u) in f.upvalues.iter().enumerate() {
@@ -359,8 +399,8 @@ impl Generator<'_> {
             upvalues.insert(u.name.clone(), up);
         }
         let fn_name = format!("f{}_{}", f.first, self.memo.len());
-        // A helper itself (`["..."] = timelessJewel,`): LuaJIT reports the helper's own
-        // `local function name(...)`. Call the helper with the entry's arguments.
+        // The entry is a helper itself (`["..."] = timelessJewel,`): LuaJIT reports the
+        // helper's own `local function name(...)`. Generate a call to the Rust built-in instead.
         let direct = self.lines.get(f.first - 1).and_then(|l| {
             let l = l.trim_start();
             let name = l.strip_prefix("local function ").or_else(|| l.strip_prefix("function "))?;
@@ -381,7 +421,10 @@ impl Generator<'_> {
         Ok(fn_name)
     }
 
-    /// The per-entry captured values of `f`, as a Rust `&[Up]` expression.
+    /// The per-entry captured values of `f`, as the text of a Rust `&[Up]` expression.
+    ///
+    /// Captured functions become `Up::Closure(name, their own upvalues)`; plain values become
+    /// `Up::Json(...)`; anything unavailable becomes JSON `null`.
     fn ups(&mut self, f: &FnMeta) -> String {
         let items: Vec<String> = f
             .upvalues
@@ -416,7 +459,9 @@ impl Generator<'_> {
     }
 }
 
-/// The generated `functions.rs`, and a summary line.
+/// Builds the generated `functions.rs` text, and a summary for the console.
+///
+/// `modparser_src` is the text of `ModParser.lua`; `tag` and `commit` go into the file header.
 pub fn render(
     vm: &UpstreamVm,
     modparser_src: &str,
@@ -431,7 +476,7 @@ pub fn render(
         code: String::new(),
         memo: HashMap::new(),
     };
-    // Generate in source order so function names are stable.
+    // Generate in source order so function names (`f<line>_<n>`) are stable between runs.
     let mut by_line: Vec<usize> = (0..entries.len()).collect();
     by_line.sort_by_key(|&i| {
         (entries[i].func.first, entries[i].func.last, entries[i].func.shape_key())
@@ -441,6 +486,8 @@ pub fn render(
         let _ = g.ensure(&f);
     }
 
+    // Build one `FuncEntry { ... }` line per entry, sorted by (table, pattern), and count stub
+    // reasons for the summary.
     entries.sort_by(|a, b| (&a.table, &a.key).cmp(&(&b.table, &b.key)));
     let mut index = String::new();
     let (mut generated, mut stubs) = (0usize, 0usize);
@@ -468,7 +515,7 @@ pub fn render(
     }
     let mut out = format!(
         "// @generated by `cargo run -p pob-export -- codegen`. DO NOT EDIT.\n\
-         // Source: upstream PathOfBuilding {tag} ({commit}), src/Modules/ModParser.lua\n\
+         // Source: Path of Building {tag} ({commit}), src/Modules/ModParser.lua\n\
          //\n\
          // ModParser's function entries ({}) transpiled to Rust: {generated} generated, {stubs} stubs.\n\n\
          #![allow(clippy::all, clippy::pedantic, unused_mut, unused_variables, unused_assignments)]\n\

@@ -1,7 +1,9 @@
-//! Parse throughput over every ModCache line:
+//! Measures parse speed over every ModCache line (PoB's cache of parsed mod text):
 //! `cargo run --release -p pob-modparser --example throughput [-- <passes>] [--min <lines/s>]`.
-//! The first pass also pays for lazy table setup, so it's reported separately. With `--min`, the
-//! best warm pass must reach that many lines per second (the T3.8 perf gate), or it exits with 1.
+//!
+//! The first pass also pays for building the tables on first use, so it's reported separately
+//! as "cold". With `--min`, the best warm pass must reach that many lines per second (the
+//! performance gate), or the program exits with code 1.
 
 use pob_modparser::{ParseStats, parse_line};
 

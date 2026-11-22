@@ -1,5 +1,8 @@
-//! Notes tab, laid out like upstream `Classes/NotesTab.lua`: colour buttons that insert PoB
-//! colour codes, and a text box that shows the colours (codes hidden unless "Show Color Codes").
+//! The Notes tab, laid out like Path of Building's (PoB's): free text notes for the build.
+//!
+//! Colour buttons insert PoB colour codes (`^x...`, see `text.rs`) at the cursor. The text box
+//! draws the text in those colours and hides the codes unless "Show Color Codes" is on. `ui`
+//! draws the tab and `notes_job` does the coloured text layout.
 
 use std::sync::Arc;
 
@@ -7,7 +10,7 @@ use eframe::egui::{self, Color32, FontId, Rect, pos2, text::LayoutJob, vec2};
 
 use crate::ui::{style, widgets as w};
 
-/// Upstream's colour buttons: (label, colour code), in rows of four.
+/// PoB's colour buttons: (label, colour code), drawn in rows of four.
 const COLOURS: [(&str, &str); 12] = [
     ("NORMAL", "^xC8C8C8"),
     ("MAGIC", "^x8888FF"),
@@ -23,9 +26,12 @@ const COLOURS: [(&str, &str); 12] = [
     ("DEFAULT", "^7"),
 ];
 
+/// Draws the tab and edits `notes` in place.
 pub fn ui(ui: &mut egui::Ui, notes: &mut String) {
     let area = ui.max_rect();
     let o = area.min;
+    // Small UI state like this toggle can live in egui's memory, keyed by an `Id`, instead of
+    // in our own structs. It survives between frames but isn't saved with the build.
     let show_id = egui::Id::unique("notes_show_codes");
     let mut show_codes = ui.data(|d| d.get_temp::<bool>(show_id)).unwrap_or(false);
 
@@ -40,7 +46,9 @@ pub fn ui(ui: &mut egui::Ui, notes: &mut String) {
         w::label(ui, o + vec2(8.0, 8.0 + 16.0 * i as f32), line, style::TEXT_SIZE);
     }
 
+    // A fixed id for the text box, so we can find its cursor state when inserting a code.
     let edit_id = egui::Id::unique("notes_edit");
+    // Remember which button was clicked and insert after the loop.
     let mut insert = None;
     for (i, (label, code)) in COLOURS.iter().enumerate() {
         let rect = Rect::from_min_size(
@@ -58,7 +66,8 @@ pub fn ui(ui: &mut egui::Ui, notes: &mut String) {
         ui.data_mut(|d| d.insert_temp(show_id, show_codes));
     }
 
-    // Insert a colour code at the cursor (upstream `NotesTab:SetColor`).
+    // Insert a colour code at the cursor, as PoB does, then put the cursor after it.
+    // egui's cursor counts `char`s, but `insert_str` needs a byte offset, so we convert.
     if let Some(code) = insert {
         let mut state = egui::text_edit::TextEditState::load(ui.ctx(), edit_id).unwrap_or_default();
         let at_char = state
@@ -77,6 +86,8 @@ pub fn ui(ui: &mut egui::Ui, notes: &mut String) {
         Rect::from_min_max(o + vec2(8.0, 122.0), pos2(area.right() - 8.0, area.bottom() - 6.0));
     w::frame_box(ui, rect, style::BORDER, Color32::BLACK);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(2.0)));
+    // A custom layouter: the text box calls it to turn its text into a laid-out `Galley`.
+    // `&dyn egui::TextBuffer` is a trait object, so any text buffer type can be passed in.
     let mut layouter =
         |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap: f32| -> Arc<egui::Galley> {
             let mut job = notes_job(text.as_str(), show_codes);
@@ -97,14 +108,19 @@ pub fn ui(ui: &mut egui::Ui, notes: &mut String) {
     );
 }
 
-/// Lays out notes text with PoB colour codes applied. Codes stay in the text (the cursor needs
-/// every character) but are drawn tiny and transparent unless `show_codes`.
+/// Lays out notes text with PoB colour codes applied.
+///
+/// Codes stay in the text (the cursor needs every character) but are drawn tiny and transparent
+/// unless `show_codes`. Unlike `text::parse`, this also accepts `^X` and only hex digits after
+/// it.
 fn notes_job(text: &str, show_codes: bool) -> LayoutJob {
     let font = FontId::proportional(style::TEXT_SIZE);
     let mut job = LayoutJob::default();
     let mut colour = Color32::WHITE;
     let bytes = text.as_bytes();
     let (mut i, mut run_start) = (0, 0);
+    // Appends `text[from..to]` as one run in `colour`. It takes `job` as a parameter rather
+    // than capturing it, so the loop can still use `job` between calls.
     let flush = |job: &mut LayoutJob, from: usize, to: usize, colour: Color32| {
         if to > from {
             job.append(&text[from..to], 0.0, egui::TextFormat::simple(font.clone(), colour));
@@ -131,6 +147,8 @@ fn notes_job(text: &str, show_codes: bool) -> LayoutJob {
         }
         flush(&mut job, run_start, i, colour);
         let code = &text[i..i + code_len];
+        // Reuse `text::parse` to read the code's colour. The trailing "." gives it a character
+        // to colour, since a code with nothing after it produces no run.
         colour = crate::text::parse(&format!("{code}.")).first().map_or(colour, |(c, _)| *c);
         let format = if show_codes {
             egui::TextFormat::simple(font.clone(), Color32::from_gray(140))

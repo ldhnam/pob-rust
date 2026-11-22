@@ -1,5 +1,8 @@
-//! The ModCache conformance harness: parses every line of upstream's parsed-mod cache
-//! (`tests/fixtures/modcache.json`) and compares with upstream's result.
+//! The ModCache conformance harness: checks our parser against Path of Building (PoB).
+//!
+//! PoB ships `ModCache`, a cache of mod text lines with the mods its own parser produced. We
+//! export it to `tests/fixtures/modcache.json`; [`run`] parses each line with [`parse_line`],
+//! compares with the cached [`Expected`] result and counts the outcomes in a [`Report`].
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -8,7 +11,10 @@ use serde::Deserialize;
 
 use crate::{ParseStats, Parsed, parse_line};
 
-/// One cache entry: upstream's mods (or none) and leftover text.
+/// One cache entry: PoB's mods (or none) and leftover text.
+///
+/// `#[serde(deny_unknown_fields)]` makes loading fail on any unexpected key, so a change in
+/// the fixture format can't go unnoticed.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Expected {
@@ -16,7 +22,7 @@ pub struct Expected {
     pub extra: Option<String>,
 }
 
-/// Loads the fixture.
+/// Loads the fixture. A `BTreeMap` keeps the lines sorted, so runs are repeatable.
 pub fn load_fixture() -> BTreeMap<String, Expected> {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/modcache.json");
@@ -28,9 +34,9 @@ pub fn load_fixture() -> BTreeMap<String, Expected> {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Outcome {
     Pass,
-    /// Needs a Lua function entry that isn't ported: (table, pattern).
+    /// The parser returned [`crate::Unported`] for this (table, pattern).
     Unported(&'static str, &'static str),
-    /// Our result differs from upstream's.
+    /// Our result differs from PoB's.
     Mismatch,
 }
 
@@ -41,7 +47,7 @@ pub struct Report {
     pub pass: usize,
     pub mismatch: usize,
     pub unported: usize,
-    /// Lines where a scan had an exact pattern tie (upstream's pick depends on `pairs` order).
+    /// Lines where a scan had an exact pattern tie (PoB's pick depends on `pairs` order).
     pub ambiguous: usize,
     /// Unported lines per (table, pattern).
     pub unported_by_pattern: HashMap<(&'static str, &'static str), usize>,
@@ -51,16 +57,18 @@ pub struct Report {
     pub runtime_errors: usize,
     /// Some runtime errors: (line, table, pattern, message).
     pub runtime_examples: Vec<(String, &'static str, &'static str, String)>,
-    /// Some mismatches: (line, ours, upstream).
+    /// Some mismatches: (line, ours, PoB's).
     pub mismatch_examples: Vec<(String, String, String)>,
 }
 
+/// A parse result as text, for the mismatch examples.
 fn show(mods: &Option<Vec<Mod>>, extra: &Option<String>) -> String {
     format!("mods={mods:?} extra={extra:?}")
 }
 
-/// Numbers as `ModCache.lua` writes them (LuaJIT's `%.14g`), so a value upstream computes as
-/// 66.66666666666667 matches the cached 66.666666666667 (quirk Q16).
+/// Replaces every number with its text as `ModCache.lua` writes it (LuaJIT's `%.14g`), so a
+/// value we compute as 66.66666666666667 matches the cached 66.666666666667
+/// (see docs/upstream-quirks.md, Q16).
 fn round14(v: &mut serde_json::Value) {
     match v {
         serde_json::Value::Number(n) => {
@@ -74,7 +82,7 @@ fn round14(v: &mut serde_json::Value) {
     }
 }
 
-/// Mods compare equal, numbers at 14 significant digits.
+/// Whether two mod lists are equal, comparing numbers at 14 significant digits.
 pub fn same_mods(a: &Option<Vec<Mod>>, b: &Option<Vec<Mod>>) -> bool {
     if a == b {
         return true;
@@ -87,7 +95,7 @@ pub fn same_mods(a: &Option<Vec<Mod>>, b: &Option<Vec<Mod>>) -> bool {
     ja == jb
 }
 
-/// Runs every `step`-th line (1 = all).
+/// Parses every `step`-th line of the fixture (1 = all) and builds the report.
 pub fn run(fixture: &BTreeMap<String, Expected>, step: usize) -> Report {
     let mut r = Report::default();
     for (i, (line, expected)) in fixture.iter().enumerate() {

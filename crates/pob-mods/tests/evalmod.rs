@@ -1,5 +1,8 @@
-//! T2.5: `EvalMod` and `ScaleAddMod` conformance. Replays the upstream-computed `eval` and
-//! `scale` cases in `tests/fixtures/modstore.json` with mock actors and items.
+//! Checks that `EvalMod` and `ScaleAddMod` give the same results as Path of Building.
+//!
+//! `tests/fixtures/modstore.json` holds cases with results computed by running PoB's Lua code
+//! (exported by `pob-export`). These tests replay the `eval` and `scale` cases with mock actors
+//! ([`MockActor`]) and items ([`MockItem`]) and compare our results with PoB's.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -11,13 +14,17 @@ use pob_mods::{
 use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillType, SkillTypes, StatKey, Var};
 use serde_json::{Map, Value};
 
+/// Loads the fixture as untyped JSON.
 fn fixture() -> Value {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/modstore.json");
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
-/// Upstream mod tables keep tags at positional keys ("1", "2", ...); move them into `tags`.
+/// Reads a mod from the fixture.
+///
+/// PoB's mod tables keep tags at numbered keys ("1", "2", ...), so this moves them into a
+/// `tags` array, in order, before deserializing.
 fn parse_mod(v: &Value) -> Mod {
     let mut obj: Map<String, Value> = v.as_object().unwrap().clone();
     let mut positional: Vec<(usize, Value)> =
@@ -30,6 +37,7 @@ fn parse_mod(v: &Value) -> Mod {
     serde_json::from_value(Value::Object(obj)).unwrap()
 }
 
+/// A test item with fixed properties and mod lines.
 #[derive(Debug)]
 struct MockItem {
     name: String,
@@ -65,6 +73,7 @@ impl ItemView for MockItem {
     }
 }
 
+/// Builds a [`MockItem`] from a fixture item; missing fields default to empty or false.
 fn mock_item(v: &Value) -> MockItem {
     let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
     let b = |k: &str| v.get(k).and_then(Value::as_bool).unwrap_or(false);
@@ -82,15 +91,21 @@ fn mock_item(v: &Value) -> MockItem {
     }
 }
 
+/// The store a case runs against: a `ModDb` or a `ModList`, as the case asks.
 enum MockStore {
     Db(ModDb),
     List(ModList),
 }
 
+/// A test actor with a store, fixed outputs, optional items, and links to other actors.
 struct MockActor {
     store: MockStore,
     output: HashMap<StatKey, f64>,
+    /// Links to other actors. Player and enemy link to each other, so the links are added
+    /// after both exist: `RefCell` allows that change through a shared reference.
+    /// The actors are leaked (see [`leak`]) so the links can be `&'static`.
     links: RefCell<HashMap<ActorRef, &'static MockActor>>,
+    /// Varunastra's added weapon conditions (see `Actor::all_one_hand_added`).
     added: HashMap<Var, bool>,
     items: Option<Vec<(String, MockItem)>>,
     monster_tags: Option<Vec<String>>,
@@ -107,6 +122,7 @@ impl MockActor {
             monster_tags: None,
         }
     }
+    /// The store as a `&dyn ModRead`, whichever kind it is.
     fn read(&self) -> &dyn ModRead {
         match &self.store {
             MockStore::Db(s) => s,
@@ -142,10 +158,12 @@ impl Actor for MockActor {
     }
 }
 
+/// The `(key, value)` pairs of a JSON object, or nothing if it is missing.
 fn vars(v: Option<&Value>) -> impl Iterator<Item = (String, Value)> {
     v.and_then(Value::as_object).cloned().unwrap_or_default().into_iter()
 }
 
+/// Builds a [`ModCfg`] from a fixture `cfg` object (`None` when the case has no cfg).
 fn cfg_from(spec: Option<&Value>) -> Option<ModCfg> {
     let spec = spec?;
     let s = |k: &str| spec.get(k).and_then(Value::as_str).map(str::to_string);
@@ -200,10 +218,13 @@ fn cfg_from(spec: Option<&Value>) -> Option<ModCfg> {
     Some(cfg)
 }
 
+/// Moves an actor to the heap and never frees it, giving a `&'static` reference.
+/// Fine in a test; it keeps the actor links simple.
 fn leak(a: MockActor) -> &'static MockActor {
     Box::leak(Box::new(a))
 }
 
+/// The number in a value, looking inside nested-mod and keyed-data list values.
 fn number_of(v: &ModValue) -> Option<f64> {
     match v {
         ModValue::Number(n) => Some(*n),
@@ -219,6 +240,8 @@ fn number_of(v: &ModValue) -> Option<f64> {
     }
 }
 
+/// Each case builds a store and actors, then runs `sum`, `more` or `tabulate` on the mod's
+/// name and compares the result.
 #[test]
 fn eval_mod_matches_upstream() {
     let f = fixture();
@@ -303,7 +326,8 @@ fn eval_mod_matches_upstream() {
     assert!(wrong.is_empty(), "{} cases differ:\n{}", wrong.len(), wrong.join("\n"));
 }
 
-/// Numbers compare as f64; an empty Lua table may come out as `[]` or `{}`.
+/// Compares JSON values. Numbers compare as `f64`, and an empty Lua table may come out as
+/// `[]` or `{}`, so those two count as equal.
 fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
@@ -320,6 +344,8 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// Each case scales one mod into a `ModDb` (optionally replacing an existing mod) and compares
+/// the resulting values and sources.
 #[test]
 fn scale_add_mod_matches_upstream() {
     let f = fixture();
@@ -364,6 +390,7 @@ fn scale_add_mod_matches_upstream() {
     assert!(wrong.is_empty(), "{} cases differ:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// Guards the fixture: every tag type that `EvalMod` handles must have at least one case.
 #[test]
 fn every_eval_tag_type_has_an_upstream_case() {
     let f = fixture();

@@ -1,7 +1,9 @@
-//! On-disk cache of oracle outputs: `target/parity-cache/<upstream-commit>/<build-hash>.json`.
+//! On-disk cache of oracle outputs, stored at `target/parity-cache/<commit>/<build-hash>.json`.
 //!
-//! The key is the upstream commit plus a hash of (oracle driver version, build XML), so outputs are
-//! recomputed only when the pin, the driver, or the build changes.
+//! The *oracle* is the original Lua Path of Building (PoB), run headless to get reference numbers.
+//! A cache entry is keyed by the pinned PoB commit plus a hash of the oracle driver version and the
+//! build XML. So outputs are recomputed only when the pin, the driver, or the build changes.
+//! [`Cache`] reads and writes entries; [`build_hash`] computes the file name.
 
 use std::path::PathBuf;
 
@@ -12,24 +14,29 @@ use sha2::{Digest, Sha256};
 /// Bump when the oracle driver or the output format changes, to invalidate old cache entries.
 pub const ORACLE_VERSION: &str = "oracle-v2";
 
+/// The cache directory for one pinned PoB commit.
 pub struct Cache {
     dir: PathBuf,
 }
 
 impl Cache {
+    /// Points at `target/parity-cache/<commit>` (the directory is created on first write).
     pub fn new(commit: &str) -> Self {
         Self { dir: pob_upstream::workspace_root().join("target/parity-cache").join(commit) }
     }
 
+    /// The cache file path for this build XML.
     pub fn path_for(&self, xml: &str) -> PathBuf {
         self.dir.join(format!("{}.json", build_hash(xml)))
     }
 
+    /// Returns the cached outputs, or `None` if the entry is missing or unreadable.
     pub fn get(&self, xml: &str) -> Option<Json> {
         let text = std::fs::read_to_string(self.path_for(xml)).ok()?;
         serde_json::from_str(&text).ok()
     }
 
+    /// Stores `value` for this build and returns the file path it was written to.
     pub fn put(&self, xml: &str, value: &Json) -> Result<PathBuf> {
         std::fs::create_dir_all(&self.dir)
             .with_context(|| format!("creating {}", self.dir.display()))?;
@@ -42,7 +49,10 @@ impl Cache {
     }
 }
 
-/// Short, stable hash identifying a build for the cache.
+/// Short, stable hash that names a build's cache file.
+///
+/// It is the first 16 bytes of SHA-256 over the oracle version, a zero separator byte and the XML,
+/// written as 32 hex characters.
 pub fn build_hash(xml: &str) -> String {
     let mut h = Sha256::new();
     h.update(ORACLE_VERSION.as_bytes());

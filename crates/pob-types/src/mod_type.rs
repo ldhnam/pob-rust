@@ -1,7 +1,12 @@
-//! [`ModType`]: upstream's mod type strings (`mod.type`).
+//! [`ModType`]: how a mod's value combines with others.
+//!
+//! A *mod* (modifier) is one effect, like "+10 to Strength". In Path of Building each mod has a
+//! `type` string such as `"BASE"` or `"MORE"`. This enum holds those strings as Rust variants,
+//! with [`ModType::name`] and [`ModType::from_name`] to convert back and forth.
 
-/// How a mod's value combines (upstream `mod.type`, listed in `Modules/ModTools.lua`
-/// `NumericModTypes` plus `FLAG` and `LIST`).
+/// How a mod's value combines with other mods of the same name.
+///
+/// These are PoB's numeric mod types plus `FLAG` and `LIST`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ModType {
     /// `"BASE"`: added together.
@@ -20,11 +25,11 @@ pub enum ModType {
     Max,
     /// `"MIN"`: the lowest value wins.
     Min,
-    /// `"CHANCE"`: a chance, summed (e.g. `HitsInvertFireResChance` in `CalcOffence.lua`).
+    /// `"CHANCE"`: a chance, summed (e.g. `HitsInvertFireResChance`).
     Chance,
     /// `"DUMMY"`: carries a tag for display only (e.g. "Select enemy Hindered in Configuration").
     Dummy,
-    /// `"Flag"` (lower case): upstream uses it only for `CanNotUseItem`, queried with
+    /// `"Flag"` (mixed case): PoB uses it only for `CanNotUseItem`, queried with
     /// `Tabulate("Flag", ...)`. It is a different type from `"FLAG"`: Lua compares the strings.
     NumericFlag,
 }
@@ -45,7 +50,7 @@ impl ModType {
         ModType::NumericFlag,
     ];
 
-    /// The upstream string.
+    /// The string PoB uses for this type, e.g. `"BASE"`.
     pub fn name(self) -> &'static str {
         match self {
             ModType::Base => "BASE",
@@ -62,7 +67,7 @@ impl ModType {
         }
     }
 
-    /// Parses an upstream mod type string (case-sensitive, like Lua).
+    /// Parses a PoB mod type string. Case matters, as it does in Lua.
     pub fn from_name(s: &str) -> Option<ModType> {
         ModType::ALL.into_iter().find(|t| t.name() == s)
     }

@@ -1,5 +1,11 @@
-//! Passive tree sprite sheets: metadata from `data/poe1/tree/<v>/sprites.json`, images from
-//! `assets/tree/<v>/`, decoded on a background thread and uploaded as egui textures.
+//! Loads the passive tree's sprite sheets: big images that pack many small node and frame
+//! pictures, plus JSON metadata saying where each picture sits.
+//!
+//! The metadata comes from `data/poe1/tree/<v>/sprites.json` and the images from
+//! `assets/tree/<v>/`. [`TreeArt::load`] starts loading in the background (a thread natively,
+//! an async task in the browser), which sends [`Loaded`] messages over a channel.
+//! [`TreeArt::poll`] receives them each frame and uploads finished images as egui textures.
+//! The tree view then looks up a [`Sprite`] by category and name.
 
 use std::collections::HashMap;
 #[cfg(not(target_arch = "wasm32"))]
@@ -25,7 +31,9 @@ const CATEGORIES: &[&str] = &[
     "jewel",
 ];
 
-/// One sprite: a texture region and its pixel size.
+/// One sprite: which texture, the region of it to draw, and its size in pixels.
+///
+/// `uv` is the region in texture coordinates, where 0 to 1 spans the whole sheet.
 #[derive(Clone, Copy)]
 pub struct Sprite {
     pub texture: TextureId,
@@ -34,8 +42,11 @@ pub struct Sprite {
     pub height: f32,
 }
 
+/// One sprite sheet's metadata (PoB calls the sheets sprite categories).
 struct Category {
+    /// The image file name.
     file: String,
+    /// The sheet's size in pixels.
     sheet_w: f32,
     sheet_h: f32,
     /// Sprite name → (x, y, w, h) in sheet pixels.
@@ -45,15 +56,21 @@ struct Category {
 /// Sprite sheets for one tree version (filled in as images finish decoding).
 pub struct TreeArt {
     categories: HashMap<String, Category>,
+    /// Uploaded textures by image file name. A `TextureHandle` frees the texture when dropped.
     textures: HashMap<String, TextureHandle>,
+    /// 1 until the loader sends `Done`, then 0.
     pending: usize,
+    /// The receiving end of the loader's channel; `None` once loading is finished.
     rx: Option<Receiver<Loaded>>,
 }
 
 /// Messages from the background loader.
 enum Loaded {
+    /// The parsed metadata; sent first.
     Meta(HashMap<String, Category>),
+    /// A decoded image by file name, or `None` if it couldn't be read or decoded.
     Image(String, Option<ColorImage>),
+    /// Loading is finished (also sent when the metadata is missing).
     Done,
 }
 
@@ -61,6 +78,8 @@ impl TreeArt {
     /// Starts loading the sprite metadata and sheets for a tree version in the background
     /// (a thread natively, an async task in the browser).
     pub fn load(version: &str) -> TreeArt {
+        // `tx` (sender) goes to the loader and `rx` (receiver) stays in `TreeArt`. The loader
+        // gets its own copy of `version` via `move`, since it outlives this call.
         let (tx, rx) = channel();
         let version = version.to_string();
         #[cfg(not(target_arch = "wasm32"))]
@@ -89,7 +108,9 @@ impl TreeArt {
         TreeArt { categories: HashMap::new(), textures: HashMap::new(), pending: 1, rx: Some(rx) }
     }
 
-    /// Uploads sheets that finished decoding. Returns true while some are still loading.
+    /// Takes in everything the loader has sent so far and uploads finished images as textures.
+    ///
+    /// Returns true while loading is still going, so the caller can keep requesting repaints.
     pub fn poll(&mut self, ctx: &egui::Context) -> bool {
         if let Some(rx) = &self.rx {
             while let Ok(msg) = rx.try_recv() {
@@ -126,8 +147,11 @@ impl TreeArt {
         self.categories.contains_key(category)
     }
 
-    /// Looks up a sprite by name in any sheet, preferring `category` (upstream keeps one
-    /// `spriteMap` by name; e.g. `ClassesAbyssal` is only in the bloodline sheet).
+    /// Looks up a sprite by name in any sheet, preferring `category`.
+    ///
+    /// PoB keeps one lookup table of sprites by name across all sheets, and some sprites live
+    /// in an unexpected sheet (e.g. `ClassesAbyssal` is only in a bloodline sheet). Other
+    /// sheets are searched in sorted order, so the result doesn't depend on hash map order.
     pub fn sprite_any(&self, category: &str, name: &str) -> Option<Sprite> {
         self.sprite(category, name).or_else(|| {
             let mut cats: Vec<&String> = self
@@ -158,7 +182,10 @@ impl TreeArt {
     }
 }
 
-/// Native loader body: metadata, then each sheet.
+/// The native loader: reads the metadata, then each sheet, sending each result as it's done.
+///
+/// It stops early if the receiver is gone (e.g. the tree view was dropped). `read` is any
+/// closure that reads a resource file by path (`impl Fn` accepts any such closure type).
 #[cfg(not(target_arch = "wasm32"))]
 fn load_sheets(version: &str, read: impl Fn(&str) -> Result<Vec<u8>, String>, tx: &Sender<Loaded>) {
     if let Ok(meta) = read(&format!("data/poe1/tree/{version}/sprites.json")) {
@@ -180,7 +207,7 @@ fn load_sheets(version: &str, read: impl Fn(&str) -> Result<Vec<u8>, String>, tx
 fn parse_categories(json: &[u8]) -> HashMap<String, Category> {
     let mut categories = HashMap::new();
     let Ok(json) = serde_json::from_slice::<serde_json::Value>(json) else { return categories };
-    // The fixed categories plus every bloodline sheet (upstream loads all of `sprites`).
+    // The fixed categories plus every bloodline sheet (PoB loads every sheet in the file).
     let bloodlines: Vec<String> = json["sprites"]
         .as_object()
         .map(|m| m.keys().filter(|k| k.ends_with("Bloodline")).cloned().collect())
@@ -189,6 +216,7 @@ fn parse_categories(json: &[u8]) -> HashMap<String, Category> {
     for name in names {
         let name = name.as_str();
         let Some(entry) = json["sprites"].get(name) else { continue };
+        // The JSON gives a URL; keep just the file name, without any `?query` part.
         let url = entry["filename"].as_str().unwrap_or_default();
         let file =
             url.split('?').next().unwrap_or(url).rsplit('/').next().unwrap_or(url).to_string();
@@ -216,6 +244,7 @@ fn parse_categories(json: &[u8]) -> HashMap<String, Category> {
     categories
 }
 
+/// The distinct image files the categories use, sorted (some categories share a sheet).
 fn sheet_files(categories: &HashMap<String, Category>) -> Vec<String> {
     let mut files: Vec<String> = categories.values().map(|c| c.file.clone()).collect();
     files.sort();
@@ -223,6 +252,7 @@ fn sheet_files(categories: &HashMap<String, Category>) -> Vec<String> {
     files
 }
 
+/// Decodes image file bytes into an egui image.
 fn decode(bytes: &[u8]) -> Option<ColorImage> {
     let rgba = image::load_from_memory(bytes).ok()?.to_rgba8();
     let size = [rgba.width() as usize, rgba.height() as usize];

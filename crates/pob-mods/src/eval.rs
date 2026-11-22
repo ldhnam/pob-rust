@@ -1,6 +1,10 @@
-//! `EvalMod` (upstream `ModStoreClass:EvalMod`, `Classes/ModStore.lua`): checks a mod's tags
-//! against the query's cfg, conditions, multipliers, stats and actors, scales its value, and
-//! applies global limits. Translated tag by tag; comments note upstream oddities we keep.
+//! `EvalMod`: decides whether a mod applies right now, and by how much.
+//!
+//! A *mod* (modifier) is one effect, like "+10 to Strength". Its *tags* add conditions ("while
+//! on Low Life") and scalings ("per Power Charge"). [`ModQuery::eval_mod`] checks each tag
+//! against the query's config ([`ModCfg`]), conditions, multipliers, stats and actors, scales
+//! the value, and applies global limits. It is a tag-by-tag port of Path of Building's
+//! `ModStore:EvalMod`; comments point out PoB oddities we keep on purpose.
 
 use pob_types::{KeywordFlags, ModFlags, StatKey, Var};
 
@@ -9,9 +13,11 @@ use crate::query::{GlobalLimits, ModQuery};
 use crate::tag::{Sockets, SocketsName};
 use crate::{Actor, ActorRef, GemInfo, ListValue, Mod, ModCfg, ModValue, Tag};
 
-/// Applies `f` to the number a scaling tag changes: the value itself, or for a table value the
-/// nested mod's value (`value.mod.value`) or `value.value`. Other shapes are left alone (upstream
-/// would fail on them; no data does this).
+/// Applies `f` to the number a scaling tag changes.
+///
+/// That is the value itself, or for a `LIST` value the nested mod's value or the keyed data's
+/// value. Other shapes are left alone (PoB would fail on them, but no data does this).
+/// `impl FnOnce(f64) -> f64` accepts any closure that is called at most once.
 fn scale(value: &mut ModValue, f: impl FnOnce(f64) -> f64) {
     match value {
         ModValue::Number(n) => *n = f(*n),
@@ -32,8 +38,10 @@ fn scale(value: &mut ModValue, f: impl FnOnce(f64) -> f64) {
     }
 }
 
-/// Upstream `calcLib.gemIsType(gem, type)` without the transfigured lookup (as `SocketedIn`
-/// calls it).
+/// True if `gem` is of type `ty`, like PoB's `calcLib.gemIsType` without the transfigured lookup.
+///
+/// `ty` is a lower-case type such as `"aoe"`, `"active skill"` or a gem name. `SocketedIn` tags
+/// call it this way; [`GemLookup::gem_is_type`](crate::GemLookup::gem_is_type) adds the rest.
 pub fn gem_is_type(gem: &GemInfo, ty: &str) -> bool {
     let has = |t: &str| gem.tags.iter().any(|g| g == t);
     let name = gem.name.to_lowercase();
@@ -50,8 +58,10 @@ pub fn gem_is_type(gem: &GemInfo, ty: &str) -> bool {
         || (!active && has(ty))
 }
 
-/// Upstream's item slot normalisation in `ItemCondition`: lower case, then capitalise each
-/// letter that starts a word (`gsub("(%l)(%w*)", ...)`), then trim.
+/// Normalises an `ItemCondition` slot name the way PoB does, e.g. `"body armour"` becomes
+/// `"Body Armour"`.
+///
+/// Lower-case it, capitalise each letter that starts a run of letters and digits, then trim.
 fn title_slot(slot: &str) -> String {
     let lower = slot.to_lowercase();
     let mut out = String::with_capacity(lower.len());
@@ -74,13 +84,17 @@ fn title_slot(slot: &str) -> String {
     out.trim().to_string()
 }
 
+// `'a` is how long the stores and actor that this query borrows stay alive. Actors returned
+// from here can live that long too, not just as long as `&self`.
 impl<'a> ModQuery<'a> {
-    /// Upstream `GetMultiplier(target, var, cfg)` on this store or another actor's.
+    /// Reads multiplier `var` from `target` (this store or another actor's).
+    /// Missing `var` gives 0.
     fn mult_of(target: &ModQuery, var: Option<Var>, cfg: Option<&ModCfg>) -> f64 {
-        // `multiplierName[nil]` would fail upstream; no data omits the variable.
+        // PoB would fail on a missing variable; no data omits it.
         var.map_or(0.0, |v| target.get_multiplier(v, cfg, false))
     }
 
+    /// Reads `var`, or sums the multipliers in `list` when the tag has a list instead.
     fn sum_mults(
         target: &ModQuery,
         var: Option<Var>,
@@ -93,6 +107,7 @@ impl<'a> ModQuery<'a> {
         }
     }
 
+    /// Reads `stat`, or sums the stats in `list` when the tag has a list instead.
     fn sum_stats(
         target: &ModQuery,
         stat: Option<StatKey>,
@@ -105,13 +120,16 @@ impl<'a> ModQuery<'a> {
         }
     }
 
-    /// The actor named by a tag (upstream `getActor(self, tag.actor)`).
+    /// The actor a tag names, found from this query's actor (see [`get_actor`]).
     fn tag_actor(&self, which: ActorRef) -> Option<&'a dyn Actor> {
         self.actor().and_then(|a| get_actor(a, which))
     }
 
-    /// Evaluates a tagged mod: `None` when a tag doesn't match, else the scaled value after
-    /// global limits.
+    /// Evaluates a mod's tags.
+    ///
+    /// Returns `None` when a tag doesn't match (the mod doesn't apply). Otherwise returns the
+    /// value after every scaling tag and, when `global_limits` is given, after the global caps.
+    /// Most tags that name an actor return `None` (via `?`) if that actor doesn't exist.
     pub fn eval_mod(
         &self,
         m: &Mod,
@@ -138,6 +156,8 @@ impl<'a> ModQuery<'a> {
                     no_floor,
                     ..
                 } => {
+                    // Declaring `limit_actor_q` outside the `match` lets it outlive the match,
+                    // so `limit_target` can borrow it. The same pattern repeats below.
                     let limit_actor_q;
                     let limit_target: &ModQuery = match limit_actor {
                         Some(a) => {
@@ -155,12 +175,14 @@ impl<'a> ModQuery<'a> {
                         None => self,
                     };
                     let base_mult = Self::sum_mults(target, *var, var_list, cfg);
-                    // `divVar` overwrites `tag.div` upstream; the result is the same each time.
+                    // `divVar` wins over `div`. (PoB writes it into the tag itself; the result
+                    // is the same each time.)
                     let div = match div_var {
                         Some(v) => Some(self.get_multiplier(*v, cfg, false)),
                         None => *div,
                     }
                     .unwrap_or(1.0);
+                    // Round down, with a small nudge so 2.9999 from float error still gives 3.
                     let mut mult = if *no_floor {
                         base_mult / div
                     } else {
@@ -243,7 +265,8 @@ impl<'a> ModQuery<'a> {
                     limit_total,
                     ..
                 } => {
-                    // A missing actor (or `parent` on the player) keeps using this store.
+                    // An actor that can't be found (e.g. `parent` on the player) falls back to
+                    // this store instead of failing the tag.
                     let actor_q = actor.and_then(|a| self.tag_actor(a)).map(|a| a.mod_query());
                     let target = actor_q.as_ref().unwrap_or(self);
                     let base_stat = Self::sum_stats(target, *stat, stat_list, cfg);
@@ -315,8 +338,9 @@ impl<'a> ModQuery<'a> {
                     threshold_percent_var,
                     upper,
                 } => {
-                    // With `statList`, upstream's loop variable shadows the total and the sum
-                    // fails at runtime (quirk Q14); no data uses it. We keep the total at 0.
+                    // With `statList`, PoB's loop variable shadows the total and the sum fails
+                    // at runtime (see docs/upstream-quirks.md, Q14). No data uses it, so we
+                    // keep the total at 0.
                     let value_stat = if stat_list.is_some() {
                         0.0
                     } else {
@@ -335,6 +359,7 @@ impl<'a> ModQuery<'a> {
                     }
                 }
                 Tag::DistanceRamp { ramp } => {
+                    // No distance in the config means the mod doesn't apply.
                     let dist = cfg.and_then(|c| c.skill_dist)?;
                     let point = |i: usize| {
                         (
@@ -342,6 +367,8 @@ impl<'a> ModQuery<'a> {
                             ramp[i].get(1).copied().unwrap_or(0.0),
                         )
                     };
+                    // Clamp to the end points, else interpolate linearly between the two
+                    // points around `dist`.
                     let (first, last) = (point(0), point(ramp.len() - 1));
                     let factor = if dist <= first.0 {
                         Some(first.1)
@@ -361,7 +388,8 @@ impl<'a> ModQuery<'a> {
                 Tag::MeleeProximity { ramp } => {
                     let dist = cfg.and_then(|c| c.skill_dist)?;
                     let max = ramp.first().copied().unwrap_or(0.0);
-                    // Upstream leaves distances strictly between 15 and 16 unchanged.
+                    // PoB leaves distances strictly between 15 and 16 (and 39 and 40)
+                    // unchanged, so we do too.
                     if dist <= 15.0 {
                         scale(&mut value, |v| v * max);
                     } else if (16.0..=39.0).contains(&dist) {
@@ -384,7 +412,10 @@ impl<'a> ModQuery<'a> {
                         Some(vars) => {
                             for v in vars {
                                 if let (true, Some(a)) = (*neg, added(*v)) {
-                                    // Varunastra adds weapon conditions; one it added is ignored.
+                                    // Varunastra counts as every one-handed weapon and adds
+                                    // those conditions, which would wrongly fail a negated
+                                    // tag. If Varunastra added this one (`true`), skip it;
+                                    // otherwise (`false`) the tag fails.
                                     if !a {
                                         return None;
                                     }
@@ -413,6 +444,8 @@ impl<'a> ModQuery<'a> {
                     }
                 }
                 Tag::ActorCondition { actor, var, var_list, neg } => {
+                    // With no variable (or no such actor), the tag instead checks whether the
+                    // query's `cfg.actor` names this actor.
                     let actor_q;
                     let target: Option<&ModQuery> = match actor {
                         Some(a) => match self.tag_actor(*a) {
@@ -477,8 +510,8 @@ impl<'a> ModQuery<'a> {
                 }
                 Tag::SocketedIn { slot_name, keyword, socket_color, sockets, neg } => {
                     let c = cfg?;
-                    // (Upstream also returns when the tag has no slot, keyword or colour; our
-                    // tag always has a slot.)
+                    // Each check must be true (or all false with `neg`). PoB also bails out
+                    // when the tag has no slot, keyword or colour; our tag always has a slot.
                     let mut checks: Vec<bool> =
                         vec![c.slot_name.as_deref() == Some(slot_name.as_str())];
                     let all = matches!(sockets, Some(Sockets::Named(SocketsName::All)));
@@ -563,7 +596,7 @@ impl<'a> ModQuery<'a> {
                     let c = cfg?;
                     let mut matched = match skill_part_list {
                         Some(parts) => parts.iter().any(|p| Some(*p) == c.skill_part),
-                        // `tag.skillPart == cfg.skillPart`: nil equals nil.
+                        // As in Lua, a missing part on both sides counts as equal.
                         None => *skill_part == c.skill_part,
                     };
                     if *neg {
@@ -641,7 +674,7 @@ impl<'a> ModQuery<'a> {
                         return None;
                     }
                 }
-                // Read elsewhere (item, jewel and buff processing), not by EvalMod.
+                // These tags are read elsewhere (item, jewel and buff processing), not here.
                 Tag::Global {}
                 | Tag::GlobalEffect { .. }
                 | Tag::SlotNumber { .. }
@@ -650,7 +683,9 @@ impl<'a> ModQuery<'a> {
             }
         }
 
-        // Global limits: a running total per key across the mods of one query.
+        // Global limits: a running total per key across all mods of one query, so the sum of
+        // those mods never passes the cap. `let ... else` binds the fields when the tag has
+        // both a cap and a key, and skips the tag otherwise.
         if let Some(limits) = global_limits {
             for tag in &m.tags {
                 let (Tag::Multiplier {
@@ -675,7 +710,12 @@ impl<'a> ModQuery<'a> {
         Some(value)
     }
 
-    /// The `ItemCondition` tag.
+    /// Checks an `ItemCondition` tag against the actor's equipped items.
+    ///
+    /// Collects the items to look at (one slot, both slots, or all slots), runs each requested
+    /// check on each item, and passes if no check disagrees with `neg`. With no items, it
+    /// passes only when negated. Kalandra's Touch copies the other ring, so it is swapped
+    /// for that ring.
     #[allow(clippy::too_many_arguments)]
     fn item_condition(
         &self,
@@ -742,7 +782,7 @@ impl<'a> ModQuery<'a> {
         if let Some(r) = rarity_cond {
             matches.extend(items.iter().map(|(_, i)| i.rarity() == r));
         }
-        // These are only checked when set to true (upstream `if tag.corruptedCond then`).
+        // These are only checked when set to true, as in PoB (`false` means "don't check").
         if corrupted_cond == Some(true) {
             matches.extend(items.iter().map(|(_, i)| i.corrupted()));
         }
@@ -761,6 +801,7 @@ impl<'a> ModQuery<'a> {
     }
 }
 
+/// The tag spelling of an actor, e.g. `"enemy"`.
 fn actor_name(a: ActorRef) -> &'static str {
     match a {
         ActorRef::Player => "player",

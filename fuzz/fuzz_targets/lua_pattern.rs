@@ -1,5 +1,8 @@
-//! Lua patterns on arbitrary input must never panic or hang: every call returns `Ok` or `Err`
-//! within the step budget.
+//! Fuzz target for `pob-lua-pattern`: Lua patterns on arbitrary input must never panic or hang.
+//!
+//! libFuzzer feeds random bytes, which are split into a pattern, a subject and a replacement.
+//! Every call must return `Ok` or `Err` within the step budget.
+// `no_main`: libFuzzer supplies `main`; `fuzz_target!` defines the function it calls.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;

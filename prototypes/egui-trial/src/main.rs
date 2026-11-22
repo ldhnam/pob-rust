@@ -1,5 +1,9 @@
-//! GUI toolkit trial (T9.0), egui version: tab bar, passive tree canvas (zoom/pan, hover tooltip
-//! with PoB colour codes) and a sortable, filterable gem table.
+//! GUI toolkit trial, egui version.
+//!
+//! Shows a tab bar, a passive tree canvas (zoom, pan, hover tooltip with Path of Building colour
+//! codes) and a sortable, filterable gem table. [`App`] holds the state; eframe calls its `ui`
+//! method every frame (egui is an *immediate mode* GUI: the whole UI is rebuilt each frame).
+//! Environment variables `TRIAL_BENCH`, `TRIAL_SCREENSHOT` and `TRIAL_STRESS` drive benchmarks.
 
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, text::LayoutJob};
 use trial_common::{EDGE_COLOR, FrameStats, GEM_COLUMNS, GemRow, Rgb, TrialData};
@@ -13,16 +17,19 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "PoB Rust: egui trial",
         options,
+        // eframe wants a boxed closure that creates the app; `Box<dyn App>` lets it hold any type.
         Box::new(|_cc| Ok(Box::new(App::new(data)))),
     )
 }
 
+/// The selected tab.
 #[derive(PartialEq, Clone, Copy)]
 enum Tab {
     Tree,
     Gems,
 }
 
+/// All app state, kept between frames.
 struct App {
     data: TrialData,
     tab: Tab,
@@ -42,6 +49,8 @@ struct App {
     bench_until: Option<std::time::Instant>,
     /// Set by `TRIAL_SCREENSHOT=<path>`: save a PNG of the window after a few frames, then quit.
     screenshot: Option<(String, u32)>,
+    /// Set by the screenshot callback, which runs later, possibly on another thread.
+    /// `Arc<AtomicBool>` is a flag that can be shared and set safely across threads.
     screenshot_done: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -68,6 +77,7 @@ impl App {
         }
     }
 
+    /// Draws the tree canvas and handles drag (pan), scroll (zoom) and hover.
     fn tree_view(&mut self, ui: &mut egui::Ui) {
         let (rect, response) =
             ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
@@ -98,6 +108,7 @@ impl App {
         let to_screen = |x: f64, y: f64| -> Pos2 {
             rect.center() + (Vec2::new(x as f32, y as f32) - self.center) * self.zoom
         };
+        // Skip drawing anything well outside the canvas.
         let visible = rect.expand(100.0);
         let hovered = response.hover_pos().and_then(|p| {
             let t = self.to_tree(p, rect);
@@ -134,10 +145,13 @@ impl App {
         }
     }
 
+    /// Converts a screen position to tree coordinates (the inverse of `to_screen`).
     fn to_tree(&self, screen: Pos2, rect: Rect) -> Vec2 {
         (screen - rect.center()) / self.zoom + self.center
     }
 
+    /// Draws the search box and the gem table. Clicking a header sorts by that column, or
+    /// flips the order if it is already the sort column.
     fn gem_table(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label("Search:");
@@ -149,6 +163,8 @@ impl App {
         });
         let filtered: Vec<usize> =
             (0..self.rows.len()).filter(|&i| self.rows[i].matches(&self.filter)).collect();
+        // Remember the click and sort once the table is drawn, so the rows don't change while
+        // the table is being built.
         let mut clicked_col = None;
         egui_extras::TableBuilder::new(ui)
             .striped(true)
@@ -192,7 +208,9 @@ impl App {
     }
 }
 
+/// The trait eframe uses to run the app.
 impl eframe::App for App {
+    /// Called once per frame: draws the UI and handles screenshot and benchmark modes.
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.fps = self.frames.tick();
         egui::Panel::top("tabs").show(ui, |ui| {
@@ -222,6 +240,8 @@ impl eframe::App for App {
                 let path = path.clone();
                 let done = self.screenshot_done.clone();
                 let ctx = ui.ctx().clone();
+                // A `move` closure owns `path`, `done` and `ctx`, because it runs later, when
+                // the screenshot is ready.
                 let callback = egui::ScreenshotCallback::new(move |img| {
                     let [w, h] = img.size;
                     let bytes: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
@@ -257,10 +277,12 @@ impl eframe::App for App {
     }
 }
 
+/// Converts a shared [`Rgb`] colour to egui's colour type.
 fn rgb(c: Rgb) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
 }
 
+/// Display colour for a gem colour letter (`R`, `G`, `B`, anything else white).
 fn gem_color(c: char) -> Color32 {
     match c {
         'R' => Color32::from_rgb(0xe0, 0x50, 0x50),

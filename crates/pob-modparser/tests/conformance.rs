@@ -1,13 +1,15 @@
-//! ModCache conformance (T3.3, gate since T3.8): upstream's parsed-mod cache must parse to
-//! exactly upstream's result. The full report: `cargo run --release -p pob-modparser --example conformance`.
+//! ModCache conformance: every line of Path of Building's (PoB's) parsed-mod cache must parse
+//! to exactly PoB's result.
+//!
+//! For the full report, run `cargo run --release -p pob-modparser --example conformance`.
 
 use pob_modparser::conformance::{load_fixture, run};
 use pob_modparser::{ParseStats, parse_line};
 use pob_mods::{ModValue, Tag};
 use pob_types::{ModName, ModType};
 
-/// The conformance gate (T3.8): every line of upstream's ModCache parses to exactly upstream's
-/// result. There are no known differences to exempt (`tests/known_diffs.toml` would list them).
+/// The conformance gate: every line of PoB's ModCache parses to exactly PoB's result.
+/// There are no known differences to exempt (`tests/known_diffs.toml` would list them).
 #[test]
 fn modcache_conforms_fully() {
     let fixture = load_fixture();
@@ -58,8 +60,9 @@ fn leftover_text_is_reported() {
 
 #[test]
 fn parsing_is_order_independent() {
-    // Function entries share their captured values between calls (as upstream's upvalues do), so
-    // a function that changed them would make results depend on what was parsed before.
+    // Function entries share their captured values between calls (as PoB's upvalues do), so a
+    // function that changed them would make results depend on what was parsed before. Parsing
+    // a sample forwards and backwards must give the same results.
     let fixture = load_fixture();
     let lines: Vec<&String> = fixture.keys().step_by(11).collect();
     let parse = |line: &str| {

@@ -1,12 +1,16 @@
-//! Shared primitive types: mod/keyword flags, skill types, ids, interned keys.
+//! Small shared types used by every other crate in the workspace.
 //!
-//! The flag and skill type definitions are generated from upstream's `src/Data/Global.lua`
-//! (see [`generated`]); don't edit them by hand.
+//! A *mod* (modifier) is one effect, like "+10 to Strength". This crate holds the pieces that
+//! describe mods and skills: flag sets ([`ModFlags`], [`KeywordFlags`]), skill types
+//! ([`SkillType`], [`SkillTypes`]), the [`ModType`] enum, ids like [`ActorId`], and interned
+//! string keys ([`ModName`], [`StatKey`], [`Var`]). The flags and skill types are generated
+//! from Path of Building's Lua data (see [`generated`]), so don't edit them by hand.
 
 pub mod generated;
 mod ids;
 mod intern;
 mod mod_type;
+// Only compiled when the crate is built with the `serde` feature turned on.
 #[cfg(feature = "serde")]
 mod serde_impls;
 mod skill_types;
@@ -17,12 +21,13 @@ pub use intern::{ModName, StatKey, Var};
 pub use mod_type::ModType;
 pub use skill_types::SkillTypes;
 
+// `#[cfg(test)]` compiles this module only for `cargo test`.
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    // Spot checks against upstream src/Data/Global.lua (v2.68.1). If upstream renumbers these,
-    // the regenerated code changes and these tests flag it for review.
+    // Spot checks against the flag values in PoB v2.68.1. If PoB renumbers them, the
+    // regenerated code changes and these tests flag it for review.
     #[test]
     fn mod_flags_match_upstream() {
         assert_eq!(ModFlags::Attack.bits(), 0x0000_0001);
@@ -89,7 +94,7 @@ mod tests {
 
     #[test]
     fn composed_keys_intern_like_any_other() {
-        // Upstream builds keys at runtime, e.g. "Multiplier:"..var and damageType.."MinBase".
+        // PoB builds keys at runtime by joining strings, e.g. "Multiplier:" + var.
         let var = Var::new("DamageDoubled");
         let composed = ModName::new(&format!("Multiplier:{var}"));
         assert_eq!(composed, ModName::new("Multiplier:DamageDoubled"));
@@ -132,7 +137,7 @@ mod tests {
         }
         assert_eq!(ModType::from_name("BASE"), Some(ModType::Base));
         assert_eq!(ModType::from_name("CHANCE"), Some(ModType::Chance));
-        // "Flag" and "FLAG" are different upstream types (Lua compares strings exactly).
+        // "Flag" and "FLAG" are different types in PoB (Lua compares strings exactly).
         assert_eq!(ModType::from_name("Flag"), Some(ModType::NumericFlag));
         assert_eq!(ModType::from_name("FLAG"), Some(ModType::Flag));
         assert_eq!(ModType::from_name("base"), None);

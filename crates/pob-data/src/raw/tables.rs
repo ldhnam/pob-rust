@@ -1,5 +1,7 @@
-//! Smaller tables kept as JSON until the calc port needs them: they get strict types when first
-//! used (enchantments, essences, cluster jewels, pantheons, costs, bosses, rares, misc, map mods).
+//! Smaller tables kept as untyped JSON for now.
+//!
+//! These are enchantments, essences, cluster jewels, pantheons, costs, bosses, rares, misc and
+//! map mods. Each one gets strict types once the calculation code first needs it.
 
 use serde_json::Value as Json;
 
@@ -23,6 +25,7 @@ pub fn parse_table(file: &str, json: &str) -> Result<Json, DataError> {
     parse_json(file, json)
 }
 
+/// Loads one of [`JSON_TABLES`] from a data directory.
 #[cfg(feature = "fs")]
 pub fn load_table(data_dir: &std::path::Path, file: &str) -> Result<Json, DataError> {
     parse_table(file, &crate::read_file(data_dir, file)?)

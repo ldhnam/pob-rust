@@ -1,4 +1,7 @@
-//! Loads the committed exports in `data/poe1` and spot-checks them against upstream.
+//! Loads the committed exports in `data/poe1` and spot-checks them.
+//!
+//! Each test loads one raw dataset and compares entry counts and a few known entries with
+//! Path of Building v2.68.1, the release the data was exported from.
 
 use std::path::PathBuf;
 
@@ -11,8 +14,8 @@ fn data_dir() -> PathBuf {
 #[test]
 fn gems() {
     let gems = raw::load_gems(&data_dir()).unwrap();
-    // Count from upstream v2.68.1 Gems.lua (pob-export also verifies it against upstream's
-    // runtime data at export time).
+    // Count from PoB v2.68.1's gem table. `pob-export` also checks it against PoB's loaded
+    // data at export time.
     assert_eq!(gems.len(), 824);
     let fireball = &gems["Metadata/Items/Gems/SkillGemFireball"];
     assert_eq!(fireball.name, "Fireball");
@@ -39,13 +42,13 @@ fn skills() {
         matches!(chain_mod, raw::RawModOrGroup::Mod(m) if m.name == "Damage" && m.tags.len() == 1)
     );
 
-    // Every skill type name must be a real upstream SkillType.
+    // Every skill type name must be a real PoB `SkillType`.
     for (id, s) in &skills {
         for t in s.skill_types.iter().chain(&s.require_skill_types).chain(&s.add_skill_types) {
             assert!(pob_types::SkillType::from_name(t).is_some(), "{id}: unknown skill type {t}");
         }
     }
-    // Lua functions are exported as markers pointing at upstream source.
+    // Lua functions are exported as marker strings pointing at PoB's Lua source.
     let with_funcs = skills.values().filter(|s| s.pre_damage_func.is_some()).count();
     assert_eq!(with_funcs, 123);
     assert!(
@@ -63,11 +66,14 @@ fn skill_stat_map() {
     assert!(!map["base_skill_effect_duration"].mods.is_empty());
 }
 
-/// Pins upstream quirks Q1 and Q2 (docs/upstream-quirks.md). If upstream fixes them, this fails:
-/// update the quirks log and the calc port accordingly.
+/// Pins PoB quirks Q1 and Q2 (see docs/upstream-quirks.md, Q1 and Q2).
+///
+/// If PoB fixes them, this test fails. Then update the quirks log and the calculation code.
 #[test]
 fn upstream_quirks_q1_q2() {
     let skills = raw::load_skills(&data_dir()).unwrap();
+    // Closure that collects every mod of one skill (stat map and base mods), with groups
+    // flattened into their mods.
     let all_mods = |id: &str| -> Vec<raw::RawMod> {
         let s = &skills[id];
         s.stat_map
@@ -116,7 +122,7 @@ fn uniques() {
 fn affixes() {
     let tables = raw::load_affixes(&data_dir()).unwrap();
     let counts: Vec<(&str, usize)> = tables.iter().map(|(k, v)| (k.as_str(), v.len())).collect();
-    // Counts from upstream v2.68.1 (pob-export verifies them against upstream's runtime tables).
+    // Counts from PoB v2.68.1 (`pob-export` checks them against PoB's loaded tables).
     let expected = [
         ("corrupted", 372),
         ("delve", 275),
@@ -189,14 +195,14 @@ fn stat_descriptions() {
 
 #[test]
 fn trees() {
-    // (version, nodes in file, nodes after upstream's load filters, groups after filters):
-    // counts from upstream v2.68.1; pob-export checks them against upstream's PassiveTree.
+    // (version, nodes in file, nodes after PoB's load filters, groups after filters).
+    // Counts from PoB v2.68.1; `pob-export` checks them against PoB's loaded tree.
     for (ver, file_nodes, nodes, groups) in
         [("3_28", 3345, 3300, 777), ("3_29", 3397, 3352, 798), ("3_30", 3469, 3424, 870)]
     {
         let tree = raw::load_tree(&data_dir(), ver).unwrap();
         assert_eq!(tree.nodes.len(), file_nodes, "{ver}");
-        // Same filters as upstream PassiveTree.lua (documented on RawTree).
+        // The same filters PoB applies when it loads a tree (documented on `RawTree`).
         let legacy = ["Warden", "Warlock", "Primalist"];
         let removed: Vec<&raw::RawTreeNode> = tree
             .nodes

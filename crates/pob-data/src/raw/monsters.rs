@@ -1,4 +1,7 @@
-//! `data/poe1/minions.json` and `spectres.json` (upstream `src/Data/Minions.lua`, `Spectres.lua`).
+//! Types for `data/poe1/minions.json` and `spectres.json`.
+//!
+//! *Minions* are creatures a player summons; *spectres* are enemy monsters a player raises.
+//! Both use [`RawMonster`], which matches Path of Building's minion and spectre tables.
 
 use std::collections::BTreeMap;
 
@@ -14,7 +17,8 @@ pub struct RawMonster {
     pub name: String,
     #[serde(default)]
     pub monster_tags: Vec<String>,
-    /// Multipliers relative to the base monster tables (`Misc.lua` monster life/damage etc.).
+    /// Multiplier on the base monster life. This and the stats below are relative to PoB's base
+    /// monster tables (life, damage, and so on, by level).
     pub life: Option<f64>,
     pub energy_shield: Option<f64>,
     pub armour: Option<f64>,
@@ -44,11 +48,13 @@ pub struct RawMonster {
     pub mod_list: Vec<RawModOrGroup>,
 }
 
+/// Parses the text of `minions.json` or `spectres.json`; `file` names it in errors.
 pub fn parse_monsters(file: &str, json: &str) -> Result<BTreeMap<String, RawMonster>, DataError> {
     parse_json(file, json)
 }
 
 /// Loads `minions.json` and `spectres.json` as (minions, spectres).
+// `allow(clippy::type_complexity)` silences the lint about the long tuple return type.
 #[cfg(feature = "fs")]
 #[allow(clippy::type_complexity)]
 pub fn load_monsters(

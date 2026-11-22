@@ -1,37 +1,49 @@
 # 09 — Decisions and Risks
 
+Path of Building (PoB) is the community build planner for Path of Exile, written in Lua. This doc
+records the main design decisions for the Rust port, open questions, and risks.
+
 ## Decision log (ADRs)
 
-Status values: **Proposed** (default until the owner confirms), **Accepted**, **Superseded**.
+An ADR ("architecture decision record") is a short note on one decision and why it was made.
+Status values: **Proposed** (until the owner confirms), **Accepted**, **Superseded**, **Open**.
 
 ### ADR-001 · Target game: PoE 1 first — *Proposed*
-PoE 1 PoB (`PathOfBuildingCommunity/PathOfBuilding`) is mature and has a huge build corpus, which makes it
-the best oracle. PoE 2 has its own fork (`PathOfBuilding-PoE2`) with different mechanics (spirit, weapon
-sets, new gem system). **Implication:** keep game-specific rules inside `pob-calc`/`pob-data`. Do not add a
-generic "game abstraction" layer now. Revisit after M8: a PoE 2 engine would likely share `pob-mods`,
-`pob-lua-pattern`, `pob-export`, the GUI shell, and the parity tooling, but fork the calc crate.
+PoE 1 PoB (`PathOfBuildingCommunity/PathOfBuilding`) is mature and has a huge build corpus, which
+makes it the best oracle (source of right answers). PoE 2 has its own fork (`PathOfBuilding-PoE2`)
+with different mechanics. **Implication:** keep game-specific rules inside `pob-calc`/`pob-data`.
+No generic "game abstraction" layer now. Revisit after M8: a PoE 2 engine would likely share
+`pob-mods`, `pob-lua-pattern`, `pob-export`, the GUI shell and the parity tools, but fork the calc
+crate. In practice everything built so far is PoE 1 (`data/poe1/`).
 
 ### ADR-002 · Port strategy: faithful translation, then refactor — *Proposed*
 Alternatives:
-- (a) Clean-room redesign from game mechanics: unverifiable, years of tuning lost.
-- (b) **Rust host + embedded Lua running upstream code** (replace SimpleGraphic only): fastest route to
-  a working app, but the result is not "PoB in Rust" and gains none of the performance or typing benefits.
-- (c) **Module-by-module translation preserving structure** ✅. Verifiable against the oracle, and upstream
-  diffs map to code.
-Refactors (typed output structs, removing passes) happen only behind green parity.
+- (a) Clean-room redesign from game mechanics: can't be verified, and years of tuning are lost.
+- (b) Rust host running PoB's Lua inside (replacing only its graphics layer): fastest route to an
+  app, but not "PoB in Rust", and none of the speed or type-safety gains.
+- (c) **Module-by-module translation that keeps PoB's structure** ✅. Can be checked against the
+  oracle, and changes in PoB map to our code.
+
+Refactors (typed output structs, fewer passes) happen only while parity stays green. As built so
+far: names stay exactly as in PoB (for example `ModFlags::Attack`), and ModParser's function
+entries were translated by a transpiler (ADR-012), which is the same strategy, automated.
 
 ### ADR-003 · Oracle-driven correctness — *Proposed*
-Upstream headless under LuaJIT is the source of truth, pinned by commit in `upstream.toml`. See [07](07-testing-and-parity.md).
+PoB itself, run without a window under LuaJIT and pinned by commit in `upstream.toml`, is the
+source of truth. See [07](07-testing-and-parity.md). As built: tests compare against fixtures
+(recorded PoB answers committed under `crates/*/tests/fixtures/`), so `cargo test` needs neither
+Lua nor the PoB checkout.
 
-### ADR-004 · Data from upstream Lua via embedded Lua, not GGPK — *Proposed*
-Cheaper, includes PoB's manual curation, and is versioned by the upstream commit. Cost: we lag upstream by
-however long it takes them to export after a patch (usually hours to days). Direct GGPK export is an
-optional later milestone.
+### ADR-004 · Data from PoB's Lua via embedded Lua, not GGPK — *Proposed*
+Reading PoB's data files is cheaper than reading the game's GGPK archive, includes PoB's manual
+fixes, and is versioned by the PoB commit. Cost: we lag behind by however long PoB takes to update
+after a patch (usually hours to days). Direct GGPK export is an optional later milestone.
+As built: `pob-export` boots all of PoB in an embedded LuaJIT and reads its tables at runtime.
 
-### ADR-005 · GUI toolkit: egui/eframe — *Accepted* (2026-11-22, after trial T9.0)
-Same prototype built in both toolkits (tab bar, 3.30 passive tree with zoom/pan and colour-coded
-tooltips, sortable gem table; code in `prototypes/`), measured in release on an Apple Silicon Mac
-(120 Hz display):
+### ADR-005 · GUI toolkit: egui/eframe — *Accepted* (2026-11-22, after a trial)
+The same prototype was built in both toolkits (tab bar, 3.30 passive tree with zoom/pan and
+colour-coded tooltips, sortable gem table; code in `prototypes/`), measured in release on an Apple
+Silicon Mac (120 Hz display):
 
 | Measure | egui 0.37 | GPUI Kit 0.10 |
 |---------|-----------|---------------|
@@ -41,57 +53,107 @@ tooltips, sortable gem table; code in `prototypes/`), measured in release on an 
 | Prototype size | 288 lines | 420 lines |
 
 **Decision: egui.** The passive tree (thousands of lines and nodes, redrawn while panning) is the
-app's hardest view, and egui has large headroom there while GPUI's path rendering doesn't. egui's
-web (wasm) support is also proven. GPUI Kit's strengths (rich tables, docking, native look) matter
-less than the tree, and egui's tables were adequate in the prototype. The GPUI prototype was deleted;
-the egui prototype stays in `prototypes/egui-trial` until its code moves into `pob-gui` (T9.2/T9.3).
+app's hardest view. egui has lots of headroom there; GPUI's path rendering doesn't. egui's web
+(wasm) support is also proven. GPUI Kit's strengths (rich tables, docking, native look) matter less
+than the tree. The GPUI prototype was deleted. The egui prototype is still in
+`prototypes/egui-trial`; the real app is `pob-gui`.
 
-### ADR-006 · Exact Lua pattern engine instead of regex translation — *Proposed*
-About 4k ModParser patterns plus item parsing rely on Lua pattern semantics (`-` lazy quantifier, `%f`, `%b`,
-character classes). An exact port of `lstrlib` removes a whole class of subtle mismatches. Performance
-is recovered with a literal prefilter (`aho-corasick`) and the parse cache.
+### ADR-006 · Exact Lua pattern engine instead of regex translation — *Accepted* (built)
+Thousands of ModParser patterns, plus item parsing, rely on Lua pattern rules (`-` lazy repeat,
+`%f`, `%b`, character classes). An exact port removes a whole class of subtle mismatches.
+As built: `pob-lua-pattern` is ported from LuaJIT's `lib_string.c` (what PoB runs), works on bytes,
+has a step budget so bad patterns can't hang, and a test runs thousands of calls through real
+LuaJIT and requires identical results. Speed comes from a literal prefilter (`aho-corasick`): each
+pattern's longest required literal is looked up before the pattern runs. A parse cache is not
+built (not needed so far).
 
-### ADR-007 · Interned string stat keys for `output` — *Proposed*
-Thousands of keys, many composed at runtime. Typed structs would make the port diverge from upstream
-and slow it down. Interned keys + dense `Vec<f64>` give near-struct performance while keeping
-`output["X"]`-style code.
-
-### ADR-009 · No upstream Lua in the repo — *Accepted*
-The project is pure Rust. No vendored or submoduled upstream source. Upstream is pinned by commit hash in
-`upstream.toml`. `cargo xtask fetch-upstream` keeps a full-history clone at `upstream/PathOfBuilding/` (gitignored,
-never committed) for searching upstream while porting, and for `tools/pob-export` and
-`tools/parity`. Its outputs (exported JSON in `data/`, `ModCache` fixture, cached oracle results) are what get
-committed. The parity tool embeds LuaJIT through `mlua` (vendored feature), so no Lua toolchain is
-installed and no `.lua` files are kept in the repo.
+### ADR-007 · Interned string stat keys for `output` — *Proposed* (partly built)
+There are thousands of output keys, many built from strings at runtime. Typed structs would make
+the port drift from PoB and slow it down. Interned keys plus a dense `Vec<f64>` give near-struct
+speed while keeping `output["X"]`-style code. As built: `pob-types` has interned `ModName`,
+`StatKey` and `Var` (one global table each; strings are never freed, so only parser and calc names
+are interned, never user text). The output vector comes with the calc engine (M6).
 
 ### ADR-008 · License — *Open*
-Upstream is MIT, so a derived translation must keep the notice. Proposed: MIT for this project, with
-upstream copyright retained in `THIRD_PARTY.md`. Game assets/data follow GGG fan content norms.
+PoB is MIT licensed, so a translation must keep its notice. Proposed: MIT for this project, with
+PoB's copyright kept in `THIRD_PARTY.md`. Game assets and data follow GGG's fan content rules.
+Today `Cargo.toml` declares MIT, but there is no `LICENSE` or `THIRD_PARTY.md` file yet.
+
+### ADR-009 · Pure Rust repo, no PoB Lua committed — *Accepted*
+No vendored or submoduled PoB source, and no `.lua` files in the repo. PoB is pinned by commit in
+`upstream.toml`. `cargo xtask fetch-upstream` keeps a full-history clone at
+`upstream/PathOfBuilding/` (gitignored, never committed), used for searching PoB while porting and
+by `tools/pob-export` and `tools/parity`. A full clone (not a shallow copy in `target/`) survives
+`cargo clean` and can be searched and blamed. What gets committed is the output: JSON in `data/`,
+generated Rust code, test fixtures. The tools embed LuaJIT through `mlua` (vendored), so no Lua
+install is needed. Small Lua snippets the tools run live as strings in Rust (`tools/pob-lua-host`).
+Generated code keeps no PoB Lua source either.
+
+### ADR-010 · GUI first: M9 before M2 — *Accepted* (2026-11-22)
+The GUI MVP moved up to right after the data export, before the mod system and calc engine. The
+app shows everything that doesn't need calculations (tree, skills, items, build files) early, and
+the parts of M4/M5 the GUI needed (tree allocation and links, build files, share codes) were done
+early. Stats and the Calcs tab show placeholders until M6. This replaces the old plan (and risk R8
+mitigation) of building the GUI only after the calc engine.
+
+### ADR-011 · GUI looks like PoB — *Accepted* (2026-11-22)
+The GUI copies PoB's layout and look (milestone M9b) so PoB users feel at home. PoB's own layout
+code is the spec: positions and sizes from `Build.lua` and the `*Tab.lua` files, colours from the
+`*Control.lua` files. Font: DejaVu Sans, a free superset of PoB's Bitstream Vera Sans. PoB's GUI
+only runs on Windows, so checks are against its code plus screenshots.
+
+### ADR-012 · Transpile ModParser's Lua functions to Rust — *Accepted*
+ModParser has about 2,000 entries that are Lua functions. The plan was to transpile simple ones and
+hand-port the rest. Instead `pob-export codegen` gained a small Lua 5.1 parser and a Rust emitter.
+It reads each entry's source and captured values from the running PoB, and writes Rust into
+`crates/pob-modparser/src/generated/`. It grew to cover every entry (2,012 of 2,012), so nothing
+was hand-ported. Benefit: syncing a new PoB version is a re-run, not a re-port. Cost: the generated
+code runs on a small Lua-like runtime (`pob_modparser::lua_rt`), not idiomatic Rust.
+
+### ADR-013 · Check against recorded PoB answers, not hand-written expectations — *Accepted*
+Where tests need expected values (mod store queries, `EvalMod`, jewel functions, tree positions and
+paths), `pob-export` runs PoB's own code on many cases and records the results as a fixture. This
+catches mistakes a human translation of the expected values would share with the code.
+
+### ADR-014 · Copy PoB's quirks, and log them — *Accepted*
+When PoB does something odd (a misplaced argument, an order-dependent result), we copy the
+behaviour, so results match, and log it in [upstream-quirks.md](upstream-quirks.md) with how we
+handle it.
+
+### ADR-015 · MessagePack for the game data cache — *Accepted*
+The plan said postcard. The raw data types need a self-describing format, so the cache uses
+MessagePack (`rmp-serde`). The GUI's cache file name includes a hash of the data manifest, so a
+new export rebuilds it.
+
+### ADR-016 · Conventional Commits — *Accepted*
+Commit subjects follow `type(scope): summary`, at most 72 characters (rules in the root
+[README](../README.md)). A CI job checks this on pull requests.
 
 ## Open questions for the owner
 
-1. **PoE 1 vs PoE 2** (ADR-001): confirm PoE 1 first?
-2. **Primary deliverable**: desktop app for players, or engine/CLI/wasm for tooling and web services?
-   This decides whether M9–M10 or M8 + an API come first.
-3. **Upstream compatibility scope**: must saved builds stay loadable by upstream PoB (cross round-trip
-   gate), or is one-way import enough?
-4. **Historical trees**: support all 40+ tree versions (upstream does, for old builds) or only the current one plus
-   the previous one? This affects data size and migration work.
+1. **PoE 1 vs PoE 2** (ADR-001): confirm PoE 1 first? (Everything so far is PoE 1.)
+2. **Primary deliverable**: desktop app for players, or engine/CLI/wasm for tools and web services?
+   The GUI-first decision (ADR-010) leans towards the app, but M8 versus M10 order is still open.
+3. **PoB compatibility scope**: must saved builds stay loadable by PoB (cross round-trip gate), or
+   is one-way import enough? So far we keep everything we don't understand, so PoB can reopen our
+   saves.
+4. **Historical trees**: all 40+ tree versions (PoB keeps them for old builds) or only recent ones?
+   Today three are exported (3.28, 3.29, 3.30).
 5. **Open source and naming**: public repo? "Path of Building" is the community project's name, so
-   consider a distinct name and contact the upstream maintainers before release.
-6. **Team size and timeline**: solo vs team changes how much we parallelize M3/M4 and M6/M7.
+   consider a distinct name and contact PoB's maintainers before release.
+6. **Team size and timeline**: solo or team changes how much M4/M5 and M6/M7 run in parallel.
 
 ## Risk register
 
 | # | Risk | Likelihood | Impact | Mitigation |
 |---|------|-----------|--------|------------|
-| R1 | Calc port is far larger than estimated (long tail of mechanics) | High | High | Vertical slices, parity dashboards per mechanic, ship headless engine early with documented coverage |
-| R2 | Upstream moves fast (a league every ~4 months, frequent calc fixes), so we never catch up | High | High | Pin and sync per league. Upstream-diff mapper via `upstream:` annotations. Port diffs instead of re-porting |
-| R3 | Borrow checker vs Lua's shared mutable `env`/`output` makes translation awkward and slow | Medium | Medium | Env owns actors. Split borrows. Query macros. Accept some `clone()` in early slices and optimize later |
-| R4 | Floating point / rounding / iteration-order mismatches cause endless near-miss diffs | Medium | Medium | Exact `Common.lua` math port, preserved op order, tolerance policy, known-diff registry |
-| R5 | ModParser function entries (~1,280) take very long to hand-port | Medium | High | Lua-AST transpiler for common shapes. ModCache tells us exactly what's left. Batch by prefix |
-| R6 | Oracle environment (LuaJIT + native modules) is fragile across OSes | Medium | Medium | Containerize the oracle (Docker image mirroring upstream CI). Cache outputs |
-| R7 | Lack of a broad public build corpus, or ToS concerns | Low | Medium | Hand-made mechanic builds + generated builds. Use only publicly shared codes, anonymized |
-| R8 | GUI scope creep delays the usable product | Medium | Medium | GUI only after M6 gate. MVP tab list fixed in M9 |
-| R9 | Legal / IP: GGG assets, naming confusion with the community PoB | Low | High | Attribution, fan-content norms, distinct name, talk to upstream maintainers |
-| R10 | Performance targets missed because of the dynamic output map | Low | Low | Profile first. Promote hot keys to fields. Parallelize power calcs |
+| R1 | Calc port is far larger than estimated (long tail of mechanics) | High | High | Vertical slices, parity per mechanic, ship the headless engine early with documented coverage |
+| R2 | PoB moves fast (a league every ~4 months, frequent calc fixes), so we never catch up | High | High | Pin and sync per league. Generated code (data, ModParser) is re-run, not re-ported. Planned: a diff mapper from PoB changes to our code |
+| R3 | Borrow checker versus Lua's shared mutable `env`/`output` makes translation awkward | Medium | Medium | Env owns actors. Split borrows. Query macros. Accept some `clone()` early. The mod store already uses a read-only child-to-parent chain |
+| R4 | Floating point, rounding or iteration order cause endless near-miss diffs | Medium | Medium | Exact `Common.lua` math, same operation order, tolerance policy, quirks log. Already met once: serde_json's default float parsing was 1 ulp off, fixed with `float_roundtrip` |
+| R5 | ModParser function entries take very long to hand-port | — | — | **Resolved:** the transpiler generates all 2,012 (ADR-012) |
+| R6 | Oracle setup (LuaJIT + native modules) is fragile across OSes | Medium | Medium | Embedded vendored LuaJIT, cached outputs, committed fixtures. Planned: run the oracle in a container in CI |
+| R7 | No broad public build corpus, or site terms forbid one | Low | Medium | Hand-made mechanic builds + generated builds. Only publicly shared codes, anonymized |
+| R8 | GUI scope creep delays the usable product | Medium | Medium | MVP tab list fixed in M9. Features that need the calc engine are shown disabled, not built |
+| R9 | Legal / IP: GGG assets, naming confusion with the community PoB | Low | High | Attribution, fan content rules, distinct name, talk to PoB's maintainers |
+| R10 | Speed targets missed because of the dynamic output map | Low | Low | Profile first. Promote hot keys to fields. Run power calcs in parallel |

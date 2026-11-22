@@ -1,35 +1,51 @@
-//! Mod tags: conditions and scalings attached to a mod (upstream: the array part of a mod table,
-//! read by `ModStore:EvalMod` and a few calc modules).
+//! [`Tag`]: the conditions and scalings attached to a mod.
 //!
-//! Fields are the union of what upstream's `EvalMod` reads and what the ModCache contains, with
-//! upstream's names (camelCase in the data). Unknown tag types or fields are rejected, so a new
-//! upstream field shows up as a deserialization error instead of being dropped silently.
+//! A *mod* (modifier) is one effect, like "+10 to Strength". Its tags say when it applies
+//! ("while on Low Life") or how it scales ("per Power Charge"). `EvalMod` (in `eval.rs`) reads
+//! most of them; a few are read by the calc engine instead.
+//!
+//! The fields cover everything Path of Building's `EvalMod` reads and everything its ModCache
+//! (the cache of parsed mod lines) contains, with PoB's names (camelCase in the data). Unknown
+//! tag types or fields are rejected, so a new PoB field shows up as a parse error instead of
+//! being dropped silently.
 
 use pob_types::{KeywordFlags, ModFlags, SkillType, StatKey, Var};
 use serde::{Deserialize, Serialize};
 
 use crate::lua::{self, ActorRef};
 
-/// Which sockets a `SocketedIn` tag counts: a list of socket numbers, or `"all"`.
+/// Which sockets a `SocketedIn` tag counts: a list of socket numbers, `"all"`, or a count.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(untagged)]
 pub enum Sockets {
     List(Vec<u32>),
     Named(SocketsName),
-    /// A number: matches when fewer gems of the colour are socketed.
+    /// A number: matches when fewer gems of the tag's colour than this are socketed.
     Count(f64),
 }
 
+/// The only named socket set, written `"all"` in the data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SocketsName {
     All,
 }
 
+/// One tag on a mod. Each variant is one PoB tag type.
+///
+/// Serde attributes: `tag = "type"` picks the variant from the `"type"` field (e.g.
+/// `{"type": "Condition", "var": "LowLife"}`), `rename_all_fields = "camelCase"` maps
+/// `var_list` to `varList`, and `deny_unknown_fields` rejects fields we don't know.
+/// On fields, `skip_serializing_if` leaves out empty values when writing, and
+/// `deserialize_with = "lua::opt_number"` also accepts numbers written as strings.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum Tag {
-    /// Scales the value by a multiplier variable (`modDB.multipliers[var]`).
+    /// Scales the value by a multiplier variable, e.g. "per Power Charge".
+    ///
+    /// The multiplier is divided by `div`, rounded down (unless `noFloor`) and capped by
+    /// `limit`. The value then becomes `value * multiplier + base`. With `limitTotal`, the
+    /// limit caps that final value instead.
     Multiplier {
         #[serde(skip_serializing_if = "Option::is_none")]
         var: Option<Var>,
@@ -80,7 +96,8 @@ pub enum Tag {
         #[serde(skip_serializing_if = "Option::is_none")]
         global_limit_key: Option<String>,
     },
-    /// Applies when a multiplier variable reaches a threshold.
+    /// Applies when a multiplier variable reaches a threshold (or stays at or below it with
+    /// `upper`, or equals it with `equals`).
     MultiplierThreshold {
         #[serde(skip_serializing_if = "Option::is_none")]
         var: Option<Var>,
@@ -103,7 +120,7 @@ pub enum Tag {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         equals: bool,
     },
-    /// Scales the value per amount of an output stat.
+    /// Scales the value per amount of an output stat, e.g. "per 10 Strength".
     PerStat {
         #[serde(skip_serializing_if = "Option::is_none")]
         stat: Option<StatKey>,
@@ -179,7 +196,7 @@ pub enum Tag {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         limit_total: bool,
     },
-    /// Applies when an output stat reaches a threshold.
+    /// Applies when an output stat reaches a threshold (or stays at or below it with `upper`).
     StatThreshold {
         #[serde(skip_serializing_if = "Option::is_none")]
         stat: Option<StatKey>,
@@ -219,10 +236,10 @@ pub enum Tag {
         #[serde(skip_serializing_if = "Option::is_none")]
         limit_var: Option<Var>,
     },
-    /// Applies when a condition variable is set (`modDB.conditions[var]`).
+    /// Applies when a condition variable is true (or false, with `neg`).
     Condition {
-        /// Set on some nested mods in the data; upstream's `EvalMod` doesn't read it for
-        /// `Condition` (the mod is evaluated against the actor it is added to).
+        /// Set on some nested mods in the data. PoB's `EvalMod` ignores it for `Condition`:
+        /// the mod is checked against the actor it is added to.
         #[serde(skip_serializing_if = "Option::is_none")]
         actor: Option<ActorRef>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -232,7 +249,7 @@ pub enum Tag {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         neg: bool,
     },
-    /// A condition on another actor.
+    /// A condition on another actor, e.g. "if the enemy is Shocked".
     ActorCondition {
         /// Missing on a few nested enemy mods.
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -244,7 +261,7 @@ pub enum Tag {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         neg: bool,
     },
-    /// Applies depending on equipped items.
+    /// Applies depending on equipped items (their mods, rarity, name, corruption, ...).
     ItemCondition {
         #[serde(skip_serializing_if = "Option::is_none")]
         item_slot: Option<String>,
@@ -269,7 +286,8 @@ pub enum Tag {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         neg: bool,
     },
-    /// Applies to gems socketed in an item slot (`{SlotName}` is filled in per item).
+    /// Applies to gems socketed in an item slot. The data writes `{SlotName}`, which is
+    /// replaced with the real slot name for each item.
     SocketedIn {
         slot_name: String,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -291,7 +309,7 @@ pub enum Tag {
         include_transfigured: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         summon_skill: bool,
-        /// Not read by `EvalMod`; one ModCache line sets it.
+        /// Not read by `EvalMod`; only one ModCache line sets it.
         #[serde(skip_serializing_if = "Option::is_none")]
         skill_id: Option<String>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -317,8 +335,8 @@ pub enum Tag {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         neg: bool,
     },
-    /// Applies when the skill's base flags (`skillGrantedEffect.baseFlags`, e.g. `spell`)
-    /// include `baseFlag`. No upstream data builds this tag today.
+    /// Applies when the skill's base flags (e.g. `spell`) include `baseFlag`.
+    /// No PoB data builds this tag today.
     BaseFlag {
         base_flag: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -356,7 +374,8 @@ pub enum Tag {
     },
     /// Marks a mod as global (used by item and jewel processing).
     Global {},
-    /// A buff, aura, curse or similar the mod belongs to (read by `CalcPerform`/`CalcSetup`).
+    /// Marks the buff, aura, curse or similar that the mod belongs to. The calc engine reads
+    /// it when it sets up buffs, not `EvalMod`.
     GlobalEffect {
         effect_type: String,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -409,7 +428,7 @@ pub enum Tag {
 }
 
 impl Tag {
-    /// The upstream tag type name.
+    /// The tag type name as PoB writes it, e.g. `"Multiplier"`.
     pub fn type_name(&self) -> &'static str {
         match self {
             Tag::Multiplier { .. } => "Multiplier",

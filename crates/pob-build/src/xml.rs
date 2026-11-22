@@ -1,6 +1,9 @@
-//! A small XML document model that keeps everything (element order, attribute order, text), so
-//! saving a build preserves the parts we don't understand. Parsing enforces the limits in
-//! docs/10-security.md: no DOCTYPE, bounded depth and size.
+//! A small XML document model that keeps everything: element order, attribute order and text.
+//!
+//! Keeping everything means saving a build preserves the parts we don't understand. [`parse`]
+//! turns text into an [`Element`] tree, and [`write()`] turns it back into text. Parsing enforces
+//! the limits in docs/10-security.md: no DOCTYPE, and bounded depth and size. Build files can
+//! come from strangers, so these limits stop crafted files from using up memory.
 
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
@@ -12,12 +15,14 @@ pub const MAX_XML_BYTES: usize = 16 * 1024 * 1024;
 /// Maximum element nesting depth (real builds use about 5).
 pub const MAX_DEPTH: usize = 64;
 
+/// One child of an element: another element, or a run of text.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Node {
     Element(Element),
     Text(String),
 }
 
+/// An XML element with its attributes (in document order) and children.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Element {
     pub name: String,
@@ -26,15 +31,19 @@ pub struct Element {
 }
 
 impl Element {
+    /// An empty element with the given name.
     pub fn new(name: &str) -> Element {
         Element { name: name.to_string(), ..Default::default() }
     }
 
+    /// The value of an attribute, if present.
     pub fn attr(&self, key: &str) -> Option<&str> {
         self.attrs.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
     }
 
     /// Sets an attribute, keeping its position if it already exists.
+    ///
+    /// `impl Into<String>` lets callers pass a `&str` or an owned `String`.
     pub fn set_attr(&mut self, key: &str, value: impl Into<String>) {
         let value = value.into();
         match self.attrs.iter_mut().find(|(k, _)| k == key) {
@@ -43,6 +52,8 @@ impl Element {
         }
     }
 
+    /// The child elements, skipping text. Returns `impl Iterator`: some iterator type that
+    /// callers don't need to name.
     pub fn elements(&self) -> impl Iterator<Item = &Element> {
         self.children.iter().filter_map(|c| match c {
             Node::Element(e) => Some(e),
@@ -50,10 +61,12 @@ impl Element {
         })
     }
 
+    /// The first child element with the given name.
     pub fn child(&self, name: &str) -> Option<&Element> {
         self.elements().find(|e| e.name == name)
     }
 
+    /// Mutable version of [`Element::child`].
     pub fn child_mut(&mut self, name: &str) -> Option<&mut Element> {
         self.children.iter_mut().find_map(|c| match c {
             Node::Element(e) if e.name == name => Some(e),
@@ -61,7 +74,7 @@ impl Element {
         })
     }
 
-    /// The child element `name`, created (appended) if missing.
+    /// The child element `name`, appended first if it's missing.
     pub fn child_or_insert(&mut self, name: &str) -> &mut Element {
         if self.child(name).is_none() {
             self.children.push(Node::Element(Element::new(name)));
@@ -80,7 +93,7 @@ impl Element {
             .collect()
     }
 
-    /// Replaces all text content with `text`.
+    /// Replaces all text content with `text`, placed before any child elements.
     pub fn set_text(&mut self, text: &str) {
         self.children.retain(|c| matches!(c, Node::Element(_)));
         self.children.insert(0, Node::Text(text.to_string()));
@@ -101,11 +114,16 @@ impl Element {
 }
 
 /// Parses an XML document and returns its root element.
+///
+/// `quick_xml` reads the text as a stream of events (start tag, end tag, text, ...). A stack
+/// holds the elements that are still open: a start tag pushes one, an end tag pops it and adds
+/// it to its parent (or makes it the root).
 pub fn parse(xml: &str) -> Result<Element, BuildError> {
     if xml.len() > MAX_XML_BYTES {
         return Err(BuildError::TooLarge);
     }
     let mut reader = Reader::from_str(xml);
+    // Keep text exactly as written; item text depends on its line breaks.
     reader.config_mut().trim_text(false);
     let mut stack: Vec<Element> = Vec::new();
     let mut root: Option<Element> = None;
@@ -118,6 +136,7 @@ pub fn parse(xml: &str) -> Result<Element, BuildError> {
                 }
                 stack.push(element_from(&start)?);
             }
+            // A self-closing tag like `<Slot/>` has no end tag, so it's added right away.
             Event::Empty(start) => push_node(&mut stack, &mut root, element_from(&start)?)?,
             Event::End(_) => {
                 let done =
@@ -130,6 +149,8 @@ pub fn parse(xml: &str) -> Result<Element, BuildError> {
                     push_text(top, text);
                 }
             }
+            // An entity reference such as `&amp;` or `&#10;`. Only the five standard entities
+            // and numeric character references are allowed; anything else is an error.
             Event::GeneralRef(r) => {
                 let name = r.to_string();
                 let resolved = match name.as_str() {
@@ -163,6 +184,7 @@ pub fn parse(xml: &str) -> Result<Element, BuildError> {
                     push_text(top, c.to_string());
                 }
             }
+            // A DOCTYPE can define custom entities, which enable "billion laughs" style attacks.
             Event::DocType(_) => {
                 return Err(BuildError::Xml("DOCTYPE is not allowed in build files".into()));
             }
@@ -179,7 +201,8 @@ pub fn parse(xml: &str) -> Result<Element, BuildError> {
     root.ok_or_else(|| BuildError::Xml("empty document".into()))
 }
 
-/// Appends text, merging with a preceding text node (text split by entity references).
+/// Appends text, merging it into a preceding text node. Entity references split text into
+/// several events, and this joins them back up.
 fn push_text(el: &mut Element, text: String) {
     match el.children.last_mut() {
         Some(Node::Text(t)) => t.push_str(&text),
@@ -187,7 +210,7 @@ fn push_text(el: &mut Element, text: String) {
     }
 }
 
-/// Removes whitespace-only text nodes from elements that also contain elements (indentation),
+/// Removes whitespace-only text nodes (indentation) from elements that also contain elements,
 /// recursively. Text-only elements keep their text as is.
 fn drop_formatting_whitespace(el: &mut Element) {
     let has_elements = el.children.iter().any(|c| matches!(c, Node::Element(_)));
@@ -201,6 +224,10 @@ fn drop_formatting_whitespace(el: &mut Element) {
     }
 }
 
+/// Builds an element (name and attributes, no children yet) from a start tag.
+///
+/// `'_` is an elided lifetime: the tag borrows from the input text, and we don't need to name
+/// how long.
 fn element_from(start: &BytesStart<'_>) -> Result<Element, BuildError> {
     let name = start.name().as_ref().to_string();
     let mut attrs = Vec::new();
@@ -216,6 +243,8 @@ fn element_from(start: &BytesStart<'_>) -> Result<Element, BuildError> {
     Ok(Element { name, attrs, children: Vec::new() })
 }
 
+/// Adds a finished element to the innermost open element, or makes it the root. A second root
+/// is an error.
 fn push_node(
     stack: &mut [Element],
     root: &mut Option<Element>,
@@ -229,8 +258,8 @@ fn push_node(
     Ok(())
 }
 
-/// Serializes a document (with an XML declaration), indenting element-only content with tabs
-/// like upstream.
+/// Serializes a document with an XML declaration. Element-only content is indented with tabs,
+/// as Path of Building does.
 pub fn write(root: &Element) -> String {
     let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     write_element(&mut out, root, 0);
@@ -238,6 +267,7 @@ pub fn write(root: &Element) -> String {
     out
 }
 
+/// Writes one element and its children at the given indent depth.
 fn write_element(out: &mut String, el: &Element, depth: usize) {
     out.push_str(&"\t".repeat(depth));
     out.push('<');
@@ -279,6 +309,8 @@ fn write_element(out: &mut String, el: &Element, depth: usize) {
     out.push('>');
 }
 
+/// Escapes XML special characters. In attributes (`attr`), quotes and line breaks are escaped
+/// too, so a line break survives a round trip.
 fn escape(s: &str, attr: bool) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {

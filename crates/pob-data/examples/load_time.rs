@@ -1,4 +1,7 @@
 //! Measures data load time: `cargo run --release -p pob-data --example load_time`.
+//!
+//! Times a full JSON load, then a load from the MessagePack cache, and prints both with the
+//! entry counts.
 
 use std::path::PathBuf;
 use std::time::Instant;

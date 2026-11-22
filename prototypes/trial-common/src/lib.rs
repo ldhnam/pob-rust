@@ -1,5 +1,9 @@
-//! Toolkit-independent parts of the GUI trial: data loading, PoB color codes, tooltip text and
-//! node styling. Both prototypes use exactly the same data so only the toolkit differs.
+//! Toolkit-independent parts of the GUI toolkit trial.
+//!
+//! Holds data loading ([`load`] into [`TrialData`]), Path of Building (PoB) colour codes
+//! ([`parse_color_codes`]), node tooltip text, node styling and frame timing ([`FrameStats`]).
+//! During the trial every toolkit prototype used this same code, so only the toolkit differed.
+//! egui won the trial; `egui-trial` is the prototype that remains.
 
 use std::path::PathBuf;
 use std::time::Instant;
@@ -49,6 +53,7 @@ impl GemRow {
 
     /// Sorts rows by a column (numeric columns numerically).
     pub fn sort(rows: &mut [GemRow], col: usize, ascending: bool) {
+        // Ties are broken by name, so the order is stable whatever the column.
         rows.sort_by(|a, b| {
             let ord = match col {
                 3 => a.req_str.cmp(&b.req_str),
@@ -73,6 +78,7 @@ impl GemRow {
 /// Loads the tree layout and gem rows from `data/poe1`.
 pub fn load() -> TrialData {
     let start = Instant::now();
+    // `env!("CARGO_MANIFEST_DIR")` is this crate's directory, filled in at compile time.
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/poe1");
     let tree = pob_data::raw::load_tree(&dir, TREE_VERSION).expect("loading tree");
     let layout = TreeLayout::from_raw(&tree);
@@ -108,7 +114,9 @@ pub type Rgb = [u8; 3];
 /// PoB's default text colour (`^7`).
 pub const DEFAULT_TEXT: Rgb = [0xff, 0xff, 0xff];
 
-/// Splits text with PoB/SimpleGraphic colour escapes (`^0`-`^9`, `^xRRGGBB`) into coloured runs.
+/// Splits text with PoB colour escapes (`^0`-`^9`, `^xRRGGBB`) into coloured runs.
+///
+/// Each run is `(colour, text)`. Text before the first escape uses [`DEFAULT_TEXT`].
 pub fn parse_color_codes(text: &str) -> Vec<(Rgb, String)> {
     const DIGITS: [Rgb; 10] = [
         [0x00, 0x00, 0x00], // ^0 black
@@ -125,11 +133,13 @@ pub fn parse_color_codes(text: &str) -> Vec<(Rgb, String)> {
     let mut runs = Vec::new();
     let mut color = DEFAULT_TEXT;
     let mut current = String::new();
+    // Scan bytes to find `^` quickly, but copy whole `char`s so multi-byte UTF-8 text survives.
     let bytes = text.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'^' && i + 1 < bytes.len() {
             let next = bytes[i + 1];
+            // `Some((colour, escape length))` if this `^` starts a valid escape.
             let new_color = if next.is_ascii_digit() {
                 Some((DIGITS[(next - b'0') as usize], 2))
             } else if next == b'x' && i + 8 <= bytes.len() {
@@ -204,7 +214,7 @@ pub fn stress_factor() -> usize {
 /// Connection line colour.
 pub const EDGE_COLOR: Rgb = [0x5a, 0x52, 0x46];
 
-/// Index of the node under `(x, y)` (tree units), if any.
+/// Index of the node under `(x, y)` (tree units), if any. Overlapping nodes: the closest wins.
 pub fn node_at(layout: &TreeLayout, x: f64, y: f64) -> Option<usize> {
     layout
         .nodes
@@ -236,8 +246,10 @@ impl FrameStats {
     /// Records a frame; returns the average frames per second over the last 120 frames.
     pub fn tick(&mut self) -> f64 {
         let now = Instant::now();
+        // `get_or_insert` sets `first` only on the first call.
         self.first.get_or_insert(now);
         self.frames += 1;
+        // `replace` stores `now` and returns the previous value, if there was one.
         if let Some(last) = self.last.replace(now) {
             let dt = (now - last).as_secs_f64();
             self.worst = self.worst.max(dt);

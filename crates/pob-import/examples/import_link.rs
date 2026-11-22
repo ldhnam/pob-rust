@@ -1,5 +1,7 @@
 //! Live check: downloads a build from a link and prints a summary.
-//! `cargo run -p pob-import --example import_link -- https://pobb.in/<id>`
+//!
+//! Run it with `cargo run -p pob-import --example import_link -- https://pobb.in/<id>`.
+//! It needs network access.
 fn main() {
     let link_text = std::env::args().nth(1).expect("usage: import_link <link>");
     let link = pob_import::parse_link(&link_text).expect("not a pobb.in / poe.ninja link");

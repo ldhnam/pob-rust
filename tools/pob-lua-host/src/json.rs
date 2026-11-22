@@ -1,4 +1,8 @@
 //! Canonical JSON conversion of Lua tables (sorted keys, stable number format).
+//!
+//! [`table_to_json`] is the entry point. It walks the table recursively, detects cycles and
+//! decides per table whether it is a JSON array or an object. The output is stable, so it can be
+//! committed as fixtures and diffed.
 
 use std::collections::HashSet;
 
@@ -6,6 +10,7 @@ use anyhow::{Result, bail};
 use mlua::{Table, Value};
 use serde_json::{Map, Number, Value as Json};
 
+/// Deepest table nesting we convert before giving up with an error.
 const MAX_DEPTH: usize = 32;
 
 /// Converts a Lua table to JSON.
@@ -17,15 +22,20 @@ const MAX_DEPTH: usize = 32;
 /// - Functions, userdata and threads are skipped. Non-finite numbers become the strings "inf",
 ///   "-inf" and "nan" so they survive the round-trip.
 ///
-/// Upstream's output tables sometimes reference live objects (items, skills, mod lists), which are
-/// class instances with a metatable and may be cyclic. Those are not stats, so nested tables with a
-/// metatable become `"<object>"` / `"<object:NAME>"`, and any remaining cycle becomes `"<cycle>"`.
+/// PoB's output tables sometimes reference live objects (items, skills, mod lists), which are
+/// class instances with a metatable and may be cyclic. Those are not stats, so nested tables with
+/// a metatable become `"<object>"` / `"<object:NAME>"`, and any remaining cycle becomes
+/// `"<cycle>"`.
 pub fn table_to_json(t: &Table) -> Result<Json> {
     let mut seen = HashSet::new();
     let mut path = Vec::new();
     convert_table(t, &mut seen, &mut path)
 }
 
+/// Converts one plain table.
+///
+/// `seen` holds the addresses of the tables on the current path, to spot cycles. `path` holds the
+/// keys walked so far, for error messages.
 fn convert_table(t: &Table, seen: &mut HashSet<usize>, path: &mut Vec<String>) -> Result<Json> {
     if path.len() > MAX_DEPTH {
         bail!("table nesting deeper than {MAX_DEPTH} at {}", path.join("."));
@@ -67,6 +77,8 @@ enum Key {
 }
 
 impl Key {
+    /// Detaches a Lua key. Whole-number floats become indexes; other keys become names.
+    /// Returns `None` for key types JSON can't express (tables, functions).
     fn from_lua(k: &Value) -> Option<Key> {
         Some(match k {
             Value::String(s) => Key::Name(s.to_string_lossy()),
@@ -81,6 +93,7 @@ impl Key {
     }
 }
 
+/// Implementing `Display` gives `Key` a `to_string()` method, used for object keys and paths.
 impl std::fmt::Display for Key {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -102,9 +115,11 @@ fn as_sequence(entries: &[(Key, Json)]) -> Option<Vec<Json>> {
         }
         slots[idx as usize - 1] = Some(j);
     }
+    // Collecting an iterator of `Option`s into `Option<Vec<_>>` gives `None` if any slot is empty.
     slots.into_iter().map(|s| s.cloned()).collect()
 }
 
+/// Converts one value. Returns `Ok(None)` for values JSON can't hold (functions, userdata).
 fn convert_value(
     v: &Value,
     seen: &mut HashSet<usize>,
@@ -122,6 +137,7 @@ fn convert_value(
     }))
 }
 
+/// The placeholder for a class instance: `"<object:NAME>"` if it has a `name` field.
 fn object_marker(t: &Table) -> Json {
     match t.raw_get::<Value>("name") {
         Ok(Value::String(name)) => Json::String(format!("<object:{}>", name.to_string_lossy())),
@@ -129,6 +145,7 @@ fn object_marker(t: &Table) -> Json {
     }
 }
 
+/// Converts a Lua number. Whole numbers below 2^53 become JSON integers, so `3.0` prints as `3`.
 fn number(n: f64) -> Json {
     if n.is_nan() {
         Json::String("nan".into())

@@ -1,8 +1,12 @@
-//! Where a mod came from (upstream `mod.source`, a string like `"Tree:47175"` or
-//! `"Item:3:Kaom's Heart"`).
+//! [`ModSource`]: where a mod came from.
+//!
+//! Path of Building stores this as a string like `"Tree:47175"` (a passive tree node) or
+//! `"Item:3:Kaom's Heart"` (an item). [`ModSource::parse`] splits it into an enum and
+//! `Display` writes it back.
 
 use pob_types::{ItemId, NodeId};
 
+/// Where a mod came from: a tree node, an item, a skill, or some other named source.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum ModSource {
     /// No source set.
@@ -19,7 +23,7 @@ pub enum ModSource {
 }
 
 impl ModSource {
-    /// Parses upstream's source string.
+    /// Parses a PoB source string. Anything it doesn't recognise becomes [`ModSource::Other`].
     pub fn parse(s: &str) -> ModSource {
         let (kind, rest) = s.split_once(':').unwrap_or((s, ""));
         match kind {
@@ -33,8 +37,7 @@ impl ModSource {
         .unwrap_or_else(|| ModSource::Other(s.to_string()))
     }
 
-    /// The part before the first `:`, which upstream's source filters compare
-    /// (`mod.source:match("[^:]+")`, e.g. `"Tree"`).
+    /// The part before the first `:`, e.g. `"Tree"`. PoB's source filters compare this part.
     pub fn kind(&self) -> &str {
         match self {
             ModSource::Unset => "",

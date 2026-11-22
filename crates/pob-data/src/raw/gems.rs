@@ -1,4 +1,7 @@
-//! `data/poe1/gems.json`, exported from upstream `src/Data/Gems.lua`.
+//! Types for `data/poe1/gems.json`, the list of skill and support gems.
+//!
+//! [`RawGem`] is one gem item. Path of Building keeps this data in its Lua gem table. The gem
+//! points to the skill it grants (see `skills.rs`) by `granted_effect_id`.
 
 use std::collections::BTreeMap;
 
@@ -10,13 +13,13 @@ const FILE: &str = "gems.json";
 
 /// A gem item, keyed by gem id (its metadata path, e.g. `Metadata/Items/Gems/SkillGemFireball`).
 ///
-/// Upstream adds Vaal "AltX"/"AltY" variants at load time (`Data.lua` setupGem); those are not in
-/// the file and are generated later by the processed data layer.
+/// PoB adds alternate "AltX"/"AltY" gem variants while loading (the Lua function `setupGem`).
+/// Those variants are not in the file; a later processing layer will generate them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RawGem {
     pub name: String,
-    /// Display base type, when different handling is needed (absent on many gems).
+    /// Base type name shown in the game, when it differs from `name` (absent on many gems).
     pub base_type_name: Option<String>,
     /// Game metadata id shared by a gem and its alternate variants.
     pub game_id: String,
@@ -27,7 +30,8 @@ pub struct RawGem {
     pub secondary_granted_effect_id: Option<String>,
     pub secondary_effect_name: Option<String>,
     pub vaal_gem: Option<bool>,
-    /// Gem tags as a set (`tag -> true` in upstream).
+    /// Gem tags as a set. PoB writes a set as a table of `tag -> true`, and an empty one as `[]`,
+    /// which the custom deserializer `serde_util::map_or_empty` accepts.
     #[serde(deserialize_with = "crate::serde_util::map_or_empty")]
     pub tags: BTreeMap<String, bool>,
     /// Tags as displayed, e.g. "Projectile, Spell, AoE, Fire".

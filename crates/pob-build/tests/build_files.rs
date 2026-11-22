@@ -1,5 +1,8 @@
-//! Build files: every corpus build and upstream-saved fixture loads, round-trips through save,
-//! keeps unknown sections, and share codes interoperate.
+//! Integration tests for build files.
+//!
+//! Every build in the hand-made corpus, and every fixture saved by Path of Building itself,
+//! must load, survive a save and reload unchanged, and keep the sections we don't model.
+//! Share codes must work both ways with PoB's codes.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -11,11 +14,17 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// The game data, loaded once and shared by all tests.
+///
+/// `OnceLock` runs the loader the first time and hands out the same value afterwards, even
+/// when tests run on several threads. `&'static` means the reference is valid for the whole
+/// program, since the static never goes away.
 fn data() -> &'static GameData {
     static DATA: OnceLock<GameData> = OnceLock::new();
     DATA.get_or_init(|| GameData::load(&root().join("data/poe1")).unwrap())
 }
 
+/// All `.xml` build files from the corpus and the PoB-saved fixtures, sorted.
 fn build_files() -> Vec<PathBuf> {
     let mut files = Vec::new();
     for dir in ["tests/corpus/hand", "crates/pob-build/tests/fixtures/upstream_saved"] {
@@ -104,7 +113,7 @@ fn saved_tree_url_matches_saved_nodes() {
 
 #[test]
 fn share_codes() {
-    // A code made with standard zlib + URL-safe base64, as upstream's Deflate does.
+    // A code made with standard zlib and URL-safe base64, as PoB makes them.
     let code = std::fs::read_to_string(
         root().join("crates/pob-build/tests/fixtures/06-witch-tree.code.txt"),
     )

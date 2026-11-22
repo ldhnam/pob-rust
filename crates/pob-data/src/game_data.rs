@@ -1,4 +1,9 @@
 //! [`GameData`]: every exported dataset, loaded together.
+//!
+//! [`Manifest`] describes an export: which Path of Building release it came from and a hash for
+//! each file. [`GameData::load`] reads the JSON files and checks them against the manifest.
+//! [`GameData::encode`] and [`GameData::decode`] write and read a faster binary cache.
+//! [`DataCounts`] holds entry counts for quick sanity checks.
 
 use std::collections::BTreeMap;
 
@@ -12,16 +17,20 @@ use crate::raw::{
 };
 
 /// `data/poe1/manifest.json`: where the data came from, and a hash per file.
+///
+/// `rename_all = "camelCase"` maps Rust's `export_format` to JSON's `exportFormat`.
+/// `deny_unknown_fields` makes any extra JSON field an error instead of ignoring it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Manifest {
     pub game: String,
     pub upstream: UpstreamPin,
     pub export_format: u32,
-    /// Path relative to the data dir → hash and size.
+    /// Path relative to the data directory, mapped to that file's hash and size.
     pub files: BTreeMap<String, ManifestFile>,
 }
 
+/// The Path of Building release the data was exported from: its git tag and commit.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UpstreamPin {
@@ -29,6 +38,7 @@ pub struct UpstreamPin {
     pub commit: String,
 }
 
+/// The SHA-256 hash and byte size of one exported file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ManifestFile {
@@ -36,13 +46,16 @@ pub struct ManifestFile {
     pub bytes: u64,
 }
 
-/// The export format this crate understands (matches pob-export's `EXPORT_FORMAT_VERSION`).
+/// The export format version this crate understands.
+///
+/// It must match `EXPORT_FORMAT_VERSION` in the `pob-export` tool.
 pub const SUPPORTED_EXPORT_FORMAT: u32 = 1;
 
-/// All game data, as exported from upstream (raw layer).
+/// All game data, exactly as exported from Path of Building (the raw layer).
 ///
-/// Load once and share (`Arc<GameData>`). Use [`GameData::load`] (JSON, from `data/poe1`) or the
-/// faster binary cache ([`GameData::encode`] / [`GameData::decode`]).
+/// It is large, so load it once and share it, e.g. as `Arc<GameData>` (`Arc` is a thread-safe
+/// shared pointer). Load it with [`GameData::load`] (JSON from `data/poe1`) or from the faster
+/// binary cache ([`GameData::encode`] / [`GameData::decode`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GameData {
     pub manifest: Manifest,
@@ -50,14 +63,19 @@ pub struct GameData {
     pub gems: BTreeMap<String, RawGem>,
     /// Granted effects (skills and supports) by skill id.
     pub skills: BTreeMap<String, RawSkill>,
+    /// How shared skill stats turn into mods, by stat id.
     pub skill_stat_map: BTreeMap<String, RawStatMapEntry>,
     /// Item bases by base name.
     pub bases: BTreeMap<String, RawItemBase>,
+    /// Unique items as text blocks, grouped by item type.
     pub uniques: RawUniques,
     /// Affix tables by file name (`explicit`, `jewel`, ...), each keyed by mod id.
     pub affixes: BTreeMap<String, BTreeMap<String, RawAffix>>,
+    /// Crafting bench mods.
     pub master_mods: Vec<RawAffix>,
+    /// Minions (summoned creatures), by monster id.
     pub minions: BTreeMap<String, RawMonster>,
+    /// Spectres (raised enemy monsters), by monster id.
     pub spectres: BTreeMap<String, RawMonster>,
     /// Stat description scopes by scope name.
     pub stat_descriptions: BTreeMap<String, RawStatScope>,
@@ -79,7 +97,7 @@ pub struct DataCounts {
     pub master_mods: usize,
     pub monsters: usize,
     pub stat_descriptors: usize,
-    /// (version, nodes in file) per tree.
+    /// `(version, node count)` for each passive tree.
     pub tree_nodes: Vec<(String, usize)>,
 }
 
@@ -132,13 +150,18 @@ impl GameData {
         })
     }
 
-    /// Encodes all data as MessagePack, for a fast-loading cache. (MessagePack rather than a
-    /// non-self-describing format because the raw types use untagged enums and JSON values.)
+    /// Encodes all data as MessagePack, for a cache that loads faster than the JSON.
+    ///
+    /// MessagePack is a binary format that, like JSON, records each value's type. We need that
+    /// because the raw types use untagged enums and free-form JSON values, which formats without
+    /// type info (such as bincode) can't decode.
     pub fn encode(&self) -> Result<Vec<u8>, DataError> {
         rmp_serde::to_vec_named(self).map_err(|e| DataError::Format(format!("encoding cache: {e}")))
     }
 
     /// Decodes data written by [`GameData::encode`].
+    ///
+    /// Fails if the cache was written for a different export format version.
     pub fn decode(bytes: &[u8]) -> Result<GameData, DataError> {
         let data: GameData = rmp_serde::from_slice(bytes)
             .map_err(|e| DataError::Format(format!("decoding cache: {e}")))?;

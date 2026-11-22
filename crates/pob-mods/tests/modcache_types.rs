@@ -1,5 +1,8 @@
-//! T2.2: every mod in upstream's ModCache (the ModParser fixture) deserializes into the typed
-//! `Mod`/`Tag`/`ModValue`, with no unknown tag types, fields or value shapes.
+//! Checks that every mod in Path of Building's ModCache reads into our typed structs.
+//!
+//! The ModCache is PoB's cache of parsed mod lines (the mod parser's test fixture, as JSON).
+//! Every entry must deserialize into `Mod`, `Tag` and `ModValue` with no unknown tag types,
+//! fields or value shapes, and must survive a serialize/deserialize round trip.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -7,6 +10,7 @@ use pob_mods::{ActorRef, ListValue, Mod, ModSource, ModValue, Tag};
 use pob_types::{ModFlags, ModName, ModType, StatKey, Var};
 use serde::Deserialize;
 
+/// One ModCache line: its mods (`None` if the line didn't parse) and any unparsed extra text.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CacheEntry {
@@ -15,6 +19,7 @@ struct CacheEntry {
     extra: Option<String>,
 }
 
+/// Loads the fixture, failing with every line that doesn't deserialize.
 fn load() -> BTreeMap<String, CacheEntry> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../pob-modparser/tests/fixtures/modcache.json");
@@ -34,6 +39,7 @@ fn load() -> BTreeMap<String, CacheEntry> {
     cache
 }
 
+/// The mods for one line. `'a` says the returned slice borrows from `cache`.
 fn mods<'a>(cache: &'a BTreeMap<String, CacheEntry>, line: &str) -> &'a [Mod] {
     cache[line].mods.as_deref().unwrap()
 }
@@ -45,14 +51,14 @@ fn every_modcache_entry_deserializes() {
     let all: Vec<&Mod> = cache.values().flat_map(|e| e.mods.iter().flatten()).collect();
     assert_eq!(all.len(), 23400, "mods in upstream v2.68.1 Data/ModCache.lua");
 
-    // Every tag type upstream uses shows up, with the counts from the audit.
+    // The tag types PoB uses show up, with the counts from an audit of the data.
     let mut tag_counts: HashMap<&str, usize> = HashMap::new();
     for m in &all {
         for t in &m.tags {
             *tag_counts.entry(t.type_name()).or_default() += 1;
         }
     }
-    // 2942 in the data, minus 3 after an ipairs hole (quirk Q10).
+    // 2942 in the data, minus 3 after a nil hole (see docs/upstream-quirks.md, Q10).
     assert_eq!(tag_counts["Condition"], 2939);
     assert_eq!(tag_counts["SocketedIn"], 1467);
     assert_eq!(tag_counts["Multiplier"], 701);
@@ -60,7 +66,8 @@ fn every_modcache_entry_deserializes() {
     // 22 of the 26 tag types; SkillPart, BaseFlag, Limit and MonsterTag come from other data.
     assert_eq!(tag_counts.len(), 22, "tag types in the ModCache: {tag_counts:?}");
 
-    // Every mod type appears, including CHANCE and the lower-case "Flag" (quirk Q9).
+    // Mod types appear, including CHANCE and the mixed-case "Flag"
+    // (see docs/upstream-quirks.md, Q9).
     let mut type_counts: HashMap<Option<ModType>, usize> = HashMap::new();
     for m in &all {
         *type_counts.entry(m.ty).or_default() += 1;
@@ -128,8 +135,8 @@ fn values_and_tags_are_typed() {
 
 #[test]
 fn ipairs_holes_drop_later_tags() {
-    // Quirk Q10: the parser passes `nil` before the tag, so ipairs never reaches it and the
-    // Sacrificial Zeal condition is ignored upstream.
+    // The parser passes `nil` before the tag, so Lua's `ipairs` stops before it and PoB
+    // ignores the Sacrificial Zeal condition (see docs/upstream-quirks.md, Q10).
     let cache = load();
     let m = &mods(
         &cache,
@@ -141,7 +148,8 @@ fn ipairs_holes_drop_later_tags() {
 
 #[test]
 fn numeric_strings_are_numbers() {
-    // Quirk Q11: captures left as strings ("4", "10") act as numbers in Lua arithmetic.
+    // Captures left as strings ("4", "10") act as numbers in Lua arithmetic
+    // (see docs/upstream-quirks.md, Q11).
     let cache = load();
     let m = &mods(&cache, "Bone Offering has 11% increased Effect")[0];
     assert_eq!(m.value, ModValue::Number(11.0));

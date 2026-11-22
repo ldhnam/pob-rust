@@ -1,5 +1,11 @@
-//! `parseMod` (upstream `Modules/ModParser.lua`): the generic pipeline. Lines whose result
-//! needs a table entry that is a Lua function report [`Unported`] until that entry is ported.
+//! The parsing pipeline, a port of the Lua function `parseMod` from Path of Building (PoB).
+//!
+//! [`parse_line`] is the entry point. It tries special cases first (radius jewel functions,
+//! cluster jewel skills, whole-line `specialModList` entries), then splits the line into parts
+//! in a fixed order (pre-flag, skill name, form, tags, mod name, flags, suffix) by calling
+//! `scan` on one table per part, and finally builds the mods. Table entries that are Lua
+//! functions run through [`crate::lua_rt`]; if one fails the line returns [`Unported`].
+//! [`JewelFunc`] wraps a radius jewel function (one that changes passives near a jewel).
 
 use pob_mods::{ActorRef, ListValue, Mod, ModPayload, ModSource, ModValue, Tag};
 use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillType};
@@ -16,29 +22,32 @@ use crate::generated::functions::{self, FuncEntry};
 use crate::lua_rt::{self as rt, LV};
 use crate::tables::{Entry, Names, Spec, mods_from_json, spec_from_json, tables};
 
-/// The result of parsing a line (upstream returns `modList, extra`).
+/// The result of parsing a line (PoB returns `modList, extra`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Parsed {
-    /// `None` when the line isn't a mod upstream recognises.
+    /// `None` when the line isn't a mod PoB recognises.
     pub mods: Option<Vec<Mod>>,
     /// Text left over (`None` when the whole line was used).
     pub extra: Option<String>,
 }
 
-/// The line needs a table entry whose value is a Lua function that isn't ported yet (a stub),
-/// or whose transpiled function failed at runtime.
+/// The line needs a Lua function entry that has no Rust version (a stub), or whose transpiled
+/// function failed at runtime.
+///
+/// Every function entry is transpiled today, so in practice this reports runtime errors.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unported {
     pub table: &'static str,
     pub pattern: &'static str,
-    /// Set when a transpiled function failed (upstream would have raised).
+    /// Set when a transpiled function failed (PoB would have raised an error).
     pub runtime_error: Option<String>,
 }
 
-/// Counters a caller can inspect (e.g. the conformance harness).
+/// Facts about a parse that a caller can inspect (e.g. the conformance harness).
 #[derive(Debug, Clone, Default)]
 pub struct ParseStats {
-    /// A scan had an exact tie between patterns (upstream's pick depends on `pairs` order).
+    /// A scan had an exact tie between patterns. PoB's pick then depends on Lua's `pairs`
+    /// order, which is unspecified, so our result may differ.
     pub ambiguous: bool,
 }
 
@@ -49,18 +58,26 @@ fn unported(table: &'static str, pattern: &'static str) -> Unported {
 }
 
 /// The transpiled function entries, by (table, pattern).
+///
+/// `OnceLock` builds the map on first use and then hands out the same `&'static` reference;
+/// it is thread-safe, which works here because the entries hold no `Rc`.
 fn func_index() -> &'static HashMap<(&'static str, &'static str), &'static FuncEntry> {
     static INDEX: OnceLock<HashMap<(&'static str, &'static str), &'static FuncEntry>> =
         OnceLock::new();
     INDEX.get_or_init(|| functions::ENTRIES.iter().map(|e| ((e.table, e.pattern), e)).collect())
 }
 
-/// An entry's captured values, built once per thread. As in upstream, where a ModParser
-/// function's upvalues are created once when the module loads, every call shares them.
+/// An entry's captured values (upvalues), built once per thread.
+///
+/// In PoB a ModParser function's upvalues are created once when the module loads, and every
+/// call shares them; this cache gives the same sharing. It is `thread_local!` because `LV`
+/// holds `Rc` and `RefCell`, which can't be shared across threads; the `RefCell` around the
+/// map allows inserting into it through the shared thread-local.
 fn entry_upvalues(entry: &'static FuncEntry) -> Rc<[LV]> {
     thread_local! {
         static UPVALUES: RefCell<HashMap<usize, Rc<[LV]>>> = RefCell::new(HashMap::new());
     }
+    // Entries are `'static`, so each one's address is a stable, unique key.
     let key = std::ptr::from_ref(entry) as usize;
     UPVALUES.with(|cache| {
         if let Some(up) = cache.borrow().get(&key) {
@@ -72,7 +89,8 @@ fn entry_upvalues(entry: &'static FuncEntry) -> Rc<[LV]> {
     })
 }
 
-/// Calls a function entry with Lua arguments.
+/// Calls a function entry with Lua arguments. A missing entry, a stub or a runtime error
+/// becomes [`Unported`].
 fn call_entry(table: &'static str, pattern: &'static str, args: &[LV]) -> Result<Vec<LV>> {
     let entry = func_index().get(&(table, pattern)).ok_or_else(|| unported(table, pattern))?;
     let func = entry.func.ok_or_else(|| unported(table, pattern))?;
@@ -83,14 +101,20 @@ fn call_entry(table: &'static str, pattern: &'static str, args: &[LV]) -> Result
     })
 }
 
-/// `mod("JewelFunc", "LIST", { func = ..., type = ... })`, holding a reference to the entry.
+/// `mod("JewelFunc", "LIST", { func = ..., type = ... })`.
+///
+/// A function can't be stored in a typed mod, so the mod holds a reference (the pattern key
+/// and the captures) and [`jewel_func`] rebuilds the function later.
 fn jewel_mod(key: &'static str, caps: Option<Vec<String>>) -> Mod {
     let kind = func_index().get(&("jewelFuncList", key)).map_or("", |e| e.kind).to_string();
     let value = ListValue::JewelFunc(pob_mods::JewelFuncRef { kind, key: key.to_string(), caps });
     Mod::new("JewelFunc", ModType::List, ModValue::List(Box::new(value)))
 }
 
-/// A radius jewel function, ready to run (upstream: the `func` of a `JewelFunc` mod).
+/// A radius jewel function, ready to run (in PoB, the `func` of a `JewelFunc` mod).
+///
+/// Radius jewels change the passive nodes within their radius, e.g. converting Strength on
+/// nearby nodes into Dexterity. PoB's calc setup calls the function once per node.
 pub struct JewelFunc {
     /// `Other`, `Self`, `SelfUnalloc` or `Threshold`.
     pub kind: String,
@@ -98,6 +122,9 @@ pub struct JewelFunc {
 }
 
 /// A passive node as radius jewel functions see it.
+///
+/// `'a` is the lifetime of the borrowed node data: the struct only points at the caller's
+/// strings and mods instead of copying them.
 pub struct JewelNode<'a> {
     pub id: u32,
     /// `node.type`: `Normal`, `Notable`, `Keystone`, `Socket`, ...
@@ -106,8 +133,11 @@ pub struct JewelNode<'a> {
     pub is_tattoo: bool,
 }
 
-/// Builds the function a `JewelFunc` mod refers to: the entry's function, called with the line's
-/// captures for pattern entries (as upstream's `parseMod` does).
+/// Builds the function a `JewelFunc` mod refers to.
+///
+/// For an exact-line entry this is the entry's function itself. For a pattern entry, the entry
+/// is a factory: it is called with the line's captures and returns the real function, as
+/// PoB's `parseMod` does.
 pub fn jewel_func(r: &pob_mods::JewelFuncRef) -> std::result::Result<JewelFunc, Unported> {
     let entry = func_index()
         .iter()
@@ -132,6 +162,7 @@ pub fn jewel_func(r: &pob_mods::JewelFuncRef) -> std::result::Result<JewelFunc, 
     Ok(JewelFunc { kind: r.kind.clone(), func })
 }
 
+/// A typed mod as a Lua mod table (through JSON).
 fn mod_to_lv(m: &Mod) -> LV {
     rt::from_json(&serde_json::to_value(m).expect("mods serialize"))
 }
@@ -144,8 +175,11 @@ impl JewelFunc {
         data
     }
 
-    /// `func(node, out, data)` (upstream CalcSetup); `node = None` finishes the jewel. `out` holds
-    /// the node's mod list and receives what the function adds.
+    /// Calls `func(node, out, data)` the way PoB's calc setup does; `node = None` finishes the
+    /// jewel.
+    ///
+    /// `out` holds the node's mod list on the way in and is replaced with the list the
+    /// function leaves behind. `data` is the per-jewel table from [`JewelFunc::new_data`].
     pub fn run(
         &self,
         node: Option<&JewelNode<'_>>,
@@ -178,11 +212,13 @@ impl JewelFunc {
 }
 
 /// A capture list as Lua arguments (`unpack(cap)`: up to the first missing capture).
+/// `map_while` stops at the first `None`, like Lua stops at the first nil.
 fn cap_args(caps: &Caps) -> Vec<LV> {
     caps.iter().map_while(|c| c.as_deref().map(rt::s)).collect()
 }
 
-/// A function entry returning a spec table (`modTagList`, `preFlagList`), or `None` for nil.
+/// Converts a function entry's result into a [`Spec`] (for `modTagList` and `preFlagList`),
+/// or `None` when the function returned nil or false.
 fn spec_result(
     table: &'static str,
     pattern: &'static str,
@@ -218,7 +254,8 @@ fn call_mod_tag(pattern: &'static str, caps: &Caps) -> Result<Option<Spec>> {
     spec_result("modTagList", pattern, call_entry("modTagList", pattern, &args)?)
 }
 
-/// `mod(name, type, value, ...)` for a LIST mod wrapping another mod (`{ mod = effectMod }`).
+/// `mod(name, type, value, ...)` for a LIST mod wrapping another mod (`{ mod = effectMod }`),
+/// as used for auras, minion mods and enemy mods.
 fn wrap(name: &str, inner: Mod, only_allies: bool, tags: Vec<Tag>) -> Mod {
     let payload =
         ListValue::Mod(ModPayload { inner: Box::new(inner), only_allies, from_allies: false });
@@ -227,13 +264,13 @@ fn wrap(name: &str, inner: Mod, only_allies: bool, tags: Vec<Tag>) -> Mod {
     m
 }
 
-/// A Lua value from a table (`flagTypes` entries etc.).
+/// A JSON value as a string, if it is one (for `flagTypes` entries and similar).
 fn str_of(v: &Value) -> Option<&str> {
     v.as_str()
 }
 
-/// What a mod value is while building (`modValue` in Lua: a number, a string, a table of
-/// numbers, or `true`).
+/// A mod value while it is being built (`modValue` in the Lua code: a number, a string, a
+/// table of numbers, or `true`).
 #[derive(Debug, Clone)]
 enum LuaValue {
     Num(f64),
@@ -244,6 +281,7 @@ enum LuaValue {
 }
 
 impl LuaValue {
+    /// Lua's unary minus, used for "reduced", "less" and "lose" forms.
     fn neg(self) -> LuaValue {
         match self {
             LuaValue::Num(n) => LuaValue::Num(-n),
@@ -253,6 +291,8 @@ impl LuaValue {
         }
     }
 
+    /// The final mod value. A non-numeric string becomes a LIST string value; a table or nil
+    /// has no single value, so it gives `None`.
     fn to_mod_value(&self) -> Option<ModValue> {
         match self {
             LuaValue::Num(n) => Some(ModValue::Number(*n)),
@@ -273,8 +313,12 @@ fn lua_value_of(cap: Option<&String>) -> LuaValue {
     }
 }
 
-/// Upstream's `parseMod` wrapper (the `parseMod` the module exports): parse with
-/// [`parse_mod_ordered`], and retry lines with "within N metres" in the old "nearby" wording.
+/// Parses one line of mod text. This is the `parseMod` the Lua module exports (a wrapper
+/// around the inner `parseMod`).
+///
+/// It parses with [`parse_mod_ordered`]. If that fails or leaves text over and the line says
+/// "within N metres", it rewrites the line into the older "nearby" wording (the
+/// `nearbyRewrites` table) and keeps the retry if it parses fully.
 pub fn parse_line(line: &str, stats: &mut ParseStats) -> Result<Parsed> {
     let mut result = parse_mod_ordered(line, stats)?;
     if result.mods.is_none() || result.extra.is_some() {
@@ -304,7 +348,9 @@ pub fn parse_line(line: &str, stats: &mut ParseStats) -> Result<Parsed> {
     Ok(result)
 }
 
-/// `parseModOrdered(line)`: order 1, and order 2 if order 1 left text over.
+/// `parseModOrdered(line)`: parse in order 1, and again in order 2 if order 1 left text over.
+///
+/// The order decides whether the skill name is looked for before or after the mod name.
 pub fn parse_mod_ordered(line: &str, stats: &mut ParseStats) -> Result<Parsed> {
     let first = parse_mod(line, 1, stats)?;
     if first.mods.is_some() && first.extra.is_some() {
@@ -313,13 +359,17 @@ pub fn parse_mod_ordered(line: &str, stats: &mut ParseStats) -> Result<Parsed> {
     Ok(first)
 }
 
+/// Records an ambiguous scan result in `stats`.
 fn note<T>(found: &Option<Found<'_, T>>, stats: &mut ParseStats) {
     if found.as_ref().is_some_and(|f| f.ambiguous) {
         stats.ambiguous = true;
     }
 }
 
-/// `scan` returning the data value, or `Unported` for a function entry.
+/// Runs `scan` and returns the matched data value with its captures, cutting the match out of
+/// `line`. A function entry gives [`Unported`] (these tables have none today).
+///
+/// `'t` ties the returned value to the table it was borrowed from.
 fn scan_data<'t, T>(
     line: &mut Vec<u8>,
     table: &'t crate::tables::PatternTable<T>,
@@ -339,7 +389,8 @@ fn scan_data<'t, T>(
     }
 }
 
-/// `scan` for spec tables, calling function entries with `call(pattern, caps)`.
+/// Runs `scan` on a spec table, cutting the match out of `line`. Function entries are run with
+/// `call(pattern, caps)`.
 fn scan_spec(
     line: &mut Vec<u8>,
     table: &crate::tables::PatternTable<Spec>,
@@ -360,16 +411,20 @@ fn scan_spec(
     }
 }
 
-/// `parseMod(line, order)`.
+/// The inner `parseMod(line, order)`: one full parse attempt.
+///
+/// Most callers want [`parse_line`], which adds the order-2 retry and the "nearby" rewrite.
 pub fn parse_mod(line: &str, order: u8, stats: &mut ParseStats) -> Result<Parsed> {
     let t = tables();
     let line_lower = line.to_ascii_lowercase();
 
-    // Radius jewel functions: a pattern with captures (upstream takes the first one `pairs` gives,
-    // so more than one match is flagged as ambiguous), then an exact line.
+    // Radius jewel functions: first a pattern with captures (PoB takes the first one `pairs`
+    // gives, so more than one match is flagged as ambiguous), then an exact line. The literal
+    // index skips patterns whose required text isn't in the line.
     let mut jewel: Option<(&'static str, Vec<String>)> = None;
     let present = t.jewel_index.present(line_lower.as_bytes());
     for (idx, (pattern, pre)) in t.jewel_funcs.iter().enumerate() {
+        // A let chain: every `&&` step must hold, and `let` steps also bind names.
         if t.jewel_index.candidate(&present, idx, pre, line_lower.as_bytes())
             && let Ok(Some(m)) =
                 pob_lua_pattern::find(line_lower.as_bytes(), pattern.as_bytes(), 1, false)
@@ -406,7 +461,9 @@ pub fn parse_mod(line: &str, order: u8, stats: &mut ParseStats) -> Result<Parsed
         return match f.value {
             Entry::Data(mods) => Ok(Parsed { mods: Some(mods.clone()), extra: None }),
             Entry::Func => {
-                // `specialMod(tonumber(cap[1]), unpack(cap))`
+                // Lua calls `specialMod(tonumber(cap[1]), unpack(cap))`: the first capture
+                // as a number, then all captures as strings. The function may also return
+                // leftover text as its second result.
                 let lead = f
                     .caps
                     .first()
@@ -448,6 +505,8 @@ pub fn parse_mod(line: &str, order: u8, stats: &mut ParseStats) -> Result<Parsed
         });
     }
 
+    // Like PoB, add a trailing space before scanning. From here on `line` holds the text not
+    // yet consumed, and each scan cuts its match out.
     let mut line: Vec<u8> = format!("{line} ").into_bytes();
 
     // Flag/tag specification at the start of the line.
@@ -458,7 +517,7 @@ pub fn parse_mod(line: &str, order: u8, stats: &mut ParseStats) -> Result<Parsed
     let mut skill_tag: Option<Spec> =
         scan_data(&mut line, &t.pre_skill_name, stats)?.map(|(s, _)| s.clone());
 
-    // Modifier form.
+    // Modifier form ("10% increased", "+5 to", ...). Without one the line isn't a mod.
     let Some((form, form_caps)) = scan_data(&mut line, &t.form, stats)? else {
         return Ok(Parsed { mods: None, extra: Some(String::from_utf8_lossy(&line).into_owned()) });
     };
@@ -526,7 +585,7 @@ pub fn parse_mod(line: &str, order: u8, stats: &mut ParseStats) -> Result<Parsed
 
     // Value and type according to form.
     let mut mod_value = if form == "FLAG" {
-        // `formCap[1]` holds the flagTypes value (a name, or a table).
+        // `formCap[1]` holds the `flagTypes` value as JSON (a name, or a table).
         form_caps[0].as_deref().map_or(LuaValue::Nil, |j| match serde_json::from_str::<Value>(j) {
             Ok(Value::String(s)) => LuaValue::Str(s),
             _ => LuaValue::Str(j.to_string()),
@@ -683,7 +742,7 @@ pub fn parse_mod(line: &str, order: u8, stats: &mut ParseStats) -> Result<Parsed
 
     let Some(mod_name) = mod_name else { return Ok(empty(&line)) };
 
-    // Combine flags and tags, in upstream's order:
+    // Combine flags and tags, in PoB's order:
     // { modName, preFlag, modFlag, modTag, modTag2, skillTag, modExtraTags }.
     let mut flags = 0u64;
     let mut keyword_flags = 0u64;
@@ -727,7 +786,8 @@ pub fn parse_mod(line: &str, order: u8, stats: &mut ParseStats) -> Result<Parsed
             other => other.clone(),
         };
         let Some(value) = value.to_mod_value() else {
-            // A mod without a value: upstream would build `value = nil`; not representable.
+            // A mod without a value: PoB would build one with `value = nil`, which a typed
+            // `Mod` can't hold, so we return no mods instead.
             return Ok(empty(&line));
         };
         let mut m =
@@ -744,7 +804,8 @@ pub fn parse_mod(line: &str, order: u8, stats: &mut ParseStats) -> Result<Parsed
         mods.push(m);
     }
 
-    // Special handling for various modifier types.
+    // Special handling for various modifier types: wrap the mods for auras, minions, skills
+    // or enemies, as the flags merged into `misc` ask.
     let flag =
         |k: &str| misc.get(k).is_some_and(|v| !matches!(v, Value::Bool(false) | Value::Null));
     let tag_of = |k: &str| misc.get(k).and_then(|v| serde_json::from_value::<Tag>(v.clone()).ok());
@@ -827,13 +888,14 @@ fn empty(line: &[u8]) -> Parsed {
     Parsed { mods: Some(Vec::new()), extra: Some(String::from_utf8_lossy(line).into_owned()) }
 }
 
-/// `modExtraTags`: one tag for every mod, or one per mod (DOUBLED).
+/// `modExtraTags`: one tag added to every mod, or a separate tag per mod (the DOUBLED form).
 enum ExtraTags {
     Single(Tag),
     PerMod(Vec<Option<Tag>>),
 }
 
-/// `newMod[1]["actor"] = "enemy"` on tags that have an actor field.
+/// Sets the actor of a tag, for the tag kinds that have an actor field. PoB does this to the
+/// first tag of mods applied to the enemy.
 fn set_actor(tag: &mut Tag, actor: ActorRef) {
     match tag {
         Tag::Condition { actor: a, .. }

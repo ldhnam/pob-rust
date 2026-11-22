@@ -1,8 +1,20 @@
-//! A small Lua runtime for ModParser function entries transpiled from upstream
-//! (`generated/functions.rs`, written by `pob-export codegen`). Values follow Lua semantics where
-//! the entries rely on them: truthiness, `and`/`or`, numeric strings in arithmetic, `..` with
-//! LuaJIT's number format, tables with an array part, and the builtins and ModParser helpers the
-//! entries call. Results convert to typed mods through JSON (upstream's shape).
+//! A small Lua-like runtime that the transpiled ModParser functions run on.
+//!
+//! Path of Building (PoB) parses mod text in Lua, and many entries of its pattern tables are
+//! Lua functions. `pob-export codegen` turns those into Rust in `generated/functions.rs`; that
+//! code works on [`LV`] values and calls the helpers here ([`add`], [`index`], [`call`],
+//! [`builtin`], ...). Values follow Lua rules where the functions rely on them: truthiness,
+//! numeric strings in arithmetic, `..` with LuaJIT's number format, and tables with an array
+//! part. Results become typed mods by going through JSON, in the shape `pob-export` writes.
+//!
+//! Rust patterns used here:
+//! - A Lua table is shared by reference, so [`Tab`] is `Rc<RefCell<LTable>>`. `Rc` lets many
+//!   values own the same table, and `RefCell` allows changing it through those shared handles
+//!   (borrow rules are checked at run time instead of compile time).
+//! - A Lua function value is a [`Closure`] wrapping `Rc<dyn Fn ...>`: any Rust closure fits
+//!   behind the `dyn Fn` trait object, and `Rc` makes it cheap to copy.
+//! - `Rc` can't be shared between threads, so caches of `LV` values use `thread_local!`
+//!   (one cache per thread) rather than a global `static`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -13,7 +25,7 @@ use serde_json::{Map, Value};
 use crate::helpers::{self, Level, TriggerOptions};
 use crate::lua::tonumber;
 
-/// A runtime error: upstream would have raised here, so no ModCache line can need this path.
+/// A runtime error, at a point where PoB's Lua code would raise an error too.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RtError(pub String);
 
@@ -24,6 +36,9 @@ fn err<T>(msg: impl Into<String>) -> RtResult<T> {
 }
 
 /// A Lua value.
+///
+/// Cloning is cheap: strings, tables and closures sit behind `Rc`, so a clone copies a pointer,
+/// and a cloned table is the same table (as in Lua).
 #[derive(Clone, Debug, Default)]
 pub enum LV {
     #[default]
@@ -39,6 +54,8 @@ pub enum LV {
 }
 
 /// The body of a Lua function value: arguments in, results out.
+///
+/// `dyn Fn` is a trait object: any closure with this signature, whatever it captured.
 pub type ClosureFn = dyn Fn(&[LV]) -> RtResult<Vec<LV>>;
 
 /// A callable Lua function value.
@@ -52,10 +69,15 @@ impl std::fmt::Debug for Closure {
 }
 
 /// A transpiled function: `(upvalues, args) -> results`.
+///
+/// A plain `fn` pointer, unlike [`ClosureFn`]: it captures nothing, so its *upvalues* (the
+/// outer variables a Lua function uses) are passed in as the first argument.
 pub type Func = fn(&[LV], &[LV]) -> RtResult<Vec<LV>>;
 
-/// A captured value of a transpiled entry (generated): JSON data, or a closure over another
-/// transpiled function with its own captured values.
+/// A captured value (upvalue) of a transpiled entry, as the generated code describes it.
+///
+/// It is either JSON data, or a closure over another transpiled function with its own
+/// captured values. [`up_value`] turns it into a live [`LV`].
 pub enum Up {
     Json(&'static str),
     Closure(Func, &'static [Up]),
@@ -76,16 +98,22 @@ pub fn up_value(u: &Up) -> LV {
 }
 
 /// A closure over a transpiled function and its captured values.
+///
+/// The `move` closure takes ownership of `up`, so the function value carries its upvalues
+/// with it.
 pub fn closure(f: Func, up: Vec<LV>) -> LV {
     LV::Closure(Closure(Rc::new(move |args: &[LV]| f(&up, args))))
 }
 
-/// A closure from Rust code (nested functions in transpiled code).
+/// A closure from Rust code (used for nested functions in transpiled code).
+///
+/// The `'static` bound means the closure may not borrow short-lived data: it must own
+/// everything it captures, since the `LV` can live for any length of time.
 pub fn closure_from(f: impl Fn(&[LV]) -> RtResult<Vec<LV>> + 'static) -> LV {
     LV::Closure(Closure(Rc::new(f)))
 }
 
-/// Calls a function value.
+/// Calls a function value. Calling anything else is an error, as in Lua.
 pub fn call(f: &LV, args: &[LV]) -> RtResult<Vec<LV>> {
     match f {
         LV::Closure(c) => (c.0)(args),
@@ -94,9 +122,11 @@ pub fn call(f: &LV, args: &[LV]) -> RtResult<Vec<LV>> {
     }
 }
 
+/// A shared, mutable Lua table (see the module docs for why it's `Rc<RefCell<..>>`).
 pub type Tab = Rc<RefCell<LTable>>;
 
-/// A hash key.
+/// A key in a table's hash part. `nil` can't be a key, and functions or tables are never
+/// used as keys by the ported code.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LKey {
     Str(Rc<str>),
@@ -105,6 +135,9 @@ pub enum LKey {
 }
 
 /// A Lua table: the array part (`[1]`..`[n]`) and the other keys in insertion order.
+///
+/// The hash part is a plain `Vec` searched linearly. ModParser tables are small, and a `Vec`
+/// keeps iteration order fixed.
 #[derive(Debug, Default)]
 pub struct LTable {
     pub arr: Vec<LV>,
@@ -112,6 +145,7 @@ pub struct LTable {
 }
 
 impl LTable {
+    /// The 1-based array position for `k`, if it is a positive whole number.
     fn array_index(k: &LV) -> Option<usize> {
         match k {
             LV::Num(n) if n.fract() == 0.0 && *n >= 1.0 && *n < 1e15 => Some(*n as usize),
@@ -128,6 +162,7 @@ impl LTable {
         }
     }
 
+    /// `t[k]`: the value, or nil when the key is missing.
     pub fn get(&self, k: &LV) -> LV {
         if let Some(i) = Self::array_index(k)
             && i <= self.arr.len()
@@ -145,6 +180,7 @@ impl LTable {
         }
     }
 
+    /// `t[k] = v`. Setting nil removes the key; setting `[n + 1]` grows the array part.
     pub fn set(&mut self, k: LV, v: LV) -> RtResult<()> {
         if let Some(i) = Self::array_index(&k) {
             if i <= self.arr.len() {
@@ -182,7 +218,7 @@ impl LTable {
         Ok(())
     }
 
-    /// `#t` (the array part).
+    /// `#t`: the length of the array part.
     pub fn len(&self) -> usize {
         self.arr.len()
     }
@@ -191,7 +227,10 @@ impl LTable {
         self.arr.is_empty() && self.hash.is_empty()
     }
 
-    /// `pairs(t)`: the array part, then the other keys.
+    /// `pairs(t)`: the array part, then the other keys in insertion order.
+    ///
+    /// Real Lua visits hash keys in an unspecified order. A fixed order keeps our results
+    /// repeatable.
     pub fn pairs(&self) -> Vec<(LV, LV)> {
         let mut out: Vec<(LV, LV)> = self
             .arr
@@ -214,14 +253,17 @@ impl LTable {
 
 // ---- constructors ----
 
+/// A Lua string value.
 pub fn s(text: &str) -> LV {
     LV::Str(Rc::from(text))
 }
 
+/// A Lua number value.
 pub fn num(n: f64) -> LV {
     LV::Num(n)
 }
 
+/// An empty table `{}`.
 pub fn new_table() -> LV {
     LV::Table(Rc::new(RefCell::new(LTable::default())))
 }
@@ -230,13 +272,13 @@ pub fn new_table() -> LV {
 pub enum Item {
     /// A positional value.
     Pos(LV),
-    /// A positional call in last position: all its results.
+    /// A function call in the last positional slot: Lua inserts all of its results.
     Multi(Vec<LV>),
     /// `[k] = v` / `name = v`.
     Keyed(LV, LV),
 }
 
-/// A table constructor `{ ... }`.
+/// A table constructor `{ ... }`. Keyed entries whose value is nil are skipped.
 pub fn table(items: Vec<Item>) -> RtResult<LV> {
     let t = Rc::new(RefCell::new(LTable::default()));
     let mut n = 0.0;
@@ -274,7 +316,7 @@ pub fn first(vs: Vec<LV>) -> LV {
     vs.into_iter().next().unwrap_or(LV::Nil)
 }
 
-/// Adjusts a list of values to `n` (multiple assignment).
+/// Pads or cuts a list of values to exactly `n`, as Lua does in `local a, b = f()`.
 pub fn adjust(mut vs: Vec<LV>, n: usize) -> Vec<LV> {
     vs.resize(n, LV::Nil);
     vs
@@ -282,11 +324,13 @@ pub fn adjust(mut vs: Vec<LV>, n: usize) -> Vec<LV> {
 
 // ---- semantics ----
 
+/// Lua truthiness: only `nil` and `false` are false.
 pub fn truthy(v: &LV) -> bool {
     !matches!(v, LV::Nil | LV::Bool(false))
 }
 
-/// LuaJIT's number to string (`%.14g`, integers without a fraction).
+/// Formats a number the way LuaJIT's `tostring` does: `%.14g`, with whole numbers printed
+/// without a fraction.
 pub fn fmt_num(n: f64) -> String {
     if n.is_nan() {
         return "nan".into();
@@ -297,7 +341,7 @@ pub fn fmt_num(n: f64) -> String {
     if n.fract() == 0.0 && n.abs() < 1e15 {
         return format!("{}", n as i64);
     }
-    // %.14g
+    // `%.14g`: 14 significant digits, switching to exponent form for very large or small values.
     let exp = n.abs().log10().floor() as i32;
     if !(-5..14).contains(&exp) {
         let s = format!("{:.13e}", n);
@@ -311,6 +355,7 @@ pub fn fmt_num(n: f64) -> String {
     if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s }
 }
 
+/// A number, or a string that converts to one (Lua's automatic coercion in arithmetic).
 fn to_number(v: &LV) -> Option<f64> {
     match v {
         LV::Num(n) => Some(*n),
@@ -319,6 +364,7 @@ fn to_number(v: &LV) -> Option<f64> {
     }
 }
 
+/// Shared body of the arithmetic operators: coerce both sides, then apply `f`.
 fn arith(a: &LV, b: &LV, op: &str, f: impl Fn(f64, f64) -> f64) -> RtResult<LV> {
     match (to_number(a), to_number(b)) {
         (Some(x), Some(y)) => Ok(LV::Num(f(x, y))),
@@ -338,6 +384,7 @@ pub fn mul(a: &LV, b: &LV) -> RtResult<LV> {
 pub fn div(a: &LV, b: &LV) -> RtResult<LV> {
     arith(a, b, "/", |x, y| x / y)
 }
+/// Lua's `%`: the result takes the sign of `b` (unlike Rust's `%`).
 pub fn modulo(a: &LV, b: &LV) -> RtResult<LV> {
     arith(a, b, "%", |x, y| x - (x / y).floor() * y)
 }
@@ -351,6 +398,7 @@ pub fn neg(a: &LV) -> RtResult<LV> {
     }
 }
 
+/// A string or number as text (what `..` accepts); `None` for other types.
 pub fn tostr(v: &LV) -> Option<String> {
     match v {
         LV::Str(s) => Some(s.to_string()),
@@ -359,6 +407,7 @@ pub fn tostr(v: &LV) -> Option<String> {
     }
 }
 
+/// Lua's `a .. b`.
 pub fn concat(a: &LV, b: &LV) -> RtResult<LV> {
     match (tostr(a), tostr(b)) {
         (Some(x), Some(y)) => Ok(s(&(x + &y))),
@@ -366,6 +415,8 @@ pub fn concat(a: &LV, b: &LV) -> RtResult<LV> {
     }
 }
 
+/// Lua's `==`. Tables and closures are equal only if they are the same object
+/// (`Rc::ptr_eq` compares the pointers).
 pub fn eq(a: &LV, b: &LV) -> bool {
     match (a, b) {
         (LV::Nil, LV::Nil) => true,
@@ -379,6 +430,7 @@ pub fn eq(a: &LV, b: &LV) -> bool {
     }
 }
 
+/// Lua's `<`: numbers with numbers, strings with strings (byte order); anything else errors.
 pub fn lt(a: &LV, b: &LV) -> RtResult<bool> {
     match (a, b) {
         (LV::Num(x), LV::Num(y)) => Ok(x < y),
@@ -387,6 +439,7 @@ pub fn lt(a: &LV, b: &LV) -> RtResult<bool> {
     }
 }
 
+/// Lua's `<=`, with the same rules as [`lt`].
 pub fn le(a: &LV, b: &LV) -> RtResult<bool> {
     match (a, b) {
         (LV::Num(x), LV::Num(y)) => Ok(x <= y),
@@ -395,6 +448,7 @@ pub fn le(a: &LV, b: &LV) -> RtResult<bool> {
     }
 }
 
+/// Lua's `#v` for strings (byte length) and tables.
 pub fn len(v: &LV) -> RtResult<LV> {
     match v {
         LV::Str(s) => Ok(LV::Num(s.len() as f64)),
@@ -403,6 +457,7 @@ pub fn len(v: &LV) -> RtResult<LV> {
     }
 }
 
+/// Lua's `obj[key]`. `borrow()` gives shared read access to the table for this lookup only.
 pub fn index(obj: &LV, key: &LV) -> RtResult<LV> {
     match obj {
         LV::Table(t) => Ok(t.borrow().get(key)),
@@ -410,6 +465,7 @@ pub fn index(obj: &LV, key: &LV) -> RtResult<LV> {
     }
 }
 
+/// Lua's `obj[key] = v`. `borrow_mut()` gets write access to the shared table.
 pub fn setindex(obj: &LV, key: LV, v: LV) -> RtResult<()> {
     match obj {
         LV::Table(t) => t.borrow_mut().set(key, v),
@@ -417,7 +473,10 @@ pub fn setindex(obj: &LV, key: LV, v: LV) -> RtResult<()> {
     }
 }
 
-/// `ipairs(t)`: (index, value) up to the first nil.
+/// `ipairs(t)`: (index, value) pairs up to the first nil.
+///
+/// It returns a `Vec` rather than an iterator, so the table isn't borrowed while the loop
+/// body runs (the body may change the table).
 pub fn ipairs(v: &LV) -> RtResult<Vec<(LV, LV)>> {
     match v {
         LV::Table(t) => Ok(t
@@ -442,8 +501,8 @@ pub fn pairs(v: &LV) -> RtResult<Vec<(LV, LV)>> {
 
 // ---- JSON bridges ----
 
-/// A Lua value as JSON in the exporter's shape: pure arrays as arrays, other tables as objects
-/// (positional keys as "1", "2", ...).
+/// A Lua value as JSON, in the same shape our exporter writes for PoB data: pure arrays as
+/// arrays, other tables as objects (positional keys as "1", "2", ...).
 pub fn to_json(v: &LV) -> Value {
     match v {
         LV::Nil | LV::Fn(_) | LV::Closure(_) => Value::Null,
@@ -451,7 +510,8 @@ pub fn to_json(v: &LV) -> Value {
         LV::Num(n) if n.is_infinite() => {
             Value::String(if *n > 0.0 { "inf" } else { "-inf" }.into())
         }
-        // Integral values as integers, like the exporter (flags must deserialize as u64).
+        // Whole numbers as JSON integers, like the exporter (flags must deserialize as `u64`).
+        // The bound is 2^53, the largest range where every integer fits exactly in an `f64`.
         LV::Num(n) if n.fract() == 0.0 && n.abs() < 9.007_199_254_740_992e15 => {
             Value::from(*n as i64)
         }
@@ -478,7 +538,7 @@ pub fn to_json(v: &LV) -> Value {
     }
 }
 
-/// JSON (exporter shape) as a Lua value; numeric object keys become integer keys.
+/// JSON (in the exporter's shape) as a Lua value; numeric object keys become number keys.
 pub fn from_json(v: &Value) -> LV {
     match v {
         Value::Null => LV::Nil,
@@ -498,7 +558,8 @@ pub fn from_json(v: &Value) -> LV {
                 let _ = t.borrow_mut().set(LV::Num(k), from_json(x));
             }
             for (k, x) in o.iter().filter(|(k, _)| k.parse::<f64>().is_err()) {
-                // Mods serialized by pob-mods keep their tags under "tags": back to positions.
+                // Mods serialized by `pob-mods` keep their tags under "tags". Lua mod tables
+                // hold them at positions 1, 2, ..., so move them back.
                 if k == "tags" && o.contains_key("name") && o.contains_key("type") {
                     if let Value::Array(tags) = x {
                         for (i, tag) in tags.iter().enumerate() {
@@ -519,14 +580,18 @@ pub fn from_json(v: &Value) -> LV {
     }
 }
 
+/// Typed mods as a Lua array of mod tables.
 fn mods_to_lv(mods: Vec<pob_mods::Mod>) -> LV {
     from_json(&serde_json::to_value(mods).expect("mods serialize"))
 }
 
+/// A helper's optional mod list as Lua results (`None` becomes `nil`).
 fn opt_mods(mods: Option<Vec<pob_mods::Mod>>) -> Vec<LV> {
     vec![mods.map_or(LV::Nil, mods_to_lv)]
 }
 
+/// Typed tags from trailing table arguments, up to the first non-table. Tables that aren't
+/// valid tags are skipped.
 fn tags_from(args: &[LV]) -> Vec<pob_mods::Tag> {
     args.iter()
         .take_while(|a| matches!(a, LV::Table(_)))
@@ -538,6 +603,8 @@ fn str_arg(args: &[LV], i: usize) -> Option<String> {
     tostr(&arg(args, i))
 }
 
+/// A skill level argument for the helpers. `'static` works because this never borrows from
+/// `v`: strings are converted to numbers first.
 fn level(v: &LV) -> Level<'static> {
     match v {
         LV::Num(n) => Level::Num(*n),
@@ -548,7 +615,10 @@ fn level(v: &LV) -> Level<'static> {
 
 // ---- builtins ----
 
-/// `mod(name, type, value, ...)` (upstream `modLib.createMod`), as a Lua table.
+/// `mod(name, type, value, ...)` (PoB's `modLib.createMod`), building a Lua mod table.
+///
+/// After the value: a string source, then number flags and keyword flags, each recognised by
+/// its position and type; the remaining arguments are tags.
 pub fn make_mod(args: &[LV]) -> RtResult<LV> {
     let t = Rc::new(RefCell::new(LTable::default()));
     {
@@ -574,7 +644,7 @@ pub fn make_mod(args: &[LV]) -> RtResult<LV> {
         m.set(s("flags"), flags)?;
         m.set(s("keywordFlags"), kw)?;
         m.set(s("source"), source)?;
-        // Positional tags (a nil leaves a hole, as in Lua).
+        // Tags go at positions 1, 2, ... (a nil leaves a hole, as in Lua).
         for (i, tag) in rest.iter().skip(tag_start).enumerate() {
             m.set(LV::Num((i + 1) as f64), tag.clone())?;
         }
@@ -582,7 +652,7 @@ pub fn make_mod(args: &[LV]) -> RtResult<LV> {
     Ok(LV::Table(t))
 }
 
-/// Deep copy (`copyTable`).
+/// A deep copy of a table (PoB's `copyTable`); other values are returned as is.
 pub fn copy_table(v: &LV) -> LV {
     match v {
         LV::Table(t) => {
@@ -597,10 +667,12 @@ pub fn copy_table(v: &LV) -> LV {
     }
 }
 
+/// A string argument as bytes (numbers convert, as in Lua's string functions).
 fn bytes_of(v: &LV) -> RtResult<Vec<u8>> {
     tostr(v).map(String::into_bytes).ok_or_else(|| RtError(format!("bad string argument {v:?}")))
 }
 
+/// Pattern captures as Lua values: strings, or numbers for position captures.
 fn caps_to_lv(caps: &[Capture<'_>]) -> Vec<LV> {
     caps.iter()
         .map(|c| match c {
@@ -610,6 +682,7 @@ fn caps_to_lv(caps: &[Capture<'_>]) -> Vec<LV> {
         .collect()
 }
 
+/// An integer argument, or `default` when it is missing or not numeric.
 fn int_arg(v: &LV, default: i64) -> i64 {
     match v {
         LV::Num(n) => *n as i64,
@@ -618,7 +691,8 @@ fn int_arg(v: &LV, default: i64) -> i64 {
     }
 }
 
-/// `s:method(...)` / `string.method(s, ...)`.
+/// `s:method(...)` / `string.method(s, ...)` for the string functions the transpiled code
+/// uses. `args[0]` is the string itself.
 pub fn string_method(name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
     let subject = bytes_of(&arg(args, 0))?;
     let text = || String::from_utf8_lossy(&subject).into_owned();
@@ -674,6 +748,8 @@ pub fn string_method(name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
                 LV::Nil => None,
                 v => Some(int_arg(&v, 0).max(0) as usize),
             };
+            // The replacement can be a string, a lookup table, or a library function, like
+            // the three forms Lua's `gsub` accepts.
             let result = match arg(args, 2) {
                 v @ (LV::Str(_) | LV::Num(_)) => {
                     let repl = bytes_of(&v)?;
@@ -739,7 +815,11 @@ fn format(args: &[LV]) -> RtResult<Vec<LV>> {
     Ok(vec![s(&out)])
 }
 
-/// A call of a known global, upvalue or helper by name.
+/// Calls a Lua global, library function or PoB helper by name.
+///
+/// The transpiler emits calls to names it can't resolve itself as `builtin("name", args)`.
+/// Helpers that build mods (`extraSupport`, `explodeFunc`, ...) forward to the typed Rust
+/// versions in [`crate::helpers`] and convert the result back to Lua tables.
 pub fn builtin(name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
     match name {
         "mod" => Ok(vec![make_mod(args)?]),
@@ -894,7 +974,7 @@ pub fn builtin(name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
     }
 }
 
-/// `obj:method(...)`: string methods on strings, upstream `ModList` methods on mod lists
+/// `obj:method(...)`: string methods on strings, and PoB's `ModList` methods on mod lists
 /// ([`new_mod_list`]).
 pub fn method(obj: &LV, name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
     match obj {
@@ -910,7 +990,8 @@ pub fn method(obj: &LV, name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
     }
 }
 
-/// An upstream `ModList` as a Lua object: its mods in the array part, `__class = "ModList"`.
+/// A PoB `ModList` (a list of mods) as a Lua object: its mods in the array part, and
+/// `__class = "ModList"` so [`method`] knows to dispatch to the mod-list methods.
 pub fn new_mod_list(mods: Vec<LV>) -> LV {
     let t = LTable { arr: mods, hash: vec![(LKey::Str(Rc::from("__class")), s("ModList"))] };
     LV::Table(Rc::new(RefCell::new(t)))
@@ -931,12 +1012,13 @@ pub fn mod_list_mods(list: &LV) -> RtResult<Vec<pob_mods::Mod>> {
     }
 }
 
-/// Upstream `modLib.compareModParams` on Lua mod tables (tags compared by their contents).
+/// PoB's `modLib.compareModParams` on Lua mod tables (tags compared by their contents).
 fn same_mod_params(a: &LV, b: &LV) -> bool {
     let (Ok(a), Ok(b)) = (lv_to_mod(a), lv_to_mod(b)) else { return false };
     a.same_params(&b)
 }
 
+/// The `ModList` methods the transpiled code calls (`NewMod`, `MergeMod`, `Sum`, ...).
 fn mod_list_method(t: &Tab, name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
     match name {
         // `new("ModList"):ModList()`: the constructor returns the object.
@@ -960,6 +1042,8 @@ fn mod_list_method(t: &Tab, name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
         "MergeNewMod" | "MergeMod" => {
             let m = if name == "MergeNewMod" { make_mod(args)? } else { arg(args, 0) };
             let ty = index(&m, &s("type"))?;
+            // BASE, INC and MORE mods with the same parameters add their values into one mod
+            // (the existing one is copied first, so other references to it don't change).
             let additive = matches!(&ty, LV::Str(x) if matches!(&**x, "BASE" | "INC" | "MORE"));
             if additive {
                 let existing = t.borrow().arr.iter().position(|e| same_mod_params(e, &m));
@@ -975,7 +1059,9 @@ fn mod_list_method(t: &Tab, name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
             Ok(Vec::new())
         }
         "Sum" => {
-            // `Sum(modType, cfg, names...)` through the typed query engine (EvalMod included).
+            // `Sum(modType, cfg, names...)`: converts the mods to typed ones and asks the
+            // `pob-mods` query engine, so tag evaluation (`EvalMod`) works as in PoB. `cfg` is
+            // ignored (passed as `None`).
             let ty = tostr(&arg(args, 0)).and_then(|x| pob_types::ModType::from_name(&x));
             let Some(ty) = ty else { return err("Sum: bad mod type") };
             let names: Vec<pob_types::ModName> = args
@@ -1010,9 +1096,11 @@ pub fn gmatch(subject: &LV, pattern: &LV) -> RtResult<Vec<Vec<LV>>> {
     Ok(out)
 }
 
-/// Module-level tables entries reference (`gemIdLookup`, `conquerorList`, `dmgTypes`, ...).
+/// Module-level tables that the functions read (`gemIdLookup`, `conquerorList`, `dmgTypes`,
+/// ...), built as Lua tables on first use.
 pub fn module_table(name: &str) -> RtResult<LV> {
     use crate::generated::tables as t;
+    // One cache per thread: `LV` holds `Rc`s, which can't be shared across threads.
     thread_local! {
         static CACHE: RefCell<std::collections::HashMap<String, LV>> = RefCell::new(Default::default());
     }
@@ -1052,7 +1140,7 @@ pub fn module_table(name: &str) -> RtResult<LV> {
     Ok(lv)
 }
 
-/// A constant from JSON (captured upvalues are embedded as JSON).
+/// A constant from JSON (the generated code embeds captured data as JSON strings).
 pub fn constant(json: &str) -> LV {
     from_json(&serde_json::from_str(json).expect("valid JSON constant"))
 }
@@ -1105,6 +1193,7 @@ mod tests {
         assert_eq!(json["name"], "Life");
     }
 
+    // A test-only helper method. An `impl` block can live in any module of the crate.
     impl LV {
         fn to_string_lossy(&self) -> String {
             tostr(self).unwrap_or_default()

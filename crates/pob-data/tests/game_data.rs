@@ -1,5 +1,7 @@
-//! Loads the full exported dataset through `GameData` and checks counts, the manifest, and the
-//! binary cache round trip.
+//! Loads the full exported dataset through `GameData`.
+//!
+//! Checks the entry counts, the manifest hashes, and that the binary cache decodes back to the
+//! same data.
 
 use std::path::PathBuf;
 
@@ -12,7 +14,7 @@ fn data_dir() -> PathBuf {
 #[test]
 fn loads_everything_with_expected_counts() {
     let data = GameData::load(&data_dir()).unwrap();
-    // Counts from upstream v2.68.1; pob-export verifies each against upstream's runtime data.
+    // Counts from Path of Building v2.68.1; `pob-export` checks each against PoB's loaded data.
     assert_eq!(
         data.counts(),
         DataCounts {

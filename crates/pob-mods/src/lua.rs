@@ -1,10 +1,15 @@
-//! Lua value conventions that upstream's mod tables rely on.
+//! Helpers for Lua value habits that Path of Building's mod tables rely on.
+//!
+//! Lua quietly turns numeric strings into numbers, so [`parse_number`] and the serde helpers
+//! [`number`] and [`opt_number`] accept both. [`ActorRef`] names an actor in a tag.
 
 use serde::{Deserialize, Deserializer, Serialize, de};
 
-/// A number as upstream stores it. Parser captures sometimes stay strings (`div = "4"`,
-/// `value = "10"`); Lua converts numeric strings in arithmetic, so we read them as numbers
-/// (quirk Q11).
+/// A number as PoB stores it: either a real number or a numeric string.
+///
+/// Parser captures sometimes stay strings (`div = "4"`, `value = "10"`). Lua converts numeric
+/// strings in arithmetic, so we read them as numbers (see docs/upstream-quirks.md, Q11).
+/// The `'a` lifetime and `#[serde(borrow)]` let the string borrow from the input text.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum NumOrString<'a> {
@@ -13,9 +18,11 @@ enum NumOrString<'a> {
     Str(std::borrow::Cow<'a, str>),
 }
 
-/// Parses a Lua numeric string the way `tonumber` does for the forms upstream produces
-/// (decimal integers and floats, surrounding spaces allowed). `"inf"` and `"-inf"` are how the
-/// JSON export writes `math.huge` (JSON has no infinity), so they parse to infinities.
+/// Parses a numeric string the way Lua's `tonumber` does, for the forms PoB produces.
+///
+/// That means decimal integers and floats, with surrounding spaces allowed. `"inf"` and
+/// `"-inf"` are how the JSON export writes Lua's `math.huge` (JSON has no infinity), so they
+/// parse to infinities. Other non-finite results such as `"NaN"` give `None`.
 pub fn parse_number(s: &str) -> Option<f64> {
     match s.trim() {
         "inf" => Some(f64::INFINITY),
@@ -24,6 +31,7 @@ pub fn parse_number(s: &str) -> Option<f64> {
     }
 }
 
+/// Serde helper for `#[serde(deserialize_with = ...)]`: reads a number or a numeric string.
 pub fn number<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
     match NumOrString::deserialize(d)? {
         NumOrString::Num(n) => Ok(n),
@@ -33,12 +41,14 @@ pub fn number<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
     }
 }
 
+/// Like [`number`], for an `Option<f64>` field (a missing field is handled by `default`).
 pub fn opt_number<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
     number(d).map(Some)
 }
 
-/// Upstream's actor references in tags (`actor = "enemy"`). `Parent` is relative: the minion's
-/// parent is the player, the player's parent is unset.
+/// An actor named in a tag, e.g. `actor = "enemy"`.
+///
+/// `Parent` is relative: the minion's parent is the player, and the player has no parent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ActorRef {

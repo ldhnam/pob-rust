@@ -1,9 +1,15 @@
-//! Items: item text as PoB stores it, the header (rarity, name, base), equipment slots and item
-//! sets. Full item parsing (mods, ranges, local stats) is task T4.4.
+//! Items: the item model for builds. Early stage, mostly not built yet.
+//!
+//! So far it holds an [`Item`] as raw text (exactly as Path of Building stores it), reads the
+//! item header ([`parse_header`] gives an [`ItemHeader`] with rarity, name and base), and knows
+//! the equipment [`SLOTS`], which items fit where ([`slot_accepts`]) and [`ItemSet`]s.
+//!
+//! Still to come: full item parsing and writing, with mods, roll ranges, variants, influences
+//! and local versus global stats.
 
 use std::collections::BTreeMap;
 
-/// Equipment slots, in upstream's order.
+/// Equipment slots, in PoB's order.
 pub const SLOTS: &[&str] = &[
     "Weapon 1",
     "Weapon 2",
@@ -33,6 +39,7 @@ pub enum Rarity {
 }
 
 impl Rarity {
+    /// Parses a rarity name, ignoring case and surrounding spaces (e.g. `" Rare"`).
     pub fn parse(s: &str) -> Option<Rarity> {
         Some(match s.trim().to_ascii_uppercase().as_str() {
             "NORMAL" => Rarity::Normal,
@@ -62,10 +69,16 @@ pub struct ItemHeader {
     pub base: String,
 }
 
-/// Parses the header of item text: `Rarity: X`, then the name line, then (rare, unique and
-/// relic items) the base line. For normal and magic items the base is found as the longest known
-/// base name inside the name line (magic names add affixes around it). Accepts the game's
-/// Ctrl+C format too (an `Item Class:` line and `--------` separators).
+/// Parses the header of item text.
+///
+/// The header is `Rarity: X`, then the name line, then (for rare, unique and relic items) the
+/// base line. Normal and magic items have no base line: the base is the longest known base name
+/// inside the name line, since magic names add affixes around it. If none matches, the base is
+/// the whole name. The game's Ctrl+C format works too (an `Item Class:` line and `--------`
+/// separators are skipped).
+///
+/// `bases` is any iterable of base names (`impl IntoIterator`). The lifetime `'a` ties those
+/// `&str`s to wherever the caller keeps the names.
 pub fn parse_header<'a>(
     text: &str,
     bases: impl IntoIterator<Item = &'a str>,
@@ -87,7 +100,9 @@ pub fn parse_header<'a>(
     Some(ItemHeader { rarity, name, base })
 }
 
-/// Removes PoB's leading `{tag}` prefixes from an item text line (e.g. `{variant:1}`, `{range:0.5}`).
+/// Removes PoB's leading `{tag}` prefixes from an item text line.
+///
+/// For example `{variant:1}{range:0.5}+10 to Strength` becomes `+10 to Strength`.
 pub fn strip_tags(line: &str) -> &str {
     let mut rest = line;
     while let Some(after) = rest.strip_prefix('{') {
@@ -99,7 +114,8 @@ pub fn strip_tags(line: &str) -> &str {
     rest.trim_start()
 }
 
-/// Which equipment slots can hold an item of this base type (upstream item type names).
+/// Whether an equipment slot can hold an item of this type (PoB's item type names, such as
+/// `"Bow"` or `"Body Armour"`).
 pub fn slot_accepts(slot: &str, item_type: &str) -> bool {
     const WEAPONS: &[&str] = &[
         "One Handed Sword",
@@ -131,11 +147,12 @@ pub fn slot_accepts(slot: &str, item_type: &str) -> bool {
     }
 }
 
-/// A set of equipped items (upstream `<ItemSet>`): slot → item id.
+/// A set of equipped items (PoB's `<ItemSet>` in build XML).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ItemSet {
     pub id: u32,
     pub title: String,
+    /// Item id in each slot, by slot name.
     pub slots: BTreeMap<String, u32>,
 }
 
@@ -168,7 +185,7 @@ mod tests {
 
         assert!(parse_header("not an item", BASES.iter().copied()).is_none());
 
-        // Unique text from upstream data: variant tags on the base line.
+        // Unique text from PoB's data: variant tags on the base line.
         let unique = "Rarity: UNIQUE\nAllelopathy\n{variant:1}Sorcerer Gloves\n{variant:2}Fingerless Silk Gloves";
         assert_eq!(parse_header(unique, BASES.iter().copied()).unwrap().base, "Sorcerer Gloves");
         assert_eq!(strip_tags("{variant:1}{range:0.5}+10 to Strength"), "+10 to Strength");

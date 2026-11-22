@@ -1,8 +1,13 @@
-//! Lua conversions ModParser relies on.
+//! Lua's string-to-number conversion, which the mod parser relies on.
+//!
+//! [`tonumber`] decides when a captured piece of text counts as a number, so it must accept
+//! exactly what LuaJIT accepts.
 
-/// LuaJIT's `tonumber(s)` for the strings mod text produces: optional surrounding whitespace,
-/// an optional sign, decimal digits with an optional fraction and exponent, or `0x` hex.
-/// `inf`/`nan` words are not numbers in Lua.
+/// LuaJIT's `tonumber(s)` for the strings mod text produces.
+///
+/// Accepts optional surrounding whitespace, an optional sign, then decimal digits with an
+/// optional fraction and exponent, or `0x` hex. The words `inf` and `nan` are not numbers in
+/// Lua, so they return `None` (Rust's `str::parse::<f64>` would accept them).
 pub fn tonumber(s: &str) -> Option<f64> {
     let t = s.trim_matches(|c: char| c.is_ascii_whitespace());
     let (neg, body) = match t.as_bytes().first() {
@@ -19,6 +24,8 @@ pub fn tonumber(s: &str) -> Option<f64> {
     }
     let bytes = body.as_bytes();
     let mut i = 0;
+    // Counts the digits starting at `*i` and moves `i` past them. Taking `i` as `&mut` lets
+    // the closure advance the caller's position.
     let digits = |i: &mut usize| {
         let start = *i;
         while *i < bytes.len() && bytes[*i].is_ascii_digit() {
@@ -47,6 +54,7 @@ pub fn tonumber(s: &str) -> Option<f64> {
     if i != bytes.len() {
         return None;
     }
+    // The syntax was checked above, so Rust's parser now only does the conversion.
     let v: f64 = body.parse().ok()?;
     Some(if neg { -v } else { v })
 }

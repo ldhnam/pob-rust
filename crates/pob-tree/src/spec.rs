@@ -1,8 +1,12 @@
-//! Passive tree allocation: the node graph, path finding, allocation/deallocation, point counts
-//! and the official tree URL format (port of the core of upstream `Classes/PassiveSpec.lua`).
+//! Passive tree allocation: which nodes a build has taken.
 //!
-//! Not yet ported: cluster jewel subgraphs, Intuitive Leap-like jewels, timeless jewel
-//! conquests, mastery effect selection UI (effects are kept and encoded).
+//! This ports the core of Path of Building's passive spec class. [`TreeGraph`] is the graph of
+//! nodes that can be allocated. [`PassiveSpec`] is one allocation: class, ascendancy and the
+//! allocated nodes. It finds shortest paths ([`Paths`]), allocates and deallocates nodes,
+//! counts points, and reads and writes the official tree URL format.
+//!
+//! Not ported yet: cluster jewel subgraphs, jewels like Intuitive Leap, timeless jewel
+//! conquests, and the mastery effect picker (selected effects are kept and encoded).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
@@ -18,27 +22,30 @@ pub struct GraphNode {
     pub kind: NodeKind,
     pub ascendancy: Option<String>,
     pub is_multiple_choice_option: bool,
-    /// Neighbours (upstream `node.linked`: the tree's `out` and `in` lists, limited to spec nodes).
+    /// Neighbours, like PoB's `node.linked`: the tree's `out` and `in` lists, limited to nodes
+    /// in the graph.
     pub linked: Vec<u32>,
 }
 
-/// The allocatable node graph of one tree version (upstream `PassiveSpec.nodes`).
+/// The allocatable node graph of one tree version (PoB's `PassiveSpec.nodes`).
 #[derive(Debug, Clone)]
 pub struct TreeGraph {
     pub nodes: HashMap<u32, GraphNode>,
     /// Start node per class index.
     pub class_starts: Vec<u32>,
-    /// Ascendancy id → start node.
+    /// Start node of each ascendancy, by ascendancy id.
     pub ascendancy_starts: HashMap<String, u32>,
-    /// Per class index, its ascendancy ids (upstream ascend class ids 1.. map to index 0..).
+    /// Each class's ascendancy ids. PoB numbers ascendancies from 1, so id 1 is index 0.
     pub class_ascendancies: Vec<Vec<String>>,
-    /// Alternate (bloodline) ascendancy ids; secondary ascend class ids 1.. map to index 0..
+    /// Alternate (bloodline) ascendancy ids. As above, PoB's id 1 is index 0.
     pub alternate_ascendancies: Vec<String>,
 }
 
 impl TreeGraph {
-    /// Builds the graph like upstream `PassiveSpec:Init`: nodes with a group, not proxies, not
-    /// cluster sub-sockets, after the tree's load filters.
+    /// Builds the graph like PoB's `PassiveSpec:Init`.
+    ///
+    /// It keeps nodes that have a group, aren't proxies and aren't cluster jewel sub-sockets,
+    /// after the tree's load filters.
     pub fn from_raw(tree: &RawTree) -> TreeGraph {
         let filter_legacy = !tree.alternate_ascendancies.is_empty();
         let mut nodes = HashMap::new();
@@ -65,6 +72,8 @@ impl TreeGraph {
                 },
             );
         }
+        // Second pass: link neighbours. The ids are copied out first, because we can't loop over
+        // `nodes` while also changing it.
         let ids: Vec<u32> = nodes.keys().copied().collect();
         for id in ids {
             let raw = &tree.nodes[&id.to_string()];
@@ -112,6 +121,7 @@ impl TreeGraph {
         }
     }
 
+    /// Whether the node is a class or ascendancy start node.
     fn is_start(&self, id: u32) -> bool {
         self.nodes
             .get(&id)
@@ -119,7 +129,7 @@ impl TreeGraph {
     }
 }
 
-/// Shortest paths from the allocated nodes (upstream `node.pathDist` / `node.path`).
+/// Shortest paths from the allocated nodes (PoB's `node.pathDist` / `node.path`).
 #[derive(Debug, Clone, Default)]
 pub struct Paths {
     /// Passive points needed to reach a node (0 = allocated). Unreachable nodes are absent.
@@ -139,11 +149,11 @@ pub struct PassiveSpec {
     pub secondary_ascend_id: u8,
     /// Allocated node ids (including the class and ascendancy start nodes).
     pub alloc: BTreeSet<u32>,
-    /// Mastery node id → selected effect id.
+    /// Selected effect id of each mastery node, by node id.
     pub mastery_effects: BTreeMap<u32, u32>,
 }
 
-/// Errors decoding a tree URL (same messages as upstream).
+/// Errors decoding a tree URL (with the same messages as PoB).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum UrlError {
     #[error("Invalid tree link (unrecognised format)")]
@@ -155,15 +165,15 @@ pub enum UrlError {
 }
 
 impl PassiveSpec {
-    /// A fresh spec for a class: only the class start node allocated (upstream `SelectClass`).
+    /// A fresh spec for a class, with only the class start node allocated.
     pub fn new(graph: &TreeGraph, class_id: u8) -> PassiveSpec {
         let mut spec = PassiveSpec::default();
         spec.select_class(graph, class_id);
         spec
     }
 
-    /// Upstream `SelectClass`: swaps the class start node and resets the ascendancy. Other
-    /// allocated nodes are kept (as upstream does).
+    /// Switches class, like PoB's `SelectClass`: swaps the class start node and resets the
+    /// ascendancy. Other allocated nodes are kept, as in PoB.
     pub fn select_class(&mut self, graph: &TreeGraph, class_id: u8) {
         if let Some(&old) = graph.class_starts.get(self.class_id as usize) {
             self.alloc.remove(&old);
@@ -176,7 +186,7 @@ impl PassiveSpec {
         self.ascend_id = 0;
     }
 
-    /// Upstream `SelectAscendClass`: swaps the ascendancy start node.
+    /// Switches ascendancy, like PoB's `SelectAscendClass`: swaps the ascendancy start node.
     pub fn select_ascend(&mut self, graph: &TreeGraph, ascend_id: u8) {
         self.reset_ascend(graph);
         self.ascend_id = ascend_id;
@@ -186,7 +196,7 @@ impl PassiveSpec {
         }
     }
 
-    /// Upstream `SelectSecondaryAscendClass` (bloodlines).
+    /// Switches bloodline (secondary ascendancy), like PoB's `SelectSecondaryAscendClass`.
     pub fn select_secondary_ascend(&mut self, graph: &TreeGraph, id: u8) {
         if let Some(start) =
             self.secondary_ascendancy_id(graph).and_then(|a| graph.ascendancy_starts.get(a))
@@ -201,6 +211,7 @@ impl PassiveSpec {
         }
     }
 
+    /// Removes the current ascendancy's start node from the allocation.
     fn reset_ascend(&mut self, graph: &TreeGraph) {
         if let Some(start) = self.ascendancy_id(graph).and_then(|a| graph.ascendancy_starts.get(a))
         {
@@ -209,6 +220,8 @@ impl PassiveSpec {
     }
 
     /// The selected ascendancy's id (e.g. `"Juggernaut"`).
+    ///
+    /// The lifetime `'g` says the returned `&String` borrows from `graph`, not from `self`.
     pub fn ascendancy_id<'g>(&self, graph: &'g TreeGraph) -> Option<&'g String> {
         let i = (self.ascend_id as usize).checked_sub(1)?;
         graph.class_ascendancies.get(self.class_id as usize)?.get(i)
@@ -220,16 +233,22 @@ impl PassiveSpec {
         graph.alternate_ascendancies.get(i)
     }
 
-    /// Upstream `ResetNodes`: deallocates everything except start nodes.
+    /// Deallocates everything except start nodes, like PoB's `ResetNodes`.
     pub fn reset_nodes(&mut self, graph: &TreeGraph) {
         self.alloc.retain(|&id| graph.is_start(id));
         self.mastery_effects.clear();
     }
 
-    /// Shortest paths from the allocated nodes: upstream's multi-source 0-1 BFS
-    /// (`BuildAllDependsAndPaths`). Allocated nodes cost 0, others 1. Paths can't pass through
-    /// start nodes, leave a mastery, or cross between ascendancies (except leaving the start of
-    /// the tree into a non-ascendancy node at distance 0).
+    /// Shortest paths from the allocated nodes, like PoB's `BuildAllDependsAndPaths`.
+    ///
+    /// It is a breadth-first search from every allocated node at once. Stepping onto an
+    /// allocated node costs 0 points, any other node 1 (a "0-1 BFS"). Paths can't enter start
+    /// nodes, leave a mastery, or cross between ascendancies. The one exception: from an
+    /// allocated node (distance 0) a path may step into a non-ascendancy node.
+    ///
+    /// When several shortest paths tie, the one found depends on the start order. We start in
+    /// node id order, so a tie can pick a different (equally short) path than PoB (see
+    /// docs/upstream-quirks.md, Q7).
     pub fn paths(&self, graph: &TreeGraph) -> Paths {
         let mut dist: HashMap<u32, u32> = HashMap::new();
         let mut path: HashMap<u32, Vec<u32>> = HashMap::new();
@@ -253,12 +272,15 @@ impl PassiveSpec {
                     && (node.ascendancy == other.ascendancy
                         || (node_dist == 0 && other.ascendancy.is_none()));
                 if can_traverse && via < dist.get(&other_id).copied().unwrap_or(u32::MAX) {
+                    // 0-cost steps go to the front of the queue, so the queue stays sorted by
+                    // distance.
                     if weight == 0 {
                         queue.push_front(other_id);
                     } else {
                         queue.push_back(other_id);
                     }
                     dist.insert(other_id, via);
+                    // The new path is this node followed by the path to the node we came from.
                     let mut p = Vec::with_capacity(path[&id].len() + 1);
                     p.push(other_id);
                     p.extend_from_slice(&path[&id]);
@@ -269,15 +291,17 @@ impl PassiveSpec {
         Paths { dist, path }
     }
 
-    /// Upstream `AllocNode`: allocates the node and every node on its path. Returns false if the
-    /// node can't be reached.
+    /// Allocates the node and every node on its path, like PoB's `AllocNode`.
+    ///
+    /// Returns false if the node can't be reached.
     pub fn alloc_node(&mut self, graph: &TreeGraph, id: u32) -> bool {
         let paths = self.paths(graph);
         let Some(path) = paths.path.get(&id) else { return false };
         for &n in path {
             self.alloc.insert(n);
         }
-        // Multiple choice passives: only one option may be allocated.
+        // Multiple choice passives: only one option may be allocated. The options all hang off
+        // one parent node, so drop every other option linked to that parent.
         if let Some(node) = graph.nodes.get(&id).filter(|n| n.is_multiple_choice_option) {
             if let Some(&parent) = node.linked.first() {
                 for &opt in &graph.nodes[&parent].linked {
@@ -290,8 +314,8 @@ impl PassiveSpec {
         true
     }
 
-    /// Upstream `DeallocNode`: deallocates the node and every node that only connected to a
-    /// start node through it.
+    /// Deallocates the node, like PoB's `DeallocNode`, plus every node that only connected to
+    /// a start node through it. Start nodes can't be deallocated.
     pub fn dealloc_node(&mut self, graph: &TreeGraph, id: u32) {
         if graph.is_start(id) || !self.alloc.remove(&id) {
             return;
@@ -306,8 +330,9 @@ impl PassiveSpec {
         }
     }
 
-    /// Allocated nodes that can reach an allocated start node through allocated nodes (masteries
-    /// are reached but never passed through, as in upstream path rules).
+    /// Allocated nodes that can reach an allocated start node through allocated nodes.
+    ///
+    /// Masteries can be reached but never passed through, as in PoB's path rules.
     fn connected_to_start(&self, graph: &TreeGraph) -> BTreeSet<u32> {
         let mut seen: BTreeSet<u32> =
             self.alloc.iter().copied().filter(|&n| graph.is_start(n)).collect();
@@ -326,7 +351,9 @@ impl PassiveSpec {
         seen
     }
 
-    /// Upstream `CountAllocNodes`: (main tree points used, ascendancy points used).
+    /// Points spent, like PoB's `CountAllocNodes`: `(main tree points, ascendancy points)`.
+    ///
+    /// Start nodes are free, and so are ascendancy multiple choice options.
     pub fn count_alloc(&self, graph: &TreeGraph) -> (u32, u32) {
         let (mut used, mut asc) = (0, 0);
         for id in &self.alloc {
@@ -345,7 +372,14 @@ impl PassiveSpec {
         (used, asc)
     }
 
-    /// Upstream `EncodeURL` (version 6 of the official format), without a prefix.
+    /// Encodes the spec as a tree URL, like PoB's `EncodeURL` (version 6 of the official
+    /// format), without the site prefix.
+    ///
+    /// The bytes are: a 4-byte version, the class, the ascendancy byte (bloodline in bits 2-3,
+    /// ascendancy in bits 0-1), then three counted lists: node ids (2 bytes each, at most 255),
+    /// cluster jewel node ids (id minus 65536) and mastery `(effect, node)` pairs. The result is
+    /// base64 with `-` and `_` in place of `+` and `/`, so it is safe in a URL. Start nodes are
+    /// left out because the class and ascendancy imply them.
     pub fn encode_url(&self, graph: &TreeGraph) -> String {
         let mut bytes =
             vec![0, 0, 0, 6, self.class_id, (self.secondary_ascend_id << 2) | self.ascend_id];
@@ -373,7 +407,10 @@ impl PassiveSpec {
         base64_encode(&bytes).replace('+', "-").replace('/', "_")
     }
 
-    /// Upstream `DecodeURL`: accepts a full tree link or just its last path segment, versions 1-6.
+    /// Decodes a tree URL, like PoB's `DecodeURL`.
+    ///
+    /// Accepts a full tree link or just its last path segment, in format versions 1 to 6.
+    /// Node ids that aren't in the graph are ignored.
     pub fn decode_url(graph: &TreeGraph, url: &str) -> Result<PassiveSpec, UrlError> {
         let data = url.rsplit('/').next().unwrap_or(url).replace('-', "+").replace('_', "/");
         let b = base64_decode(&data).ok_or(UrlError::Format)?;
@@ -393,6 +430,8 @@ impl PassiveSpec {
         spec.select_ascend(graph, asc_byte & 3);
         spec.select_secondary_ascend(graph, (asc_byte & 12) >> 2);
 
+        // Closure that reads 2-byte node ids and allocates the ones that exist. `spec` is passed
+        // in rather than captured so it can also be changed between calls.
         let read_ids = |slice: &[u8], offset: u32, spec: &mut PassiveSpec| {
             for pair in slice.chunks_exact(2) {
                 let id = u32::from(u16::from_be_bytes([pair[0], pair[1]])) + offset;
@@ -401,7 +440,8 @@ impl PassiveSpec {
                 }
             }
         };
-        // 1-based upstream offsets converted to 0-based slices.
+        // PoB's Lua code uses 1-based byte offsets; these are the same positions as 0-based
+        // slice bounds. From version 5 on, byte 6 holds the node count.
         let nodes_start = if ver >= 4 { 7 } else { 6 };
         let nodes_end = if ver >= 5 {
             (6 + 2 * b.get(6).copied().unwrap_or(0) as usize + 1).min(b.len())
@@ -431,8 +471,10 @@ impl PassiveSpec {
     }
 }
 
+/// The standard base64 alphabet.
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
+/// Standard base64 encoding with `=` padding.
 fn base64_encode(data: &[u8]) -> String {
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
@@ -449,7 +491,9 @@ fn base64_encode(data: &[u8]) -> String {
     out
 }
 
-/// Lenient base64 decode (padding optional, like upstream's decoder).
+/// Lenient base64 decoding: padding is optional, as in PoB's decoder.
+///
+/// Returns `None` on a character outside the alphabet.
 fn base64_decode(s: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(s.len() * 3 / 4);
     let mut acc = 0u32;

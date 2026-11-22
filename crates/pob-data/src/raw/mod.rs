@@ -1,4 +1,10 @@
-//! Raw data types: one-to-one with the exported JSON files (and upstream's Lua data files).
+//! Raw data types that match the exported JSON files one-to-one.
+//!
+//! Each JSON file in turn matches one of Path of Building's Lua data files, so field names follow
+//! PoB. Every submodule has a `parse_*` function (JSON text in, typed data out) and, with the
+//! `fs` feature, a `load_*` function that reads the file from a data directory first.
+//! Everything public is re-exported here, so callers write `raw::RawGem`, not
+//! `raw::gems::RawGem`.
 
 mod affixes;
 mod gems;

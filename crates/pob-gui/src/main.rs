@@ -1,4 +1,9 @@
-//! Path of Building in Rust: GUI (egui/eframe, see ADR-005), native and web.
+//! Desktop and web GUI for the Rust port of Path of Building (PoB), built on egui/eframe
+//! (see ADR-005).
+//!
+//! `main` loads the game data, then hands it to [`app::App`], which draws the whole window.
+//! There are two `main` functions: one for native builds and one for the browser (wasm32).
+//! `#[cfg(...)]` compiles only the one that matches the target.
 
 mod app;
 mod data;
@@ -28,6 +33,8 @@ fn main() -> eframe::Result<()> {
             .with_title("Path of Building (Rust)"),
         ..Default::default()
     };
+    // eframe calls this closure once to build the app. `move` hands ownership of `data`,
+    // `started` and `open_path` to the closure, because it runs after `main`'s locals are gone.
     eframe::run_native(
         "pob-rust",
         options,
@@ -39,6 +46,8 @@ fn main() -> eframe::Result<()> {
 #[cfg(target_arch = "wasm32")]
 fn main() {
     use wasm_bindgen::JsCast;
+    // The browser has no blocking I/O, so the work runs as an async task. `spawn_local`
+    // starts it on the page's event loop and `main` returns right away.
     wasm_bindgen_futures::spawn_local(async {
         let started = Instant::now();
         let document = web_sys::window().and_then(|w| w.document()).expect("browser document");

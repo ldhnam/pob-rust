@@ -1,10 +1,13 @@
-//! Lua snippets that boot upstream PoB headless.
+//! Lua snippets that boot Path of Building (PoB) headless, run in order by `UpstreamVm::boot`.
 //!
-//! These replace upstream's `HeadlessWrapper.lua` so we can install real host functions between
-//! loading the SimpleGraphic stubs and loading `Launch.lua`. Keep them in sync with upstream's
-//! `src/HeadlessWrapper.lua` when the pin moves.
+//! These replace PoB's own `HeadlessWrapper.lua`, so we can install real host functions (see
+//! `host.rs`) between loading the SimpleGraphic stubs and loading `Launch.lua`. Keep them in sync
+//! with PoB's `src/HeadlessWrapper.lua` when the pin moves. The `r##"..."##` raw strings hold Lua
+//! code verbatim, so quotes and backslashes need no escaping.
 
-/// Stage 1: module path, SimpleGraphic stubs, callback plumbing. Mirrors HeadlessWrapper.lua.
+/// Stage 1: module path, sandboxing, SimpleGraphic stubs and callback plumbing.
+///
+/// Mirrors the first part of `HeadlessWrapper.lua`.
 pub const STAGE1_STUBS: &str = r##"
 package.path = "../runtime/lua/?.lua;../runtime/lua/?/init.lua;" .. package.path
 
@@ -70,7 +73,9 @@ function require(name)
 end
 "##;
 
-/// Stage 2 (after Rust host functions are installed): Lua-side shims that wrap Rust helpers.
+/// Stage 2, run after the Rust host functions are installed: Lua shims that wrap Rust helpers.
+///
+/// Adds `PCall` with tracebacks, `NewFileSearch` and a minimal `lua-utf8` module.
 pub const STAGE2_SHIMS: &str = r##"
 -- PCall with a traceback (upstream's stub drops it), same return convention.
 function PCall(func, ...)
@@ -130,7 +135,9 @@ package.preload["lua-utf8"] = function()
 end
 "##;
 
-/// Stage 3: launch the app. Mirrors the rest of HeadlessWrapper.lua.
+/// Stage 3: launch the app and define the `newBuild` and `loadBuildFromXML` helpers.
+///
+/// Mirrors the rest of `HeadlessWrapper.lua`.
 pub const STAGE3_LAUNCH: &str = r##"
 dofile("Launch.lua")
 

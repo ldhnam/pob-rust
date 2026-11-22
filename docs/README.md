@@ -1,54 +1,90 @@
-# pob-rust — Planning Docs
+# pob-rust docs
 
-A from-scratch Rust implementation of **Path of Building** (PoB), the offline build planner for
-*Path of Exile*. The reference implementation is
-[PathOfBuildingCommunity/PathOfBuilding](https://github.com/PathOfBuildingCommunity/PathOfBuilding)
-(Lua on a C++ "SimpleGraphic" host, MIT licensed). At the time of writing, upstream is at
-**v2.68.1** and its newest passive tree is **3.30**.
+pob-rust is a Rust rewrite of **Path of Building** (PoB), the offline build planner for
+*Path of Exile*. The original PoB is written in Lua, runs on a small C++ host called
+"SimpleGraphic", and is MIT licensed:
+[PathOfBuildingCommunity/PathOfBuilding](https://github.com/PathOfBuildingCommunity/PathOfBuilding).
+We follow one PoB release, **v2.68.1**, pinned in `upstream.toml`. Its newest passive tree is 3.30.
 
-> Status: **planning**. No code exists yet. These docs are the contract for the first implementation
-> phases. Change them through PRs as decisions evolve.
+## Status
 
-> **Day-to-day work is tracked in [../TASKS.md](../TASKS.md)**: do the first unchecked task, check it off when its "Done when" passes, then move on.
+Day-to-day progress is tracked in [../TASKS.md](../TASKS.md). Milestones M0, M1, M2, M3, M9 and
+M9b are done. M4 onward is not started.
+
+**Built:**
+
+- **Oracle.** `tools/parity` runs the original Lua PoB headless and saves the stats it computes
+  for each test build.
+- **Game data.** `tools/pob-export` exports PoB's data to JSON in `data/poe1/`. The `pob-data`
+  crate loads it.
+- **Mod system** (`pob-mods`). Mods, their tags, mod storage and queries. Results match PoB on
+  every recorded test case.
+- **ModParser** (`pob-modparser`). Turns mod text into mods. It matches PoB on all 23,277 lines
+  of PoB's ModCache and parses about 133,000 lines per second.
+- **GUI** (`pob-gui`, desktop and browser). Shows and edits the passive tree, skills, items and
+  build files, laid out like PoB. Imports builds from pobb.in links.
+
+**Not built yet:** the calculation engine (`pob-calc`), so there are no DPS or defence numbers;
+the command-line tool (`pob-cli`); full item parsing; jewels and cluster jewels on the tree;
+config options.
+
+Each doc says which parts are built and which are still planned.
+
+## Words used in these docs
+
+| Word | Meaning |
+|------|---------|
+| mod | One effect, like "+10 to Strength". In code it is a record: name, type, value, flags, tags |
+| ModParser | PoB's Lua code (`Modules/ModParser.lua`) that turns mod text into mods |
+| ModCache | A file that ships with PoB (`Data/ModCache.lua`). It holds ModParser's result for about 23,000 mod lines |
+| oracle | The original PoB, run by our tools to produce the right answers |
+| fixture | A file of recorded inputs and expected outputs that tests read |
+| conformance | How many fixture cases give exactly PoB's result |
 
 ## Reading order
 
 | # | Doc | What it answers |
 |---|-----|-----------------|
-| 1 | [01-upstream-analysis.md](01-upstream-analysis.md) | What PoB is made of, where the complexity lives, and what we must reproduce |
-| 2 | [02-architecture.md](02-architecture.md) | Cargo workspace layout, crate responsibilities, core data flow |
-| 3 | [03-data-pipeline.md](03-data-pipeline.md) | How game data (gems, items, mods, tree) gets into Rust and stays in sync with upstream |
-| 4 | [04-calc-engine.md](04-calc-engine.md) | Mod system, ModParser, and the calculation pipeline (the heart of the project) |
+| 1 | [01-upstream-analysis.md](01-upstream-analysis.md) | What PoB is made of, where the complexity lives, what we must reproduce |
+| 2 | [02-architecture.md](02-architecture.md) | Cargo workspace layout, what each crate does, how data flows |
+| 3 | [03-data-pipeline.md](03-data-pipeline.md) | How game data gets from PoB into Rust |
+| 4 | [04-calc-engine.md](04-calc-engine.md) | Mod system, ModParser, and the calculation pipeline |
 | 5 | [05-build-io.md](05-build-io.md) | Build XML, build share codes, tree URLs, item text, account import |
-| 6 | [06-ui.md](06-ui.md) | Desktop/web GUI plan |
-| 7 | [07-testing-and-parity.md](07-testing-and-parity.md) | How we prove our numbers match upstream PoB |
-| 8 | [08-roadmap.md](08-roadmap.md) | Milestones, exit criteria, rough sizing |
-| 9 | [09-decisions-and-risks.md](09-decisions-and-risks.md) | Decision log (ADRs), open questions, risk register |
+| 6 | [06-ui.md](06-ui.md) | Desktop and web GUI |
+| 7 | [07-testing-and-parity.md](07-testing-and-parity.md) | How we prove our numbers match PoB |
+| 8 | [08-roadmap.md](08-roadmap.md) | Milestones and exit criteria |
+| 9 | [09-decisions-and-risks.md](09-decisions-and-risks.md) | Decision log (ADRs), open questions, risks |
 | 10 | [10-security.md](10-security.md) | Threats, mitigations, and security rules per component |
-| — | [upstream-quirks.md](upstream-quirks.md) | Upstream bugs and oddities we reproduce on purpose |
+| — | [upstream-quirks.md](upstream-quirks.md) | Oddities in PoB that we reproduce on purpose |
 
 ## The plan in one page
 
-1. **Target PoE 1 first** (upstream `PathOfBuilding`, 3.x trees). PoE 2 has its own upstream fork with
-   different rules. We keep the door open for it but do not design for it yet.
-2. **Port for parity first, refactor later.** The calc engine is about 1 MB of dense Lua that has
-   been tuned against the game for years. We translate it module by module, keep the upstream
-   structure and names, and annotate each Rust function with its upstream source. We redesign only
-   after the numbers match.
-3. **Upstream PoB is our test oracle.** We run upstream headless (`HeadlessWrapper.lua` + LuaJIT) on
-   a corpus of builds and diff every output stat against our engine. CI checks this on every change.
-4. **Data comes from upstream's Lua data files**, converted by a Rust tool that embeds Lua (`mlua`)
-   into versioned, typed, git-diffable data. Parsing GGPK directly is a later, optional step.
-5. **ModParser is checked against upstream's `ModCache.lua`**: about 4 MB of mod line → parsed mods
-   pairs. Every line must parse to the same result.
-6. **The core is a pure library** (no IO, no GUI, compiles to wasm). The CLI, GUI, and network import
-   are separate crates on top.
-7. **GUI uses `egui`/`eframe`** (native + web) and comes *after* the headless engine reaches parity.
+1. **Path of Exile 1 first.** PoE 2 has its own PoB fork with different rules. We don't design
+   for it yet.
+2. **Copy PoB's behaviour exactly first, clean up later.** The calc code is over 1 MB of dense
+   Lua, tuned against the game for years. *Planned (M6–M7):* translate it module by module, keep
+   PoB's structure and names, and note the Lua source on each Rust function. *Built:* the
+   ModParser was not translated by hand. A tool converts its Lua functions into Rust
+   automatically (see [04](04-calc-engine.md)).
+3. **PoB is the test oracle.** *Built:* `tools/parity` runs PoB headless on a set of builds and
+   caches the results. *Planned:* compare every stat with our engine once `pob-calc` exists. A CI
+   workflow is written but paused.
+4. **Data comes from PoB's Lua data files.** *Built:* `pob-export` starts PoB inside an embedded
+   LuaJIT (the `mlua` crate), reads the loaded tables, and writes typed, git-diffable JSON.
+   Reading the game files (GGPK) directly is a possible later step.
+5. **ModParser is checked against PoB's ModCache.** *Built:* every one of its 23,277 lines parses
+   to exactly PoB's result, and a test enforces this.
+6. **The core is a pure library.** Engine crates do no file, network or GUI work and compile to
+   wasm. The CLI, GUI and network import are separate crates on top.
+7. **GUI uses `egui`/`eframe`** (desktop and web). *Changed:* the GUI was built before the
+   calculation engine (decided 2026-11-22), so the stats sidebar and Calcs tab are placeholders
+   until M6.
 
-## Upstream reference
+## The Lua reference copy
 
-The repo contains **only Rust code and exported data**. The upstream commit is pinned in `upstream.toml`.
-`cargo xtask fetch-upstream` keeps a full-history clone at `upstream/PathOfBuilding/` (gitignored) for dev tools
-(`pob-export`, `parity`) and for searching upstream code while porting.
-The app itself never touches it. Every port
-references `upstream: <file>:<function>` so future upstream diffs map directly to Rust code.
+The repo contains **only Rust code and exported data**. No PoB Lua code is committed.
+`cargo xtask fetch-upstream` keeps a full-history clone of PoB at `upstream/PathOfBuilding/`
+(gitignored), checked out at the pinned commit. Only the dev tools (`pob-export`, `parity`) use
+it. It is also the place to search PoB's code while porting. The app never touches it. Ported
+code names its Lua source (e.g. `CalcOffence.lua calcs.offence`), so future PoB changes can be
+traced to the Rust code that needs updating.

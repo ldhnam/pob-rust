@@ -1,6 +1,11 @@
-//! Import/Export Build tab, laid out like upstream `Classes/ImportTab.lua`: the account import
-//! sections (not available), Build Sharing (generate / copy a code, import a code or link), and a
-//! Build File section for opening and saving build files (upstream uses its build list for that).
+//! The Import/Export Build tab, laid out like Path of Building's (PoB's).
+//!
+//! Sections: account import (not available yet), Build Sharing (generate or copy a build code,
+//! import a code or link), and Build File for opening and saving files by path. PoB opens and
+//! saves through its build list instead, which we don't have yet.
+//!
+//! [`ImportExportTab`] holds the tab's text boxes. Its `ui` draws the tab and returns an
+//! [`Action`] for `app.rs` to carry out.
 
 use eframe::egui::{self, Color32, Rect, pos2, vec2};
 
@@ -8,24 +13,33 @@ use crate::ui::{style, widgets as w};
 
 /// What the user asked for this frame; the app performs it (it owns the build).
 pub enum Action {
+    /// Open the build file at this path.
     OpenFile(String),
+    /// Save the build to this path.
     SaveFile(String),
     /// Import a code or link; `true` imports it as a new build.
     ImportCode(String, bool),
+    /// Fill the code box with this build's code.
     GenerateCode,
+    /// Copy the code to the clipboard, generating it first if needed.
     CopyCode,
 }
 
-/// Upstream `importCodeMode` choices (comparison isn't available).
+/// PoB's import mode choices (its third mode, comparison, isn't available).
 const IMPORT_MODES: [&str; 2] = ["Import to this build", "Import to a new build"];
 
+/// The tab's state between frames.
 #[derive(Default)]
 pub struct ImportExportTab {
+    /// Build File path box.
     path: String,
+    /// Import box: a pasted code or link.
     code: String,
-    /// The generated code for this build (upstream `generateCodeOut`).
+    /// The generated code for this build.
     pub generated: String,
+    /// Index into `IMPORT_MODES`.
     import_mode: usize,
+    /// Result of the last action: (text, is it an error).
     pub message: Option<(String, bool)>,
 }
 
@@ -38,6 +52,7 @@ impl ImportExportTab {
         self.path = path.to_string();
     }
 
+    /// Draws the tab; returns the action the user asked for this frame, if any.
     pub fn ui(&mut self, ui: &mut egui::Ui) -> Option<Action> {
         let mut action = None;
         let o = ui.max_rect().min;
@@ -177,7 +192,7 @@ impl ImportExportTab {
             action = Some(Action::ImportCode(self.code.trim().to_string(), self.import_mode == 1));
         }
 
-        // Build File (upstream opens and saves builds through its build list).
+        // Build File (PoB opens and saves builds through its build list instead).
         let f = at(10.0, 704.0, 650.0, 56.0);
         w::section(ui, f, "Build File");
         let y = f.top() + 18.0;
@@ -228,7 +243,10 @@ impl ImportExportTab {
     }
 }
 
-/// Upstream's `importCodeState`: whether the pasted text looks importable.
+/// Checks whether the pasted text looks importable, like PoB's import box does.
+///
+/// Returns the status text and whether importing is allowed, or `None` for an empty box. The
+/// code check is only a quick character check; decoding happens on import.
 fn import_state(text: &str) -> Option<(&'static str, bool)> {
     let text = text.trim();
     if text.is_empty() {

@@ -1,9 +1,14 @@
-//! A set of [`SkillType`]s (upstream uses Lua tables keyed by skill type id).
+//! [`SkillTypes`]: a set of [`SkillType`]s.
+//!
+//! Path of Building stores these sets as Lua tables keyed by skill type id. Here a set is a
+//! small fixed-size bitset, which is `Copy` and cheap to test. This file also adds
+//! [`SkillType::from_id`] to the generated enum.
 
 use std::fmt;
 
 use crate::{SKILL_TYPE_COUNT, SkillType};
 
+/// How many `u64` words the bitset needs to hold one bit per skill type.
 const WORDS: usize = SKILL_TYPE_COUNT.div_ceil(64);
 
 /// A set of skill types, stored as a fixed-size bitset (bit `id - 1` for each type).
@@ -20,6 +25,7 @@ impl SkillTypes {
         Self::EMPTY
     }
 
+    /// The word index and bit mask for `t`.
     const fn slot(t: SkillType) -> (usize, u64) {
         let i = t as usize - 1;
         (i / 64, 1u64 << (i % 64))
@@ -63,6 +69,9 @@ impl SkillTypes {
     }
 
     /// Types in the set, ordered by id.
+    ///
+    /// `impl Iterator + '_` returns some iterator type without naming it; the `'_` says it
+    /// borrows `self`. The `move` closure copies the `self` reference into the iterator.
     pub fn iter(&self) -> impl Iterator<Item = SkillType> + '_ {
         SkillType::ALL.into_iter().filter(move |t| self.contains(*t))
     }
@@ -85,7 +94,7 @@ impl fmt::Debug for SkillTypes {
 }
 
 impl SkillType {
-    /// The skill type with upstream's numeric id (`SkillType.Attack` is 1).
+    /// The skill type with PoB's numeric id (`Attack` is 1). Returns `None` for 0 or too large.
     pub fn from_id(id: u8) -> Option<SkillType> {
         (id as usize).checked_sub(1).and_then(|i| SkillType::ALL.get(i)).copied()
     }

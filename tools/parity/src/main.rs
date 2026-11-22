@@ -1,5 +1,8 @@
-//! Parity tool: runs upstream Path of Building headless (the "oracle") and, later, diffs its
-//! outputs against pob-calc. See docs/07-testing-and-parity.md.
+//! Parity tool: runs the original Lua Path of Building (PoB) headless as an "oracle".
+//!
+//! The `oracle` subcommand loads build XML files into PoB and caches the computed stats as JSON
+//! (see [`cache`]). Later these outputs will be compared with pob-calc's.
+//! See docs/07-testing-and-parity.md.
 
 mod cache;
 mod oracle;
@@ -16,7 +19,7 @@ use crate::oracle::Oracle;
 #[derive(Parser)]
 #[command(about = "Upstream parity tooling for pob-rust")]
 struct Cli {
-    /// Print upstream's console output to stderr.
+    /// Print PoB's console output to stderr.
     #[arg(long, global = true)]
     verbose: bool,
     #[command(subcommand)]
@@ -25,9 +28,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Run upstream PoB headless on builds and cache the computed outputs as JSON.
+    /// Run PoB headless on builds and cache the computed outputs as JSON.
     ///
-    /// Outputs go to target/parity-cache/<upstream-commit>/<build-hash>.json.
+    /// Outputs go to `target/parity-cache/<commit>/<build-hash>.json`.
     Oracle {
         /// Compute the default "new build" and print it (not cached).
         #[arg(long, conflicts_with = "builds")]
@@ -73,7 +76,7 @@ fn run_oracle(
     let upstream = pob_upstream::require_checkout()?;
     let cache = Cache::new(&pin.commit);
 
-    // Booting upstream takes ~2 s, so only do it if something isn't cached.
+    // Booting PoB takes about 2 s, so boot it lazily, only once something isn't cached.
     let mut oracle: Option<Oracle> = None;
 
     if new_build {
@@ -126,6 +129,10 @@ fn run_oracle(
     Ok(())
 }
 
+/// Returns the booted oracle, booting it into `slot` on first use.
+///
+/// The lifetime `'a` says the returned reference borrows from `slot`, so it stays valid as long
+/// as the caller's `Option<Oracle>` does.
 fn booted<'a>(slot: &'a mut Option<Oracle>, upstream: &Path, verbose: bool) -> Result<&'a Oracle> {
     if slot.is_none() {
         *slot = Some(Oracle::boot(upstream, verbose)?);
@@ -133,6 +140,7 @@ fn booted<'a>(slot: &'a mut Option<Oracle>, upstream: &Path, verbose: bool) -> R
     Ok(slot.as_ref().expect("booted above"))
 }
 
+/// Copies the keys of the JSON object `from` into the JSON object `into`.
 fn merge(into: &mut Json, from: Json) {
     if let (Some(a), Json::Object(b)) = (into.as_object_mut(), from) {
         a.extend(b);

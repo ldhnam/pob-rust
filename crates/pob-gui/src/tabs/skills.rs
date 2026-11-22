@@ -1,4 +1,10 @@
-//! Skills tab: socket groups and gems (no DPS until the calc engine).
+//! The Skills tab, laid out like Path of Building's (PoB's): socket groups and their gems.
+//!
+//! A *socket group* is a set of gems linked together in one item; a *support* gem modifies the
+//! active skill gems it's linked with. [`SkillsTab`] keeps the tab's own state (the selected
+//! group, the gem being typed, gem options). Its `ui` draws the group list on the left and the
+//! selected group's gems on the right, with a searchable gem picker. DPS sorting waits on the
+//! calculation engine.
 
 use eframe::egui::{self, Color32, FontId, Rect, Sense, pos2, vec2};
 use pob_data::GameData;
@@ -12,33 +18,41 @@ struct GemChoice {
     tags: String,
     color: Color32,
     support: bool,
+    /// The gem's normal maximum level.
     max_level: u32,
+    /// An old version of a gem, hidden unless "Show legacy gems" is on.
     legacy: bool,
-    /// An awakened version of another support (upstream `plusVersionOf`).
+    /// An awakened version of another support (PoB's `plusVersionOf`).
     plus_version: bool,
+    /// An exceptional support gem (its tags contain "Exceptional").
     exceptional: bool,
 }
 
+/// The Skills tab's state between frames.
 pub struct SkillsTab {
+    /// Every gem the picker can offer, sorted by name.
     choices: Vec<GemChoice>,
-    /// Selected socket group (upstream `displayGroup`).
+    /// Index of the socket group shown on the right.
     selected: usize,
-    /// Gem name being typed into a gem slot: (slot index, text) (upstream `GemSelectControl`).
+    /// Gem name being typed into a gem slot: (slot index, text). While set, the picker list is
+    /// open under that slot.
     gem_edit: Option<(usize, String)>,
-    /// Upstream gem options.
+    /// The "Gem Options" settings, as in PoB. `default_level` indexes `DEFAULT_LEVELS` and
+    /// `show_support` indexes `SUPPORT_TYPES`.
     default_level: usize,
     default_quality: u32,
     show_support: usize,
     show_legacy: bool,
 }
 
-/// Upstream `defaultGemLevelList`.
+/// PoB's choices for the level a newly added gem gets.
 const DEFAULT_LEVELS: [&str; 5] =
     ["Normal Maximum", "Corrupted Maximum", "Awakened Maximum", "Match Character Level", "Level 1"];
-/// Upstream `showSupportGemTypeList`.
+/// PoB's filter choices for which support gems the picker shows.
 const SUPPORT_TYPES: [&str; 3] = ["All", "Non-Exceptional", "Exceptional"];
 
 impl SkillsTab {
+    /// Builds the gem list from the game data, leaving out gems marked hidden.
     pub fn new(data: &GameData) -> Self {
         let mut choices: Vec<GemChoice> = data
             .gems
@@ -74,7 +88,11 @@ impl SkillsTab {
         }
     }
 
-    /// Default level for a newly added gem (upstream `SkillsTab:ProcessGemLevel`).
+    /// The level a newly added gem gets, following the "Default gem level" option.
+    ///
+    /// Same rules as PoB: corrupted maximum is one above normal (but awakened supports stay at
+    /// their maximum), and "Match Character Level" picks the highest level the character can
+    /// use.
     fn default_gem_level(&self, data: &GameData, c: &GemChoice, character_level: u32) -> u32 {
         match self.default_level {
             1 if c.plus_version => c.max_level,
@@ -95,7 +113,10 @@ impl SkillsTab {
         }
     }
 
-    /// Gems the picker offers for `query` (upstream `GemSelectControl:BuildList`).
+    /// Gems the picker offers for `query`, as in PoB's gem picker.
+    ///
+    /// Filters by the legacy and support options, then by a case-insensitive match on the
+    /// name or tags. Legacy awakened supports count as exceptional.
     fn matches(&self, query: &str) -> Vec<&GemChoice> {
         let query = query.trim().to_lowercase();
         self.choices
@@ -117,7 +138,9 @@ impl SkillsTab {
             .collect()
     }
 
-    /// The Skills tab, laid out like upstream `SkillsTab.lua`.
+    /// Draws the Skills tab and edits `skills` and `main_socket_group` in place.
+    ///
+    /// `character_level` is used for the "Match Character Level" gem option.
     pub fn ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -164,6 +187,7 @@ impl SkillsTab {
                 Color32::WHITE,
             );
         };
+        // A throwaway value: the check box is disabled, so this just draws it unticked.
         let mut sort_dps = false;
         w::checkbox(ui, opt(70.0, 20.0), "Sort gems by DPS:", &mut sort_dps, false)
             .on_disabled_hover_text("Sorting by DPS needs the calculation engine (milestone M6).");
@@ -206,7 +230,10 @@ impl SkillsTab {
         }
     }
 
-    /// Upstream `SkillListControl`: "Socket Groups:" list with New / Delete All / Delete.
+    /// Draws the "Socket Groups:" list with its New / Delete All / Delete buttons, like PoB.
+    ///
+    /// Click selects a group, Ctrl+click toggles it, right click makes it the main group and
+    /// Ctrl+right click toggles "Include in Full DPS".
     fn group_list(
         &mut self,
         ui: &mut egui::Ui,
@@ -266,7 +293,7 @@ impl SkillsTab {
         }
     }
 
-    /// The selected socket group: label, slot, enabled flags and gem slots.
+    /// Draws the selected socket group: label, slot, enabled flags and gem slots.
     fn group_detail(
         &mut self,
         ui: &mut egui::Ui,
@@ -298,7 +325,9 @@ impl SkillsTab {
             true,
         );
 
-        // Gem slots (upstream `CreateGemSlot`): one row per gem plus an empty row to add one.
+        // Gem slots, as in PoB: one row per gem plus an empty row to add one. Changes (remove,
+        // pick) are recorded in the loop and applied after it, so we don't change
+        // `group.gems` while looping over its indices.
         let top = 100.0;
         let cols = [
             ("^7Gem name:", 22.0),
@@ -322,6 +351,8 @@ impl SkillsTab {
                 remove = Some(i);
             }
             let name_rect = at(22.0, y, 300.0, 20.0);
+            // Clone the typed text so we don't keep `self.gem_edit` borrowed while we may
+            // replace it below.
             let editing = self.gem_edit.as_ref().filter(|(s, _)| *s == i).map(|(_, t)| t.clone());
             let gem = group.gems.get(i);
             let colour = gem
@@ -404,8 +435,10 @@ impl SkillsTab {
         }
     }
 
-    /// The gem picker list under a gem name box. Returns the picked choice index and whether the
-    /// pointer is over the list.
+    /// Draws the gem picker list under a gem name box, in a floating `Area` above other widgets.
+    ///
+    /// Returns the index of the picked gem in `choices` (on click, or the first match on Enter)
+    /// and whether the pointer is over the list.
     fn gem_list(
         &self,
         ui: &egui::Ui,
@@ -446,6 +479,9 @@ impl SkillsTab {
                             FontId::proportional(style::TEXT_SIZE),
                             c.color,
                         );
+                        // Store a raw pointer to the clicked choice, not a reference: it's
+                        // only compared with `std::ptr::eq` below to find its index, never
+                        // read, so no `unsafe` is needed.
                         if resp.on_hover_text(&c.tags).clicked() {
                             picked = Some(*c as *const GemChoice);
                         }
@@ -460,7 +496,7 @@ impl SkillsTab {
     }
 }
 
-/// A socket group's row in the list (upstream `SkillListControl:GetRowValue`).
+/// The text of a socket group's row in the list, with PoB's colour codes and status tags.
 fn group_row_text(g: &SocketGroup, main: bool) -> String {
     let mut label = g.display_name();
     if !g.enabled {
@@ -475,9 +511,11 @@ fn group_row_text(g: &SocketGroup, main: bool) -> String {
     label
 }
 
+/// A gem's text colour from its colour id: 1 red (Strength), 2 green (Dexterity), 3 blue
+/// (Intelligence), otherwise white-ish.
 fn gem_color(color: Option<u8>) -> Color32 {
     match color {
-        // upstream colorCodes.STRENGTH / DEXTERITY / INTELLIGENCE
+        // PoB's colours for Strength, Dexterity and Intelligence.
         Some(1) => Color32::from_rgb(0xe0, 0x50, 0x30),
         Some(2) => Color32::from_rgb(0x70, 0xff, 0x70),
         Some(3) => Color32::from_rgb(0x70, 0x70, 0xff),
@@ -485,8 +523,9 @@ fn gem_color(color: Option<u8>) -> Color32 {
     }
 }
 
-/// Active (non-support) skill names of enabled groups, for the main skill selector:
-/// (group index, display text).
+/// The groups the sidebar's main skill drop-down offers: (group index, group name).
+///
+/// A group is listed when it's enabled and has at least one enabled active (non-support) gem.
 pub fn main_skill_options(data: &GameData, skills: &SkillSet) -> Vec<(usize, String)> {
     skills
         .groups

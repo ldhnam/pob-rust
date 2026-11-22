@@ -9,8 +9,8 @@ The working checklist for pob-rust. Milestones come from [docs/08-roadmap.md](do
    - change `- [ ]` to `- [x]` and add the date, e.g. `- [x] **T0.1** … ✅ 2026-11-22`
    - add a short note under the task if anything surprising came up or a decision was made
    - commit the task (code plus the TASKS.md update) with a
-     [Conventional Commits](README.md#commit-messages) message, e.g.
-     `feat(gui): add the Tree tab control bar from TreeTab.lua (T9.12)`
+     [Conventional Commits](README.md#commit-messages) message, without the task id, e.g.
+     `feat(gui): add the Tree tab control bar`
    - move to the next task
 3. If a task turns out too big, split it into sub-tasks (`T3.4a`, `T3.4b`) right here before starting.
 4. If a task is blocked, mark it `- [ ] ⛔ blocked: <reason>` and continue with the next unblocked one.
@@ -180,6 +180,12 @@ Upstream's GUI only runs on Windows, so each task is checked against that code p
     - Function entries' upvalues are built once per thread and shared, as upstream's are (the 46 KB `gemIdLookup` was rebuilt on every call).
     - `from_json` builds tables in linear time.
   - The perf gate is `cargo run --release -p pob-modparser --example throughput -- 3 --min 50000`, also a `modparser-perf` CI job (CI is paused for now).
+
+## D · Docs and readability (requested 2026-11-22)
+
+- [x] **D1** Rewrite code comments for a Rust learner: plain words instead of "upstream", no task ids, a `//!` overview per file, short notes on non-obvious Rust. Update `docs/` to match the current code.
+  - Done when: only comments changed in `.rs` files (code with comments stripped equals HEAD), gate green, docs checked against the code. ✅ 2026-11-22
+  - Note: 105 hand-written `.rs` files rewritten. A script that strips comments and whitespace confirmed the code is unchanged. The only string changes are the comment text that codegen writes into `src/generated/`, which was regenerated. Rewriting fixed about 30 comments that no longer matched the code, e.g. `ModQuery::more` rounding, `is_drawn_connection`, `font_for`, and "function entries aren't ported yet". All docs were checked against the code and now mark what's built vs planned. docs/README.md no longer says "no code exists yet". 09 gained ADR-010 to 016. `cargo doc -D warnings` is clean. New `CLAUDE.md`. Commit messages no longer carry task ids, and the CI commit check rejects them.
 
 ## M4 · Tree, items, skills models *(break down when reached)*
 

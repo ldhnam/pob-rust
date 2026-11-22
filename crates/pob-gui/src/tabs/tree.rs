@@ -1,5 +1,11 @@
-//! Tree tab: the passive tree drawn with upstream's sprite art (port of the drawing parts of
-//! upstream `Classes/PassiveTreeView.lua`).
+//! The Tree tab: the passive skill tree, drawn with the same sprite art as Path of Building
+//! (PoB) and following the drawing code of PoB's tree view.
+//!
+//! The *passive tree* is a big graph of *nodes* (small passives, notables, keystones, masteries,
+//! jewel sockets) that a character spends points on; *allocating* a node means taking it.
+//! [`TreeView`] keeps the view state (pan, zoom, search, popups) and its `ui` method handles
+//! input and draws everything: group backgrounds, connector lines, nodes and the hovered node's
+//! tooltip, plus the control bar at the bottom. The images come from `tree_art`.
 
 use std::collections::BTreeMap;
 
@@ -11,26 +17,33 @@ use pob_tree::{ConnectorShape, NodeKind, PassiveSpec, Paths, TreeGraph, TreeLayo
 
 use super::tree_art::{Sprite, TreeArt};
 
-/// Upstream draws a sprite `w` pixels wide across `2 * 1.33 * w` tree units (`DrawAsset`).
+/// PoB draws a sprite `w` pixels wide across `2 * 1.33 * w` tree units; we match it.
 const ART_SCALE: f32 = 1.33;
 
 /// Something the Tree tab asks the app to do.
 pub enum TreeAction {
-    /// Convert the tree to another version (upstream `OpenVersionConvertPopup`).
+    /// Convert the tree to another version (confirmed in the "Convert to Version" popup).
     ConvertVersion(String),
 }
 
+/// The Tree tab's state between frames.
 pub struct TreeView {
+    /// Node positions and drawing data for each tree version.
     layouts: BTreeMap<String, TreeLayout>,
+    /// Sprite art per tree version, loaded the first time that version is shown.
     art: BTreeMap<String, TreeArt>,
+    /// The tree version currently shown.
     version: String,
-    // screen = (tree - center) * zoom + rect.center
+    /// Pan and zoom: screen = (tree - center) * zoom + rect.center.
     zoom: f32,
     center: Vec2,
+    /// False until the whole tree has been fitted into the view once.
     fitted: bool,
+    /// Search box text; matching nodes get a yellow ring.
     search: String,
+    /// A note drawn over the tree: (text, is it an error).
     message: Option<(String, bool)>,
-    /// "Manage Passive Trees" popup open (upstream `OpenSpecManagePopup`).
+    /// Whether the "Manage Passive Trees" popup is open.
     manage_open: bool,
     /// Tree version picked in the Version drop-down, waiting for the convert popup.
     convert_to: Option<String>,
@@ -50,6 +63,7 @@ enum NodeState {
 }
 
 impl TreeView {
+    /// Builds every version's layout and starts loading the art for `version`.
     pub fn new(data: &GameData, version: &str) -> Self {
         let layouts =
             data.trees.iter().map(|(v, t)| (v.clone(), TreeLayout::from_raw(t))).collect();
@@ -93,6 +107,11 @@ impl TreeView {
     }
 
     /// Paths for `spec`, recomputed only when the allocation changed.
+    ///
+    /// *Paths* hold, for each unallocated node, the shortest route from the allocated nodes
+    /// and its length in points. This takes the cache field instead of `&mut self`, so the
+    /// returned reference borrows only that field and the rest of `self` stays usable. The
+    /// lifetime `'c` says the result lives as long as that borrow of `cache`.
     fn paths<'c>(
         cache: &'c mut Option<(PassiveSpec, Paths)>,
         graph: &TreeGraph,
@@ -104,9 +123,10 @@ impl TreeView {
         &cache.as_ref().expect("just set").1
     }
 
-    /// The control bar under the tree (upstream `TreeTab.lua`), laid out like upstream: one line
-    /// when everything fits, else the search and node power controls wrap onto more lines.
-    /// Returns the bar's height.
+    /// Draws the control bar under the tree, laid out like PoB's.
+    ///
+    /// It uses one line when everything fits; otherwise the search and node power controls
+    /// wrap onto more lines. Returns the bar's height and any action for the app.
     fn bottom_bar(
         &mut self,
         ui: &mut egui::Ui,
@@ -119,6 +139,7 @@ impl TreeView {
         let mut action = None;
         let font = egui::FontId::proportional(style::TEXT_SIZE);
         let version_label_w = w::text_width(ui, "Version:", font.clone());
+        // Widths of the first line's and second line's controls, to decide how to wrap.
         let first = 190.0 + 8.0 + 20.0 + 74.0 + 145.0 + 8.0 + version_label_w + 8.0 + 100.0 + 8.0;
         let second = 300.0 + 8.0 + 150.0 + 8.0 + 20.0 + 130.0 + 55.0 + 8.0;
         let width = full.width();
@@ -159,6 +180,7 @@ impl TreeView {
         if w::dropdown(ui, at(0.0, y1, 190.0), "tree_spec", &specs, Some(0), true) == Some(1) {
             self.manage_open = true;
         }
+        // A throwaway value: the check box is disabled, so this just draws it unticked.
         let mut compare = false;
         w::checkbox(ui, at(264.0, y1, 20.0), "Compare:", &mut compare, false)
             .on_disabled_hover_text("Comparing trees needs more than one tree in the build.");
@@ -221,7 +243,9 @@ impl TreeView {
         (bar_h + 4.0, action)
     }
 
-    /// Upstream's "Manage Passive Trees" and "Convert to Version" popups.
+    /// Draws PoB's "Manage Passive Trees" and "Convert to Version" popups when they're open.
+    ///
+    /// A confirmed conversion is written into `action`.
     fn popups(
         &mut self,
         ui: &mut egui::Ui,
@@ -232,6 +256,7 @@ impl TreeView {
         use crate::ui::widgets as w;
         let ctx = ui.ctx().clone();
         if self.manage_open {
+            // egui sets `open` to false when the window's close button is clicked.
             let mut open = true;
             egui::Window::new("Manage Passive Trees")
                 .collapsible(false)
@@ -272,6 +297,7 @@ impl TreeView {
                 });
             self.manage_open &= open;
         }
+        // Clone so the window closure can set `self.convert_to` while we use `version`.
         if let Some(version) = self.convert_to.clone() {
             let display = version.replace('_', ".");
             egui::Window::new(format!("Convert to Version {display}"))
@@ -300,6 +326,10 @@ impl TreeView {
         }
     }
 
+    /// Draws the tab: handles pan, zoom, hover and clicks, then paints the tree.
+    ///
+    /// `version` is the build's tree version and `versions` lists all available ones. Clicks
+    /// change `spec` directly; a version change is returned as a [`TreeAction`].
     pub fn ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -337,6 +367,8 @@ impl TreeView {
                 (rect.width() / (x1 - x0) as f32).min(rect.height() / (y1 - y0) as f32) * 0.95;
             self.fitted = true;
         }
+        // Drag pans the view; the scroll wheel zooms around the pointer, keeping the tree point
+        // under it fixed.
         if response.dragged() {
             self.center -= response.drag_delta() / self.zoom;
         }
@@ -362,7 +394,7 @@ impl TreeView {
             .or(hovered);
         let hovered_id = hovered.map(|i| layout.nodes[i].id);
 
-        // Click: allocate along the shortest path, or deallocate an allocated node.
+        // Click: allocate the node (and the path to it), or deallocate an allocated node.
         if response.clicked() {
             if let Some(id) = hovered_id {
                 if spec.alloc.contains(&id) {
@@ -373,6 +405,7 @@ impl TreeView {
             }
         }
         let paths = Self::paths(&mut self.paths_cache, graph, spec);
+        // The hovered node's path, drawn highlighted as a preview of what a click would take.
         let preview: HashSet<u32> = hovered_id
             .filter(|id| !spec.alloc.contains(id))
             .and_then(|id| paths.path.get(&id))
@@ -391,6 +424,7 @@ impl TreeView {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, Color32::from_rgb(0x0b, 0x0a, 0x09));
         let view = View { rect, center: self.center, zoom: self.zoom };
+        // Until the main sheets are loaded, nodes are drawn as plain dots.
         let art = self.art.get(&self.version).filter(|a| a.ready());
         let query = self.search.trim().to_lowercase();
         let matches = |n: &TreeNode| {
@@ -400,12 +434,13 @@ impl TreeView {
         };
         let selected_ascendancy = spec.ascendancy_id(graph).cloned();
 
+        // Paint back to front: group backgrounds, connectors, then nodes and their rings.
         draw_groups(&painter, &view, layout, art, selected_ascendancy.as_deref());
         draw_connectors(&painter, &view, layout, &state);
         for (i, n) in layout.nodes.iter().enumerate() {
             let p = view.to_screen(n.x, n.y);
             let r = hit_radius(n.kind) * view.zoom;
-            // Hidden nodes (proxies, cluster jewel sub-sockets) aren't drawn, as upstream.
+            // Hidden nodes (proxies, cluster jewel sub-sockets) aren't drawn, as in PoB.
             if !n.in_spec || !view.visible(p, r) {
                 continue;
             }
@@ -475,6 +510,7 @@ impl TreeView {
     }
 }
 
+/// A snapshot of the pan and zoom for one frame, used to convert tree positions to screen.
 struct View {
     rect: Rect,
     center: Vec2,
@@ -486,11 +522,12 @@ impl View {
         self.rect.center() + (vec2(x as f32, y as f32) - self.center) * self.zoom
     }
 
+    /// Whether a circle at `p` might show on screen; used to skip drawing what's off-screen.
     fn visible(&self, p: Pos2, radius: f32) -> bool {
         self.rect.expand(radius).contains(p)
     }
 
-    /// Draws a sprite centred on a tree position, sized like upstream's `DrawAsset`.
+    /// Draws a sprite centred on a tree position, sized as PoB sizes it (see `ART_SCALE`).
     fn draw_sprite(&self, painter: &egui::Painter, s: Sprite, x: f64, y: f64, tint: Color32) {
         let half = vec2(s.width, s.height) * ART_SCALE * self.zoom;
         let c = self.to_screen(x, y);
@@ -499,8 +536,10 @@ impl View {
         }
     }
 
-    /// Upstream's half images (the largest group background): the sprite is the top half; the
-    /// bottom half is the same image flipped vertically.
+    /// Draws a PoB "half image" (used for the largest group background).
+    ///
+    /// The sprite is the top half; the bottom half is the same image flipped vertically, done
+    /// by swapping the top and bottom texture coordinates.
     fn draw_half_sprite(&self, painter: &egui::Painter, s: Sprite, x: f64, y: f64) {
         let half = vec2(s.width, s.height) * ART_SCALE * self.zoom;
         let c = self.to_screen(x, y);
@@ -517,9 +556,11 @@ impl View {
     }
 }
 
-/// Draws a node tooltip right away, beside the node and kept inside the tree view, like upstream
-/// (`PassiveTreeView.lua` draws the hovered node's tooltip every frame: no delay, and it stays
-/// up while the mouse moves). egui's built-in tooltips wait for the pointer to rest instead.
+/// Draws a node tooltip right away, beside the node and kept inside the tree view.
+///
+/// PoB draws the hovered node's tooltip every frame: no delay, and it stays up while the mouse
+/// moves. egui's built-in tooltips wait for the pointer to rest, so we draw our own in a
+/// floating `Area`.
 fn show_node_tooltip(ctx: &egui::Context, view: &View, n: &TreeNode, radius: f32, text: &str) {
     let job = crate::text::job(text, 14.0);
     let galley = ctx.fonts_mut(|f| f.layout_job(job.clone()));
@@ -527,7 +568,8 @@ fn show_node_tooltip(ctx: &egui::Context, view: &View, n: &TreeNode, radius: f32
     let size = galley.size().min(vec2(420.0, f32::INFINITY)) + pad * 2.0;
     let node = view.to_screen(n.x, n.y);
     let r = radius * view.zoom + 8.0;
-    // To the right of the node; flip to the left if it would leave the view; keep inside vertically.
+    // To the right of the node; flip to the left if it would leave the view; keep inside
+    // vertically.
     let mut pos = pos2(node.x + r, node.y - size.y / 2.0);
     if pos.x + size.x > view.rect.right() {
         pos.x = node.x - r - size.x;
@@ -549,11 +591,16 @@ fn show_node_tooltip(ctx: &egui::Context, view: &View, n: &TreeNode, radius: f32
         });
 }
 
+/// Converts a screen position to a tree position (the inverse of `View::to_screen`).
 fn to_tree(screen: Pos2, rect: Rect, center: Vec2, zoom: f32) -> Vec2 {
     (screen - rect.center()) / zoom + center
 }
 
-/// Group backgrounds and ascendancy emblems (upstream `renderGroup`).
+/// Draws group backgrounds and ascendancy emblems, as PoB does.
+///
+/// A *group* is a cluster of nodes on circles (*orbits*) around one centre. The background
+/// size depends on the largest orbit used. The chosen ascendancy's emblem is drawn bright,
+/// the others faded.
 fn draw_groups(
     painter: &egui::Painter,
     view: &View,
@@ -593,7 +640,11 @@ fn draw_groups(
     }
 }
 
-/// Connections: straight lines, or arcs along the orbit (upstream `BuildConnector`).
+/// Draws the connections between nodes: straight lines, or arcs along an orbit, as in PoB.
+///
+/// Colours: gold between allocated nodes, dim when either end is unallocated, blue on the
+/// hover preview path. `state` is a trait object (`&dyn Fn`), so any closure that maps a node
+/// id to its state can be passed in.
 fn draw_connectors(
     painter: &egui::Painter,
     view: &View,
@@ -625,6 +676,7 @@ fn draw_connectors(
                 if !view.visible(centre, r + 50.0) {
                     continue;
                 }
+                // Approximate the arc with line segments, more for bigger arcs on screen.
                 let steps = ((sweep as f32 * r / 6.0).ceil() as usize).clamp(2, 64);
                 let points: Vec<Pos2> = (0..=steps)
                     .map(|i| {
@@ -638,7 +690,9 @@ fn draw_connectors(
     }
 }
 
-/// A node: icon, then its frame (upstream node `base` + `overlay`), by allocation state.
+/// Draws a node: its icon, then its frame on top, both picked by node kind and state.
+///
+/// Without art yet, draws a coloured dot instead.
 fn draw_node(
     painter: &egui::Painter,
     view: &View,
@@ -655,7 +709,7 @@ fn draw_node(
     };
     let icon = n.icon.as_deref().unwrap_or_default();
     let asc = n.ascendancy.is_some();
-    // Bloodline nodes use their bloodline sheet's frames (upstream `bloodlineSpritePrefixes`).
+    // Bloodline nodes use the frames from their bloodline's own sheet, as in PoB.
     let asc_cat = n
         .ascendancy
         .as_deref()
@@ -663,7 +717,8 @@ fn draw_node(
         .filter(|c| art.has_category(c))
         .unwrap_or("ascendancy");
     let active = state == NodeState::Allocated;
-    // Frame name suffixes per state, as in upstream's nodeOverlay (alloc / path / unalloc).
+    // Picks a frame name by state (allocated / on the path / unallocated), as in PoB. The
+    // names are string literals, hence `&'static str`.
     let pick = |alloc: &'static str, path: &'static str, unalloc: &'static str| match state {
         NodeState::Allocated => alloc,
         NodeState::Path => path,
@@ -763,6 +818,7 @@ fn draw_node(
             fallback_color(n.kind),
         );
     }
+    // These kinds have no "allocated" art, so a gold ring marks them as allocated.
     if active
         && matches!(n.kind, NodeKind::ClassStart | NodeKind::AscendancyStart | NodeKind::Mastery)
     {
@@ -775,7 +831,7 @@ fn draw_node(
     }
 }
 
-/// Hover radius in tree units: upstream `nodeOverlay[type].size = artWidth * 1.33`.
+/// Hover radius in tree units: the node frame's art width times 1.33, as PoB computes it.
 fn hit_radius(kind: NodeKind) -> f32 {
     let art_width = match kind {
         NodeKind::Normal | NodeKind::AscendancyStart => 40.0,
@@ -787,6 +843,7 @@ fn hit_radius(kind: NodeKind) -> f32 {
     art_width * ART_SCALE
 }
 
+/// Dot colour per node kind, used while the art is still loading.
 fn fallback_color(kind: NodeKind) -> Color32 {
     match kind {
         NodeKind::Normal => Color32::from_rgb(0x9a, 0x8f, 0x7a),
@@ -799,7 +856,10 @@ fn fallback_color(kind: NodeKind) -> Color32 {
     }
 }
 
-/// Index of the node under a tree position (upstream hover test: distance² < rsq).
+/// Index of the node under a tree position, or `None`.
+///
+/// Like PoB, a node is hit when the distance is within its hover radius; if several are, the
+/// closest wins.
 fn node_at(layout: &TreeLayout, x: f64, y: f64) -> Option<usize> {
     layout
         .nodes
@@ -824,8 +884,9 @@ fn tooltip(node: &TreeNode) -> String {
     s
 }
 
-/// Upstream `bloodlineSpriteTypes` (`PassiveTree.lua`): bloodlines whose nodes use frames from
-/// their own sprite sheet.
+/// The sprite sheet for bloodlines whose nodes use frames from their own sheet.
+///
+/// The list matches PoB's `bloodlineSpriteTypes`. Other ascendancies return `None`.
 fn bloodline_sprite_type(ascendancy: &str) -> Option<&'static str> {
     Some(match ascendancy {
         "Trialmaster" => "trialmasterBloodline",

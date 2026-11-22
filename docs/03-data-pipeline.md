@@ -1,109 +1,160 @@
 # 03 — Data Pipeline
 
+How game data (gems, items, mods, passive trees) gets from Path of Building (PoB), the original
+Lua build planner, into Rust.
+
 ## 1. Goal
 
-Get every game data table that upstream PoB uses into typed Rust structures. Keep it reproducible
-from a pinned upstream commit, and make league updates a one-command operation.
+Get every game data table PoB uses into typed Rust structures. Keep it reproducible from the
+pinned PoB commit, and make league updates a few commands.
 
-## 2. Source of truth: upstream's exported Lua
+## 2. Source of truth: PoB's exported Lua files
 
-Upstream already does the hard GGPK work (`src/Export`). Its outputs are Lua files (`return { ... }`
-tables) committed to the repo. We **evaluate those Lua files in an embedded Lua VM** and serialize the
-resulting tables. This is cheaper and safer than re-implementing their export scripts:
+PoB already does the hard work of reading the game's files (the GGPK) with its `src/Export`
+scripts. The results are Lua files (`return { ... }` tables) committed to PoB's repo. We **load
+those Lua files in an embedded Lua VM** and write the resulting tables out as JSON. This is
+cheaper and safer than rewriting PoB's export scripts:
 
-- No `.dat` schema drift to chase. Upstream maintains `Export/spec.lua`.
-- We get PoB's manual corrections and additions (uniques text, `Misc.lua` constants, SkillStatMap).
-- The upstream commit hash identifies the exact data version.
+- No game file formats to track. PoB maintains `Export/spec.lua`.
+- We get PoB's manual fixes and additions (unique item text, `Misc.lua` constants, SkillStatMap).
+- The PoB commit identifies the exact data version.
 
-Direct GGPK/bundle parsing (a Rust port of `Export/`) is a **Phase 2+ option**. It would let us ship data on
-patch day without waiting for upstream. See ADR-004 in [09](09-decisions-and-risks.md).
+Reading the game files directly (a Rust port of `Export/`) is a possible later step. It would
+let us ship data on patch day without waiting for PoB. See ADR-004 in
+[09](09-decisions-and-risks.md).
 
-## 3. The `pob-export` tool
+## 3. The `pob-export` tool (built)
 
+```sh
+cargo run -p pob-export -- export [--only gems,skills,...] [--check]   # data/poe1/*.json + test fixtures
+cargo run -p pob-export -- codegen [--check]                           # generated Rust code
+cargo run -p pob-export -- assets [--check]                            # tree sprite sheets for the GUI
+cargo run -p pob-export -- globals                                     # print ModFlag/KeywordFlag/SkillType
 ```
-cargo run -p pob-export -- \
-    --upstream upstream/PathOfBuilding \
-    --out data/poe1/ \
-    [--only gems,skills,bases,uniques,mods,tree,misc,statdesc]
-```
 
-Steps:
+`--check` writes nothing and fails if a committed file is out of date. `--verbose` prints PoB's
+console output. The tool finds the PoB clone through `tools/pob-upstream` (default
+`upstream/PathOfBuilding/`, or `POB_UPSTREAM_DIR`).
 
-1. Create an `mlua` VM (Lua 5.1/LuaJIT mode for semantic parity) with a minimal stub environment:
-   `ModFlag`, `KeywordFlag`, `SkillType` from `Global.lua`, plus helper functions the data files call
-   (e.g. `mod(...)`, `flag(...)`, `skill(...)` constructors used inside `Data/Skills/*.lua`).
-2. `dofile` each data file and walk the returned table.
-3. Convert to an **intermediate serde model** (`pob-data::raw::*`) and write pretty JSON with sorted keys,
-   so `git diff` across upstream versions is reviewable.
-4. Write `data/poe1/manifest.json` with the upstream commit, export tool version, and per-file hashes.
-5. Runtime: `GameData::load` reads the JSON (~100 ms release); `GameData::encode`/`decode` give a MessagePack
-   cache (~50 ms) for the GUI/CLI. MessagePack, not postcard: the raw types need a self-describing format
-   (untagged enums, JSON-valued mod tags, Lua's empty-table-as-array). The GUI/CLI can
-   `include_bytes!` or load from disk.
+How `export` works:
 
-Closures in data files (rare outside ModParser/ConfigOptions) are reported as errors with a path. Each
-needs an explicit Rust handling strategy.
+1. **Boot PoB.** `tools/pob-lua-host` starts the whole PoB app headless inside an embedded LuaJIT
+   (the `mlua` crate). So data files see exactly PoB's globals (`ModFlag`, `KeywordFlag`,
+   `SkillType`, ...) and its real mod constructor functions. No stubs are needed.
+2. **Load and convert.** Each dataset loads its Lua files (or reads PoB's loaded `data` tables)
+   and converts them to JSON. The exporter checks entry counts against PoB's own runtime tables.
+   For example, it confirms that the only difference from PoB's `data.gems` is the 50 Vaal gem
+   variants PoB generates at load time.
+3. **Functions in data.** Lua functions can't be stored as data. Where PoB has them (e.g.
+   `preDamageFunc` on some skills, `apply` in map mods), the exporter writes a marker naming the
+   source lines, e.g. `"<function Data/Skills/act_dex.lua:1234-1250>"`. They must be ported by
+   hand in the calc engine. A function in any other dataset fails the export.
+4. **Write stable JSON.** Output has a fixed layout, so re-exporting gives zero diff and
+   `git diff` across PoB versions is readable.
+5. **Write the manifest.** `data/poe1/manifest.json` records the PoB tag and commit, the export
+   format version, and the SHA-256 hash and size of every data file. It is rebuilt on every
+   export.
 
-## 4. Dataset inventory and target types
+Dataset names for `--only`: `gems`, `skills`, `skill_stat_map`, `bases`, `uniques`, `tables`,
+`minions`, `stat_descriptions`, `trees`, and the test fixtures `modcache`, `modstore`,
+`jewelfuncs`, `tree_positions`, `tree_spec`. A *fixture* is a file of recorded inputs and PoB's
+outputs that tests read. Fixtures go to `crates/<crate>/tests/fixtures/`, not `data/`.
 
-| Dataset | Upstream | Rust type (in `pob-data`) | Notes |
-|---------|----------|---------------------------|-------|
-| Enums | `Data/Global.lua` | generated `ModFlag`, `KeywordFlag`, `SkillType` bitflags (codegen into `pob-types`) | Regenerated on export. Values must match upstream |
-| Gems | `Data/Gems.lua` | `GemData { id, name, granted_effect_id, secondary_effect_id, tags, req_str/dex/int, natural_max_level, ... }` | |
-| Granted effects | `Data/Skills/*.lua` | `GrantedEffect { id, name, skill_types, base_flags, stat_sets/levels, quality_stats, constant_stats, stats, base_mods, parts, support fields (require/exclude/add types) }` | Largest dataset. `statMap` overrides inside skills need care |
-| Skill stat map | `Data/SkillStatMap.lua` | `StatMap: HashMap<StatId, Vec<ModTemplate>>` | Mod templates with `nil` placeholders for value |
-| Minions / spectres | `Data/Minions.lua`, `Spectres.lua` | `MonsterData` | |
-| Item bases | `Data/Bases/*.lua` | `ItemBase { name, type, sub_type, socket_limit, tags, implicit, implicit_mod_types, req, weapon/armour/flask/tincture props }` | |
-| Uniques | `Data/Uniques/*.lua` + `Uniques/Special/*` | raw item text strings, parsed later by `pob-items` | Stored as text, exactly like upstream |
-| Affixes | `Data/Mod*.lua` | `ModAffix { id, type (Prefix/Suffix/…), affix, lines: Vec<String>, level, group, weight_key/val, mod_tags, stat_order }` | Lines are *text*. They are parsed by ModParser at runtime (cached) |
-| Cluster jewels | `Data/ClusterJewels.lua` | `ClusterJewelData` | |
-| Timeless jewels | `Data/TimelessJewelData/*` (zipped binary LUTs) | raw bytes + loader port of `DataLegionLookUpTableHelper.lua` | Lazy-load |
-| Tree | `TreeData/<ver>/tree.lua` | `TreeData { classes, nodes, groups, constants, jewel_slots, masteries, ... }` | One file per version. Only ship versions referenced by supported builds (minimum: latest + previous) |
-| Tree sprites | `TreeData/<ver>/sprites.lua` + images | `SpriteSheet` metadata. Images copied to `assets/` | GUI only |
-| Misc | `Data/Misc.lua`, `Costs.lua`, `Pantheons.lua`, `Bosses.lua`, `BossSkills.lua`, `Rares.lua`, `Essence.lua` | small typed structs | |
-| Stat descriptions | `Data/StatDescriptions/*` | `StatDescription` tables + formatter port of `StatDescriber.lua` | Needed to render gem stat lines and craftable mod text |
-| Mod cache | `Data/ModCache.lua` | **test fixture only** (`tests/fixtures/modcache.json`) | See [07](07-testing-and-parity.md) |
-| Trade | `TradeSiteStats.lua`, `QueryMods.lua` | deferred | Trade features only |
+`codegen` writes:
 
-## 5. Runtime loading
+- `crates/pob-types/src/generated/flags.rs`: `ModFlags`, `KeywordFlags`, `SkillType`.
+- `crates/pob-mods/src/generated/precision.rs`: PoB's `data.highPrecisionMods`.
+- `crates/pob-modparser/src/generated/tables.rs`: ModParser's lookup tables (see
+  [04](04-calc-engine.md) Part B).
+- `crates/pob-modparser/src/generated/functions.rs`: ModParser's Lua functions, converted to Rust.
+
+`assets` copies the sprite sheets named in `tree/<version>/sprites.json` into
+`assets/tree/<version>/`.
+
+## 4. Datasets
+
+All types below are in `pob-data::raw`. They mirror the JSON files one-to-one, keep PoB's field
+names, and reject unknown fields, so a format change in PoB shows up on the next export.
+
+| Dataset | PoB source | Output | Rust type | Status |
+|---------|------------|--------|-----------|--------|
+| Enums | `Data/Global.lua` | generated code in `pob-types` | `ModFlags`, `KeywordFlags`, `SkillType` | built |
+| Gems | `Data/Gems.lua` | `gems.json` (824) | `RawGem` | built |
+| Skills (granted effects) | `Data/Skills/*.lua` | `skills/<file>.json` (1,532) | `RawSkill` | built |
+| Skill stat map | `Data/SkillStatMap.lua` | `skill_stat_map.json` (714) | `RawStatMapEntry` | built |
+| Minions / spectres | `Data/Minions.lua`, `Spectres.lua` | `minions.json`, `spectres.json` (332 total) | `RawMonster` | built |
+| Item bases | `Data/Bases/*.lua` | `bases.json` (1,271) | `RawItemBase` | built |
+| Uniques | `Data/Uniques/**` | `uniques.json` (1,344), as item text | `RawUniques` | built |
+| Affixes | `Data/Mod*.lua` | `mods/<table>.json` | `RawAffix` | built |
+| Smaller tables | `ClusterJewels.lua`, `Essence.lua`, `Enchantment*.lua`, `Pantheons.lua`, `Costs.lua`, `Bosses.lua`, `Rares.lua`, `Misc.lua`, map mods | one JSON file each | plain JSON until the calc port needs them (`raw::JSON_TABLES`) | built (untyped) |
+| Stat descriptions | `Data/StatDescriptions/*` | `stat_descriptions/<scope>.json` (22 scopes) | `RawStatScope` | built. Planned: a port of `StatDescriber.lua` to format text |
+| Passive trees | `TreeData/<ver>/tree.lua` | `tree/<ver>/tree.json` for 3_28, 3_29, 3_30 | `RawTree` | built |
+| Tree sprites | `TreeData/<ver>/sprites.lua` + images | `tree/<ver>/sprites.json` + `assets/tree/<ver>/` | read by the GUI | built |
+| ModCache | `Data/ModCache.lua` | test fixture `crates/pob-modparser/tests/fixtures/modcache.json` | `Mod` (in `pob-mods`) | built |
+| Timeless jewels | `Data/TimelessJewelData/*` (zipped binary tables) | — | — | planned |
+| Others | Crucible, BeastCraft, ModScalability, FlavourText, Viscera, TattooPassives | — | — | not needed yet |
+| Trade | `TradeSiteStats.lua`, `QueryMods.lua` | — | — | deferred |
+
+## 5. Runtime loading (built)
+
+`GameData` (in `pob-data`) holds every dataset, keyed with `BTreeMap` so order is stable:
 
 ```rust
 pub struct GameData {
-    pub version: DataVersion,            // upstream commit + game version ("3.27")
-    pub gems: IndexMap<GemId, Gem>,
-    pub granted_effects: IndexMap<GrantedEffectId, GrantedEffect>,
-    pub bases: IndexMap<String, ItemBase>,
-    pub uniques: Vec<UniqueText>,
-    pub affixes: AffixTables,            // explicit, jewel, flask, cluster, eldritch, ...
-    pub trees: TreeStore,                // lazy per version
-    pub monsters: MonsterTables,
-    pub stat_map: StatMap,
-    pub misc: MiscData,
-    pub stat_desc: StatDescriptions,
+    pub manifest: Manifest,
+    pub gems: BTreeMap<String, RawGem>,
+    pub skills: BTreeMap<String, RawSkill>,
+    pub skill_stat_map: BTreeMap<String, RawStatMapEntry>,
+    pub bases: BTreeMap<String, RawItemBase>,
+    pub uniques: RawUniques,
+    pub affixes: BTreeMap<String, BTreeMap<String, RawAffix>>,
+    pub master_mods: Vec<RawAffix>,
+    pub minions: BTreeMap<String, RawMonster>,
+    pub spectres: BTreeMap<String, RawMonster>,
+    pub stat_descriptions: BTreeMap<String, RawStatScope>,
+    pub trees: BTreeMap<String, RawTree>,
+    pub tables: BTreeMap<String, Json>,
 }
 ```
 
-- Loaded once into `Arc<GameData>`. Currently both exported tree versions load eagerly; trees and timeless
-  LUTs move to lazy loading (`OnceLock`) when more versions are exported.
-- Mod text parsed from data (affixes, uniques, tree nodes) is cached in a `ModParseCache`
-  (`DashMap<String, Arc<ParsedMod>>`). We can **prewarm** it at export time to reproduce upstream's `ModCache.lua`
-  behavior and save startup time.
-- Load-time target: < 500 ms native (measured: ~100 ms JSON, ~50 ms MessagePack cache; run
-  `cargo run --release -p pob-data --example load_time`). Lazy loading is used on wasm.
+- `GameData::load(dir)` reads the JSON and checks it against the manifest: about 100 ms in a
+  release build. Measure with `cargo run --release -p pob-data --example load_time`.
+- `GameData::encode` / `decode` write and read a MessagePack cache: about 50 ms. MessagePack, not
+  postcard, because the raw types need a self-describing format (untagged enums, JSON-valued
+  tags, Lua's empty table that may be an array).
+- Parsing is pure (`parse_*` take text). File loading (`load_*`) sits behind the default `fs`
+  feature, so the web build can turn it off and pass bytes in.
+- The desktop GUI keeps the cache as `gamedata-<key>.msgpack` in the OS cache folder. The web
+  build fetches one MessagePack file.
 
-## 6. Upstream sync process (each league / patch)
+*Planned:*
 
-1. Bump the commit in `upstream.toml`, then `cargo xtask fetch-upstream`
-2. `cargo run -p pob-export` then review the JSON diff (new gems, changed numbers).
-3. `cargo run -p parity -- upstream-diff <old>..<new>` lists **changed upstream Lua logic files**
-   and maps them to Rust modules through the `upstream:` annotations ([02](02-architecture.md) §6).
-4. Port logic changes, re-run ModCache conformance and the parity corpus, then release.
+- Load tree versions and timeless jewel tables lazily (`OnceLock`) once more versions are
+  exported. Today all three trees load at startup.
+- A shared cache of parsed mod text (affixes, uniques, tree nodes), so each line is parsed once.
 
-Track this in a `SYNC.md` log: date, upstream commit, data diff summary, ported logic commits, open gaps.
+## 6. Updating to a new PoB release
+
+Built today:
+
+1. Change `tag` and `commit` in `upstream.toml`, then run `cargo xtask fetch-upstream`.
+2. Run `cargo run -p pob-export -- export`, then `codegen` and `assets`. Review the JSON diff
+   (new gems, changed numbers).
+3. Run the tests. They include ModCache conformance (does every ModCache line still parse to
+   PoB's result?) and the other fixture tests.
+
+*Planned (M11):*
+
+4. A tool that lists changed PoB Lua logic files and maps them to Rust modules through the Lua
+   source names in comments ([02](02-architecture.md) §6).
+5. Re-run the parity corpus, port logic changes, release.
+6. Keep a `SYNC.md` log: date, PoB commit, data diff summary, ported logic commits, open gaps.
 
 ## 7. Licensing and assets
 
-- Upstream PoB is MIT. The Rust code is a translation of it and the data is derived from it, so keep its
-  license notice in `THIRD_PARTY.md` and credit it in the app.
-- Game data and art belong to Grinding Gear Games. Follow the same practice upstream and other fan tools
-  use: non-commercial fan tool, no claim of ownership, attribution. Revisit before any public release.
+- PoB is MIT licensed. Our Rust code is a translation of it and our data is derived from it, so
+  we credit it (see the root README). *Planned:* a `THIRD_PARTY.md` with its license notice, and
+  credit inside the app.
+- Game data and art belong to Grinding Gear Games. We follow the practice of PoB and other fan
+  tools: non-commercial fan tool, no claim of ownership, attribution. Revisit before any public
+  release.

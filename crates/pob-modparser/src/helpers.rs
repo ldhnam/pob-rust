@@ -1,5 +1,10 @@
-//! ModParser's helper functions (upstream `Modules/ModParser.lua`, top of the file), used by
-//! function entries.
+//! Rust ports of the helper functions at the top of Path of Building's (PoB's) Lua module
+//! `ModParser`.
+//!
+//! The transpiled function entries call these by name (`extraSupport`, `triggerExtraSkill`,
+//! ...) through [`crate::lua_rt::builtin`], which converts the arguments and turns the typed
+//! mods returned here back into Lua tables. Lookup tables they need (gem ids, support gems,
+//! conquerors) are parsed once from the generated data by `lookups`.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -26,9 +31,10 @@ pub fn first_to_upper(s: &str) -> String {
     out
 }
 
-/// Upstream `damageTypeList`.
+/// PoB's `damageTypeList`.
 pub const DAMAGE_TYPES: [&str; 5] = ["Physical", "Lightning", "Cold", "Fire", "Chaos"];
 
+/// A LIST mod wrapping another mod (e.g. a `MinionModifier` holding the mod for minions).
 fn wrap(name: &str, inner: Mod, tags: Vec<Tag>) -> Mod {
     let payload = ListValue::Mod(ModPayload {
         inner: Box::new(inner),
@@ -59,17 +65,21 @@ pub fn deal_no_non_damage_type(dmg_type: &str, for_minion: bool) -> Option<Vec<M
     )
 }
 
+/// Lookup tables from the generated data, parsed once by [`lookups`].
 struct Lookups {
     gem_id: HashMap<&'static str, String>,
     support: HashMap<String, SupportInfo>,
     conquerors: HashMap<&'static str, (ConquerorId, String)>,
 }
 
+/// What a support gem grants: its effect, plus an optional second effect and whether that
+/// one is also a support.
 struct SupportInfo {
     granted_effect_id: String,
     secondary: Option<(String, bool)>,
 }
 
+/// The lookup tables, built on first use (`OnceLock` makes that happen exactly once).
 fn lookups() -> &'static Lookups {
     static L: OnceLock<Lookups> = OnceLock::new();
     L.get_or_init(|| {
@@ -121,6 +131,8 @@ pub fn gem_id(name: &str) -> Option<&'static str> {
 }
 
 /// A level argument: `tonumber(level)` (a string capture or a number).
+///
+/// `'a` lets `Str` borrow the captured text instead of copying it.
 #[derive(Debug, Clone, Copy)]
 pub enum Level<'a> {
     Str(&'a str),
@@ -138,6 +150,7 @@ impl Level<'_> {
     }
 }
 
+/// A skill grant with every option off.
 fn skill_grant(skill_id: Option<&str>, level: Option<u32>) -> SkillGrant {
     SkillGrant {
         skill_id: skill_id.map(str::to_string),
@@ -152,13 +165,15 @@ fn skill_grant(skill_id: Option<&str>, level: Option<u32>) -> SkillGrant {
     }
 }
 
+/// A LIST mod with the given value and tags.
 fn list(name: &str, value: ListValue, tags: Vec<Tag>) -> Mod {
     let mut m = Mod::new(name, ModType::List, ModValue::List(Box::new(value)));
     m.tags = tags;
     m
 }
 
-/// `grantedExtraSkill(name, level, noSupports)`.
+/// `grantedExtraSkill(name, level, noSupports)`: an `ExtraSkill` mod for an item that grants
+/// a skill. `None` if the skill name is unknown.
 pub fn granted_extra_skill(name: &str, level: Level<'_>, no_supports: bool) -> Option<Vec<Mod>> {
     let name = name.replace(" skill", "");
     let id = gem_id(&name)?;
@@ -167,7 +182,7 @@ pub fn granted_extra_skill(name: &str, level: Level<'_>, no_supports: bool) -> O
     Some(vec![list("ExtraSkill", ListValue::Skill(grant), Vec::new())])
 }
 
-/// `triggerExtraSkill(name, level, options)` options.
+/// The `options` table of `triggerExtraSkill`.
 #[derive(Debug, Clone, Default)]
 pub struct TriggerOptions<'a> {
     pub source_skill: Option<&'a str>,
@@ -177,7 +192,8 @@ pub struct TriggerOptions<'a> {
     pub on_crit: bool,
 }
 
-/// `triggerExtraSkill(name, level, options)`.
+/// `triggerExtraSkill(name, level, options)`: an `ExtraSkill` mod for a triggered skill, plus
+/// `SkillData` mods for the `ignoreHexproof` and `onCrit` options.
 pub fn trigger_extra_skill(name: &str, level: Level<'_>, options: TriggerOptions<'_>) -> Vec<Mod> {
     let name = name.replace(" skill", "");
     let id = gem_id(&name);
@@ -211,7 +227,12 @@ pub fn trigger_extra_skill(name: &str, level: Level<'_>, options: TriggerOptions
     mods
 }
 
-/// The slot normalisation in `extraSupport`: `string.gsub(" "..slot, "%W%l", string.upper):sub(2)`.
+/// The slot name normalisation in `extraSupport`: capitalises each word, e.g. "body armour"
+/// becomes "Body Armour".
+///
+/// The Lua code runs `gsub` with `%W%l` (a non-alphanumeric byte, then a lower-case letter)
+/// and `string.upper`, on the slot with a space put in front so the first word counts too.
+/// This loop does the same by hand.
 fn title_slot(slot: &str) -> String {
     let src = format!(" {slot}").into_bytes();
     let mut out = Vec::with_capacity(src.len());
@@ -229,7 +250,8 @@ fn title_slot(slot: &str) -> String {
     String::from_utf8_lossy(&out[1..]).into_owned()
 }
 
-/// `extraSupport(name, level, slot, appliesToGrantedSkills)`.
+/// `extraSupport(name, level, slot, appliesToGrantedSkills)`: `ExtraSupport` mods for an item
+/// that supports the gems socketed in it. `None` if the gem name is unknown.
 pub fn extra_support(
     name: &str,
     level: Level<'_>,
@@ -278,7 +300,8 @@ pub fn extra_support(
     })
 }
 
-/// `explodeFunc(chance, amount, type, ...)`.
+/// `explodeFunc(chance, amount, type, ...)`: mods for "enemies you kill have N% chance to
+/// explode". `amount` is a number or the words "tenth" or "quarter".
 pub fn explode_func(chance: f64, amount: &str, ty: &str, tags: Vec<Tag>) -> Option<Vec<Mod>> {
     let amount = tonumber(amount).or(match amount {
         "tenth" => Some(10.0),
@@ -294,7 +317,8 @@ pub fn explode_func(chance: f64, amount: &str, ty: &str, tags: Vec<Tag>) -> Opti
     Some(vec![list("ExplodeMod", explode, tags), flag("CanExplode")])
 }
 
-/// `timelessJewel(num, _, name)`.
+/// `timelessJewel(num, _, name)`: the `JewelData` mod that records which conqueror (`name`)
+/// and seed (`num`) a timeless jewel has.
 pub fn timeless_jewel(num: f64, name: &str) -> Option<Vec<Mod>> {
     let (id, kind) = lookups().conquerors.get(name.to_ascii_lowercase().as_str())?;
     let value = DataValue::ConqueredBy(ConqueredBy {
@@ -312,7 +336,8 @@ pub fn timeless_jewel(num: f64, name: &str) -> Option<Vec<Mod>> {
     Some(vec![list("JewelData", data, Vec::new())])
 }
 
-/// A passive node as radius jewel functions see it.
+/// A passive node as [`SimpleConv`] sees it. (The jewel functions that actually run use
+/// [`crate::JewelNode`].)
 pub struct JewelNode<'a> {
     pub mods: &'a [Mod],
     pub is_tattoo: bool,
@@ -320,6 +345,9 @@ pub struct JewelNode<'a> {
 
 /// `getSimpleConv(srcList, dst, type, remove, factor, srcType)`: a radius jewel function that
 /// converts a node's matching mods into `dst` (optionally removing the source).
+///
+/// This is a hand port, checked by the tests. The parser itself runs the transpiled
+/// `getSimpleConv` closures through [`crate::JewelFunc`] instead.
 #[derive(Debug, Clone)]
 pub struct SimpleConv {
     pub src_list: Vec<String>,
@@ -331,7 +359,8 @@ pub struct SimpleConv {
 }
 
 impl SimpleConv {
-    /// Applies to one node, merging into `out` (`out:MergeNewMod(...)`).
+    /// Applies to one node, merging into `out` (`out:MergeNewMod(...)`). Tattoo nodes don't
+    /// convert attributes.
     pub fn apply(&self, node: Option<&JewelNode<'_>>, out: &mut ModList) {
         let Some(node) = node else { return };
         let attributes = ["Dex", "Int", "Str"];

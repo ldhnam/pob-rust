@@ -1,14 +1,21 @@
-//! Upstream's `scan(line, patternList, plain)`: the earliest, then longest, then longest-pattern
-//! match from a table, with the matched text cut out of the line.
+//! Port of the Lua function `scan(line, patternList, plain)` from Path of Building (PoB).
+//!
+//! [`scan`] tries every pattern of a table against a line and keeps the match that starts
+//! earliest, then the longest one, then the one with the longest pattern text; the matched text
+//! is cut out of the line. Running thousands of patterns per line is slow, so two filters skip
+//! patterns that can't match: each pattern has a [`Prefilter`] (a literal it must contain), and
+//! a table's [`LiteralIndex`] finds all those literals in a line in one pass (Aho-Corasick).
 
 use pob_lua_pattern::{Capture, find};
 
 use crate::tables::{Entry, PatternTable};
 
 /// A cheap necessary condition for a pattern to match: the longest literal run the pattern
-/// requires (anywhere in it), and whether that run must start the line. Derived conservatively
-/// from the pattern text: Lua patterns have no alternation, so every item outside a `*`, `?` or
-/// `-` repetition must appear, and consecutive literal items appear contiguously.
+/// requires (anywhere in it), and whether that run must start the line.
+///
+/// It is derived conservatively from the pattern text. Lua patterns have no alternation
+/// (`a|b`), so every item outside a `*`, `?` or `-` repetition must appear, and consecutive
+/// literal items appear next to each other.
 #[derive(Debug, Clone)]
 pub struct Prefilter {
     anchored: bool,
@@ -16,6 +23,7 @@ pub struct Prefilter {
 }
 
 impl Prefilter {
+    /// The prefilter for `pattern`. A plain-text pattern is its own literal.
     pub fn new(pattern: &[u8], plain: bool) -> Prefilter {
         if plain {
             return Prefilter { anchored: false, literal: pattern.to_vec() };
@@ -26,6 +34,8 @@ impl Prefilter {
         let mut runs: Vec<(bool, Vec<u8>)> = Vec::new();
         let mut run: Vec<u8> = Vec::new();
         let mut run_at_start = anchored;
+        // Ends the current run and saves it. The closure borrows `runs` mutably, so `run` and
+        // `run_at_start` are passed in as arguments instead of being captured too.
         let mut flush = |run: &mut Vec<u8>, at_start: &mut bool| {
             if !run.is_empty() {
                 runs.push((*at_start, std::mem::take(run)));
@@ -96,6 +106,7 @@ impl Prefilter {
         }
         flush(&mut run, &mut run_at_start);
         // The longest run; on a tie the earliest (an anchored first run is the cheapest check).
+        // `max_by_key` returns the last of equal maxima, so reversing first picks the earliest.
         let (anchored, literal) =
             runs.into_iter().rev().max_by_key(|(_, r)| r.len()).unwrap_or((false, Vec::new()));
         Prefilter { anchored, literal }
@@ -106,8 +117,10 @@ impl Prefilter {
         &self.literal
     }
 
-    /// Whether the pattern can possibly match `line` (already lower case). Scans use
-    /// [`LiteralIndex`] instead; this is the reference the tests check it against.
+    /// Whether the pattern can possibly match `line` (already lower case).
+    ///
+    /// Scans use [`LiteralIndex`] instead; this simpler version is the reference the tests
+    /// check against. `#[cfg(test)]` compiles it only for tests.
     #[cfg(test)]
     pub fn may_match(&self, line: &[u8]) -> bool {
         if self.literal.is_empty() {
@@ -128,6 +141,9 @@ impl Prefilter {
 
 /// All of a table's prefilter literals in one Aho-Corasick automaton, so a scan finds which
 /// literals a line contains in a single pass instead of searching for each pattern's own.
+///
+/// Aho-Corasick is a classic algorithm that searches for many strings at once; the
+/// `aho_corasick` crate builds it as a DFA (a state machine) for speed.
 #[derive(Debug)]
 pub struct LiteralIndex {
     automaton: Option<aho_corasick::AhoCorasick>,
@@ -137,6 +153,11 @@ pub struct LiteralIndex {
 }
 
 impl LiteralIndex {
+    /// Builds the index from each entry's prefilter, in entry order. Equal literals share one
+    /// id, so the automaton holds each literal once.
+    ///
+    /// `'a` is the lifetime of the borrowed prefilters; the literal slices borrow from them
+    /// while the automaton is built.
     pub fn new<'a>(prefilters: impl IntoIterator<Item = &'a Prefilter>) -> LiteralIndex {
         let mut ids: std::collections::HashMap<&'a [u8], u32> = std::collections::HashMap::new();
         let mut literals: Vec<&'a [u8]> = Vec::new();
@@ -162,6 +183,7 @@ impl LiteralIndex {
     }
 
     /// Which literals occur in `line` (already lower case), for [`LiteralIndex::candidate`].
+    /// Overlapping search is needed so a literal inside another one is also reported.
     pub fn present(&self, line: &[u8]) -> Vec<bool> {
         let mut present = vec![false; self.literals];
         if let Some(ac) = &self.automaton {
@@ -181,10 +203,10 @@ impl LiteralIndex {
     }
 }
 
-/// The first five captures of a match, as Lua strings.
+/// The first five captures of a match, as Lua strings (`None` for a capture that's missing).
 pub type Caps = Vec<Option<String>>;
 
-/// The best match so far in `scan`.
+/// The best match so far in `scan`, in Lua's 1-based positions.
 struct Best {
     start: usize,
     end: usize,
@@ -193,7 +215,7 @@ struct Best {
     caps: Caps,
 }
 
-/// What `scan` found.
+/// What `scan` found. `'t` is the lifetime of the table the value is borrowed from.
 pub struct Found<'t, T> {
     pub value: &'t Entry<T>,
     pub pattern: &'static str,
@@ -201,12 +223,14 @@ pub struct Found<'t, T> {
     pub rest: Vec<u8>,
     /// The first five captures, as Lua strings (positions become their decimal text).
     pub caps: Caps,
-    /// Another pattern tied exactly (same start, end and pattern length); upstream's choice then
+    /// Another pattern tied exactly (same start, end and pattern length); PoB's choice then
     /// depends on `pairs` order.
     pub ambiguous: bool,
 }
 
 /// `scan(line, patternList, plain)`. Returns `None` when nothing matches.
+///
+/// Matching runs on a lower-case copy of the line, but `rest` is cut from the original text.
 pub fn scan<'t, T>(line: &[u8], table: &'t PatternTable<T>) -> Option<Found<'t, T>> {
     let lower = line.to_ascii_lowercase();
     let present = table.index.present(&lower);
@@ -218,7 +242,8 @@ pub fn scan<'t, T>(line: &[u8], table: &'t PatternTable<T>) -> Option<Found<'t, 
         }
         let m = match find(&lower, e.pattern.as_bytes(), 1, table.plain) {
             Ok(Some(m)) => m,
-            // Upstream would raise on a malformed pattern; every exported pattern compiles.
+            // PoB would raise an error on a malformed pattern; every exported pattern compiles
+            // (checked by a test), so skipping is safe.
             Ok(None) | Err(_) => continue,
         };
         // Lua positions: index = start + 1, endIndex = end.
@@ -234,6 +259,7 @@ pub fn scan<'t, T>(line: &[u8], table: &'t PatternTable<T>) -> Option<Found<'t, 
             }
         };
         if better {
+            // A strictly better match clears an earlier tie.
             if best.as_ref().is_some_and(|b| (start, end, plen) != (b.start, b.end, b.plen)) {
                 ambiguous = false;
             }
@@ -261,7 +287,7 @@ mod tests {
     use crate::tables::{PatternTable, tables};
 
     /// Every pattern that matches a line must be a candidate: the index only skips patterns that
-    /// can't match. Checked on a sample of ModCache lines.
+    /// can't match. Checked on a sample of ModCache lines (PoB's cache of parsed mod text).
     #[test]
     fn literal_index_never_skips_a_match() {
         let path =
