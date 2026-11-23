@@ -74,7 +74,7 @@ pub fn load_game_data() -> Result<Arc<GameData>, String> {
         .map_err(|e| format!("reading {}: {e}", dir.join("manifest.json").display()))?;
     // Bump PARSE_VERSION when JSON parsing changes the decoded values, so old caches are
     // rebuilt. v2 switched to exact float parsing (serde_json `float_roundtrip`).
-    const PARSE_VERSION: &[u8] = b"parse-v2";
+    const PARSE_VERSION: &[u8] = b"parse-v3";
     let mut hasher = Sha256::new();
     hasher.update(&manifest);
     hasher.update(PARSE_VERSION);

@@ -106,7 +106,9 @@ fn bases() {
     let w = sword.weapon.as_ref().unwrap();
     assert_eq!((w.physical_min, w.physical_max), (Some(4.0), Some(9.0)));
     assert_eq!(sword.req.str, Some(8));
-    assert!(bases["Plate Vest"].armour.armour_base_min.is_some());
+    assert!(bases["Plate Vest"].armour.as_ref().unwrap().armour_base_min.is_some());
+    assert!(bases["Golden Bracers"].armour.is_some(), "an empty armour table is still present");
+    assert!(bases["Gold Ring"].armour.is_none());
 }
 
 #[test]

@@ -60,6 +60,23 @@ where
     d.deserialize_any(MapOrEmpty(PhantomData))
 }
 
+/// Like [`struct_or_empty`], for an optional field: a present key (even `[]`) gives `Some`, and
+/// `null` (how MessagePack stores `None`) gives `None`. Pair it with `#[serde(default)]` so a
+/// missing key gives `None` too.
+pub fn opt_struct_or_empty<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    // A one-field wrapper lets serde's own `Option` handling decide between `None` and a value,
+    // then reads the value with `struct_or_empty`. `bound` tells the derive which trait bounds
+    // `T` needs, since the field uses a custom function.
+    #[derive(Deserialize)]
+    #[serde(bound(deserialize = "T: Deserialize<'de> + Default"))]
+    struct Wrap<T>(#[serde(deserialize_with = "struct_or_empty")] T);
+    Option::<Wrap<T>>::deserialize(d).map(|o| o.map(|w| w.0))
+}
+
 /// Deserializes a struct, and also accepts `[]` (Lua's empty table) as `T::default()`.
 ///
 /// Works like [`map_or_empty`]. For a map, it hands the map back to `T`'s own `Deserialize`

@@ -56,6 +56,7 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "tree_stats", export: export_tree_stats },
     Dataset { name: "tree_jewels", export: export_tree_jewels },
     Dataset { name: "apply_range", export: export_apply_range },
+    Dataset { name: "items_parse", export: export_items_parse },
 ];
 
 /// Where the ModParser conformance fixture goes (relative to the workspace root, not `data/`).
@@ -171,6 +172,10 @@ const SIMPLE_TABLES: &[SimpleTable] = &[
     plain("rares.json", r#"LoadModule("Data/Rares")"#, "data.rares"),
     // Which numbers in a mod line scale with catalysts and mod magnitude, and their formats.
     plain("mod_scalability.json", r#"LoadModule("Data/ModScalability")"#, "data.modScalability"),
+    // Unique → { original mod id → Foulborn mod id }. Data.lua reads it from a .jsonc file.
+    plain("foulborn_map.json", "data.foulbornMap", "data.foulbornMap"),
+    // Uniques crafted like rares: affix limits, and each allowed mod id's affix name.
+    plain("rare_like_uniques.json", RARE_LIKE_UNIQUES_LUA, RARE_LIKE_UNIQUES_LUA),
     // Misc.lua's fields are copied into `data` itself, so compare against a table of those keys.
     plain(
         "misc.json",
@@ -178,6 +183,19 @@ const SIMPLE_TABLES: &[SimpleTable] = &[
         r#"(function() local t = {} for k in pairs(LoadModule("Data/Misc")) do t[k] = data[k] end return t end)()"#,
     ),
 ];
+
+/// `data.rareLikeUniques` without the full affix tables (only each mod id's affix name).
+const RARE_LIKE_UNIQUES_LUA: &str = r#"(function()
+    local t = {}
+    for title, d in pairs(data.rareLikeUniques) do
+        local affixes = {}
+        for id, mod in pairs(d.affixes) do affixes[id] = mod.affix or "" end
+        t[title] = { prefixLimit = d.prefixLimit, suffixLimit = d.suffixLimit,
+            ignoreModType = d.ignoreModType or false,
+            allowDuplicateGroups = d.allowDuplicateGroups or false, affixes = affixes }
+    end
+    return t
+end)()"#;
 
 /// Item type file names, in the order PoB's Data.lua loads them (its `itemTypes` list).
 const ITEM_TYPES: &[&str] = &[
@@ -217,16 +235,37 @@ pub fn write_or_check(rel: &str, value: &Json, check: bool) -> Result<PathBuf> {
     let path =
         if rel.starts_with("crates/") { root.join(rel) } else { root.join(DATA_DIR).join(rel) };
     let text = normalize::to_diffable_string(value);
+    // Large fixtures are stored gzipped (`.json.gz`); `--check` compares the decompressed text.
+    let gzipped = rel.ends_with(".gz");
     if check {
-        let current = std::fs::read_to_string(&path).unwrap_or_default();
-        if current != text {
+        let current = if gzipped { gunzip(&path) } else { std::fs::read_to_string(&path).ok() };
+        if current.as_deref() != Some(text.as_str()) {
             bail!("{} is out of date; run `cargo run -p pob-export -- export`", path.display());
         }
     } else {
         std::fs::create_dir_all(path.parent().expect("has parent"))?;
-        std::fs::write(&path, text).with_context(|| format!("writing {}", path.display()))?;
+        let bytes = if gzipped { gzip(text.as_bytes())? } else { text.into_bytes() };
+        std::fs::write(&path, bytes).with_context(|| format!("writing {}", path.display()))?;
     }
     Ok(path)
+}
+
+/// Gzip with a fixed header (no file name, timestamp 0) and level, so the bytes only change
+/// when the content does.
+fn gzip(data: &[u8]) -> Result<Vec<u8>> {
+    use std::io::Write;
+    let mut enc = flate2::GzBuilder::new().mtime(0).write(Vec::new(), flate2::Compression::best());
+    enc.write_all(data)?;
+    Ok(enc.finish()?)
+}
+
+/// The text of a gzipped file, or `None` if it's missing or unreadable.
+fn gunzip(path: &std::path::Path) -> Option<String> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).ok()?;
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(file).read_to_string(&mut text).ok()?;
+    Some(text)
 }
 
 /// `Data/Gems.lua`: gem items keyed by gem id (metadata path).
@@ -1997,6 +2036,165 @@ for i, c in ipairs(combos) do
     combosOut[i] = { range = c[1], valueScalar = c[2] or false, baseValueScalar = c[3] or false }
 end
 return { combos = combosOut, cases = cases }
+"##;
+
+/// `Item:ParseRaw` results for every unique (as PoB's unique list loads them, plus once per
+/// selected variant) and every rare template: the fields `ParseRaw` sets and every mod line.
+/// Variant cases point at their item (1-based) instead of repeating its text. Written gzipped.
+/// `BuildModList` is switched off while parsing, so this is `ParseRaw`'s own result.
+fn export_items_parse(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    let raw: Table = vm.eval("item parse fixture", ITEMS_PARSE_LUA)?;
+    let v = json::table_to_json(&raw)?;
+    eprintln!(
+        "  item parse fixture: {} items, {} variant cases",
+        v["items"].as_array().map_or(0, Vec::len),
+        v["variants"].as_array().map_or(0, Vec::len)
+    );
+    Ok(vec![("crates/pob-items/tests/fixtures/items_parse.json.gz".into(), v)])
+}
+
+const ITEMS_PARSE_LUA: &str = r##"
+local SCALARS = {
+    "name", "title", "baseName", "type", "rarity", "namePrefix", "nameSuffix", "quality", "itemLevel",
+    "uniqueID", "league", "source", "note", "classRestriction", "corrupted", "mirrored", "split",
+    "fractured", "synthesised", "veiled", "crafted", "scourge", "crucible", "implicit", "foilType",
+    "jewelRadiusLabel", "limit", "variant", "hasAltVariant", "hasAltVariant2", "hasAltVariant3",
+    "hasAltVariant4", "hasAltVariant5", "variantAlt", "variantAlt2", "variantAlt3", "variantAlt4",
+    "variantAlt5", "selectedVersion", "usesVariantGroups", "allowDuplicateVariants", "talismanTier",
+    "catalyst", "catalystQuality", "memoryStrands", "intangibility", "unreleased",
+    "implicitsCannotBeChanged", "canBeAnointed", "canHaveTwoEnchants", "canHaveThreeEnchants",
+    "canHaveFourEnchants", "HasElderShaperAndAllConquerorInfluences", "canHaveEldritchInfluence",
+    "canHaveOnlySupportSkillsCrucibleTree", "canHaveShieldCrucibleTree",
+    "canHaveTwoHandedSwordCrucibleTree", "restrictTag", "noCaster", "noAttack", "restrictDamageType",
+    "onlyColdDamage", "onlyFireDamage", "onlyLightningDamage", "onlyChaosDamage",
+    "onlyPhysicalDamage", "affixLimit", "clusterJewelSkill", "clusterJewelNodeCount", "hidden_specs",
+    "foulborn", "vestigial", "advancedCopy", "isUnique", "corruptible", "canBeInfluenced",
+    "defaultSocketColor", "abyssalSocketCount",
+}
+local LINE_FIELDS = {
+    "line", "rangeFromValue", "valueScalar", "displayValueScalar", "modGroup", "corruptedRange",
+    "extra", "order", "modId", "newModId", "addedFromBase", "crafted", "crucible", "custom",
+    "disabled", "eater", "enchant", "exarch", "fractured", "implicit", "scourge", "synthesis",
+    "mutated", "unscalable", "prefix", "suffix", "unveiled", "vestigial",
+}
+local function keys(t)
+    local out = {}
+    for k, v in pairs(t or {}) do if v then out[#out + 1] = k end end
+    table.sort(out)
+    return out
+end
+local function lines(list)
+    local out = {}
+    for i, ml in ipairs(list) do
+        local o = {}
+        for _, k in ipairs(LINE_FIELDS) do
+            if ml[k] ~= nil then o[k] = ml[k] end
+        end
+        o.range = ml.range
+        o.modTags = ml.modTags or {}
+        if ml.variantList then o.variantList = keys(ml.variantList) end
+        if ml.versionList then o.versionList = keys(ml.versionList) end
+        if ml.variantGroupList then o.variantGroupList = keys(ml.variantGroupList) end
+        local mods = {}
+        for j, m in ipairs(ml.modList or {}) do mods[j] = m end
+        o.modList = mods
+        out[i] = o
+    end
+    return out
+end
+local function affixList(list)
+    local out = { limit = list.limit, list = {} }
+    for i, a in ipairs(list) do
+        out.list[i] = { modId = a.modId, range = a.range, fractured = a.fractured or false }
+    end
+    return out
+end
+local function dump(item, raw, rarity)
+    local o = { raw = raw, rarityArg = rarity }
+    for _, k in ipairs(SCALARS) do
+        if item[k] ~= nil then o[k] = item[k] end
+    end
+    -- A "Variable" radius is read from the jewel's mods in BuildModList (T4.6), not ParseRaw.
+    if item.jewelRadiusLabel ~= "Variable" then o.jewelRadiusIndex = item.jewelRadiusIndex end
+    local infl = {}
+    for _, info in ipairs(itemLib.influenceInfo.all) do
+        if item[info.key] then infl[#infl + 1] = info.key end
+    end
+    o.influences = infl
+    o.variantList = item.variantList
+    o.versionList = item.versionList
+    local groups = {}
+    for g, variants in pairs(item.variantGroups or {}) do
+        local vs = {}
+        for v, versions in pairs(variants) do vs[tostring(v)] = keys(versions) end
+        groups[tostring(g)] = vs
+    end
+    o.variantGroups = groups
+    local sel = {}
+    for g, v in pairs(item.variantGroupSelections or {}) do sel[tostring(g)] = v end
+    o.variantGroupSelections = sel
+    o.requirements = { str = item.requirements.str, dex = item.requirements.dex,
+        int = item.requirements.int, level = item.requirements.level }
+    o.sockets = item.sockets
+    o.upgradePaths = item.upgradePaths
+    o.prefixes = affixList(item.prefixes)
+    o.suffixes = affixList(item.suffixes)
+    o.baseLines = keys(item.baseLines)
+    o.modMagnitudeMods = item.modMagnitudeMods
+    o.enchantModLines = lines(item.enchantModLines)
+    o.scourgeModLines = lines(item.scourgeModLines)
+    o.implicitModLines = lines(item.implicitModLines)
+    o.explicitModLines = lines(item.explicitModLines)
+    o.crucibleModLines = lines(item.crucibleModLines)
+    o.classRequirementModLines = lines(item.classRequirementModLines)
+    o.buffModLines = lines(item.buffModLines)
+    return o
+end
+
+-- Record ParseRaw on its own: BuildModList (ported separately) re-parses mod lines at their
+-- rolls, sets sources and rewrites sockets, so it's swapped for a no-op while parsing.
+new("Item")
+local itemClass = common.classes.Item
+local realBuildModList = itemClass.BuildModList
+itemClass.BuildModList = function(self) self.jewelData = {} end
+
+local raws = {}
+for typeName, list in pairs(data.uniques) do
+    for _, raw in ipairs(list) do raws[#raws + 1] = { raw = raw, rarity = "UNIQUE" } end
+end
+for _, raw in ipairs(data.rares) do raws[#raws + 1] = { raw = raw, rarity = "RARE" } end
+table.sort(raws, function(a, b) return a.raw < b.raw end)
+
+local items, variants = {}, {}
+for _, r in ipairs(raws) do
+    local ok, item = pcall(function() return new("Item"):Item(r.raw, r.rarity, true) end)
+    if ok then
+        items[#items + 1] = dump(item, r.raw, r.rarity)
+        -- Each variant selected the way PoB saves it: "Selected Variant: N" after the last
+        -- "Variant:" line.
+        if item.variantList and not item.usesVariantGroups then
+            for v = 1, #item.variantList do
+                local text, done = {}, false
+                local rawLines = {}
+                for l in (r.raw .. "\n"):gmatch("([^\n]*)\n") do rawLines[#rawLines + 1] = l end
+                local last = 0
+                for i, l in ipairs(rawLines) do if l:match("^Variant:") then last = i end end
+                for i, l in ipairs(rawLines) do
+                    text[#text + 1] = l
+                    if i == last then text[#text + 1] = "Selected Variant: " .. v end
+                end
+                local raw = table.concat(text, "\n")
+                local vi = new("Item"):Item(raw, r.rarity, true)
+                variants[#variants + 1] = { item = #items, selected = v, variant = vi.variant,
+                    baseName = vi.baseName, name = vi.name, type = vi.type }
+            end
+        end
+    else
+        items[#items + 1] = { raw = r.raw, rarityArg = r.rarity, error = tostring(item) }
+    end
+end
+itemClass.BuildModList = realBuildModList
+return { items = items, variants = variants }
 "##;
 
 /// Reverse lookup (value → name) for a global id table such as `SkillType`.

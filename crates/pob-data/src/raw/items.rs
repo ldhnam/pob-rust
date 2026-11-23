@@ -50,9 +50,10 @@ pub struct RawItemBase {
     #[serde(default, deserialize_with = "crate::serde_util::struct_or_empty")]
     pub req: RawRequirements,
     pub weapon: Option<RawWeaponProps>,
-    /// Armour stats, read the same way as `req`.
-    #[serde(default, deserialize_with = "crate::serde_util::struct_or_empty")]
-    pub armour: RawArmourProps,
+    /// Armour stats, `None` when the base has none. PoB treats an empty table (`[]`) as
+    /// present, so that reads as `Some` with every value unset.
+    #[serde(default, deserialize_with = "crate::serde_util::opt_struct_or_empty")]
+    pub armour: Option<RawArmourProps>,
     pub flask: Option<RawFlaskProps>,
     pub tincture: Option<RawTinctureProps>,
 }

@@ -17,7 +17,7 @@ Terms used below:
 | Layer | What | Where | Status |
 |-------|------|-------|--------|
 | Unit | Lua patterns, mod store, codes, tree links, item headers, tree paths | each crate | **Built** |
-| Oracle fixtures | Recorded PoB answers for mod store queries, `EvalMod`, jewel functions, tree positions, tree paths and links | `crates/*/tests/fixtures/` | **Built** |
+| Oracle fixtures | Recorded PoB answers for mod store queries, `EvalMod`, jewel functions, tree positions, paths, links, masteries, node mods and jewels, item rolls and item parsing | `crates/*/tests/fixtures/` | **Built** |
 | Differential | Every Lua pattern call also run in real LuaJIT; results must match | `crates/pob-lua-pattern/tests/differential.rs` | **Built** |
 | **ModCache conformance** | Every one of the 23,277 lines in PoB's ModCache | `crates/pob-modparser/tests/conformance.rs` | **Built**, 100% |
 | Data checks | Exported JSON, generated code and tree art are current; counts and hashes match | `pob-export ... --check`, `crates/pob-data/tests/` | **Built** |
@@ -40,6 +40,14 @@ Terms used below:
 | `modstore` | `crates/pob-mods/tests/fixtures/modstore.json` | flag matching, `ModList`/`ModDb` operations, queries, `EvalMod` |
 | `tree_positions` | `crates/pob-tree/tests/fixtures/node_positions_<version>.json` | tree layout |
 | `tree_spec` | `crates/pob-tree/tests/fixtures/spec_3_30.json` | paths, point counts, tree links |
+| `tree_masteries` | `crates/pob-tree/tests/fixtures/masteries.json` | mastery options, official/PoE Planner links, saved node lists |
+| `tree_stats` | `crates/pob-tree/tests/fixtures/node_stats.json` | every node's mods (older versions store only what differs from 3.30) |
+| `tree_jewels` | `crates/pob-tree/tests/fixtures/jewels.json` | jewel radius sets, Intuitive Leap / Thread of Hope / Impossible Escape / Split Personality |
+| `apply_range` | `crates/pob-items/tests/fixtures/apply_range.json` | item mod rolls (`itemLib.applyRange`) |
+| `items_parse` | `crates/pob-items/tests/fixtures/items_parse.json.gz` | item text parsing (`Item:ParseRaw`) for every unique and rare template |
+
+Large fixtures are stored gzipped (`.json.gz`); the exporter writes them deterministically, and
+`--check` compares the decompressed text.
 
 `crates/pob-build/tests/fixtures/upstream_saved/` holds build files saved by PoB itself.
 

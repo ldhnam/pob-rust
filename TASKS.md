@@ -228,8 +228,16 @@ results as a fixture (`pob-export export --only <name>`) and replays them.
   - Note: `data/poe1/mod_scalability.json` (14,864 entries) is exported with the other plain tables. `pob_items::range::apply_range` ports `applyRange`, `formatValue` and `applyValueScalar`: the scalability lookup with PoB's substitution search, display formats like per-minute-to-per-second, the older fallback rules (which use the mod parser and `highPrecisionMods`), and PoB's four rounding helpers. Every rewrite uses Lua patterns through `pob-lua-pattern`.
     - The new `apply_range` fixture has 5,279 lines (half the distinct unique lines, a ninth of the affix lines) at 5 range/scalar combinations: all 26,395 results match, including the 391 where PoB raises an error. A planted rounding bug breaks 2,480 of them.
     - Rare-like uniques and the Foulborn map move to T4.5b, where they're used.
-- [ ] **T4.5b** `ParseRaw` for PoB's own item text (uniques and saved items): header, specs, variants and versions, line tags, base detection, implicit/explicit split, each line's mods. Exports rare-like uniques and the Foulborn map.
+- [x] **T4.5b** `ParseRaw` for PoB's own item text (uniques and saved items): header, specs, variants and versions, line tags, base detection, implicit/explicit split, each line's mods. Exports rare-like uniques and the Foulborn map. ✅ 2026-11-23
   - Done when: every unique, at every variant, parses to PoB's fields and mod lines.
+  - Note: `pob_items::parse_item` (in `parse.rs`, with types in `item.rs`) ports all of `ParseRaw`, apart from the `BuildModList` call at its end, which is T4.6. That includes the advanced-copy paths, which T4.5c will test.
+    - Each Lua pattern goes through `pob-lua-pattern` unchanged.
+    - New data: `foulborn_map.json` and `rare_like_uniques.json` (only each allowed mod id's affix name).
+    - `RawItemBase::armour` is now an `Option`, because PoB treats an empty armour table as present. The GUI cache key moved to `parse-v3`.
+    - The new `items_parse` fixture (gzipped, 736 KB) records `ParseRaw` with `BuildModList` switched off, for all 1,344 uniques and 205 rare templates. All 1,549 items match: every field, every mod line, and each line's mods at 14 digits.
+    - 5,116 variant cases record each selected variant's base. The test checks up to 8 per item (2,000+), and all match; a full run matched too, but takes 46 s in release.
+    - The exporter can now write gzipped fixtures deterministically.
+    - Nondeterminism in PoB: where Lua's `pairs` order picks between equally long base names, or between affixes with the same name, we take the first in sorted order.
 - [ ] **T4.5c** Game clipboard and advanced copy text (`Item Class:`, `--------` sections, `{ Prefix Modifier ... }` headers, `value(min-max)` rolls, affix matching for crafted items), magic/normal base detection.
   - Done when: rare, magic and normal samples in both formats parse to PoB's fields.
 - [ ] **T4.5d** `BuildRaw`: write items back as PoB does.

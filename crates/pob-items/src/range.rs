@@ -14,8 +14,10 @@
 
 use std::collections::HashMap;
 
-use pob_lua_pattern::{Capture, Replacement, gsub, match_};
+use pob_lua_pattern::{Capture, match_};
 use pob_modparser::lua_rt::fmt_num;
+
+use crate::lua::{cap, gsub_fn, gsub_str};
 use pob_mods::{ListValue, ModValue};
 use serde::Deserialize;
 
@@ -57,32 +59,6 @@ pub enum Range {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("applyRange failed: {0}")]
 pub struct RangeError(pub String);
-
-/// The text of a capture (`""` for a position capture, which these patterns don't use).
-fn cap(c: &Capture<'_>) -> String {
-    String::from_utf8_lossy(c.as_bytes().unwrap_or_default()).into_owned()
-}
-
-/// Lua's `s:gsub(pat, f, n)` with a function replacement. `f` gets the captures and returns
-/// the replacement text (`None` keeps the match).
-fn gsub_fn(
-    s: &str,
-    pat: &str,
-    max_n: Option<usize>,
-    mut f: impl FnMut(&[Capture<'_>]) -> Option<String>,
-) -> String {
-    let mut repl = |caps: &[Capture<'_>]| f(caps).map(String::into_bytes);
-    let (out, _) = gsub(s.as_bytes(), pat.as_bytes(), Replacement::Fn(&mut repl), max_n)
-        .expect("item range patterns are valid");
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// Lua's `s:gsub(pat, repl)` with a replacement string.
-fn gsub_str(s: &str, pat: &str, repl: &str, max_n: Option<usize>) -> String {
-    let (out, _) = gsub(s.as_bytes(), pat.as_bytes(), Replacement::Str(repl.as_bytes()), max_n)
-        .expect("item range patterns are valid");
-    String::from_utf8_lossy(&out).into_owned()
-}
 
 /// Lua's `tonumber` on a number PoB's patterns captured.
 fn num(s: &str) -> f64 {

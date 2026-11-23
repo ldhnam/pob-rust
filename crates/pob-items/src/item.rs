@@ -1,0 +1,542 @@
+//! Item text parsing: a port of Path of Building's `Item:ParseRaw`.
+//!
+//! An item is stored as text, either the way PoB writes it (`Rarity: RARE`, name, base, then
+//! spec lines like `Quality: 20` and mod lines) or the way the game copies it to the clipboard.
+//! [`parse_item`] reads that text into an [`ParsedItem`]: name and base, rarity, quality, sockets,
+//! requirements, influences, variants, and every mod line with its tags, roll range and the mods
+//! the mod parser makes from it.
+//!
+//! Applying mods to the item's own stats (PoB's `BuildModList`) is not part of this module.
+//!
+//! [`ItemData`] holds the game data the parser looks things up in (item bases, affix tables,
+//! cluster jewels, ...). Build it once with [`ItemData::from_game_data`] and reuse it.
+//!
+//! The parser keeps PoB's structure on purpose: one loop over the text lines with the same
+//! branches in the same order, and the same Lua patterns. Comments name the PoB behaviour each
+//! part reproduces.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use pob_data::GameData;
+use pob_data::raw::RawItemBase;
+use pob_mods::Mod;
+use serde::Serialize;
+
+use crate::range::{ModScalability, Range};
+
+/// PoB's `main.defaultItemAffixQuality`: the roll used when an item doesn't say.
+pub const DEFAULT_AFFIX_QUALITY: f64 = 0.5;
+
+/// An affix (mod an item can roll) as the parser needs it.
+#[derive(Debug, Clone, Default)]
+pub struct AffixInfo {
+    /// Affix name shown on items, e.g. "of the Brute".
+    pub affix: String,
+    /// `Prefix`, `Suffix`, ...
+    pub affix_type: Option<String>,
+    /// Mod text lines with roll ranges.
+    pub lines: Vec<String>,
+    pub stat_order: Vec<f64>,
+}
+
+/// A unique crafted like a rare item (PoB's `data.rareLikeUniques`).
+#[derive(Debug, Clone, Default)]
+pub struct RareLikeUnique {
+    pub prefix_limit: f64,
+    pub suffix_limit: f64,
+    pub ignore_mod_type: bool,
+    /// Allowed mod ids → affix name.
+    pub affixes: HashMap<String, String>,
+}
+
+/// A cluster jewel base's limits (PoB's `data.clusterJewels.jewels[base]`).
+#[derive(Debug, Clone, Default)]
+pub struct ClusterJewelInfo {
+    pub skills: BTreeSet<String>,
+    pub min_nodes: f64,
+    pub max_nodes: f64,
+}
+
+/// The game data item parsing reads.
+#[derive(Debug, Clone, Default)]
+pub struct ItemData {
+    pub bases: BTreeMap<String, RawItemBase>,
+    /// PoB's `data.itemMods` tables by name (`Item`, `Flask`, `Jewel`, `JewelAbyss`, ...),
+    /// each keyed by mod id.
+    pub item_mods: HashMap<String, HashMap<String, AffixInfo>>,
+    /// By title in lower case.
+    pub rare_like_uniques: HashMap<String, RareLikeUnique>,
+    /// Unique title → (original mod id → Foulborn mod id).
+    pub foulborn_map: HashMap<String, BTreeMap<String, String>>,
+    pub cluster_jewels: HashMap<String, ClusterJewelInfo>,
+    pub scalability: ModScalability,
+}
+
+/// PoB's `data.itemMods` tables: name → the affix file(s) they're made of. `Item` combines
+/// several; when two files have the same mod id, the later one wins, as in PoB.
+const ITEM_MOD_TABLES: &[(&str, &[&str])] = &[
+    ("Explicit", &["explicit"]),
+    ("ItemExclusive", &["item_exclusive"]),
+    ("Corrupted", &["corrupted"]),
+    ("Delve", &["delve"]),
+    ("Synthesis", &["synthesis"]),
+    ("Scourge", &["scourge"]),
+    ("Eldritch", &["eldritch"]),
+    ("Flask", &["flask"]),
+    ("Tincture", &["tincture"]),
+    ("Graft", &["graft"]),
+    ("Jewel", &["jewel"]),
+    ("JewelAbyss", &["jewel_abyss"]),
+    ("JewelCluster", &["jewel_cluster"]),
+    ("JewelCharm", &["jewel_charm"]),
+    ("Foulborn", &["foulborn"]),
+    ("Mercenary", &["mercenary"]),
+    (
+        "Item",
+        &[
+            "explicit",
+            "item_exclusive",
+            "corrupted",
+            "delve",
+            "synthesis",
+            "scourge",
+            "eldritch",
+            "mercenary",
+        ],
+    ),
+];
+
+impl ItemData {
+    /// Collects what item parsing needs from the loaded game data.
+    pub fn from_game_data(data: &GameData) -> ItemData {
+        let mut item_mods = HashMap::new();
+        for (name, files) in ITEM_MOD_TABLES {
+            let mut table = HashMap::new();
+            for file in *files {
+                for (id, a) in data.affixes.get(*file).into_iter().flatten() {
+                    table.insert(
+                        id.clone(),
+                        AffixInfo {
+                            affix: a.affix.clone(),
+                            affix_type: a.affix_type.clone(),
+                            lines: a.lines.clone(),
+                            stat_order: a.stat_order.clone(),
+                        },
+                    );
+                }
+            }
+            item_mods.insert((*name).to_string(), table);
+        }
+        let json = |file: &str| data.tables.get(file).cloned().unwrap_or_default();
+        let mut rare_like_uniques = HashMap::new();
+        for (title, r) in json("rare_like_uniques.json").as_object().into_iter().flatten() {
+            let affixes = r["affixes"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(id, a)| (id.clone(), a.as_str().unwrap_or_default().to_string()))
+                .collect();
+            rare_like_uniques.insert(
+                title.clone(),
+                RareLikeUnique {
+                    prefix_limit: r["prefixLimit"].as_f64().unwrap_or(0.0),
+                    suffix_limit: r["suffixLimit"].as_f64().unwrap_or(0.0),
+                    ignore_mod_type: r["ignoreModType"].as_bool().unwrap_or(false),
+                    affixes,
+                },
+            );
+        }
+        let mut foulborn_map = HashMap::new();
+        for (title, m) in json("foulborn_map.json").as_object().into_iter().flatten() {
+            let pairs = m
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(a, b)| (a.clone(), b.as_str().unwrap_or_default().to_string()))
+                .collect();
+            foulborn_map.insert(title.clone(), pairs);
+        }
+        let mut cluster_jewels = HashMap::new();
+        let clusters = json("cluster_jewels.json");
+        for (base, j) in clusters["jewels"].as_object().into_iter().flatten() {
+            cluster_jewels.insert(
+                base.clone(),
+                ClusterJewelInfo {
+                    skills: j["skills"]
+                        .as_object()
+                        .into_iter()
+                        .flatten()
+                        .map(|(k, _)| k.clone())
+                        .collect(),
+                    min_nodes: j["minNodes"].as_f64().unwrap_or(0.0),
+                    max_nodes: j["maxNodes"].as_f64().unwrap_or(0.0),
+                },
+            );
+        }
+        let scalability =
+            ModScalability::from_json(&json("mod_scalability.json")).unwrap_or_default();
+        ItemData {
+            bases: data.bases.clone(),
+            item_mods,
+            rare_like_uniques,
+            foulborn_map,
+            cluster_jewels,
+            scalability,
+        }
+    }
+}
+
+/// A roll position: one value, or one per number (for mods whose numbers roll separately).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum RollRange {
+    One(f64),
+    Each(Vec<f64>),
+}
+
+impl RollRange {
+    /// As the [`Range`] that [`apply_range`] takes.
+    pub fn to_range(&self) -> Range {
+        match self {
+            RollRange::One(r) => Range::All(*r),
+            RollRange::Each(rs) => Range::Each(rs.clone()),
+        }
+    }
+}
+
+/// The line flags PoB knows (its `lineFlags`): `{crafted}`, `(implicit)` and the like.
+pub const LINE_FLAGS: &[&str] = &[
+    "crafted",
+    "crucible",
+    "custom",
+    "disabled",
+    "eater",
+    "enchant",
+    "exarch",
+    "fractured",
+    "implicit",
+    "scourge",
+    "synthesis",
+    "mutated",
+    "unscalable",
+    "prefix",
+    "suffix",
+    "unveiled",
+    "vestigial",
+];
+
+/// One mod line of an item.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModLine {
+    /// The text, with tags removed. It may still hold roll ranges like `(10-20)`.
+    pub line: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub range: Option<RollRange>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub range_from_value: Option<bool>,
+    /// Multiplier from catalysts and magnitude effects.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value_scalar: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_value_scalar: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mod_group: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corrupted_range: Option<f64>,
+    /// Text the mod parser couldn't read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extra: Option<String>,
+    /// Stat order, for sorting lines like the game.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order: Option<f64>,
+    /// For Foulborn uniques: this line's mod id, and the id it changes into.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mod_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub new_mod_id: Option<String>,
+    /// An enchant PoB added from the base, not from the item text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub added_from_base: Option<bool>,
+    /// Set line flags ([`LINE_FLAGS`]), each written as `flag: true`. `flatten` puts the map's
+    /// entries next to the other fields instead of under their own key.
+    #[serde(flatten)]
+    pub flags: BTreeMap<String, bool>,
+    pub mod_tags: Vec<String>,
+    /// Variants (1-based) this line belongs to; `None` means all.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant_list: Option<BTreeSet<usize>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version_list: Option<BTreeSet<usize>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant_group_list: Option<BTreeSet<usize>>,
+    /// The mods this line parses to (empty if it didn't parse).
+    #[serde(skip)]
+    pub mods: Vec<Mod>,
+    /// Whether the mod parser recognised the line at all (PoB's `modList` being set).
+    #[serde(skip)]
+    pub parsed: bool,
+}
+
+impl ModLine {
+    /// Whether a line flag is set.
+    pub fn has(&self, flag: &str) -> bool {
+        self.flags.get(flag).copied().unwrap_or(false)
+    }
+
+    pub(crate) fn set(&mut self, flag: &str) {
+        self.flags.insert(flag.to_string(), true);
+    }
+}
+
+/// A rolled affix of a crafted item (`Prefix: {range:0.5}ModId`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Affix {
+    pub mod_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub range: Option<RollRange>,
+    pub fractured: bool,
+}
+
+/// Prefixes or suffixes, with an optional limit on how many the item can have.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct AffixList {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<f64>,
+    pub list: Vec<Affix>,
+}
+
+/// An "N% increased <tags> modifier magnitudes" effect on the item.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModMagnitude {
+    pub tags: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub any_tags: Option<Vec<String>>,
+    pub quality: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub multiplier: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mod_type: Option<String>,
+}
+
+/// A socket: colour letter and link group.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Socket {
+    pub color: String,
+    pub group: u32,
+}
+
+/// Attribute and level requirements.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Requirements {
+    pub str: f64,
+    pub dex: f64,
+    pub int: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level: Option<f64>,
+}
+
+/// A base line of the item text, with the variants it applies to.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BaseLine {
+    pub variant_list: Option<BTreeSet<usize>>,
+    pub version_list: Option<BTreeSet<usize>>,
+    pub variant_group_list: Option<BTreeSet<usize>>,
+}
+
+/// Writes only the keys of a map (PoB's fixture lists base line names).
+fn keys_only<S: serde::Serializer, V>(m: &BTreeMap<String, V>, s: S) -> Result<S::Ok, S::Error> {
+    s.collect_seq(m.keys())
+}
+
+/// A parsed item: PoB's item object after `ParseRaw`.
+///
+/// Fields mirror PoB's names (`serde` writes them in PoB's spelling, which the tests compare).
+/// `Option<bool>` fields are ones PoB only sets when true; plain `bool` ones it always sets.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParsedItem {
+    #[serde(skip)]
+    pub raw: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_name: Option<String>,
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub item_type: Option<String>,
+    /// `NORMAL`, `MAGIC`, `RARE`, `UNIQUE`, `RELIC` (or another PoB colour name).
+    pub rarity: String,
+    pub name_prefix: String,
+    pub name_suffix: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quality: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item_level: Option<f64>,
+    #[serde(rename = "uniqueID", skip_serializing_if = "Option::is_none")]
+    pub unique_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub league: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub class_restriction: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corrupted: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mirrored: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub split: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fractured: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub synthesised: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub veiled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crafted: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scourge: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crucible: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub implicit: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub foil_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jewel_radius_label: Option<String>,
+    /// PoB's 1-based radius number. For a "Variable" radius PoB reads it from the jewel's mods
+    /// later (in `BuildModList`), so it stays `None` here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jewel_radius_index: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_alt_variant: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_alt_variant2: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_alt_variant3: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_alt_variant4: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_alt_variant5: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant_alt: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant_alt2: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant_alt3: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant_alt4: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant_alt5: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected_version: Option<f64>,
+    pub uses_variant_groups: bool,
+    pub allow_duplicate_variants: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub talisman_tier: Option<f64>,
+    /// Catalyst number (1-based index into PoB's catalyst list).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub catalyst: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub catalyst_quality: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_strands: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intangibility: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unreleased: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub implicits_cannot_be_changed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_be_anointed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_have_two_enchants: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_have_three_enchants: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_have_four_enchants: Option<bool>,
+    #[serde(
+        rename = "HasElderShaperAndAllConquerorInfluences",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub has_elder_shaper_and_all_conqueror_influences: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_have_eldritch_influence: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_have_only_support_skills_crucible_tree: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_have_shield_crucible_tree: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_have_two_handed_sword_crucible_tree: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub restrict_tag: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_caster: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_attack: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub restrict_damage_type: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub only_cold_damage: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub only_fire_damage: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub only_lightning_damage: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub only_chaos_damage: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub only_physical_damage: Option<bool>,
+    pub affix_limit: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cluster_jewel_skill: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cluster_jewel_node_count: Option<f64>,
+    /// Weapon or armour stat lines from a game copy (recomputed by PoB, so ignored).
+    #[serde(rename = "hidden_specs", skip_serializing_if = "Option::is_none")]
+    pub hidden_specs: Option<bool>,
+    pub foulborn: bool,
+    pub vestigial: bool,
+    pub advanced_copy: bool,
+    pub is_unique: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corruptible: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_be_influenced: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_socket_color: Option<String>,
+    pub abyssal_socket_count: u32,
+    /// Influence keys (`shaper`, `elder`, `adjudicator`, ...), in PoB's order.
+    pub influences: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant_list: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version_list: Option<Vec<String>>,
+    /// Variant group → variant → versions it's eligible for (0 = any version).
+    pub variant_groups: BTreeMap<usize, BTreeMap<usize, BTreeSet<usize>>>,
+    pub variant_group_selections: BTreeMap<usize, usize>,
+    pub requirements: Requirements,
+    pub sockets: Vec<Socket>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upgrade_paths: Option<Vec<String>>,
+    pub prefixes: AffixList,
+    pub suffixes: AffixList,
+    #[serde(serialize_with = "keys_only")]
+    pub base_lines: BTreeMap<String, BaseLine>,
+    pub mod_magnitude_mods: Vec<ModMagnitude>,
+    pub enchant_mod_lines: Vec<ModLine>,
+    pub scourge_mod_lines: Vec<ModLine>,
+    pub implicit_mod_lines: Vec<ModLine>,
+    pub explicit_mod_lines: Vec<ModLine>,
+    pub crucible_mod_lines: Vec<ModLine>,
+    pub class_requirement_mod_lines: Vec<ModLine>,
+    pub buff_mod_lines: Vec<ModLine>,
+}

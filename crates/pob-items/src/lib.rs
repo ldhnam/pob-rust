@@ -8,7 +8,13 @@
 //! Still to come: full item parsing and writing, with mods, variants, influences and local
 //! versus global stats.
 
+pub mod item;
+mod lua;
+mod parse;
 pub mod range;
+
+pub use item::{ItemData, ModLine, ParsedItem};
+pub use parse::parse_item;
 
 use std::collections::BTreeMap;
 
