@@ -180,7 +180,7 @@ impl App {
         {
             match PassiveSpec::decode_url(graph, &url) {
                 Ok(mut spec) => {
-                    spec.refresh_masteries(graph);
+                    spec.refresh(graph);
                     build.spec = spec;
                 }
                 Err(e) => eprintln!("POB_GUI_TREE_URL: {e}"),

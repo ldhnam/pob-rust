@@ -18,6 +18,7 @@ use pob_data::raw::RawTree;
 
 use crate::NodeKind;
 use crate::layout::{is_legacy_alternate, node_kind};
+use crate::radius::RadiusSets;
 
 /// A node as the allocation logic sees it.
 #[derive(Debug, Clone)]
@@ -55,6 +56,8 @@ pub struct TreeGraph {
     /// `tree.masteryEffects`). Lines holding a newline are split in two, as PoB's
     /// `ProcessStats` does.
     pub mastery_effects: BTreeMap<u32, Vec<String>>,
+    /// The nodes in each jewel radius of every socket and keystone.
+    pub radius: RadiusSets,
 }
 
 impl TreeGraph {
@@ -162,6 +165,7 @@ impl TreeGraph {
                 .map(|c| c.ascendancies.iter().map(|a| a.name.clone()).collect())
                 .collect(),
             mastery_effects,
+            radius: RadiusSets::from_raw(tree),
         }
     }
 
@@ -199,6 +203,27 @@ pub struct PassiveSpec {
     /// nodes, which only exist once the jewels' subgraphs are built (PoB's
     /// `allocSubgraphNodes`).
     pub subgraph_nodes: Vec<u32>,
+    /// Socketed jewels that change how the tree is allocated, by socket node id.
+    pub jewels: BTreeMap<u32, RadiusJewel>,
+}
+
+/// What a socketed jewel does to allocation. Filled from the jewel item; only these effects
+/// matter to the tree.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RadiusJewel {
+    /// The jewel's radius (PoB's 1-based number, see [`crate::radius::JEWEL_RADII`]), if it has
+    /// one.
+    pub radius: Option<usize>,
+    /// Passives in its radius can be allocated without being connected (Intuitive Leap,
+    /// Thread of Hope).
+    pub intuitive_leap_like: bool,
+    /// Only keystones in its radius get that (PoB's `intuitiveLeapKeystoneOnly`).
+    pub keystone_only: bool,
+    /// Passives in the radius of these keystones can be allocated without being connected
+    /// (Impossible Escape). Names in any letter case.
+    pub impossible_escape_keystones: Vec<String>,
+    /// The socket's effect grows with its distance from the class start (Split Personality).
+    pub split_personality: bool,
 }
 
 /// Counts PoB keeps about an allocation (set at the end of its `BuildAllDependsAndPaths`).
@@ -320,8 +345,13 @@ impl PassiveSpec {
         let mut dist: HashMap<u32, u32> = HashMap::new();
         let mut path: HashMap<u32, Vec<u32>> = HashMap::new();
         let mut queue: VecDeque<u32> = VecDeque::new();
+        // Paths start from allocated nodes, except ones held only by an Intuitive Leap-like
+        // jewel: PoB doesn't path from those unless they also connect to the start.
+        let connected = self.connected_to_start(graph);
         for &id in &self.alloc {
-            if graph.nodes.contains_key(&id) {
+            if graph.nodes.contains_key(&id)
+                && (connected.contains(&id) || !self.leap_held(graph, id))
+            {
                 dist.insert(id, 0);
                 path.insert(id, Vec::new());
                 queue.push_back(id);
@@ -364,8 +394,13 @@ impl PassiveSpec {
     pub fn alloc_node(&mut self, graph: &TreeGraph, id: u32) -> bool {
         let paths = self.paths(graph);
         let Some(path) = paths.path.get(&id) else { return false };
-        for &n in path {
-            self.alloc.insert(n);
+        if self.leap_held(graph, id) {
+            // In an Intuitive Leap-like radius: only the node itself is allocated.
+            self.alloc.insert(id);
+        } else {
+            for &n in path {
+                self.alloc.insert(n);
+            }
         }
         // Multiple choice passives: only one option may be allocated. The options all hang off
         // one parent node, so drop every other option linked to that parent.
@@ -388,13 +423,143 @@ impl PassiveSpec {
             return;
         }
         self.mastery_effects.remove(&id);
-        let connected = self.connected_to_start(graph);
-        let lost: Vec<u32> =
-            self.alloc.iter().copied().filter(|n| !connected.contains(n)).collect();
-        for n in lost {
-            self.alloc.remove(&n);
-            self.mastery_effects.remove(&n);
+        self.prune_orphans(graph);
+    }
+
+    /// Deallocates allocated nodes that no longer connect to a start node, like the pruning in
+    /// PoB's `BuildAllDependsAndPaths`.
+    ///
+    /// A disconnected node is kept while an allocated socket holds an Intuitive Leap-like jewel
+    /// whose radius contains it, or an Impossible Escape whose keystone radius contains it.
+    /// Repeats until nothing changes, because removing a socket can release the nodes it held.
+    pub fn prune_orphans(&mut self, graph: &TreeGraph) {
+        loop {
+            let connected = self.connected_to_start(graph);
+            let lost: Vec<u32> = self
+                .alloc
+                .iter()
+                .copied()
+                .filter(|&n| {
+                    graph.nodes.contains_key(&n)
+                        && !connected.contains(&n)
+                        && !self.leap_reaches(graph, n, false)
+                })
+                .collect();
+            if lost.is_empty() {
+                return;
+            }
+            for n in lost {
+                self.alloc.remove(&n);
+                self.mastery_effects.remove(&n);
+            }
         }
+    }
+
+    /// Whether an allocated socket's jewel lets `id` be allocated without a connection.
+    ///
+    /// `strict` applies the rules PoB uses when building paths (no class starts, sockets or
+    /// ascendancy nodes; "keystones only" jewels only count for keystones). Pruning uses the
+    /// looser check PoB does there: just radius membership.
+    fn leap_reaches(&self, graph: &TreeGraph, id: u32, strict: bool) -> bool {
+        let Some(node) = graph.nodes.get(&id) else { return false };
+        if strict
+            && (matches!(node.kind, NodeKind::ClassStart | NodeKind::JewelSocket)
+                || node.ascendancy.is_some())
+        {
+            return false;
+        }
+        self.jewels.iter().any(|(&socket, jewel)| {
+            let Some(radius) = jewel.radius else { return false };
+            if !self.alloc.contains(&socket) {
+                return false;
+            }
+            let leap = jewel.intuitive_leap_like
+                && !(strict && jewel.keystone_only && node.kind != NodeKind::Keystone)
+                && graph.radius.socket(socket, radius).is_some_and(|set| set.contains(&id));
+            let escape = jewel.impossible_escape_keystones.iter().any(|name| {
+                graph.radius.keystone(name, radius).is_some_and(|set| set.contains(&id))
+            });
+            leap || escape
+        })
+    }
+
+    /// Whether the node is held by an Intuitive Leap-like jewel (PoB's non-empty
+    /// `intuitiveLeapLikesAffecting`).
+    pub fn leap_held(&self, graph: &TreeGraph, id: u32) -> bool {
+        self.leap_reaches(graph, id, true)
+    }
+
+    /// Allocated nodes between a socket and the class start, like PoB's
+    /// `SetNodeDistanceToClassStart` (Split Personality counts these).
+    ///
+    /// 0 when the socket isn't allocated or doesn't connect to the start.
+    pub fn distance_to_class_start(&self, graph: &TreeGraph, socket: u32) -> u32 {
+        if !self.alloc.contains(&socket) || !self.connected_to_start(graph).contains(&socket) {
+            return 0;
+        }
+        let Some(&target) = graph.class_starts.get(self.class_id as usize) else { return 0 };
+        // Breadth-first search over allocated nodes, stopping at the class start.
+        let mut dist: HashMap<u32, u32> = HashMap::from([(socket, 0)]);
+        let mut queue = VecDeque::from([socket]);
+        while let Some(id) = queue.pop_front() {
+            let node = &graph.nodes[&id];
+            let cur = dist[&id] + 1;
+            for &other in &node.linked {
+                if other == target {
+                    return cur - 1;
+                }
+                let o = &graph.nodes[&other];
+                if self.alloc.contains(&other)
+                    && node.kind != NodeKind::Mastery
+                    && !matches!(o.kind, NodeKind::ClassStart | NodeKind::AscendancyStart)
+                    && !dist.contains_key(&other)
+                {
+                    dist.insert(other, cur);
+                    queue.push_back(other);
+                }
+            }
+        }
+        0
+    }
+
+    /// The allocated nodes on a shortest path from `root` to the class start, both ends
+    /// included, like PoB's `GetShortestPathToClassStart`. `None` if there is no such path.
+    pub fn shortest_path_to_class_start(
+        &self,
+        graph: &TreeGraph,
+        root: u32,
+    ) -> Option<BTreeSet<u32>> {
+        if !self.alloc.contains(&root) || !graph.nodes.contains_key(&root) {
+            return None;
+        }
+        let target = *graph.class_starts.get(self.class_id as usize)?;
+        let mut parent: HashMap<u32, u32> = HashMap::new();
+        let mut queue = VecDeque::from([root]);
+        while let Some(id) = queue.pop_front() {
+            let node = &graph.nodes[&id];
+            for &other in &node.linked {
+                if other == target {
+                    let mut path = BTreeSet::from([root, other]);
+                    let mut cur = Some(id);
+                    while let Some(c) = cur {
+                        path.insert(c);
+                        cur = parent.get(&c).copied();
+                    }
+                    return Some(path);
+                }
+                let o = &graph.nodes[&other];
+                if self.alloc.contains(&other)
+                    && node.kind != NodeKind::Mastery
+                    && !matches!(o.kind, NodeKind::ClassStart | NodeKind::AscendancyStart)
+                    && !parent.contains_key(&other)
+                    && other != root
+                {
+                    parent.insert(other, id);
+                    queue.push_back(other);
+                }
+            }
+        }
+        None
     }
 
     /// Allocated nodes that can reach an allocated start node through allocated nodes.
@@ -437,6 +602,15 @@ impl PassiveSpec {
             }
         }
         (used, asc)
+    }
+
+    /// Brings the spec in line with PoB's `BuildAllDependsAndPaths`: checks mastery selections
+    /// ([`PassiveSpec::refresh_masteries`]), then deallocates nodes that don't connect to a
+    /// start ([`PassiveSpec::prune_orphans`]). Call it after loading or changing `alloc`,
+    /// `mastery_effects` or `jewels` directly.
+    pub fn refresh(&mut self, graph: &TreeGraph) {
+        self.refresh_masteries(graph);
+        self.prune_orphans(graph);
     }
 
     /// Checks mastery selections, like the end of PoB's `BuildAllDependsAndPaths`.

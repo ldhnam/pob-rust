@@ -191,7 +191,7 @@ impl PassiveSpec {
     /// - A mastery in `nodes` is allocated only if it has a selection.
     /// - Ids not in the graph go to [`PassiveSpec::subgraph_nodes`] (cluster jewel nodes).
     ///
-    /// Then masteries are checked as in [`PassiveSpec::refresh_masteries`].
+    /// Then masteries are checked and disconnected nodes dropped ([`PassiveSpec::refresh`]).
     pub fn from_node_list(
         graph: &TreeGraph,
         class: ClassChoice<'_>,
@@ -220,7 +220,7 @@ impl PassiveSpec {
                 None => spec.subgraph_nodes.push(id),
             }
         }
-        spec.refresh_masteries(graph);
+        spec.refresh(graph);
         Ok(spec)
     }
 }

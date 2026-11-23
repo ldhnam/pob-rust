@@ -210,8 +210,16 @@ results as a fixture (`pob-export export --only <name>`) and replays them.
     - Two lines on one node turn into `ExtraJewelFunc` mods, which hold a Lua closure and so aren't in ModCache. They gained a `ListValue::ExtraJewelFunc` that remembers the parser entry, plus `pob_modparser::extra_jewel_func`, which rebuilds the function. `to_json` now leaves out function values, as PoB's export does.
     - New quirk Q18: the keystone mod's source is `Tree<id>` with no colon.
     - Legion (timeless) and tattoo nodes are processed the same way in PoB; they come with T4.9 and the tattoo work.
-- [ ] **T4.4** Jewel sockets and radius: nodes in each radius per socket, Intuitive Leap / Thread of Hope / Impossible Escape allocation rules, Split Personality paths.
+- [x] **T4.4** Jewel sockets and radius: nodes in each radius per socket, Intuitive Leap / Thread of Hope / Impossible Escape allocation rules, Split Personality paths. ✅ 2026-11-23
   - Done when: a PoB fixture of radius node sets and jewel allocation scenarios matches.
+  - Note: `pob-tree::radius` computes PoB's node sets for every radius (Small to Massive, plus the Thread of Hope rings) around every jewel socket and keystone; `TreeGraph::radius` holds them. `PassiveSpec::jewels` takes the socketed jewels' allocation effects (`RadiusJewel`).
+    - `alloc_node` allocates a node held by an Intuitive Leap-like jewel on its own, and `paths` doesn't start from such a node unless it connects.
+    - `prune_orphans` drops disconnected nodes, except the ones a jewel in an allocated socket holds. PoB's dependency pass does this too, so `refresh` (which `from_node_list` and the GUI's link import call) now includes it.
+    - `distance_to_class_start` and `shortest_path_to_class_start` port PoB's Split Personality distances.
+    - The new `tree_jewels` fixture covers all 57 sockets and keystones on 3.30 and builds real Intuitive Leap, Thread of Hope, Impossible Escape and Split Personality items in PoB. Every step matches: allocation, path distances, deallocation and cutting a socket off. A planted bug makes the test fail.
+    - Instead of porting PoB's dependency pass line by line (it depends on Lua table order), the rules are implemented directly and checked against PoB's results.
+    - New quirk Q19: sockets count inside keystone radii.
+    - Not modelled: PoB counts masteries before pruning, so a pruned mastery still counts until the next rebuild.
 - [ ] **T4.5** `pob-items` parsing: PoB's `Item:ParseRaw` and `BuildRaw` (rarity, names, base, quality, sockets, influences, requirements, variants, mod lines with ranges and tags like `{crafted}`).
   - Done when: every unique (all variants) and a set of rare/magic samples parse to PoB's fields and `BuildRaw` text round-trips.
 - [ ] **T4.6** Item mod lists: PoB's `BuildModList` (mod lines parsed to mods, local mods applied to weapon/armour/flask stats, ranges, variants, catalysts, quality).
