@@ -86,7 +86,7 @@ names, and reject unknown fields, so a format change in PoB shows up on the next
 | Item bases | `Data/Bases/*.lua` | `bases.json` (1,271) | `RawItemBase` | built |
 | Uniques | `Data/Uniques/**` | `uniques.json` (1,344), as item text | `RawUniques` | built |
 | Affixes | `Data/Mod*.lua` | `mods/<table>.json` | `RawAffix` | built |
-| Smaller tables | `ClusterJewels.lua`, `Essence.lua`, `Enchantment*.lua`, `Pantheons.lua`, `Costs.lua`, `Bosses.lua`, `Rares.lua`, `Misc.lua`, map mods, `ModScalability.lua`, the Foulborn map, rare-like uniques (affix names only) | one JSON file each | plain JSON until the calc port needs them (`raw::JSON_TABLES`) | built (untyped) |
+| Smaller tables | `ClusterJewels.lua`, `Essence.lua`, `Enchantment*.lua`, `Pantheons.lua`, `Costs.lua`, `Bosses.lua`, `Rares.lua`, `Misc.lua`, map mods, `ModScalability.lua`, the Foulborn map, rare-like uniques, crucible tag uniques | one JSON file each | plain JSON until the calc port needs them (`raw::JSON_TABLES`) | built (untyped) |
 | Stat descriptions | `Data/StatDescriptions/*` | `stat_descriptions/<scope>.json` (22 scopes) | `RawStatScope` | built. Planned: a port of `StatDescriber.lua` to format text |
 | Passive trees | `TreeData/<ver>/tree.lua` | `tree/<ver>/tree.json` for 3_28, 3_29, 3_30 | `RawTree` | built |
 | Tree sprites | `TreeData/<ver>/sprites.lua` + images | `tree/<ver>/sprites.json` + `assets/tree/<ver>/` | read by the GUI | built |

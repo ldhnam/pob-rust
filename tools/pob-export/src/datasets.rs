@@ -57,6 +57,7 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "tree_jewels", export: export_tree_jewels },
     Dataset { name: "apply_range", export: export_apply_range },
     Dataset { name: "items_parse", export: export_items_parse },
+    Dataset { name: "items_game", export: export_items_game },
 ];
 
 /// Where the ModParser conformance fixture goes (relative to the workspace root, not `data/`).
@@ -176,6 +177,12 @@ const SIMPLE_TABLES: &[SimpleTable] = &[
     plain("foulborn_map.json", "data.foulbornMap", "data.foulbornMap"),
     // Uniques crafted like rares: affix limits, and each allowed mod id's affix name.
     plain("rare_like_uniques.json", RARE_LIKE_UNIQUES_LUA, RARE_LIKE_UNIQUES_LUA),
+    // Unique titles whose crucible trees also roll caster or minion weapon mods.
+    plain(
+        "crucible_tag_uniques.json",
+        "{ caster = data.casterTagCrucibleUniques, minion = data.minionTagCrucibleUniques }",
+        "{ caster = data.casterTagCrucibleUniques, minion = data.minionTagCrucibleUniques }",
+    ),
     // Misc.lua's fields are copied into `data` itself, so compare against a table of those keys.
     plain(
         "misc.json",
@@ -184,15 +191,43 @@ const SIMPLE_TABLES: &[SimpleTable] = &[
     ),
 ];
 
-/// `data.rareLikeUniques` without the full affix tables (only each mod id's affix name).
+/// `data.rareLikeUniques`. An affix table that is one of PoB's `data.itemMods` tables is
+/// written as that table's name (`affixTable`); others are written out with what item parsing
+/// needs (affix name, type, lines, stat order, spawn weights, tags). Valid bases are written as
+/// their tag lists.
 const RARE_LIKE_UNIQUES_LUA: &str = r#"(function()
     local t = {}
     for title, d in pairs(data.rareLikeUniques) do
-        local affixes = {}
-        for id, mod in pairs(d.affixes) do affixes[id] = mod.affix or "" end
-        t[title] = { prefixLimit = d.prefixLimit, suffixLimit = d.suffixLimit,
+        local entry = { prefixLimit = d.prefixLimit, suffixLimit = d.suffixLimit,
             ignoreModType = d.ignoreModType or false,
-            allowDuplicateGroups = d.allowDuplicateGroups or false, affixes = affixes }
+            allowDuplicateGroups = d.allowDuplicateGroups or false }
+        for name, tbl in pairs(data.itemMods) do
+            if tbl == d.affixes then entry.affixTable = name end
+        end
+        if not entry.affixTable then
+            local affixes = {}
+            for id, mod in pairs(d.affixes) do
+                local lines = {}
+                for i, l in ipairs(mod) do lines[i] = l end
+                affixes[id] = { affix = mod.affix or "", type = mod.type, lines = lines,
+                    statOrder = mod.statOrder, weightKey = mod.weightKey, weightVal = mod.weightVal,
+                    weightMultiplierKey = mod.weightMultiplierKey,
+                    weightMultiplierVal = mod.weightMultiplierVal, modTags = mod.modTags }
+            end
+            entry.affixes = affixes
+        end
+        -- Some valid bases are copies of a base with extra tags; only the tags matter here.
+        if d.validBases then
+            local bases = {}
+            for i, b in ipairs(d.validBases) do
+                local tags = {}
+                for tag, on in pairs(b.base.tags or {}) do if on then tags[#tags + 1] = tag end end
+                table.sort(tags)
+                bases[i] = tags
+            end
+            entry.validBaseTags = bases
+        end
+        t[title] = entry
     end
     return t
 end)()"#;
@@ -2038,22 +2073,9 @@ end
 return { combos = combosOut, cases = cases }
 "##;
 
-/// `Item:ParseRaw` results for every unique (as PoB's unique list loads them, plus once per
-/// selected variant) and every rare template: the fields `ParseRaw` sets and every mod line.
-/// Variant cases point at their item (1-based) instead of repeating its text. Written gzipped.
-/// `BuildModList` is switched off while parsing, so this is `ParseRaw`'s own result.
-fn export_items_parse(vm: &UpstreamVm) -> Result<ExportedFiles> {
-    let raw: Table = vm.eval("item parse fixture", ITEMS_PARSE_LUA)?;
-    let v = json::table_to_json(&raw)?;
-    eprintln!(
-        "  item parse fixture: {} items, {} variant cases",
-        v["items"].as_array().map_or(0, Vec::len),
-        v["variants"].as_array().map_or(0, Vec::len)
-    );
-    Ok(vec![("crates/pob-items/tests/fixtures/items_parse.json.gz".into(), v)])
-}
-
-const ITEMS_PARSE_LUA: &str = r##"
+/// Lua shared by the item fixtures: `dump(item, raw, rarity)` returns the fields `ParseRaw`
+/// sets and every mod line.
+const ITEM_DUMP_LUA: &str = r##"
 local SCALARS = {
     "name", "title", "baseName", "type", "rarity", "namePrefix", "nameSuffix", "quality", "itemLevel",
     "uniqueID", "league", "source", "note", "classRestriction", "corrupted", "mirrored", "split",
@@ -2151,6 +2173,102 @@ local function dump(item, raw, rarity)
     return o
 end
 
+"##;
+
+/// `Item:ParseRaw` results for item texts in the game's clipboard and advanced copy formats:
+/// every text PoB's own item specs parse (recorded by running the spec files with stand-ins for
+/// the test framework), each parsed again afterwards in a clean state.
+fn export_items_game(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    let raw: Table = vm.eval("game item fixture", &format!("{ITEM_DUMP_LUA}{ITEMS_GAME_LUA}"))?;
+    let v = json::table_to_json(&raw)?;
+    eprintln!("  game item fixture: {} items", v["items"].as_array().map_or(0, Vec::len));
+    Ok(vec![("crates/pob-items/tests/fixtures/items_game.json.gz".into(), v)])
+}
+
+const ITEMS_GAME_LUA: &str = r##"
+-- PoB loads its unique and rare lists in a coroutine that advances a bit each frame. Finish it
+-- first, so the specs always see the full lists (and the recorded texts don't vary by timing).
+while main.onFrameFuncs and main.onFrameFuncs["LoadItems"] do main.onFrameFuncs["LoadItems"]() end
+new("Item")
+local itemClass = common.classes.Item
+local realParseRaw = itemClass.ParseRaw
+local recorded, seen = {}, {}
+itemClass.ParseRaw = function(self, raw, rarity, highQuality)
+    local key = raw .. "\0" .. tostring(rarity) .. "\0" .. tostring(highQuality)
+    if not seen[key] then
+        seen[key] = true
+        recorded[#recorded + 1] = { raw = raw, rarity = rarity, highQuality = highQuality or false }
+    end
+    return realParseRaw(self, raw, rarity, highQuality)
+end
+
+-- Stand-ins for the busted test framework: run every test, ignore every assertion.
+local realAssert = assert
+local function sink() return setmetatable({}, { __index = function() return sink() end,
+    __call = function(_, v) return v end }) end
+local tests, befores, afters = {}, {}, {}
+local env = setmetatable({
+    describe = function(_, fn) fn() end,
+    it = function(_, fn) tests[#tests + 1] = { fn = fn, before = { unpack(befores) }, after = { unpack(afters) } } end,
+    pending = function() end,
+    before_each = function(fn) befores[#befores + 1] = fn end,
+    after_each = function(fn) afters[#afters + 1] = fn end,
+    setup = function(fn) pcall(fn) end, teardown = function() end,
+    assert = sink(),
+}, { __index = _G })
+local specs = { "TestItemParse", "TestItemMods", "TestFoulborn", "TestCompareBuySimilar",
+    "TestItemCorruption", "TestClusterJewelGraphs", "TestClusterJewelPreview",
+    "TestRadiusJewelStatDiff", "TestItemTools", "TestFlasks" }
+for _, name in ipairs(specs) do
+    tests, befores, afters = {}, {}, {}
+    local chunk = realAssert(loadfile("../spec/System/" .. name .. "_spec.lua"))
+    setfenv(chunk, env)
+    pcall(chunk)
+    for _, t in ipairs(tests) do
+        for _, b in ipairs(t.before) do pcall(b) end
+        pcall(t.fn)
+        for _, a in ipairs(t.after) do pcall(a) end
+    end
+end
+itemClass.ParseRaw = realParseRaw
+newBuild()
+
+-- Parse each recorded text again, in a clean state, with BuildModList switched off.
+local realBuildModList = itemClass.BuildModList
+itemClass.BuildModList = function(self) self.jewelData = {} end
+table.sort(recorded, function(a, b)
+    if a.raw ~= b.raw then return a.raw < b.raw end
+    return tostring(a.rarity) .. tostring(a.highQuality) < tostring(b.rarity) .. tostring(b.highQuality)
+end)
+local items = {}
+for _, r in ipairs(recorded) do
+    local ok, item = pcall(function() return new("Item"):Item(r.raw, r.rarity, r.highQuality) end)
+    if ok then
+        local o = dump(item, r.raw, r.rarity)
+        o.highQuality = r.highQuality
+        items[#items + 1] = o
+    end
+end
+itemClass.BuildModList = realBuildModList
+return { items = items }
+"##;
+
+/// `Item:ParseRaw` results for every unique (as PoB's unique list loads them, plus once per
+/// selected variant) and every rare template: the fields `ParseRaw` sets and every mod line.
+/// Variant cases point at their item (1-based) instead of repeating its text. Written gzipped.
+/// `BuildModList` is switched off while parsing, so this is `ParseRaw`'s own result.
+fn export_items_parse(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    let raw: Table = vm.eval("item parse fixture", &format!("{ITEM_DUMP_LUA}{ITEMS_PARSE_LUA}"))?;
+    let v = json::table_to_json(&raw)?;
+    eprintln!(
+        "  item parse fixture: {} items, {} variant cases",
+        v["items"].as_array().map_or(0, Vec::len),
+        v["variants"].as_array().map_or(0, Vec::len)
+    );
+    Ok(vec![("crates/pob-items/tests/fixtures/items_parse.json.gz".into(), v)])
+}
+
+const ITEMS_PARSE_LUA: &str = r##"
 -- Record ParseRaw on its own: BuildModList (ported separately) re-parses mod lines at their
 -- rolls, sets sources and rewrites sockets, so it's swapped for a no-op while parsing.
 new("Item")

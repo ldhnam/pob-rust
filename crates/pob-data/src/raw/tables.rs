@@ -19,6 +19,7 @@ pub const JSON_TABLES: &[&str] = &[
     "mod_scalability.json",
     "foulborn_map.json",
     "rare_like_uniques.json",
+    "crucible_tag_uniques.json",
     "misc.json",
     "mods/map.json",
 ];

@@ -17,7 +17,11 @@ fn root() -> PathBuf {
 }
 
 fn fixture() -> Value {
-    let file = std::fs::File::open(root().join("tests/fixtures/items_parse.json.gz")).unwrap();
+    load_gz("items_parse.json.gz")
+}
+
+fn load_gz(name: &str) -> Value {
+    let file = std::fs::File::open(root().join("tests/fixtures").join(name)).unwrap();
     let mut text = String::new();
     flate2::read::GzDecoder::new(file).read_to_string(&mut text).unwrap();
     serde_json::from_str(&text).unwrap()
@@ -56,7 +60,8 @@ fn diff(ours: &ParsedItem, pob: &Value) -> Vec<String> {
     let mut out = Vec::new();
     let mine = serde_json::to_value(ours).unwrap();
     let (mine, theirs) = (mine.as_object().unwrap(), pob.as_object().unwrap());
-    let skip = |k: &str| k == "raw" || k == "rarityArg" || LINE_LISTS.contains(&k);
+    let skip =
+        |k: &str| k == "raw" || k == "rarityArg" || k == "highQuality" || LINE_LISTS.contains(&k);
     let keys: std::collections::BTreeSet<&String> =
         mine.keys().chain(theirs.keys()).filter(|k| !skip(k)).collect();
     for k in keys {
@@ -139,14 +144,25 @@ fn diff(ours: &ParsedItem, pob: &Value) -> Vec<String> {
 
 #[test]
 fn items_parse_like_pob() {
-    let fixture = fixture();
-    let data = item_data();
+    check_items(&fixture(), &item_data());
+}
+
+/// Game clipboard and advanced copy texts: every item text PoB's own item specs parse.
+#[test]
+fn game_copy_items_parse_like_pob() {
+    let fixture = load_gz("items_game.json.gz");
+    assert!(fixture["items"].as_array().unwrap().len() > 300);
+    check_items(&fixture, &item_data());
+}
+
+fn check_items(fixture: &Value, data: &ItemData) {
     let items = fixture["items"].as_array().unwrap();
     let mut failures = Vec::new();
     for pob in items {
         let raw = pob["raw"].as_str().unwrap();
         let rarity = pob["rarityArg"].as_str();
-        let ours = parse_item(raw, rarity, true, &data);
+        let high_quality = pob["highQuality"].as_bool().unwrap_or(true);
+        let ours = parse_item(raw, rarity, high_quality, data);
         let d = diff(&ours, pob);
         if !d.is_empty() {
             failures.push(format!("{}:\n    {}", pob["name"], d.join("\n    ")));

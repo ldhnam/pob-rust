@@ -37,6 +37,39 @@ pub struct AffixInfo {
     /// Mod text lines with roll ranges.
     pub lines: Vec<String>,
     pub stat_order: Vec<f64>,
+    pub mod_tags: Vec<String>,
+    /// Spawn weights: `weight_val[i]` applies to items with tag `weight_key[i]` (first match).
+    pub weight_key: Vec<String>,
+    pub weight_val: Vec<f64>,
+    pub weight_multiplier_key: Vec<String>,
+    pub weight_multiplier_val: Vec<f64>,
+}
+
+impl AffixInfo {
+    /// Reads one entry of an exported affix table written as JSON.
+    fn from_json(a: &serde_json::Value) -> AffixInfo {
+        let strings = |k: &str| -> Vec<String> {
+            a[k].as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect()
+        };
+        let numbers = |k: &str| -> Vec<f64> {
+            a[k].as_array().into_iter().flatten().filter_map(serde_json::Value::as_f64).collect()
+        };
+        AffixInfo {
+            affix: a["affix"].as_str().unwrap_or_default().to_string(),
+            affix_type: a["type"].as_str().map(String::from),
+            lines: strings("lines"),
+            stat_order: numbers("statOrder"),
+            mod_tags: strings("modTags"),
+            weight_key: strings("weightKey"),
+            weight_val: numbers("weightVal"),
+            weight_multiplier_key: strings("weightMultiplierKey"),
+            weight_multiplier_val: numbers("weightMultiplierVal"),
+        }
+    }
 }
 
 /// A unique crafted like a rare item (PoB's `data.rareLikeUniques`).
@@ -45,8 +78,12 @@ pub struct RareLikeUnique {
     pub prefix_limit: f64,
     pub suffix_limit: f64,
     pub ignore_mod_type: bool,
-    /// Allowed mod ids → affix name.
-    pub affixes: HashMap<String, String>,
+    /// When the allowed affixes are one of PoB's `data.itemMods` tables, its name.
+    pub affix_table: Option<String>,
+    /// Otherwise the allowed affixes, by mod id.
+    pub affixes: HashMap<String, AffixInfo>,
+    /// The tags of each base whose mods it may roll (`None`: the item's own base).
+    pub valid_base_tags: Option<Vec<BTreeSet<String>>>,
 }
 
 /// A cluster jewel base's limits (PoB's `data.clusterJewels.jewels[base]`).
@@ -70,6 +107,9 @@ pub struct ItemData {
     pub foulborn_map: HashMap<String, BTreeMap<String, String>>,
     pub cluster_jewels: HashMap<String, ClusterJewelInfo>,
     pub scalability: ModScalability,
+    /// Unique titles whose crucible trees also roll caster (or minion) weapon mods.
+    pub caster_crucible_uniques: BTreeSet<String>,
+    pub minion_crucible_uniques: BTreeSet<String>,
 }
 
 /// PoB's `data.itemMods` tables: name → the affix file(s) they're made of. `Item` combines
@@ -121,6 +161,11 @@ impl ItemData {
                             affix_type: a.affix_type.clone(),
                             lines: a.lines.clone(),
                             stat_order: a.stat_order.clone(),
+                            mod_tags: a.mod_tags.clone(),
+                            weight_key: a.weight_key.clone(),
+                            weight_val: a.weight_val.clone(),
+                            weight_multiplier_key: a.weight_multiplier_key.clone(),
+                            weight_multiplier_val: a.weight_multiplier_val.clone(),
                         },
                     );
                 }
@@ -134,15 +179,26 @@ impl ItemData {
                 .as_object()
                 .into_iter()
                 .flatten()
-                .map(|(id, a)| (id.clone(), a.as_str().unwrap_or_default().to_string()))
+                .map(|(id, a)| (id.clone(), AffixInfo::from_json(a)))
                 .collect();
+            let valid_base_tags = r["validBaseTags"].as_array().map(|bases| {
+                bases
+                    .iter()
+                    .map(|tags| {
+                        let tags = tags.as_array().into_iter().flatten();
+                        tags.filter_map(|t| t.as_str().map(String::from)).collect()
+                    })
+                    .collect()
+            });
             rare_like_uniques.insert(
                 title.clone(),
                 RareLikeUnique {
                     prefix_limit: r["prefixLimit"].as_f64().unwrap_or(0.0),
                     suffix_limit: r["suffixLimit"].as_f64().unwrap_or(0.0),
                     ignore_mod_type: r["ignoreModType"].as_bool().unwrap_or(false),
+                    affix_table: r["affixTable"].as_str().map(String::from),
                     affixes,
+                    valid_base_tags,
                 },
             );
         }
@@ -175,6 +231,10 @@ impl ItemData {
         }
         let scalability =
             ModScalability::from_json(&json("mod_scalability.json")).unwrap_or_default();
+        let crucible = json("crucible_tag_uniques.json");
+        let titles = |k: &str| -> BTreeSet<String> {
+            crucible[k].as_object().into_iter().flatten().map(|(t, _)| t.clone()).collect()
+        };
         ItemData {
             bases: data.bases.clone(),
             item_mods,
@@ -182,6 +242,8 @@ impl ItemData {
             foulborn_map,
             cluster_jewels,
             scalability,
+            caster_crucible_uniques: titles("caster"),
+            minion_crucible_uniques: titles("minion"),
         }
     }
 }

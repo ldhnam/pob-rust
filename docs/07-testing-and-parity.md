@@ -45,6 +45,7 @@ Terms used below:
 | `tree_jewels` | `crates/pob-tree/tests/fixtures/jewels.json` | jewel radius sets, Intuitive Leap / Thread of Hope / Impossible Escape / Split Personality |
 | `apply_range` | `crates/pob-items/tests/fixtures/apply_range.json` | item mod rolls (`itemLib.applyRange`) |
 | `items_parse` | `crates/pob-items/tests/fixtures/items_parse.json.gz` | item text parsing (`Item:ParseRaw`) for every unique and rare template |
+| `items_game` | `crates/pob-items/tests/fixtures/items_game.json.gz` | game clipboard and advanced copy item texts, taken from PoB's own item specs |
 
 Large fixtures are stored gzipped (`.json.gz`); the exporter writes them deterministically, and
 `--check` compares the decompressed text.

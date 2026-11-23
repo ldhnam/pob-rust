@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 use pob_lua_pattern::Capture;
 
 use crate::item::{
-    Affix, BaseLine, DEFAULT_AFFIX_QUALITY, ItemData, LINE_FLAGS, ModLine, ModMagnitude,
+    Affix, AffixInfo, BaseLine, DEFAULT_AFFIX_QUALITY, ItemData, LINE_FLAGS, ModLine, ModMagnitude,
     ParsedItem, RollRange, Socket,
 };
 use crate::lua::{cap, gmatch_all, gsub_fn, gsub_str, lfind, lfind_pos, lmatch, lmatch1, tonumber};
@@ -223,52 +223,142 @@ struct Parser<'d> {
     affixes: Option<AffixSource>,
     rare_like: Option<&'d crate::item::RareLikeUnique>,
     pending_affixes: Vec<PendingAffix>,
+    /// The `Item Class:` line's value from a game copy.
+    item_class: Option<String>,
 }
 
 /// Which affix table an item uses.
 #[derive(Debug, Clone)]
 enum AffixSource {
-    Table(&'static str),
+    /// One of PoB's `data.itemMods` tables, by name.
+    Table(String),
+    /// A rare-like unique's own list.
     RareLike,
 }
 
 impl<'d> Parser<'d> {
+    /// The item's affix table (PoB's `self.affixes`), by mod id.
+    fn affix_map(&self) -> Option<&'d std::collections::HashMap<String, AffixInfo>> {
+        match &self.affixes {
+            Some(AffixSource::Table(t)) => self.data.item_mods.get(t),
+            Some(AffixSource::RareLike) => self.rare_like.map(|r| &r.affixes),
+            None => None,
+        }
+    }
+
     /// Whether a mod id is in the item's affix table.
     fn has_affix(&self, id: &str) -> bool {
-        match &self.affixes {
-            Some(AffixSource::Table(t)) => {
-                self.data.item_mods.get(*t).is_some_and(|m| m.contains_key(id))
-            }
-            Some(AffixSource::RareLike) => {
-                self.rare_like.is_some_and(|r| r.affixes.contains_key(id))
-            }
-            None => false,
-        }
+        self.affix_map().is_some_and(|m| m.contains_key(id))
     }
 
     /// A mod id whose affix name is `name`, if any. PoB takes the first one Lua's `pairs`
     /// gives; here the lowest id, so the result is stable.
     fn affix_by_name(&self, name: &str) -> Option<String> {
-        let ids: Vec<&String> = match &self.affixes {
-            Some(AffixSource::Table(t)) => self
-                .data
-                .item_mods
-                .get(*t)
-                .into_iter()
-                .flatten()
-                .filter(|(_, a)| a.affix == name)
-                .map(|(id, _)| id)
-                .collect(),
-            Some(AffixSource::RareLike) => self
-                .rare_like
-                .into_iter()
-                .flat_map(|r| r.affixes.iter())
-                .filter(|(_, a)| *a == name)
-                .map(|(id, _)| id)
-                .collect(),
-            None => Vec::new(),
+        let map = self.affix_map()?;
+        map.iter().filter(|(_, a)| a.affix == name).map(|(id, _)| id).min().cloned()
+    }
+
+    /// PoB's `GetModSpawnWeight`: how often the mod rolls on this item (0 = never).
+    fn spawn_weight(
+        &self,
+        m: &AffixInfo,
+        include: &BTreeSet<&str>,
+        exclude: &BTreeSet<&str>,
+        base_tags: Option<&BTreeSet<String>>,
+    ) -> f64 {
+        let Some(base) = self.base else { return 0.0 };
+        let it = &self.item;
+        let own_tags: BTreeSet<String> =
+            base.tags.iter().filter(|(_, on)| **on).map(|(t, _)| t.clone()).collect();
+        let tags = base_tags.unwrap_or(&own_tags);
+        let has_influence_tag = |key: &str| {
+            INFLUENCES.iter().any(|(infl, _)| {
+                it.influences.iter().any(|i| i == infl)
+                    && base.influence_tags.get(*infl).is_some_and(|t| t == key)
+            })
         };
-        ids.into_iter().min().cloned()
+        if it.restrict_tag == Some(true) {
+            for key in &m.mod_tags {
+                let blocked = match key.as_str() {
+                    "caster" => it.no_caster == Some(true),
+                    "attack" => it.no_attack == Some(true),
+                    _ => false,
+                };
+                if blocked {
+                    return 0.0;
+                }
+            }
+        }
+        if it.restrict_damage_type == Some(true) {
+            let only = [
+                ("fire", it.only_fire_damage),
+                ("cold", it.only_cold_damage),
+                ("lightning", it.only_lightning_damage),
+                ("chaos", it.only_chaos_damage),
+                ("physical", it.only_physical_damage),
+            ];
+            let required = only.iter().any(|(_, on)| *on == Some(true));
+            let restricted: BTreeSet<&str> =
+                only.iter().filter(|(_, on)| *on != Some(true)).map(|(e, _)| *e).collect();
+            if required && m.mod_tags.iter().any(|k| restricted.contains(k.as_str())) {
+                return 0.0;
+            }
+        }
+        let applies = |key: &str| {
+            (tags.contains(key) || include.contains(key) || has_influence_tag(key))
+                && !exclude.contains(key)
+        };
+        let mut weight = 0.0;
+        for (i, key) in m.weight_key.iter().enumerate() {
+            if applies(key) {
+                let elevated = has_influence_tag(key) && lfind(&m.affix, "Elevated", false);
+                weight =
+                    if elevated { 1000.0 } else { m.weight_val.get(i).copied().unwrap_or(0.0) };
+                break;
+            }
+        }
+        for (i, key) in m.weight_multiplier_key.iter().enumerate() {
+            if applies(key) {
+                weight = weight * m.weight_multiplier_val.get(i).copied().unwrap_or(0.0) / 100.0;
+                break;
+            }
+        }
+        weight
+    }
+
+    /// PoB's `CanHaveMod`: whether the mod can roll on this item.
+    fn can_have_mod(&self, m: &AffixInfo) -> bool {
+        let it = &self.item;
+        let mut include: BTreeSet<&str> = BTreeSet::new();
+        let title = it.title.as_deref().unwrap_or_default();
+        if self.data.caster_crucible_uniques.contains(title) {
+            include.insert("caster_unique_weapon");
+        }
+        if self.data.minion_crucible_uniques.contains(title) {
+            include.insert("minion_unique_weapon");
+        }
+        let none = BTreeSet::new();
+        if let Some(bases) = self.rare_like.and_then(|r| r.valid_base_tags.as_ref()) {
+            // Some uniques use modifiers from another item type.
+            return bases
+                .iter()
+                .any(|tags| self.spawn_weight(m, &include, &none, Some(tags)) > 0.0);
+        }
+        if it.can_have_only_support_skills_crucible_tree == Some(true) {
+            return m
+                .weight_key
+                .iter()
+                .position(|k| k == "crucible_unique_staff")
+                .is_some_and(|i| m.weight_val.get(i).is_some_and(|w| *w != 0.0));
+        } else if it.can_have_shield_crucible_tree == Some(true) {
+            let inc = BTreeSet::from(["crucible_unique_helmet", "shield"]);
+            return self.spawn_weight(m, &inc, &none, None) > 0.0;
+        } else if it.can_have_two_handed_sword_crucible_tree == Some(true) {
+            let inc = BTreeSet::from(["two_hand_weapon"]);
+            let exc = BTreeSet::from(["one_hand_weapon"]);
+            return self.spawn_weight(m, &inc, &exc, None) > 0.0;
+        }
+        self.spawn_weight(m, &include, &none, None) > 0.0
     }
 
     /// PoB's `CheckModLineVariant` for a line's variant lists.
@@ -376,6 +466,7 @@ pub fn parse_item(
         affixes: None,
         rare_like: None,
         pending_affixes: Vec::new(),
+        item_class: None,
     };
     // Non-blank lines, trimmed (PoB's `raw:gmatch("%s*([^\n]*%S)")`).
     for c in gmatch_all(&raw, "%s*([^\n]*%S)") {
@@ -432,6 +523,7 @@ impl Parser<'_> {
                 l += 1;
             }
         }
+        self.item_class = item_class.clone();
         self.walk(l, game_mode, item_class.as_deref());
         self.finish(high_quality);
     }
@@ -630,27 +722,22 @@ impl Parser<'_> {
     /// can't roll naturally (e.g. conqueror mods) are used only if nothing else matches.
     fn find_affixes_named(&self, name: &str) -> Vec<PendingAffix> {
         let ignore_type = self.rare_like.is_some_and(|r| r.ignore_mod_type);
-        let mut found = Vec::new();
-        if let Some(AffixSource::Table(t)) = &self.affixes {
-            let mut ids: Vec<(&String, &crate::item::AffixInfo)> = self
-                .data
-                .item_mods
-                .get(*t)
-                .into_iter()
-                .flatten()
-                .filter(|(_, a)| a.affix == name)
-                .collect();
-            ids.sort_by(|a, b| a.0.cmp(b.0));
-            for (id, a) in ids {
-                let ty = a.affix_type.as_deref();
-                if ty == Some("Prefix") || ignore_type {
-                    found.push(PendingAffix { mod_id: id.clone(), prefix: true });
-                } else if ty == Some("Suffix") {
-                    found.push(PendingAffix { mod_id: id.clone(), prefix: false });
-                }
+        let (mut found, mut backup) = (Vec::new(), Vec::new());
+        let Some(map) = self.affix_map() else { return found };
+        let mut ids: Vec<(&String, &AffixInfo)> =
+            map.iter().filter(|(_, a)| a.affix == name).collect();
+        // PoB walks the table with `pairs`; sorting by id keeps the result stable.
+        ids.sort_by(|a, b| a.0.cmp(b.0));
+        for (id, a) in ids {
+            let ty = a.affix_type.as_deref();
+            let target = if self.can_have_mod(a) { &mut found } else { &mut backup };
+            if ty == Some("Prefix") || ignore_type {
+                target.push(PendingAffix { mod_id: id.clone(), prefix: true });
+            } else if ty == Some("Suffix") {
+                target.push(PendingAffix { mod_id: id.clone(), prefix: false });
             }
         }
-        found
+        if found.is_empty() { backup } else { found }
     }
 
     /// One spec line (`Name: value`). Returns the line index to continue from (a few specs
@@ -1092,6 +1179,16 @@ impl Parser<'_> {
         let mut base_name = None;
         let it = &mut self.item;
         if self.base.is_none() && (it.rarity == "NORMAL" || it.rarity == "MAGIC") {
+            // Energy Blades take their base from the item class.
+            if lfind(&it.name, "Energy Blade", false)
+                && let Some(class) = &self.item_class
+            {
+                it.name = if lfind(class, "One Hand", false) {
+                    "Energy Blade One Handed".into()
+                } else {
+                    "Energy Blade Two Handed".into()
+                };
+            }
             if self.data.bases.contains_key(&it.name) {
                 base_name = Some(it.name.clone());
             } else {
@@ -1183,11 +1280,14 @@ impl Parser<'_> {
             ("Graft", _) => "Graft",
             _ => "Item",
         };
-        self.affixes = Some(AffixSource::Table(table));
+        self.affixes = Some(AffixSource::Table(table.to_string()));
         if let Some(title) = it.title.clone() {
             self.rare_like = data.rare_like_uniques.get(&title.to_lowercase());
-            if self.rare_like.is_some() {
-                self.affixes = Some(AffixSource::RareLike);
+            if let Some(r) = self.rare_like {
+                self.affixes = Some(match &r.affix_table {
+                    Some(t) => AffixSource::Table(t.clone()),
+                    None => AffixSource::RareLike,
+                });
             }
         }
         it.corruptible = Some(base.item_type != "Flask");
@@ -1301,28 +1401,11 @@ impl Parser<'_> {
     }
 
     fn affix_lines(&self, id: &str) -> Vec<String> {
-        match &self.affixes {
-            Some(AffixSource::Table(t)) => self
-                .data
-                .item_mods
-                .get(*t)
-                .and_then(|m| m.get(id))
-                .map(|a| a.lines.clone())
-                .unwrap_or_default(),
-            _ => Vec::new(),
-        }
+        self.affix_map().and_then(|m| m.get(id)).map(|a| a.lines.clone()).unwrap_or_default()
     }
 
     fn affix_stat_order(&self, id: &str) -> Option<f64> {
-        match &self.affixes {
-            Some(AffixSource::Table(t)) => self
-                .data
-                .item_mods
-                .get(*t)
-                .and_then(|m| m.get(id))
-                .and_then(|a| a.stat_order.first().copied()),
-            _ => None,
-        }
+        self.affix_map().and_then(|m| m.get(id)).and_then(|a| a.stat_order.first().copied())
     }
 
     /// Lines that mark item properties rather than (only) mods.

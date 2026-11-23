@@ -238,8 +238,13 @@ results as a fixture (`pob-export export --only <name>`) and replays them.
     - 5,116 variant cases record each selected variant's base. The test checks up to 8 per item (2,000+), and all match; a full run matched too, but takes 46 s in release.
     - The exporter can now write gzipped fixtures deterministically.
     - Nondeterminism in PoB: where Lua's `pairs` order picks between equally long base names, or between affixes with the same name, we take the first in sorted order.
-- [ ] **T4.5c** Game clipboard and advanced copy text (`Item Class:`, `--------` sections, `{ Prefix Modifier ... }` headers, `value(min-max)` rolls, affix matching for crafted items), magic/normal base detection.
+- [x] **T4.5c** Game clipboard and advanced copy text (`Item Class:`, `--------` sections, `{ Prefix Modifier ... }` headers, `value(min-max)` rolls, affix matching for crafted items), magic/normal base detection. ✅ 2026-11-23
   - Done when: rare, magic and normal samples in both formats parse to PoB's fields.
+  - Note: the new `items_game` fixture records every item text PoB's own item spec files parse. It runs those files in the embedded LuaJIT with stand-ins for the test framework, hooks `ParseRaw`, then parses each text again in a clean state. All 380 items match (171 rare, 170 unique, 27 normal, 11 magic, 1 relic; 125 in advanced copy format).
+    - New port: `CanHaveMod` and `GetModSpawnWeight`, which pick between affixes with the same name.
+    - New port: the Energy Blade base from `Item Class:`.
+    - New data: rare-like uniques now carry their full affix data (or the name of the PoB table they reuse) plus their valid bases' tags, and `crucible_tag_uniques.json` holds the caster/minion crucible unique lists.
+    - Found in PoB: the unique and rare lists load in a coroutine paced by frame time, so a spec sees a varying part of them. The fixture finishes loading first, which makes it deterministic.
 - [ ] **T4.5d** `BuildRaw`: write items back as PoB does.
   - Done when: every T4.5b/T4.5c sample writes PoB's exact text.
 - [ ] **T4.6** Item mod lists: PoB's `BuildModList` (mod lines parsed to mods, local mods applied to weapon/armour/flask stats, ranges, variants, catalysts, quality).
