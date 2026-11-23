@@ -361,61 +361,12 @@ impl<'d> Parser<'d> {
         self.spawn_weight(m, &include, &none, None) > 0.0
     }
 
-    /// PoB's `CheckModLineVariant` for a line's variant lists.
-    fn check_variant(
-        &self,
-        variant_list: &Option<BTreeSet<usize>>,
-        version_list: &Option<BTreeSet<usize>>,
-        group_list: &Option<BTreeSet<usize>>,
-    ) -> bool {
-        let it = &self.item;
-        if it.uses_variant_groups {
-            if let Some(versions) = version_list {
-                let selected = it.selected_version.map(|v| v as usize);
-                if !selected.is_some_and(|v| versions.contains(&v)) {
-                    return false;
-                }
-            }
-            if let Some(groups) = group_list {
-                let Some(variants) = variant_list else { return false };
-                return groups.iter().any(|g| {
-                    it.variant_group_selections.get(g).is_some_and(|v| variants.contains(v))
-                });
-            }
-            return variant_list.is_none();
-        }
-        match variant_list {
-            None => true,
-            Some(vs) => it.variant.is_some_and(|v| vs.contains(&(v as usize))),
-        }
-    }
-
     fn check_line(&self, ml: &ModLine) -> bool {
-        self.check_variant(&ml.variant_list, &ml.version_list, &ml.variant_group_list)
+        self.item.check_line(ml)
     }
 
-    /// PoB's `GetModLineVariantCount`.
     fn line_variant_count(&self, ml: &ModLine) -> u32 {
-        let it = &self.item;
-        let Some(variants) = ml.variant_list.as_ref().filter(|_| it.allow_duplicate_variants)
-        else {
-            return u32::from(self.check_line(ml));
-        };
-        let has = |v: Option<f64>| v.is_some_and(|v| variants.contains(&(v as usize)));
-        let mut count = u32::from(has(it.variant));
-        let alts = [
-            (it.has_alt_variant, it.variant_alt),
-            (it.has_alt_variant2, it.variant_alt2),
-            (it.has_alt_variant3, it.variant_alt3),
-            (it.has_alt_variant4, it.variant_alt4),
-            (it.has_alt_variant5, it.variant_alt5),
-        ];
-        for (on, v) in alts {
-            if on == Some(true) && has(v) {
-                count += 1;
-            }
-        }
-        count
+        self.item.line_variant_count(ml)
     }
 
     /// PoB's `getCatalystScalar` for a line.
@@ -667,7 +618,7 @@ impl Parser<'_> {
             l += 1;
         }
         self.after_walk(has_modifier_headers, imported_level_req);
-        let _ = defer_radius;
+        self.item.defer_radius = defer_radius;
     }
 
     fn set_influence(&mut self, key: &str) {
@@ -2089,4 +2040,17 @@ impl Parser<'_> {
             self.item.enchant_mod_lines.push(ml);
         }
     }
+}
+
+/// Parses item text and builds its mod lists, like PoB's `new("Item"):Item(raw, ...)`, which
+/// runs `ParseRaw` and then `BuildModList` (see [`ParsedItem::build_mod_list`]).
+pub fn load_item(
+    raw: &str,
+    rarity: Option<&str>,
+    high_quality: bool,
+    data: &ItemData,
+) -> ParsedItem {
+    let mut item = parse_item(raw, rarity, high_quality, data);
+    item.build_mod_list(data);
+    item
 }

@@ -3,19 +3,21 @@
 //! So far it holds an [`Item`] as raw text (exactly as Path of Building stores it), reads the
 //! item header ([`parse_header`] gives an [`ItemHeader`] with rarity, name and base), and knows
 //! the equipment [`SLOTS`], which items fit where ([`slot_accepts`]) and [`ItemSet`]s.
-//! [`range`] turns mod lines with roll ranges into the line for one roll.
-//!
-//! Still to come: full item parsing and writing, with mods, variants, influences and local
-//! versus global stats.
+//! [`range`] turns mod lines with roll ranges into the line for one roll. [`parse_item`] reads
+//! item text ([`ParsedItem`]), [`ParsedItem::build_raw`] writes it back, and
+//! [`ParsedItem::build_mod_list`] (or [`load_item`] for both steps) turns its mod lines into
+//! mod lists and item stats ([`modlist`]).
 
 mod build;
 pub mod item;
 mod lua;
+pub mod modlist;
 mod parse;
 pub mod range;
 
 pub use item::{ItemData, ModLine, ParsedItem};
-pub use parse::parse_item;
+pub use modlist::ItemMods;
+pub use parse::{load_item, parse_item};
 
 use std::collections::BTreeMap;
 

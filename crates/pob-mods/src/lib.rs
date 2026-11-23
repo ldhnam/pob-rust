@@ -56,6 +56,9 @@ pub struct Mod {
     /// Q12). `pub(crate)` keeps these visible inside this crate only.
     pub(crate) replaced: bool,
     pub(crate) converted: bool,
+    /// The equipment slot an item mod came from (`"Weapon 1"`, `"Ring 2"`, ...), set when PoB
+    /// builds an item's per-slot mod list (`sourceSlot`).
+    pub source_slot: Option<String>,
 }
 
 /// A mod in the shape PoB writes it (field names like `keywordFlags`), before checking.
@@ -73,6 +76,7 @@ struct ModRepr {
     source: Option<String>,
     #[serde(default)]
     tags: Vec<Option<Tag>>,
+    source_slot: Option<String>,
 }
 
 /// A mod's raw value. `#[serde(untagged)]` tries each variant in order until one fits.
@@ -121,6 +125,7 @@ impl TryFrom<ModRepr> for Mod {
             tags,
             replaced: false,
             converted: false,
+            source_slot: r.source_slot,
         })
     }
 }
@@ -143,6 +148,9 @@ impl serde::Serialize for Mod {
         }
         if !self.tags.is_empty() {
             m.serialize_entry("tags", &self.tags)?;
+        }
+        if let Some(slot) = &self.source_slot {
+            m.serialize_entry("sourceSlot", slot)?;
         }
         m.end()
     }

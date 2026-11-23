@@ -15,6 +15,7 @@ pob-data = { workspace = true }
 pob-lua-pattern = { workspace = true }
 pob-modparser = { path = "../pob-modparser" }
 pob-mods = { path = "../pob-mods" }
+pob-types = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

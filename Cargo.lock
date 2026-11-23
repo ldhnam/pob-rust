@@ -2899,6 +2899,7 @@ dependencies = [
  "pob-lua-pattern",
  "pob-modparser",
  "pob-mods",
+ "pob-types",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

@@ -466,6 +466,7 @@ impl Mod {
             tags: Vec::new(),
             replaced: false,
             converted: false,
+            source_slot: None,
         }
     }
 

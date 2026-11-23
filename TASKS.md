@@ -251,8 +251,14 @@ results as a fixture (`pob-export export --only <name>`) and replays them.
     - New quirk Q20: PoB writes variant base lines in Lua table order, which changes between runs. We write them in text order, and 28 uniques differ only in that order.
     - New quirk Q21: affixes with the same name are chosen by table order too.
     - The item fixtures now run, and parse, with a `pairs` that walks keys in sorted order. That makes PoB deterministic with the same tie-breaking as the port, so the fixtures are byte-stable across runs.
-- [ ] **T4.6** Item mod lists: PoB's `BuildModList` (mod lines parsed to mods, local mods applied to weapon/armour/flask stats, ranges, variants, catalysts, quality).
+- [x] **T4.6** Item mod lists: PoB's `BuildModList` (mod lines parsed to mods, local mods applied to weapon/armour/flask stats, ranges, variants, catalysts, quality). ✅ 2026-11-23
   - Done when: PoB's `modList`, `weaponData`, `armourData` (etc.) match for the same items.
+  - Note: `pob_items::modlist` ports `BuildModList`, `BuildModListForSlotNum`, `calcLocal`, `getRangedModList`, `isZeroValueLine` and `GetPrimarySlot`. `ParsedItem::build_mod_list` fills `ItemMods`, and `load_item` parses and builds in one step.
+    - What it computes: the base list; one mod list per slot (two for weapons, three for rings, with `{SlotName}`/`{Hand}` filled into tags); weapon, armour, flask, tincture and jewel data; buff mods; attribute requirement mods; granted skills; socket counts and colours; crafted quality.
+    - The new `items_mods` fixture covers all 1,918 items (uniques, rare templates and spec texts), and every one matches PoB.
+    - Fixes found on the way: Lua's `t[k] = nil` removes a key, Rust's `sum` of no floats is -0.0, and line variant checks must count alternate variants too (an earlier port only checked the main one).
+    - `pob_mods::Mod` gained `source_slot` (PoB's `sourceSlot`).
+    - Found in PoB: single-slot items get the slot name `"<slot> nil"` where it contains a 1 (`tostring(nil)`, e.g. "Flask nil"). We copy this.
 - [ ] **T4.7** Item text safety: input size limits and a fuzz target for item parsing (docs/10 §2.1).
   - Done when: limits are tested and the fuzz target runs.
 - [ ] **T4.8** Cluster jewels: PoB's `BuildClusterJewelGraphs` / `BuildSubgraph` (subgraph nodes, positions, notables, keystones, allocation in subgraphs, cluster node ids in tree links).

@@ -606,6 +606,13 @@ pub struct ParsedItem {
     /// Whether the base is a cluster jewel (PoB writes the cluster specs only then).
     #[serde(skip)]
     pub is_cluster_jewel: bool,
+    /// A "Variable" radius: the radius number comes from the jewel's mods, read by
+    /// [`ParsedItem::build_mod_list`].
+    #[serde(skip)]
+    pub defer_radius: bool,
+    /// What [`ParsedItem::build_mod_list`] computed (PoB's mod lists and item data).
+    #[serde(skip)]
+    pub mods: Option<crate::modlist::ItemMods>,
     pub mod_magnitude_mods: Vec<ModMagnitude>,
     pub enchant_mod_lines: Vec<ModLine>,
     pub scourge_mod_lines: Vec<ModLine>,
@@ -614,4 +621,70 @@ pub struct ParsedItem {
     pub crucible_mod_lines: Vec<ModLine>,
     pub class_requirement_mod_lines: Vec<ModLine>,
     pub buff_mod_lines: Vec<ModLine>,
+}
+
+impl ParsedItem {
+    /// PoB's `CheckModLineVariant` for a line's variant lists: whether the line applies to the
+    /// selected variant (or variant groups and version).
+    pub fn check_variant(
+        &self,
+        variant_list: &Option<BTreeSet<usize>>,
+        version_list: &Option<BTreeSet<usize>>,
+        group_list: &Option<BTreeSet<usize>>,
+    ) -> bool {
+        let it = self;
+        if it.uses_variant_groups {
+            if let Some(versions) = version_list {
+                let selected = it.selected_version.map(|v| v as usize);
+                if !selected.is_some_and(|v| versions.contains(&v)) {
+                    return false;
+                }
+            }
+            if let Some(groups) = group_list {
+                let Some(variants) = variant_list else { return false };
+                return groups.iter().any(|g| {
+                    it.variant_group_selections.get(g).is_some_and(|v| variants.contains(v))
+                });
+            }
+            return variant_list.is_none();
+        }
+        // The main variant, or any alternate variant the item has (e.g. Watcher's Eye-like
+        // uniques with two or more variant choices).
+        let Some(vs) = variant_list else { return true };
+        let has = |v: Option<f64>| v.is_some_and(|v| vs.contains(&(v as usize)));
+        has(it.variant)
+            || (it.has_alt_variant == Some(true) && has(it.variant_alt))
+            || (it.has_alt_variant2 == Some(true) && has(it.variant_alt2))
+            || (it.has_alt_variant3 == Some(true) && has(it.variant_alt3))
+            || (it.has_alt_variant4 == Some(true) && has(it.variant_alt4))
+            || (it.has_alt_variant5 == Some(true) && has(it.variant_alt5))
+    }
+
+    pub fn check_line(&self, ml: &ModLine) -> bool {
+        self.check_variant(&ml.variant_list, &ml.version_list, &ml.variant_group_list)
+    }
+
+    /// PoB's `GetModLineVariantCount`.
+    pub fn line_variant_count(&self, ml: &ModLine) -> u32 {
+        let it = self;
+        let Some(variants) = ml.variant_list.as_ref().filter(|_| it.allow_duplicate_variants)
+        else {
+            return u32::from(self.check_line(ml));
+        };
+        let has = |v: Option<f64>| v.is_some_and(|v| variants.contains(&(v as usize)));
+        let mut count = u32::from(has(it.variant));
+        let alts = [
+            (it.has_alt_variant, it.variant_alt),
+            (it.has_alt_variant2, it.variant_alt2),
+            (it.has_alt_variant3, it.variant_alt3),
+            (it.has_alt_variant4, it.variant_alt4),
+            (it.has_alt_variant5, it.variant_alt5),
+        ];
+        for (on, v) in alts {
+            if on == Some(true) && has(v) {
+                count += 1;
+            }
+        }
+        count
+    }
 }
