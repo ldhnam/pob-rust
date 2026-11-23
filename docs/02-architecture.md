@@ -32,7 +32,7 @@ pob-rust/
 │   ├── pob-data/           # built: raw game data types + loader (JSON, MessagePack cache)
 │   ├── pob-mods/           # built: Mod, ModValue, Tag, ModList, ModDb, ModQuery, EvalMod
 │   ├── pob-modparser/      # built: mod text → mods (lookup tables and functions generated from PoB)
-│   ├── pob-tree/           # partly built: tree layout, allocation, paths, tree URLs. Planned: jewels, masteries
+│   ├── pob-tree/           # partly built: layout, allocation, paths, tree links, masteries, node mods. Planned: jewels
 │   ├── pob-items/          # partly built: item header (rarity/name/base), slots, item sets. Planned: full item parsing
 │   ├── pob-skills/         # partly built: skill sets, socket groups, gems. Planned: support matching
 │   ├── pob-calc/           # planned: the calc engine (empty placeholder today)
@@ -66,7 +66,7 @@ Workspace crates each crate uses, as listed in the `Cargo.toml` files today:
 |-------|------|
 | `pob-mods` | `pob-types` |
 | `pob-modparser` | `pob-mods`, `pob-types`, `pob-lua-pattern` |
-| `pob-tree` | `pob-data` |
+| `pob-tree` | `pob-data`, `pob-mods`, `pob-modparser`, `pob-types` |
 | `pob-build` | `pob-data`, `pob-items`, `pob-skills` |
 | `pob-gui` | `pob-build`, `pob-data`, `pob-items`, `pob-skills`, `pob-tree`; `pob-import` on desktop only |
 | `pob-lua-pattern`, `pob-types`, `pob-data`, `pob-items`, `pob-skills`, `pob-import`, `pob-calc`, `pob-cli` | none |

@@ -178,3 +178,31 @@ fn jewel_functions_match_upstream() {
     }
     assert!(failures.is_empty(), "{}/{} jewel lines differ", failures.len(), fixture.cases.len());
 }
+
+/// `ExtraJewelFunc` (a passive that changes jewels near it) isn't in PoB's ModCache either. Its
+/// function is rebuilt from the entry that parsed the line, and runs like a `JewelFunc`.
+#[test]
+fn extra_jewel_funcs_rebuild_and_run() {
+    let line = "Non-Unique Jewels cause Small and Notable Passive Skills in a Large Radius to also grant +4 to Strength";
+    let mut stats = ParseStats::default();
+    let Parsed { mods, extra } = parse_line(line, &mut stats).unwrap();
+    assert_eq!(extra, None);
+    let mods = mods.unwrap();
+    let ModValue::List(list) = &mods[0].value else { panic!("not a list mod") };
+    let ListValue::ExtraJewelFunc(r) = list.as_ref() else { panic!("not an ExtraJewelFunc") };
+    assert_eq!((r.radius.as_str(), r.kind.as_str()), ("Large", "Other"));
+    let func = pob_modparser::extra_jewel_func(r).unwrap();
+    let data = JewelFunc::new_data("Item:1:Jewel");
+    let mut out = Vec::new();
+    let notable = JewelNode { id: 1, node_type: "Notable", mods: &[], is_tattoo: false };
+    func.run(Some(&notable), &mut out, &data).unwrap();
+    let keystone = JewelNode { id: 2, node_type: "Keystone", mods: &[], is_tattoo: false };
+    func.run(Some(&keystone), &mut out, &data).unwrap();
+    // Only the notable gets +4 Strength, with the jewel as its source.
+    let json = serde_json::to_value(&out).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!([{"name": "Str", "type": "BASE", "value": 4.0, "flags": 0,
+            "keywordFlags": 0, "source": "Item:1:Jewel"}])
+    );
+}

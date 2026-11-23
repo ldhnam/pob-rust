@@ -530,6 +530,11 @@ pub fn to_json(v: &LV) -> Value {
                         LV::Bool(b) => b.to_string(),
                         _ => continue,
                     };
+                    // Functions are left out, as PoB's JSON export does (e.g. the `func` of an
+                    // `ExtraJewelFunc` value).
+                    if matches!(v, LV::Fn(_) | LV::Closure(_)) {
+                        continue;
+                    }
                     m.insert(key, to_json(&v));
                 }
                 Value::Object(m)

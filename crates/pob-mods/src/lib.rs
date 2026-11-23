@@ -31,9 +31,9 @@ pub use store::{
 };
 pub use tag::{Sockets, SocketsName, Tag};
 pub use value::{
-    AscendancyNode, ConqueredBy, Conqueror, ConquerorId, DataValue, Explode, ItemRequirement,
-    JewelFuncRef, KeyedData, LinkedSupport, ListValue, ModPayload, ModValue, PropertyPayload,
-    SelfDamage, SkillGrant,
+    AscendancyNode, ConqueredBy, Conqueror, ConquerorId, DataValue, Explode, ExtraJewelFuncRef,
+    ItemRequirement, JewelFuncRef, KeyedData, LinkedSupport, ListValue, ModPayload, ModValue,
+    ParserEntry, PropertyPayload, SelfDamage, SkillGrant,
 };
 
 /// One modifier, e.g. "+10 to Strength" is name `Strength`, type `BASE`, value 10.

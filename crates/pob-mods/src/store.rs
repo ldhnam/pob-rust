@@ -487,6 +487,17 @@ impl Mod {
         self
     }
 
+    /// Sets the source, and the nested mod's too when this mod wraps one (`{ mod = ... }`),
+    /// like PoB's `modLib.setSource`.
+    pub fn set_source(&mut self, source: crate::ModSource) {
+        if let ModValue::List(list) = &mut self.value
+            && let crate::ListValue::Mod(payload) = list.as_mut()
+        {
+            payload.inner.source = source.clone();
+        }
+        self.source = source;
+    }
+
     /// Whether a [`ModDb`] replace put this mod in.
     pub fn is_replaced(&self) -> bool {
         self.replaced

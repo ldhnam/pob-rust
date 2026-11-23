@@ -61,6 +61,11 @@ pub enum ListValue {
     /// `JewelFunc`: a radius jewel function. PoB stores a Lua closure; we store which mod
     /// parser entry made it and the line's captures (`pob_modparser::jewel_func` runs it).
     JewelFunc(JewelFuncRef),
+    /// `ExtraJewelFunc`: a radius effect that a passive gives to the jewels socketed near it
+    /// (e.g. "Non-Unique Jewels cause ... in a Large Radius to ..."). Like `JewelFunc`, PoB
+    /// stores a Lua closure; we store the entry that made it (`pob_modparser::extra_jewel_func`
+    /// rebuilds it).
+    ExtraJewelFunc(ExtraJewelFuncRef),
 }
 
 /// A mod to apply to something else (minions, enemies, a skill, ...).
@@ -225,6 +230,34 @@ impl Serialize for ModValue {
             ModValue::List(l) => l.serialize(s),
         }
     }
+}
+
+/// An `ExtraJewelFunc` value: the radius it applies in, and how to rebuild its function.
+///
+/// PoB's JSON shows only `radius` and `type` (functions aren't written out), so `entry` is
+/// skipped by serde and compares as part of `PartialEq` only.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExtraJewelFuncRef {
+    /// `Small`, `Medium`, `Large`, ...
+    pub radius: String,
+    /// Always `Other` in PoB's data.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// The mod parser entry that made the function, filled in by the parser.
+    #[serde(skip)]
+    pub entry: Option<ParserEntry>,
+}
+
+/// A mod parser table entry and the captures it was called with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParserEntry {
+    /// The pattern table, e.g. `specialModList`.
+    pub table: String,
+    /// The entry's pattern.
+    pub pattern: String,
+    /// The line's captures (`None` where a capture didn't match).
+    pub caps: Vec<Option<String>>,
 }
 
 /// Which radius jewel function a `JewelFunc` mod holds.

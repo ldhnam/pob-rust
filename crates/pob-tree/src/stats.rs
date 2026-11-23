@@ -1,0 +1,165 @@
+//! Node mods: turns a passive node's stat lines into mods, like Path of Building's
+//! `PassiveTree:ProcessStats`.
+//!
+//! Each stat line goes through the mod parser (`pob-modparser`). A line the parser can't read
+//! fully is retried joined with the lines after it, because some stats are split over several
+//! lines in the tree data. The resulting mods get the source `Tree:<node id>`.
+//!
+//! [`tree_node_stats`] does this for every node of a tree, and [`mastery_effect_stats`] for
+//! every mastery effect (a mastery takes its effect's lines once one is selected).
+
+use std::collections::BTreeMap;
+
+use pob_data::raw::RawTree;
+use pob_modparser::{ParseStats, Parsed, parse_line};
+use pob_mods::{ListValue, Mod, ModSource, ModValue};
+use pob_types::{ModType, NodeId};
+
+use crate::NodeKind;
+use crate::layout::{is_legacy_alternate, node_kind};
+
+/// What a node's stat lines parsed to.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct NodeStats {
+    /// The stat lines, with any line that holds a newline split in two (PoB's `node.sd`).
+    pub lines: Vec<String>,
+    /// The mods from every line that parsed fully, in line order (PoB's `node.modList`).
+    pub mods: Vec<Mod>,
+    /// Some line didn't parse at all (PoB's `node.unknown`).
+    pub unknown: bool,
+    /// Some line parsed with text left over; its mods are dropped (PoB's `node.extra`).
+    pub extra: bool,
+    /// For a keystone: `Keystone = <name>`, which the calc uses to apply the keystone once
+    /// (PoB's `node.keystoneMod`).
+    pub keystone: Option<Mod>,
+}
+
+/// One line's parse result: the mods (if the parser recognised the line) and leftover text.
+type LineResult = (Option<Vec<Mod>>, Option<String>);
+
+fn parse(line: &str) -> LineResult {
+    let mut stats = ParseStats::default();
+    match parse_line(line, &mut stats) {
+        Ok(Parsed { mods, extra }) => (mods, extra),
+        // A transpiled function failed; PoB would raise an error here. Treat it as unknown.
+        Err(_) => (None, None),
+    }
+}
+
+/// Parses one node's stat lines, like PoB's `ProcessStats(node)`.
+///
+/// `id` is used for the mods' source. `keystone_name` is the node's name when it's a keystone.
+pub fn process_stats(id: u32, stats: &[String], keystone_name: Option<&str>) -> NodeStats {
+    let mut out = NodeStats { lines: stats.to_vec(), ..NodeStats::default() };
+    // Parse results by line index. A line that was joined onto an earlier one gets an empty,
+    // "combined" entry so the loop skips it.
+    let mut results: BTreeMap<usize, LineResult> = BTreeMap::new();
+    let mut i = 0;
+    while i < out.lines.len() {
+        // Split a line holding newlines in place, as PoB does when it reaches it. Empty parts
+        // are dropped, like Lua's `gmatch("[^\n]+")`.
+        if out.lines[i].contains('\n') {
+            let parts: Vec<String> =
+                out.lines[i].split('\n').filter(|p| !p.is_empty()).map(str::to_string).collect();
+            out.lines.splice(i..=i, parts);
+            if i >= out.lines.len() {
+                break;
+            }
+        }
+        let line = out.lines[i].clone();
+        let (mut list, mut extra) = parse(&line);
+        if list.is_none() || extra.is_some() {
+            // Try joining this line with one or more of the following lines. If no join parses
+            // fully, `list` and `extra` keep the result of the last (longest) attempt, as in PoB.
+            let mut end = i + 1;
+            while end < out.lines.len() {
+                let comb = std::iter::once(line.as_str())
+                    .chain(out.lines[i + 1..=end].iter().map(String::as_str))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                (list, extra) = parse(&comb);
+                if list.is_some() && extra.is_none() {
+                    for ci in i + 1..=end {
+                        results.insert(ci, (Some(Vec::new()), None));
+                    }
+                    break;
+                }
+                end += 1;
+            }
+        }
+        if list.is_none() {
+            out.unknown = true;
+        } else if extra.is_some() {
+            out.extra = true;
+        }
+        results.insert(i, (list, extra));
+        i += 1;
+        while results.contains_key(&i) {
+            i += 1;
+        }
+    }
+    let source = ModSource::Tree(NodeId(id));
+    for (list, extra) in results.into_values() {
+        if let (Some(list), None) = (list, extra) {
+            for mut m in list {
+                m.set_source(source.clone());
+                out.mods.push(m);
+            }
+        }
+    }
+    // PoB builds this source as "Tree" .. id, without the colon of the other tree sources.
+    out.keystone = keystone_name.map(|name| {
+        Mod::new("Keystone", ModType::List, ModValue::List(Box::new(ListValue::Str(name.into()))))
+            .with_source(&format!("Tree{id}"))
+    });
+    out
+}
+
+/// Node mods for every node of a tree that has stat lines, by node id.
+///
+/// Covers the same nodes as PoB's tree: all of them, including nodes outside the allocatable
+/// graph (cluster jewel notables, proxies), minus the fake `root` node and, on trees with
+/// bloodlines, the legacy alternate ascendancies PoB removes.
+pub fn tree_node_stats(tree: &RawTree) -> BTreeMap<u32, NodeStats> {
+    let filter_legacy = !tree.alternate_ascendancies.is_empty();
+    let mut out = BTreeMap::new();
+    for (key, raw) in &tree.nodes {
+        let Ok(id) = key.parse::<u32>() else { continue };
+        if raw.stats.is_empty() || (filter_legacy && is_legacy_alternate(raw)) {
+            continue;
+        }
+        let keystone = (node_kind(raw) == NodeKind::Keystone).then_some(raw.name.as_deref());
+        out.insert(id, process_stats(id, &raw.stats, keystone.map(Option::unwrap_or_default)));
+    }
+    // Normal nodes next to a class start also get `Condition:ConnectedTo<Class>Start`, which
+    // some mods check. "Next to" means listed in the start node's `out` or `in` links.
+    for raw in tree.nodes.values() {
+        let Some(class) = raw.class_start_index.and_then(|i| tree.classes.get(i as usize)) else {
+            continue;
+        };
+        for other in raw.out.iter().chain(&raw.in_nodes) {
+            let Ok(other_id) = other.parse::<u32>() else { continue };
+            let is_normal = tree.nodes.get(other).is_some_and(|n| node_kind(n) == NodeKind::Normal);
+            if let (true, Some(stats)) = (is_normal, out.get_mut(&other_id)) {
+                stats.mods.push(
+                    Mod::new(
+                        format!("Condition:ConnectedTo{}Start", class.name).as_str(),
+                        ModType::Flag,
+                        ModValue::Bool(true),
+                    )
+                    .with_source(&format!("Tree:{other_id}")),
+                );
+            }
+        }
+    }
+    out
+}
+
+/// Mods for every mastery effect, by effect id (PoB's `tree.masteryEffects[id].modList`).
+///
+/// PoB processes the effect itself as a node whose id is the effect id, so these mods have the
+/// source `Tree:<effect id>`. A selected mastery reparses the lines with its own node id; use
+/// [`process_stats`] for that.
+pub fn mastery_effect_stats(effects: &BTreeMap<u32, Vec<String>>) -> BTreeMap<u32, NodeStats> {
+    effects.iter().map(|(&id, lines)| (id, process_stats(id, lines, None))).collect()
+}

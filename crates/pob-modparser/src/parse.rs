@@ -211,6 +211,46 @@ impl JewelFunc {
     }
 }
 
+/// Arguments for a `specialModList` function: Lua calls `specialMod(tonumber(cap[1]),
+/// unpack(cap))`, so the first capture as a number, then all captures as strings.
+fn special_args(caps: &Caps) -> Vec<LV> {
+    let lead = caps.first().and_then(|c| c.as_deref()).and_then(tonumber).map_or(LV::Nil, rt::num);
+    let mut args = vec![lead];
+    args.extend(cap_args(caps));
+    args
+}
+
+/// Rebuilds the function an `ExtraJewelFunc` mod holds, by calling the parser entry that made
+/// it again with the same captures and taking the `func` of the `ExtraJewelFunc` it returns.
+pub fn extra_jewel_func(
+    r: &pob_mods::ExtraJewelFuncRef,
+) -> std::result::Result<JewelFunc, Unported> {
+    let entry = r.entry.as_ref().ok_or_else(|| unported("specialModList", "?"))?;
+    let (table, pattern) = func_index()
+        .keys()
+        .find(|(t, p)| *t == entry.table && *p == entry.pattern)
+        .copied()
+        .ok_or_else(|| unported("specialModList", "?"))?;
+    let results = call_entry(table, pattern, &special_args(&entry.caps))?;
+    let found = match rt::first(results) {
+        LV::Table(list) => list.borrow().arr.iter().find_map(|m| {
+            let name = rt::index(m, &rt::s("name")).ok()?;
+            if rt::tostr(&name).as_deref() != Some("ExtraJewelFunc") {
+                return None;
+            }
+            let value = rt::index(m, &rt::s("value")).ok()?;
+            rt::index(&value, &rt::s("func")).ok()
+        }),
+        _ => None,
+    };
+    let func = found.ok_or_else(|| Unported {
+        table,
+        pattern,
+        runtime_error: Some("the entry returned no ExtraJewelFunc".into()),
+    })?;
+    Ok(JewelFunc { kind: r.kind.clone(), func })
+}
+
 /// A capture list as Lua arguments (`unpack(cap)`: up to the first missing capture).
 /// `map_while` stops at the first `None`, like Lua stops at the first nil.
 fn cap_args(caps: &Caps) -> Vec<LV> {
@@ -461,25 +501,32 @@ pub fn parse_mod(line: &str, order: u8, stats: &mut ParseStats) -> Result<Parsed
         return match f.value {
             Entry::Data(mods) => Ok(Parsed { mods: Some(mods.clone()), extra: None }),
             Entry::Func => {
-                // Lua calls `specialMod(tonumber(cap[1]), unpack(cap))`: the first capture
-                // as a number, then all captures as strings. The function may also return
-                // leftover text as its second result.
-                let lead = f
-                    .caps
-                    .first()
-                    .and_then(|c| c.as_deref())
-                    .and_then(tonumber)
-                    .map_or(LV::Nil, rt::num);
-                let mut args = vec![lead];
-                args.extend(cap_args(&f.caps));
+                // The function may also return leftover text as its second result.
+                let args = special_args(&f.caps);
                 let mut results = call_entry("specialModList", f.pattern, &args)?.into_iter();
                 let mods = match results.next().unwrap_or(LV::Nil) {
                     LV::Nil | LV::Bool(false) => None,
-                    v => Some(mods_from_json(rt::to_json(&v)).map_err(|e| Unported {
-                        table: "specialModList",
-                        pattern: f.pattern,
-                        runtime_error: Some(e),
-                    })?),
+                    v => {
+                        let mut mods = mods_from_json(rt::to_json(&v)).map_err(|e| Unported {
+                            table: "specialModList",
+                            pattern: f.pattern,
+                            runtime_error: Some(e),
+                        })?;
+                        // Remember which entry made each `ExtraJewelFunc`, so its function can
+                        // be rebuilt later (the JSON round trip drops it).
+                        for m in &mut mods {
+                            if let ModValue::List(list) = &mut m.value
+                                && let ListValue::ExtraJewelFunc(r) = list.as_mut()
+                            {
+                                r.entry = Some(pob_mods::ParserEntry {
+                                    table: "specialModList".into(),
+                                    pattern: f.pattern.into(),
+                                    caps: f.caps.clone(),
+                                });
+                            }
+                        }
+                        Some(mods)
+                    }
                 };
                 let extra = results.next().and_then(|v| rt::tostr(&v));
                 Ok(Parsed { mods, extra })

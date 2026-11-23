@@ -203,8 +203,13 @@ results as a fixture (`pob-export export --only <name>`) and replays them.
     - The GUI now loads build files through `from_node_list`, as PoB does, and saves the subgraph ids back.
     - Found in PoB: two masteries may hold the same effect, and `allocSubgraphNodes` is only emptied when cluster graphs are built (the fixture resets it per case).
     - Not done: a mastery effect picker in the GUI (M10). Masteries allocated in the GUI have no effect until then.
-- [ ] **T4.3** Node mods: PoB's `ProcessStats`/`ProcessNode` (each node's stat lines → mods through `pob-modparser`, multi-line stats, keystones, mastery effect mods).
+- [x] **T4.3** Node mods: PoB's `ProcessStats`/`ProcessNode` (each node's stat lines → mods through `pob-modparser`, multi-line stats, keystones, mastery effect mods). ✅ 2026-11-23
   - Done when: every node of every exported tree version has exactly PoB's `node.modList`.
+  - Note: `pob-tree::stats` (`process_stats`, `tree_node_stats`, `mastery_effect_stats`) ports `ProcessStats`. It includes newline splitting, retrying an unreadable line joined with the next ones, the `unknown`/`extra` flags, the keystone mod, and the `Condition:ConnectedTo<Class>Start` flag that PoB adds to normal nodes next to a class start.
+    - The new `tree_stats` fixture has all 9,590 nodes and mastery effects of 3.28/3.29/3.30. Older versions only store entries that differ from 3.30, which keeps the fixture at 2 MB. All match.
+    - Two lines on one node turn into `ExtraJewelFunc` mods, which hold a Lua closure and so aren't in ModCache. They gained a `ListValue::ExtraJewelFunc` that remembers the parser entry, plus `pob_modparser::extra_jewel_func`, which rebuilds the function. `to_json` now leaves out function values, as PoB's export does.
+    - New quirk Q18: the keystone mod's source is `Tree<id>` with no colon.
+    - Legion (timeless) and tattoo nodes are processed the same way in PoB; they come with T4.9 and the tattoo work.
 - [ ] **T4.4** Jewel sockets and radius: nodes in each radius per socket, Intuitive Leap / Thread of Hope / Impossible Escape allocation rules, Split Personality paths.
   - Done when: a PoB fixture of radius node sets and jewel allocation scenarios matches.
 - [ ] **T4.5** `pob-items` parsing: PoB's `Item:ParseRaw` and `BuildRaw` (rarity, names, base, quality, sockets, influences, requirements, variants, mod lines with ranges and tags like `{crafted}`).

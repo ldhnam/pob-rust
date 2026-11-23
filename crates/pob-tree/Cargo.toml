@@ -12,6 +12,9 @@ workspace = true
 
 [dependencies]
 pob-data = { workspace = true }
+pob-mods = { path = "../pob-mods" }
+pob-types = { workspace = true }
+pob-modparser = { path = "../pob-modparser" }
 thiserror = { workspace = true }
 
 [dev-dependencies]

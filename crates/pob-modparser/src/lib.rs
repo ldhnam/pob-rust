@@ -23,8 +23,8 @@ mod tables;
 // Re-exports, so callers can write `pob_modparser::parse_line` instead of the module path.
 pub use lua::tonumber;
 pub use parse::{
-    JewelFunc, JewelNode, ParseStats, Parsed, Unported, jewel_func, parse_line, parse_mod,
-    parse_mod_ordered,
+    JewelFunc, JewelNode, ParseStats, Parsed, Unported, extra_jewel_func, jewel_func, parse_line,
+    parse_mod, parse_mod_ordered,
 };
 pub use tables::{mods_from_json, normalize_lua_mods};
 
