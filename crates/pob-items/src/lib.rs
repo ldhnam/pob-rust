@@ -8,6 +8,7 @@
 //! Still to come: full item parsing and writing, with mods, variants, influences and local
 //! versus global stats.
 
+mod build;
 pub mod item;
 mod lua;
 mod parse;

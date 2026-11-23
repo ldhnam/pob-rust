@@ -809,6 +809,15 @@ impl Parser<'_> {
             "Talisman Tier" => it.talisman_tier = num(),
             "Armour" | "Evasion Rating" | "Evasion" | "Energy Shield" | "Ward" => {
                 // Defence values from a game copy. PoB also fixes Two-Toned Boots' base here.
+                let key = match name {
+                    "Evasion Rating" => "Evasion",
+                    "Energy Shield" => "EnergyShield",
+                    other => other,
+                };
+                let data = it.armour_data.get_or_insert_with(Default::default);
+                if let Some(n) = num() {
+                    data.insert(key.to_string(), n);
+                }
                 if name == "Evasion Rating"
                     && it.base_name.as_deref() == Some("Two-Toned Boots (Armour/Energy Shield)")
                 {
@@ -823,7 +832,10 @@ impl Parser<'_> {
                     self.base = self.data.bases.get(b);
                 }
             }
-            _ if lfind(name, "BasePercentile", false) => {}
+            _ if lfind(name, "BasePercentile", false) => {
+                let data = it.armour_data.get_or_insert_with(Default::default);
+                data.insert(name.to_string(), num().unwrap_or(0.0));
+            }
             "Requires Level" | "LevelReq" => it.requirements.level = num(),
             // Requirements copied from the game can't always be trusted.
             "Level" => *imported_level_req = num(),
@@ -1237,14 +1249,15 @@ impl Parser<'_> {
     ) {
         let data = self.data;
         let base = &data.bases[base_name];
-        self.item.base_lines.insert(
-            base_name.to_string(),
-            BaseLine {
-                variant_list: ml.variant_list.clone(),
-                version_list: ml.version_list.clone(),
-                variant_group_list: ml.variant_group_list.clone(),
-            },
-        );
+        let entry = BaseLine {
+            variant_list: ml.variant_list.clone(),
+            version_list: ml.version_list.clone(),
+            variant_group_list: ml.variant_group_list.clone(),
+        };
+        match self.item.base_lines.iter_mut().find(|(n, _)| n == base_name) {
+            Some((_, old)) => *old = entry,
+            None => self.item.base_lines.push((base_name.to_string(), entry)),
+        }
         if self.item.uses_variant_groups && self.item.selected_version.is_none() {
             if let Some(n) = self.item.version_list.as_ref().map(Vec::len) {
                 self.item.selected_version = Some(n as f64);
@@ -1291,6 +1304,7 @@ impl Parser<'_> {
             }
         }
         it.corruptible = Some(base.item_type != "Flask");
+        it.is_cluster_jewel = data.cluster_jewels.contains_key(base_name);
         it.can_be_influenced = Some(!base.influence_tags.is_empty());
         let req = &base.req;
         it.requirements.str = req.str.map_or(0.0, f64::from);

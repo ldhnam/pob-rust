@@ -220,8 +220,8 @@ results as a fixture (`pob-export export --only <name>`) and replays them.
     - Instead of porting PoB's dependency pass line by line (it depends on Lua table order), the rules are implemented directly and checked against PoB's results.
     - New quirk Q19: sockets count inside keystone radii.
     - Not modelled: PoB counts masteries before pruning, so a pruned mastery still counts until the next rebuild.
-- [ ] **T4.5** `pob-items` parsing: PoB's `Item:ParseRaw` and `BuildRaw` (rarity, names, base, quality, sockets, influences, requirements, variants, mod lines with ranges and tags like `{crafted}`).
-  - Done when: every unique (all variants) and a set of rare/magic samples parse to PoB's fields and `BuildRaw` text round-trips.
+- [x] **T4.5** `pob-items` parsing: PoB's `Item:ParseRaw` and `BuildRaw` (rarity, names, base, quality, sockets, influences, requirements, variants, mod lines with ranges and tags like `{crafted}`).
+  - Done when: every unique (all variants) and a set of rare/magic samples parse to PoB's fields and `BuildRaw` text round-trips. ✅ 2026-11-23
   - Split (PoB's `ParseRaw` alone is ~1,250 lines):
 - [x] **T4.5a** Item data and value ranges: export mod scalability; port `itemLib.applyRange` (ranges, catalyst/magnitude scaling, PoB's rounding). ✅ 2026-11-23
   - Done when: a PoB fixture of `applyRange` over every unique mod line at several ranges and scalars matches.
@@ -245,8 +245,12 @@ results as a fixture (`pob-export export --only <name>`) and replays them.
     - New port: the Energy Blade base from `Item Class:`.
     - New data: rare-like uniques now carry their full affix data (or the name of the PoB table they reuse) plus their valid bases' tags, and `crucible_tag_uniques.json` holds the caster/minion crucible unique lists.
     - Found in PoB: the unique and rare lists load in a coroutine paced by frame time, so a spec sees a varying part of them. The fixture finishes loading first, which makes it deterministic.
-- [ ] **T4.5d** `BuildRaw`: write items back as PoB does.
+- [x] **T4.5d** `BuildRaw`: write items back as PoB does. ✅ 2026-11-23
   - Done when: every T4.5b/T4.5c sample writes PoB's exact text.
+  - Note: `ParsedItem::build_raw` ports `BuildRaw` and `writeModLine`. `ParseRaw` now also keeps the defence values from a game copy (`armour_data`). Both item fixtures record PoB's `BuildRaw` output, and all 1,929 items write the same text. PoB's own `BuildRaw` errors on 11 items whose base it doesn't know, so those have nothing to compare.
+    - New quirk Q20: PoB writes variant base lines in Lua table order, which changes between runs. We write them in text order, and 28 uniques differ only in that order.
+    - New quirk Q21: affixes with the same name are chosen by table order too.
+    - The item fixtures now run, and parse, with a `pairs` that walks keys in sorted order. That makes PoB deterministic with the same tie-breaking as the port, so the fixtures are byte-stable across runs.
 - [ ] **T4.6** Item mod lists: PoB's `BuildModList` (mod lines parsed to mods, local mods applied to weapon/armour/flask stats, ranges, variants, catalysts, quality).
   - Done when: PoB's `modList`, `weaponData`, `armourData` (etc.) match for the same items.
 - [ ] **T4.7** Item text safety: input size limits and a fuzz target for item parsing (docs/10 §2.1).

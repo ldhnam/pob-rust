@@ -60,8 +60,9 @@ fn diff(ours: &ParsedItem, pob: &Value) -> Vec<String> {
     let mut out = Vec::new();
     let mine = serde_json::to_value(ours).unwrap();
     let (mine, theirs) = (mine.as_object().unwrap(), pob.as_object().unwrap());
-    let skip =
-        |k: &str| k == "raw" || k == "rarityArg" || k == "highQuality" || LINE_LISTS.contains(&k);
+    let skip = |k: &str| {
+        matches!(k, "raw" | "rarityArg" | "highQuality" | "buildRaw") || LINE_LISTS.contains(&k)
+    };
     let keys: std::collections::BTreeSet<&String> =
         mine.keys().chain(theirs.keys()).filter(|k| !skip(k)).collect();
     for k in keys {
@@ -163,7 +164,10 @@ fn check_items(fixture: &Value, data: &ItemData) {
         let rarity = pob["rarityArg"].as_str();
         let high_quality = pob["highQuality"].as_bool().unwrap_or(true);
         let ours = parse_item(raw, rarity, high_quality, data);
-        let d = diff(&ours, pob);
+        let mut d = diff(&ours, pob);
+        if let Some(problem) = build_raw_diff(&ours, pob["buildRaw"].as_str().unwrap()) {
+            d.push(problem);
+        }
         if !d.is_empty() {
             failures.push(format!("{}:\n    {}", pob["name"], d.join("\n    ")));
         }
@@ -172,6 +176,35 @@ fn check_items(fixture: &Value, data: &ItemData) {
         eprintln!("{f}");
     }
     assert!(failures.is_empty(), "{} of {} items differ", failures.len(), items.len());
+}
+
+/// Compares `build_raw` with PoB's `BuildRaw`. PoB writes base lines in Lua's table order,
+/// so those lines may come in any order (see docs/upstream-quirks.md, Q20). When PoB's own
+/// `BuildRaw` raised an error (an item whose base PoB didn't find), there's nothing to compare.
+fn build_raw_diff(ours: &ParsedItem, pob: &str) -> Option<String> {
+    if pob.starts_with("error: ") {
+        return None;
+    }
+    let mine = ours.build_raw();
+    if mine == pob {
+        return None;
+    }
+    let is_base = |line: &str| {
+        let text = line.rsplit('}').next().unwrap_or(line);
+        ours.base_lines.iter().any(|(name, _)| name == text)
+    };
+    let split = |text: &str| {
+        let (mut rest, mut bases) = (Vec::new(), Vec::new());
+        for l in text.split('\n') {
+            if is_base(l) { bases.push(l.to_string()) } else { rest.push(l.to_string()) }
+        }
+        bases.sort();
+        (rest, bases)
+    };
+    if split(&mine) == split(pob) {
+        return None;
+    }
+    Some(format!("buildRaw:\n      ours {mine:?}\n      pob  {pob:?}"))
 }
 
 #[test]

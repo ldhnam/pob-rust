@@ -408,9 +408,13 @@ pub struct BaseLine {
     pub variant_group_list: Option<BTreeSet<usize>>,
 }
 
-/// Writes only the keys of a map (PoB's fixture lists base line names).
-fn keys_only<S: serde::Serializer, V>(m: &BTreeMap<String, V>, s: S) -> Result<S::Ok, S::Error> {
-    s.collect_seq(m.keys())
+/// Writes only the base line names, sorted (PoB's fixture lists the keys of its table).
+fn base_line_names<S: serde::Serializer>(
+    lines: &[(String, BaseLine)],
+    s: S,
+) -> Result<S::Ok, S::Error> {
+    let names: BTreeSet<&String> = lines.iter().map(|(n, _)| n).collect();
+    s.collect_seq(names)
 }
 
 /// A parsed item: PoB's item object after `ParseRaw`.
@@ -591,8 +595,17 @@ pub struct ParsedItem {
     pub upgrade_paths: Option<Vec<String>>,
     pub prefixes: AffixList,
     pub suffixes: AffixList,
-    #[serde(serialize_with = "keys_only")]
-    pub base_lines: BTreeMap<String, BaseLine>,
+    /// Base lines by base name, in the order they appear in the text. (PoB keeps them in a
+    /// table, and `BuildRaw` writes them in Lua's table order; see docs/upstream-quirks.md, Q20.)
+    #[serde(serialize_with = "base_line_names")]
+    pub base_lines: Vec<(String, BaseLine)>,
+    /// Defence values and their roll percentiles as a game copy or PoB writes them
+    /// (`Armour`, `Evasion`, `EnergyShield`, `Ward`, `ArmourBasePercentile`, ...).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub armour_data: Option<BTreeMap<String, f64>>,
+    /// Whether the base is a cluster jewel (PoB writes the cluster specs only then).
+    #[serde(skip)]
+    pub is_cluster_jewel: bool,
     pub mod_magnitude_mods: Vec<ModMagnitude>,
     pub enchant_mod_lines: Vec<ModLine>,
     pub scourge_mod_lines: Vec<ModLine>,

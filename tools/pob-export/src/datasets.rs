@@ -2076,6 +2076,27 @@ return { combos = combosOut, cases = cases }
 /// Lua shared by the item fixtures: `dump(item, raw, rarity)` returns the fields `ParseRaw`
 /// sets and every mod line.
 const ITEM_DUMP_LUA: &str = r##"
+-- Where PoB chooses between equal candidates by walking a table with `pairs` (affixes sharing
+-- a name, base lines in BuildRaw, ...), the result changes from run to run. While the item
+-- fixtures parse, `pairs` walks keys in sorted order instead: the same tie-breaking the Rust
+-- port uses (see docs/upstream-quirks.md, Q20 and Q21).
+local realPairs = pairs
+local function sortedPairs(t)
+    local keys = {}
+    for k in realPairs(t) do keys[#keys + 1] = k end
+    table.sort(keys, function(a, b)
+        local ta, tb = type(a), type(b)
+        if ta ~= tb then return ta < tb end
+        if ta == "number" or ta == "string" then return a < b end
+        return tostring(a) < tostring(b)
+    end)
+    local i = 0
+    return function()
+        i = i + 1
+        local k = keys[i]
+        if k ~= nil then return k, t[k] end
+    end, t, nil
+end
 local SCALARS = {
     "name", "title", "baseName", "type", "rarity", "namePrefix", "nameSuffix", "quality", "itemLevel",
     "uniqueID", "league", "source", "note", "classRestriction", "corrupted", "mirrored", "split",
@@ -2170,6 +2191,13 @@ local function dump(item, raw, rarity)
     o.crucibleModLines = lines(item.crucibleModLines)
     o.classRequirementModLines = lines(item.classRequirementModLines)
     o.buffModLines = lines(item.buffModLines)
+    if item.armourData then
+        local ad = {}
+        for k, v in pairs(item.armourData) do ad[k] = v end
+        o.armourData = ad
+    end
+    local ok, built = pcall(function() return item:BuildRaw() end)
+    o.buildRaw = ok and built or ("error: " .. tostring(built))
     return o
 end
 
@@ -2219,6 +2247,9 @@ local env = setmetatable({
 local specs = { "TestItemParse", "TestItemMods", "TestFoulborn", "TestCompareBuySimilar",
     "TestItemCorruption", "TestClusterJewelGraphs", "TestClusterJewelPreview",
     "TestRadiusJewelStatDiff", "TestItemTools", "TestFlasks" }
+-- The specs run with sorted `pairs` too: some of them write an item back with BuildRaw and
+-- parse it again, and that text holds PoB's (order-dependent) choices.
+pairs = sortedPairs
 for _, name in ipairs(specs) do
     tests, befores, afters = {}, {}, {}
     local chunk = realAssert(loadfile("../spec/System/" .. name .. "_spec.lua"))
@@ -2230,6 +2261,7 @@ for _, name in ipairs(specs) do
         for _, a in ipairs(t.after) do pcall(a) end
     end
 end
+pairs = realPairs
 itemClass.ParseRaw = realParseRaw
 newBuild()
 
@@ -2241,6 +2273,7 @@ table.sort(recorded, function(a, b)
     return tostring(a.rarity) .. tostring(a.highQuality) < tostring(b.rarity) .. tostring(b.highQuality)
 end)
 local items = {}
+pairs = sortedPairs
 for _, r in ipairs(recorded) do
     local ok, item = pcall(function() return new("Item"):Item(r.raw, r.rarity, r.highQuality) end)
     if ok then
@@ -2249,6 +2282,7 @@ for _, r in ipairs(recorded) do
         items[#items + 1] = o
     end
 end
+pairs = realPairs
 itemClass.BuildModList = realBuildModList
 return { items = items }
 "##;
@@ -2284,6 +2318,7 @@ for _, raw in ipairs(data.rares) do raws[#raws + 1] = { raw = raw, rarity = "RAR
 table.sort(raws, function(a, b) return a.raw < b.raw end)
 
 local items, variants = {}, {}
+pairs = sortedPairs
 for _, r in ipairs(raws) do
     local ok, item = pcall(function() return new("Item"):Item(r.raw, r.rarity, true) end)
     if ok then
@@ -2311,6 +2346,7 @@ for _, r in ipairs(raws) do
         items[#items + 1] = { raw = r.raw, rarityArg = r.rarity, error = tostring(item) }
     end
 end
+pairs = realPairs
 itemClass.BuildModList = realBuildModList
 return { items = items, variants = variants }
 "##;
