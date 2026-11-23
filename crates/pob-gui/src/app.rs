@@ -18,7 +18,7 @@ use eframe::egui::{self, Color32, Rect};
 use pob_build::{BuildData, BuildFile, TreeSpecData};
 use pob_data::GameData;
 use pob_skills::SkillSet;
-use pob_tree::{PassiveSpec, TreeGraph};
+use pob_tree::{ClassChoice, PassiveSpec, TreeGraph};
 
 use crate::debug::DebugHooks;
 use crate::tabs;
@@ -179,7 +179,10 @@ impl App {
             (std::env::var("POB_GUI_TREE_URL"), graphs.get(&build.tree_version))
         {
             match PassiveSpec::decode_url(graph, &url) {
-                Ok(spec) => build.spec = spec,
+                Ok(mut spec) => {
+                    spec.refresh_masteries(graph);
+                    build.spec = spec;
+                }
                 Err(e) => eprintln!("POB_GUI_TREE_URL: {e}"),
             }
         }
@@ -244,16 +247,19 @@ impl App {
             ));
             self.build.tree_version.clone()
         };
-        let mut spec = PassiveSpec {
-            class_id: data.tree.class_id,
-            ascend_id: data.tree.ascend_id,
-            secondary_ascend_id: data.tree.secondary_ascend_id,
-            alloc: data.tree.nodes.iter().copied().collect(),
-            mastery_effects: data.tree.mastery_effects.clone(),
+        // Load the saved node list the way PoB does (`ImportFromNodeList`): masteries need a
+        // selected effect, and ids not in this tree are kept aside as cluster jewel nodes.
+        let spec = match self.graphs.get(&version) {
+            Some(graph) => PassiveSpec::from_node_list(
+                graph,
+                ClassChoice::Ids { class_id: data.tree.class_id, ascend_id: data.tree.ascend_id },
+                data.tree.secondary_ascend_id,
+                &data.tree.nodes,
+                &data.tree.mastery_effects,
+            )
+            .unwrap_or_default(),
+            None => PassiveSpec::default(),
         };
-        if let Some(graph) = self.graphs.get(&version) {
-            spec.alloc.retain(|id| graph.nodes.contains_key(id));
-        }
         self.build = Build {
             tree_version: version,
             spec,
@@ -294,7 +300,15 @@ impl App {
                 class_id: self.build.spec.class_id,
                 ascend_id: self.build.spec.ascend_id,
                 secondary_ascend_id: self.build.spec.secondary_ascend_id,
-                nodes: self.build.spec.alloc.iter().copied().collect(),
+                // Cluster jewel nodes aren't in the graph yet; save them back unchanged.
+                nodes: self
+                    .build
+                    .spec
+                    .alloc
+                    .iter()
+                    .chain(&self.build.spec.subgraph_nodes)
+                    .copied()
+                    .collect(),
                 mastery_effects: self.build.spec.mastery_effects.clone(),
                 url,
             },

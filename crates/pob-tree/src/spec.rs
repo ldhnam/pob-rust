@@ -5,8 +5,12 @@
 //! allocated nodes. It finds shortest paths ([`Paths`]), allocates and deallocates nodes,
 //! counts points, and reads and writes the official tree URL format.
 //!
-//! Not ported yet: cluster jewel subgraphs, jewels like Intuitive Leap, timeless jewel
-//! conquests, and the mastery effect picker (selected effects are kept and encoded).
+//! Masteries: [`TreeGraph`] knows each mastery's effect options, and a spec keeps the selected
+//! effect per mastery ([`PassiveSpec::refresh_masteries`], [`PassiveSpec::counts`]). Other ways
+//! to load a tree (PoE Planner links, saved node lists) are in `import.rs`.
+//!
+//! Not ported yet: cluster jewel subgraphs, jewels like Intuitive Leap, and timeless jewel
+//! conquests.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
@@ -19,12 +23,16 @@ use crate::layout::{is_legacy_alternate, node_kind};
 #[derive(Debug, Clone)]
 pub struct GraphNode {
     pub id: u32,
+    /// Display name (`dn` in PoB). Masteries of the same type share a name, e.g. "Life Mastery".
+    pub name: String,
     pub kind: NodeKind,
     pub ascendancy: Option<String>,
     pub is_multiple_choice_option: bool,
     /// Neighbours, like PoB's `node.linked`: the tree's `out` and `in` lists, limited to nodes
     /// in the graph.
     pub linked: Vec<u32>,
+    /// For a mastery: the effect ids it can be set to, in the tree's order. Empty otherwise.
+    pub mastery_options: Vec<u32>,
 }
 
 /// The allocatable node graph of one tree version (PoB's `PassiveSpec.nodes`).
@@ -39,6 +47,14 @@ pub struct TreeGraph {
     pub class_ascendancies: Vec<Vec<String>>,
     /// Alternate (bloodline) ascendancy ids. As above, PoB's id 1 is index 0.
     pub alternate_ascendancies: Vec<String>,
+    /// Class names by class index (e.g. "Marauder").
+    pub class_names: Vec<String>,
+    /// Each class's ascendancy display names, in the same order as `class_ascendancies`.
+    pub class_ascendancy_names: Vec<Vec<String>>,
+    /// Every mastery effect in the tree: effect id → its stat lines (PoB's
+    /// `tree.masteryEffects`). Lines holding a newline are split in two, as PoB's
+    /// `ProcessStats` does.
+    pub mastery_effects: BTreeMap<u32, Vec<String>>,
 }
 
 impl TreeGraph {
@@ -61,14 +77,22 @@ impl TreeGraph {
             if raw.is_proxy == Some(true) || group.is_proxy == Some(true) || sub_socket {
                 continue;
             }
+            let kind = node_kind(raw);
+            let mastery_options = if kind == NodeKind::Mastery {
+                raw.mastery_effects.iter().map(|e| e.effect).collect()
+            } else {
+                Vec::new()
+            };
             nodes.insert(
                 id,
                 GraphNode {
                     id,
-                    kind: node_kind(raw),
+                    name: raw.name.clone().unwrap_or_default(),
+                    kind,
                     ascendancy: raw.ascendancy_name.clone(),
                     is_multiple_choice_option: raw.is_multiple_choice_option == Some(true),
                     linked: Vec::new(),
+                    mastery_options,
                 },
             );
         }
@@ -103,6 +127,19 @@ impl TreeGraph {
                 }
             }
         }
+        // Mastery effects, from every mastery node in the tree. The first node that lists an
+        // effect id decides its lines (PoB fills `tree.masteryEffects` the same way).
+        let mut mastery_effects = BTreeMap::new();
+        for raw in tree.nodes.values() {
+            if node_kind(raw) != NodeKind::Mastery {
+                continue;
+            }
+            for e in &raw.mastery_effects {
+                mastery_effects.entry(e.effect).or_insert_with(|| {
+                    e.stats.iter().flat_map(|l| l.split('\n')).map(str::to_string).collect()
+                });
+            }
+        }
         TreeGraph {
             nodes,
             class_starts,
@@ -118,11 +155,18 @@ impl TreeGraph {
                 .map(|a| a.id.clone())
                 .filter(|id| !["Warden", "Warlock", "Primalist"].contains(&id.as_str()))
                 .collect(),
+            class_names: tree.classes.iter().map(|c| c.name.clone()).collect(),
+            class_ascendancy_names: tree
+                .classes
+                .iter()
+                .map(|c| c.ascendancies.iter().map(|a| a.name.clone()).collect())
+                .collect(),
+            mastery_effects,
         }
     }
 
     /// Whether the node is a class or ascendancy start node.
-    fn is_start(&self, id: u32) -> bool {
+    pub(crate) fn is_start(&self, id: u32) -> bool {
         self.nodes
             .get(&id)
             .is_some_and(|n| matches!(n.kind, NodeKind::ClassStart | NodeKind::AscendancyStart))
@@ -151,6 +195,23 @@ pub struct PassiveSpec {
     pub alloc: BTreeSet<u32>,
     /// Selected effect id of each mastery node, by node id.
     pub mastery_effects: BTreeMap<u32, u32>,
+    /// Allocated ids that aren't in the graph, from a saved node list: cluster jewel subgraph
+    /// nodes, which only exist once the jewels' subgraphs are built (PoB's
+    /// `allocSubgraphNodes`).
+    pub subgraph_nodes: Vec<u32>,
+}
+
+/// Counts PoB keeps about an allocation (set at the end of its `BuildAllDependsAndPaths`).
+/// Some mods scale with them, e.g. "per Mastery type allocated".
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AllocCounts {
+    /// Allocated masteries with a selected effect.
+    pub masteries: u32,
+    /// Those masteries per mastery name (the mastery "type").
+    pub mastery_types: BTreeMap<String, u32>,
+    /// Allocated notables, ascendancy notables included.
+    pub notables: u32,
+    pub keystones: u32,
 }
 
 /// Errors decoding a tree URL (with the same messages as PoB).
@@ -162,6 +223,12 @@ pub enum UrlError {
     Version(u32),
     #[error("Invalid tree link (bad class ID '{0}')")]
     Class(u8),
+    /// A PoE Planner link that is too short or isn't base64.
+    #[error("Invalid tree link (unrecognised format).")]
+    PlannerFormat,
+    /// A PoE Planner link with a tree version PoB doesn't know.
+    #[error("Invalid tree version found in link.")]
+    PlannerVersion,
 }
 
 impl PassiveSpec {
@@ -372,6 +439,53 @@ impl PassiveSpec {
         (used, asc)
     }
 
+    /// Checks mastery selections, like the end of PoB's `BuildAllDependsAndPaths`.
+    ///
+    /// A mastery keeps its selection only when it's allocated and the tree knows the effect.
+    /// Otherwise the mastery is deallocated and its selection dropped. Call this after changing
+    /// `alloc` or `mastery_effects` directly.
+    pub fn refresh_masteries(&mut self, graph: &TreeGraph) {
+        let bad: Vec<u32> = self
+            .mastery_effects
+            .iter()
+            .filter(|(id, effect)| {
+                graph.nodes.get(id).is_some_and(|n| n.kind == NodeKind::Mastery)
+                    && !(graph.mastery_effects.contains_key(effect) && self.alloc.contains(id))
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for id in bad {
+            self.alloc.remove(&id);
+            self.mastery_effects.remove(&id);
+        }
+    }
+
+    /// Mastery, notable and keystone counts (see [`AllocCounts`]).
+    ///
+    /// Masteries count once [`PassiveSpec::refresh_masteries`] has run, as in PoB.
+    pub fn counts(&self, graph: &TreeGraph) -> AllocCounts {
+        let mut c = AllocCounts::default();
+        for id in &self.alloc {
+            let Some(node) = graph.nodes.get(id) else { continue };
+            match node.kind {
+                NodeKind::Mastery => {
+                    let known = self
+                        .mastery_effects
+                        .get(id)
+                        .is_some_and(|e| graph.mastery_effects.contains_key(e));
+                    if known {
+                        c.masteries += 1;
+                        *c.mastery_types.entry(node.name.clone()).or_default() += 1;
+                    }
+                }
+                NodeKind::Notable => c.notables += 1,
+                NodeKind::Keystone => c.keystones += 1,
+                _ => {}
+            }
+        }
+        c
+    }
+
     /// Encodes the spec as a tree URL, like PoB's `EncodeURL` (version 6 of the official
     /// format), without the site prefix.
     ///
@@ -463,11 +577,24 @@ impl PassiveSpec {
         for quad in b.get(cluster_end + 1..mastery_end).unwrap_or(&[]).chunks_exact(4) {
             let effect = u32::from(u16::from_be_bytes([quad[0], quad[1]]));
             let node = u32::from(u16::from_be_bytes([quad[2], quad[3]]));
-            if spec.alloc.contains(&node) {
-                spec.mastery_effects.insert(node, effect);
-            }
+            spec.select_decoded_mastery(graph, node, effect);
         }
         Ok(spec)
+    }
+}
+
+impl PassiveSpec {
+    /// A mastery `(node, effect)` pair from a tree link, like PoB's `AllocateMasteryEffects`:
+    /// a known effect is selected (if the node is allocated), and an unknown one deallocates
+    /// the mastery.
+    pub(crate) fn select_decoded_mastery(&mut self, graph: &TreeGraph, node: u32, effect: u32) {
+        if graph.mastery_effects.contains_key(&effect) {
+            if self.alloc.contains(&node) {
+                self.mastery_effects.insert(node, effect);
+            }
+        } else {
+            self.alloc.remove(&node);
+        }
     }
 }
 
@@ -494,7 +621,7 @@ fn base64_encode(data: &[u8]) -> String {
 /// Lenient base64 decoding: padding is optional, as in PoB's decoder.
 ///
 /// Returns `None` on a character outside the alphabet.
-fn base64_decode(s: &str) -> Option<Vec<u8>> {
+pub(crate) fn base64_decode(s: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(s.len() * 3 / 4);
     let mut acc = 0u32;
     let mut bits = 0;

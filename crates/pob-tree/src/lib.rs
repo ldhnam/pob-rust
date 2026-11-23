@@ -3,13 +3,16 @@
 //! The *passive tree* is the big web of nodes a character spends skill points on. This crate
 //! ports Path of Building's tree code in two parts:
 //! - [`layout`]: where each node sits and which connections are drawn ([`TreeLayout`]).
-//! - [`spec`]: which nodes are allocated, shortest paths, point counts and the official tree
-//!   URL format ([`TreeGraph`], [`PassiveSpec`]).
+//! - [`spec`]: which nodes are allocated, shortest paths, point counts, masteries and the
+//!   official tree URL format ([`TreeGraph`], [`PassiveSpec`]).
+//! - [`import`]: other ways to load an allocation (PoE Planner links, saved node lists).
 //!
 //! Jewel effects on the tree are not ported yet.
 
+pub mod import;
 pub mod layout;
 pub mod spec;
 
+pub use import::{ClassChoice, UnknownClass, poeplanner_tree_version};
 pub use layout::{ConnectorShape, NodeKind, TreeGroup, TreeLayout, TreeNode};
-pub use spec::{PassiveSpec, Paths, TreeGraph, UrlError};
+pub use spec::{AllocCounts, PassiveSpec, Paths, TreeGraph, UrlError};

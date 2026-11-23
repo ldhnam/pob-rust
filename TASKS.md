@@ -187,13 +187,38 @@ Upstream's GUI only runs on Windows, so each task is checked against that code p
   - Done when: only comments changed in `.rs` files (code with comments stripped equals HEAD), gate green, docs checked against the code. ✅ 2026-11-22
   - Note: 105 hand-written `.rs` files rewritten. A script that strips comments and whitespace confirmed the code is unchanged. The only string changes are the comment text that codegen writes into `src/generated/`, which was regenerated. Rewriting fixed about 30 comments that no longer matched the code, e.g. `ModQuery::more` rounding, `is_drawn_connection`, `font_for`, and "function entries aren't ported yet". All docs were checked against the code and now mark what's built vs planned. docs/README.md no longer says "no code exists yet". 09 gained ADR-010 to 016. `cargo doc -D warnings` is clean. New `CLAUDE.md`. Commit messages no longer carry task ids, and the CI commit check rejects them.
 
-## M4 · Tree, items, skills models *(break down when reached)*
+## M4 · Tree, items, skills models
 
-- [ ] **T4.1** `pob-tree`: graph + node positions, allocation, pathing, deallocation dependencies. Apply upstream's load filters (drop Warden/Warlock/Primalist alternate ascendancy nodes + their groups, drop `root`; see `RawTree` docs).
-- [ ] **T4.2** Tree URL encode/decode (all formats upstream accepts), masteries, ascendancy/bloodline.
-- [ ] **T4.3** Jewel radius, cluster jewel subgraph generation, timeless jewel LUT.
-- [ ] **T4.4** `pob-items`: item text parse/serialize, variants, ranges, influences, local/global mods. All uniques round-trip. Input size limits + fuzz target (docs/10 §2.1).
-- [ ] **T4.5** `pob-skills`: socket groups, gem instances, support compatibility expressions.
+Goal: everything the calc engine (M6) needs as input, checked against PoB: the mods each allocated
+passive gives, items with their mods, and skills with their supports. Every task records PoB's own
+results as a fixture (`pob-export export --only <name>`) and replays them.
+
+- [x] **T4.1** `pob-tree`: graph + node positions, allocation, pathing, deallocation dependencies, PoB's load filters. ✅ 2026-11-23
+  - Note: built during the GUI work (`pob-tree::layout`, `pob-tree::spec`); checked by the `tree_positions` and `tree_spec` fixtures (positions of every node, path distances from all class starts, alloc/dealloc scenarios, URL round trips). Filters: legacy alternate ascendancy nodes and `root` are dropped (`is_legacy_alternate`).
+- [x] **T4.2** Masteries and other tree links: mastery effect options per mastery node, `AllocateMasteryEffects`, PoE Planner link decoding, `ImportFromNodeList`. ✅ 2026-11-23
+  - Done when: a PoB fixture of mastery options and decoded PoE Planner links matches.
+  - Note: the new `tree_masteries` fixture covers 3.28, 3.29 and 3.30. It records each tree's mastery effects, every mastery's options, and 72 load cases: official links (one with an unknown effect id), PoE Planner links, and saved node lists by ids, class name or ascendancy name. All match.
+    - `TreeGraph` now has mastery effects and options, plus class and ascendancy names.
+    - `PassiveSpec` gained `refresh_masteries`, `counts` (masteries, mastery types, notables, keystones), `decode_poeplanner_url`, `poeplanner_tree_version`, `from_node_list`, and `subgraph_nodes` (ids not in the graph, kept for cluster jewels).
+    - The GUI now loads build files through `from_node_list`, as PoB does, and saves the subgraph ids back.
+    - Found in PoB: two masteries may hold the same effect, and `allocSubgraphNodes` is only emptied when cluster graphs are built (the fixture resets it per case).
+    - Not done: a mastery effect picker in the GUI (M10). Masteries allocated in the GUI have no effect until then.
+- [ ] **T4.3** Node mods: PoB's `ProcessStats`/`ProcessNode` (each node's stat lines → mods through `pob-modparser`, multi-line stats, keystones, mastery effect mods).
+  - Done when: every node of every exported tree version has exactly PoB's `node.modList`.
+- [ ] **T4.4** Jewel sockets and radius: nodes in each radius per socket, Intuitive Leap / Thread of Hope / Impossible Escape allocation rules, Split Personality paths.
+  - Done when: a PoB fixture of radius node sets and jewel allocation scenarios matches.
+- [ ] **T4.5** `pob-items` parsing: PoB's `Item:ParseRaw` and `BuildRaw` (rarity, names, base, quality, sockets, influences, requirements, variants, mod lines with ranges and tags like `{crafted}`).
+  - Done when: every unique (all variants) and a set of rare/magic samples parse to PoB's fields and `BuildRaw` text round-trips.
+- [ ] **T4.6** Item mod lists: PoB's `BuildModList` (mod lines parsed to mods, local mods applied to weapon/armour/flask stats, ranges, variants, catalysts, quality).
+  - Done when: PoB's `modList`, `weaponData`, `armourData` (etc.) match for the same items.
+- [ ] **T4.7** Item text safety: input size limits and a fuzz target for item parsing (docs/10 §2.1).
+  - Done when: limits are tested and the fuzz target runs.
+- [ ] **T4.8** Cluster jewels: PoB's `BuildClusterJewelGraphs` / `BuildSubgraph` (subgraph nodes, positions, notables, keystones, allocation in subgraphs, cluster node ids in tree links).
+  - Done when: PoB's subgraphs for a set of cluster jewels match node for node.
+- [ ] **T4.9** Timeless jewels: export PoB's lookup tables, conquered node replacement (`ReplaceNode` and the timeless jewel mod functions).
+  - Done when: conquered nodes for sampled seeds of every timeless jewel match PoB.
+- [ ] **T4.10** `pob-skills`: socket groups, gem instances (level, quality, enabled), granted effects, support compatibility (PoB's `CalcTools` support checks).
+  - Done when: a PoB fixture of active × support compatibility and socket group processing matches.
 
 ## M5 · Build I/O + CLI v0 *(break down when reached)*
 
