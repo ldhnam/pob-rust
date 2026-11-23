@@ -264,3 +264,21 @@ results as a fixture (`pob-export export --only <name>`) and replays them.
 - [ ] **T11.1** One-command upstream sync + logic-diff mapper + `SYNC.md`.
 - [ ] **T11.2** Release pipeline + update check: CI-only builds, checksums, code signing, ed25519-signed updates (docs/10 §2.7).
 - [ ] **T11.3** Before going public: pin GitHub Actions by SHA, enable Dependabot + private vulnerability reporting, pin exact toolchain version (docs/10 §2.4).
+
+## M12 · No Lua source in the repo (requested 2026-11-23)
+
+Goal: replace the Lua snippets that the dev tools send to the embedded LuaJIT (about 1,150 lines
+inside Rust string constants) with Rust that drives PoB through `mlua`'s API: get PoB's functions
+and call them, walk tables, and provide the startup functions as Rust closures. PoB itself stays
+Lua: it's the reference the tests compare against, read from the gitignored clone. The engine and
+the app already contain no Lua. Every step must leave all fixtures and generated files
+byte-identical.
+
+- [ ] **T12.1** `pob-lua-pattern` differential test: call LuaJIT's `string.find`/`match`/`gsub` through `mlua` instead of Lua source.
+  - Done when: the test has no Lua source and still catches a planted matcher bug.
+- [ ] **T12.2** `pob-lua-host` startup (`STAGE1_STUBS`, `STAGE2_SHIMS`, `STAGE3_LAUNCH`): the host functions PoB expects become Rust closures, and the launch steps become Rust calls.
+  - Done when: the oracle boots, and `parity oracle` outputs for the corpus are unchanged.
+- [ ] **T12.3** Codegen helpers (`COLLECT_LUA`, the ModParser table exposure patch, `STRIP_FUNCTIONS_LUA`): read PoB's upvalues, function sources and tables from Rust (`debug.getupvalue`/`getinfo` through `mlua`).
+  - Done when: `pob-export codegen --check` passes with no Lua source.
+- [ ] **T12.4** Dataset exporters in `datasets.rs` (mod constructors, ModCache, modstore, jewel funcs, tree spec, masteries, node stats, ...), one commit per dataset.
+  - Done when: `pob-export export --check` passes for every dataset and no `.rs` file holds Lua source.
