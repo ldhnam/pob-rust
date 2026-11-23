@@ -7,3 +7,7 @@
 # Local clone of upstream PoB (Lua) for tools and searching; never committed (ADR-009)
 /upstream/
 /prototypes/target
+
+# Builds pasted from build sites (other players' characters): local only, never committed
+/tests/corpus/local/*
+!/tests/corpus/local/README.md

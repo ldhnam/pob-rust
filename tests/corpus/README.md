@@ -8,6 +8,7 @@ must match them. See [docs/07-testing-and-parity.md](../../docs/07-testing-and-p
 ```
 tests/corpus/
   hand/      small hand-made builds, one mechanic each (committed)
+  local/     builds you paste from build sites, for your machine only (gitignored; see local/README.md)
   public/    (later) anonymized publicly shared builds
 ```
 
