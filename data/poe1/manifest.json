@@ -10,6 +10,7 @@
     "gems.json": {"bytes":430281,"sha256":"c0a2755b53176950d258a0a06c6f8d3a6bb23c4a0a1496d50021c461e420f7d6"},
     "minions.json": {"bytes":53465,"sha256":"fa414803ba7a6cbf8429077b5faa30c1500fa84b52da2f583ae5b4a2f8eaac06"},
     "misc.json": {"bytes":32366,"sha256":"197284ed6625e201324b41e204339faebd7910ef363ee55dd8768aab648b1f1e"},
+    "mod_scalability.json": {"bytes":1237922,"sha256":"ef64a474399fb400ada707700b0f125ff8092c0642161fa55de1b9e604d28d1e"},
     "mods/corrupted.json": {"bytes":155216,"sha256":"1f0dd9a321f05ba4a16481011ee6302739070872d3fc6d7b4bdff0d2eb4ae5a5"},
     "mods/delve.json": {"bytes":130640,"sha256":"b80656dfb0e7f46ea472d63985e096a7511fdd4243aa29e7350ab7fb702e1870"},
     "mods/eldritch.json": {"bytes":2093889,"sha256":"daeefffe4909e7b814eb0be177e8b294ae5a2b8f5676b7faac058fe821fa7b3c"},

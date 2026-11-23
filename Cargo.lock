@@ -2892,6 +2892,15 @@ dependencies = [
 [[package]]
 name = "pob-items"
 version = "0.1.0"
+dependencies = [
+ "pob-data",
+ "pob-lua-pattern",
+ "pob-modparser",
+ "pob-mods",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "pob-lua-host"

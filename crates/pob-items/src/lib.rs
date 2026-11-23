@@ -1,11 +1,14 @@
-//! Items: the item model for builds. Early stage, mostly not built yet.
+//! Items: the item model for builds. Early stage, partly built.
 //!
 //! So far it holds an [`Item`] as raw text (exactly as Path of Building stores it), reads the
 //! item header ([`parse_header`] gives an [`ItemHeader`] with rarity, name and base), and knows
 //! the equipment [`SLOTS`], which items fit where ([`slot_accepts`]) and [`ItemSet`]s.
+//! [`range`] turns mod lines with roll ranges into the line for one roll.
 //!
-//! Still to come: full item parsing and writing, with mods, roll ranges, variants, influences
-//! and local versus global stats.
+//! Still to come: full item parsing and writing, with mods, variants, influences and local
+//! versus global stats.
+
+pub mod range;
 
 use std::collections::BTreeMap;
 

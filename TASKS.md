@@ -222,6 +222,18 @@ results as a fixture (`pob-export export --only <name>`) and replays them.
     - Not modelled: PoB counts masteries before pruning, so a pruned mastery still counts until the next rebuild.
 - [ ] **T4.5** `pob-items` parsing: PoB's `Item:ParseRaw` and `BuildRaw` (rarity, names, base, quality, sockets, influences, requirements, variants, mod lines with ranges and tags like `{crafted}`).
   - Done when: every unique (all variants) and a set of rare/magic samples parse to PoB's fields and `BuildRaw` text round-trips.
+  - Split (PoB's `ParseRaw` alone is ~1,250 lines):
+- [x] **T4.5a** Item data and value ranges: export mod scalability; port `itemLib.applyRange` (ranges, catalyst/magnitude scaling, PoB's rounding). ✅ 2026-11-23
+  - Done when: a PoB fixture of `applyRange` over every unique mod line at several ranges and scalars matches.
+  - Note: `data/poe1/mod_scalability.json` (14,864 entries) is exported with the other plain tables. `pob_items::range::apply_range` ports `applyRange`, `formatValue` and `applyValueScalar`: the scalability lookup with PoB's substitution search, display formats like per-minute-to-per-second, the older fallback rules (which use the mod parser and `highPrecisionMods`), and PoB's four rounding helpers. Every rewrite uses Lua patterns through `pob-lua-pattern`.
+    - The new `apply_range` fixture has 5,279 lines (half the distinct unique lines, a ninth of the affix lines) at 5 range/scalar combinations: all 26,395 results match, including the 391 where PoB raises an error. A planted rounding bug breaks 2,480 of them.
+    - Rare-like uniques and the Foulborn map move to T4.5b, where they're used.
+- [ ] **T4.5b** `ParseRaw` for PoB's own item text (uniques and saved items): header, specs, variants and versions, line tags, base detection, implicit/explicit split, each line's mods. Exports rare-like uniques and the Foulborn map.
+  - Done when: every unique, at every variant, parses to PoB's fields and mod lines.
+- [ ] **T4.5c** Game clipboard and advanced copy text (`Item Class:`, `--------` sections, `{ Prefix Modifier ... }` headers, `value(min-max)` rolls, affix matching for crafted items), magic/normal base detection.
+  - Done when: rare, magic and normal samples in both formats parse to PoB's fields.
+- [ ] **T4.5d** `BuildRaw`: write items back as PoB does.
+  - Done when: every T4.5b/T4.5c sample writes PoB's exact text.
 - [ ] **T4.6** Item mod lists: PoB's `BuildModList` (mod lines parsed to mods, local mods applied to weapon/armour/flask stats, ranges, variants, catalysts, quality).
   - Done when: PoB's `modList`, `weaponData`, `armourData` (etc.) match for the same items.
 - [ ] **T4.7** Item text safety: input size limits and a fuzz target for item parsing (docs/10 §2.1).

@@ -16,6 +16,7 @@ pub const JSON_TABLES: &[&str] = &[
     "costs.json",
     "bosses.json",
     "rares.json",
+    "mod_scalability.json",
     "misc.json",
     "mods/map.json",
 ];
