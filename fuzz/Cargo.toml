@@ -13,6 +13,8 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 pob-lua-pattern = { path = "../crates/pob-lua-pattern" }
+pob-items = { path = "../crates/pob-items" }
+pob-data = { path = "../crates/pob-data" }
 
 # Not part of the main workspace (it needs nightly and libFuzzer).
 [workspace]
@@ -21,6 +23,13 @@ members = ["."]
 [[bin]]
 name = "lua_pattern"
 path = "fuzz_targets/lua_pattern.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "item_text"
+path = "fuzz_targets/item_text.rs"
 test = false
 doc = false
 bench = false

@@ -26,10 +26,11 @@ the PoE API, build site responses, data files.
 | Threat | Mitigation | Status |
 |--------|------------|--------|
 | **Decompression bomb**: a small build code inflates to gigabytes | Decoding stops at 16 MB (`pob_build::code`, `MAX_XML_BYTES`), far above real builds | **Built** for share codes |
+| Huge item text (clipboard, build files) | `pob_items::check_item_text`: at most 512 KB and 8,192 lines per item (the largest unique is 78 KB). Socket counts from mods are capped at 100 | **Built** (`parse_item_checked`, `load_item_checked`) |
 | XML attacks (entity expansion, external entities, deep nesting) | `quick-xml` doesn't fetch external entities. We reject DOCTYPE and any entity other than the five standard ones and character references. Input capped at 16 MB, nesting at 64 levels (`pob_build::xml`) | **Built**. Caps on element/attribute counts: planned |
 | Bad Lua patterns hanging the matcher | Step budget (10 million steps by default) and LuaJIT's recursion limit (`pob-lua-pattern`) | **Built** |
 | Pathological but valid builds (thousands of items, trigger loops) | Size limits on collections at load. Iteration caps for triggers/mirages. Calc time budget in the GUI | Planned (M5–M7) |
-| Panics on malformed input | Parsers return `Result`. **Fuzz** every parser with `cargo-fuzz` | **Built** for Lua patterns (`fuzz/fuzz_targets/lua_pattern.rs`, plus a stable test with 20,000 random inputs). Build code, XML, item text, tree link targets and scheduled fuzzing: planned |
+| Panics on malformed input | Parsers return `Result`. **Fuzz** every parser with `cargo-fuzz` | **Built** for Lua patterns (`fuzz/fuzz_targets/lua_pattern.rs`, plus a stable test with 20,000 random inputs) and item text (`fuzz/fuzz_targets/item_text.rs`, plus `item_text_safety`: 1,000 mutated uniques and fragments parsed, built and written back). Build code, XML, tree link targets and scheduled fuzzing: planned |
 | Path traversal from build content | Build content never names files we open. The GUI opens and saves only the path the user types. A future build library builds paths from cleaned names inside the build folder | **Built** (no file names from content). Build library: planned |
 | Malicious text in tooltips (colour codes, control characters, huge strings) | PoB colour codes are parsed into styled text, never interpreted otherwise | **Built**. Stripping control characters and capping string lengths: planned |
 

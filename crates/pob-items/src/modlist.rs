@@ -28,6 +28,9 @@ use crate::item::{ItemData, ModLine, ParsedItem, Socket};
 use crate::lua::{gsub_str, lfind, lmatch1};
 use crate::range::apply_range;
 
+/// The most sockets (or abyssal sockets) a mod can give an item here.
+const MAX_SOCKETS: f64 = 100.0;
+
 /// A data table (`weaponData`, `armourData`, ...): PoB field name → value.
 pub type DataMap = BTreeMap<String, Value>;
 
@@ -393,8 +396,12 @@ impl ParsedItem {
             }
         }
         let none = ModFlags::empty();
-        let socket_count = calc_local(&mut base_list, "SocketCount", ModType::Base, none);
-        let abyssal = calc_local(&mut base_list, "AbyssalSocketCount", ModType::Base, none);
+        // PoB has no upper bound here; a cap keeps absurd input ("+1000000000 Sockets") from
+        // allocating without limit. Real items have at most 6 sockets plus a few abyssal ones.
+        let socket_count =
+            calc_local(&mut base_list, "SocketCount", ModType::Base, none).min(MAX_SOCKETS);
+        let abyssal =
+            calc_local(&mut base_list, "AbyssalSocketCount", ModType::Base, none).min(MAX_SOCKETS);
         self.abyssal_socket_count = abyssal as u32;
         let limit = f64::from(base.socket_limit.unwrap_or(0));
         out.selectable_socket_count = limit.max(self.sockets.len() as f64) - abyssal;

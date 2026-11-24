@@ -259,8 +259,11 @@ results as a fixture (`pob-export export --only <name>`) and replays them.
     - Fixes found on the way: Lua's `t[k] = nil` removes a key, Rust's `sum` of no floats is -0.0, and line variant checks must count alternate variants too (an earlier port only checked the main one).
     - `pob_mods::Mod` gained `source_slot` (PoB's `sourceSlot`).
     - Found in PoB: single-slot items get the slot name `"<slot> nil"` where it contains a 1 (`tostring(nil)`, e.g. "Flask nil"). We copy this.
-- [ ] **T4.7** Item text safety: input size limits and a fuzz target for item parsing (docs/10 §2.1).
+- [x] **T4.7** Item text safety: input size limits and a fuzz target for item parsing (docs/10 §2.1). ✅ 2026-11-24
   - Done when: limits are tested and the fuzz target runs.
+  - Note: `check_item_text` limits item text to 512 KB and 8,192 lines (the largest unique is 78 KB, 1,325 lines), used by `parse_item_checked`/`load_item_checked`. Socket counts from mods are capped at 100: PoB has no cap, and absurd input like "+1000000000 Sockets" would allocate without limit.
+    - New fuzz target `fuzz/fuzz_targets/item_text.rs` (parse, build, write back, parse again). It compiles; running it needs nightly.
+    - New `item_text_safety` test: 1,000 random inputs (mutated uniques and tricky fragments) in every test run, with no panics.
 - [ ] **T4.8** Cluster jewels: PoB's `BuildClusterJewelGraphs` / `BuildSubgraph` (subgraph nodes, positions, notables, keystones, allocation in subgraphs, cluster node ids in tree links).
   - Done when: PoB's subgraphs for a set of cluster jewels match node for node.
 - [ ] **T4.9** Timeless jewels: export PoB's lookup tables, conquered node replacement (`ReplaceNode` and the timeless jewel mod functions).

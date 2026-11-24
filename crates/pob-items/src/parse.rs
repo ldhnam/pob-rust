@@ -2054,3 +2054,52 @@ pub fn load_item(
     item.build_mod_list(data);
     item
 }
+
+/// The longest item text accepted from outside (clipboard, build files): 512 KB. PoB's largest
+/// unique (Pearl of Tsoatha) is about 78 KB.
+pub const MAX_ITEM_TEXT_BYTES: usize = 512 * 1024;
+/// The most lines accepted in one item text (the largest unique has about 1,300).
+pub const MAX_ITEM_LINES: usize = 8192;
+
+/// Item text that is too big to parse safely.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ItemTextError {
+    #[error("item text is too long ({0} bytes; the limit is {MAX_ITEM_TEXT_BYTES})")]
+    TooLong(usize),
+    #[error("item text has too many lines ({0}; the limit is {MAX_ITEM_LINES})")]
+    TooManyLines(usize),
+}
+
+/// Rejects item text over the size limits ([`MAX_ITEM_TEXT_BYTES`], [`MAX_ITEM_LINES`]).
+pub fn check_item_text(raw: &str) -> Result<(), ItemTextError> {
+    if raw.len() > MAX_ITEM_TEXT_BYTES {
+        return Err(ItemTextError::TooLong(raw.len()));
+    }
+    let lines = raw.bytes().filter(|b| *b == b'\n').count() + 1;
+    if lines > MAX_ITEM_LINES {
+        return Err(ItemTextError::TooManyLines(lines));
+    }
+    Ok(())
+}
+
+/// [`parse_item`] for untrusted text: checks the size limits first.
+pub fn parse_item_checked(
+    raw: &str,
+    rarity: Option<&str>,
+    high_quality: bool,
+    data: &ItemData,
+) -> Result<ParsedItem, ItemTextError> {
+    check_item_text(raw)?;
+    Ok(parse_item(raw, rarity, high_quality, data))
+}
+
+/// [`load_item`] for untrusted text: checks the size limits first.
+pub fn load_item_checked(
+    raw: &str,
+    rarity: Option<&str>,
+    high_quality: bool,
+    data: &ItemData,
+) -> Result<ParsedItem, ItemTextError> {
+    check_item_text(raw)?;
+    Ok(load_item(raw, rarity, high_quality, data))
+}
