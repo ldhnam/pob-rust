@@ -2817,6 +2817,7 @@ dependencies = [
  "flate2",
  "pob-data",
  "pob-items",
+ "pob-modparser",
  "pob-skills",
  "pob-tree",
  "quick-xml 0.42.0",

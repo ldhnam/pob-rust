@@ -326,6 +326,58 @@ fn escape(s: &str, attr: bool) -> String {
     out
 }
 
+/// Escapes text the way PoB's XML writer does (`<`, `>`, `&`, `'` and `"`).
+fn pob_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '&' => out.push_str("&amp;"),
+            '\'' => out.push_str("&apos;"),
+            '"' => out.push_str("&quot;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Writes a document exactly like PoB's `xml.ComposeXML`: attributes sorted by name, one tab
+/// per level, each child on its own line (text included, indented once), and an element with
+/// no children closed as `<name/>`. An empty text child still counts as a child.
+pub fn compose_pob(root: &Element) -> String {
+    fn node(out: &mut String, e: &Element, lvl: usize) {
+        out.push_str(&"\t".repeat(lvl));
+        out.push('<');
+        out.push_str(&e.name);
+        let mut attrs: Vec<&(String, String)> = e.attrs.iter().collect();
+        attrs.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+        for (k, v) in attrs {
+            out.push_str(&format!(" {k}=\"{}\"", pob_escape(v)));
+        }
+        if e.children.is_empty() {
+            out.push_str("/>\n");
+            return;
+        }
+        out.push_str(">\n");
+        for c in &e.children {
+            match c {
+                Node::Element(child) => node(out, child, lvl + 1),
+                Node::Text(t) => {
+                    out.push_str(&"\t".repeat(lvl + 1));
+                    out.push_str(&pob_escape(t));
+                    out.push('\n');
+                }
+            }
+        }
+        out.push_str(&"\t".repeat(lvl));
+        out.push_str(&format!("</{}>\n", e.name));
+    }
+    let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    node(&mut out, root, 0);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -62,6 +62,7 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "tree_clusters", export: export_tree_clusters },
     Dataset { name: "skills_gems", export: export_skills_gems },
     Dataset { name: "build_load", export: export_build_load },
+    Dataset { name: "build_save", export: export_build_save },
 ];
 
 /// Where the ModParser conformance fixture goes (relative to the workspace root, not `data/`).
@@ -2733,6 +2734,15 @@ const BUILD_LOAD_DIRS: &[&str] = &[
 /// PoB's state after loading each committed build file: build attributes, tree specs, items
 /// and item sets, skill sets (after gem processing), config sets and notes.
 fn export_build_load(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    set_build_files(vm)?;
+    let raw: Table = vm.eval("build load fixture", BUILD_LOAD_LUA)?;
+    let v = json::table_to_json(&raw)?;
+    eprintln!("  build load fixture: {} builds", v["builds"].as_array().map_or(0, Vec::len));
+    Ok(vec![("crates/pob-build/tests/fixtures/build_load.json.gz".into(), v)])
+}
+
+/// The committed build files as a Lua list of `{ name, xml }`, set as the global `BUILD_FILES`.
+fn set_build_files(vm: &UpstreamVm) -> Result<()> {
     let root = pob_upstream::workspace_root();
     let lua = vm.lua();
     let files = lua.create_table()?;
@@ -2752,10 +2762,35 @@ fn export_build_load(vm: &UpstreamVm) -> Result<ExportedFiles> {
         }
     }
     lua.globals().set("BUILD_FILES", files)?;
-    let raw: Table = vm.eval("build load fixture", BUILD_LOAD_LUA)?;
+    Ok(())
+}
+
+/// What PoB writes when it saves each committed build file right after loading it.
+fn export_build_save(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    set_build_files(vm)?;
+    // Calculations change what gets saved (minion choices, socket groups for item skills,
+    // stats), so they are replaced by an empty result: this records load-then-save only.
+    let lua = r#"
+local CalcsTab = common.classes.CalcsTab
+local buildOutput = CalcsTab.BuildOutput
+CalcsTab.BuildOutput = function(self)
+    self.mainEnv = { player = { mainSkill = { skillFlags = {} } } }
+    self.mainOutput = { Minion = {}, SkillDPS = {} }
+    self.calcsEnv = self.mainEnv
+    self.calcsOutput = self.mainOutput
+end
+local out = {}
+for _, file in ipairs(BUILD_FILES) do
+    loadBuildFromXML(file.xml, file.name)
+    out[#out + 1] = { file = file.name, xml = build:SaveDB("fixture") }
+end
+CalcsTab.BuildOutput = buildOutput
+return { builds = out }
+"#;
+    let raw: Table = vm.eval("build save fixture", lua)?;
     let v = json::table_to_json(&raw)?;
-    eprintln!("  build load fixture: {} builds", v["builds"].as_array().map_or(0, Vec::len));
-    Ok(vec![("crates/pob-build/tests/fixtures/build_load.json.gz".into(), v)])
+    eprintln!("  build save fixture: {} builds", v["builds"].as_array().map_or(0, Vec::len));
+    Ok(vec![("crates/pob-build/tests/fixtures/build_save.json.gz".into(), v)])
 }
 
 const BUILD_LOAD_LUA: &str = r##"

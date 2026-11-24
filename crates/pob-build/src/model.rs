@@ -85,7 +85,13 @@ pub struct Build {
     pub skills: SkillsSection,
     pub config: ConfigSection,
     pub notes: String,
+    /// Sections kept as they were in the file because nothing here models them yet: `<Calcs>`,
+    /// `<Import>`, `<Party>` and `<TreeView>` (GUI state, party members).
+    pub kept_sections: Vec<Element>,
 }
+
+/// Sections [`Build::kept_sections`] holds.
+pub const KEPT_SECTIONS: &[&str] = &["Calcs", "Import", "Party", "TreeView"];
 
 /// The timeless jewel search settings (`<TimelessData>`). Fields a new build leaves unset are
 /// `None`.
@@ -417,6 +423,7 @@ pub fn load_build(xml_text: &str, ctx: &LoadContext<'_>) -> Result<Build, BuildE
             "Notes" => build.notes = texts(section).into_iter().next().unwrap_or_default(),
             // A lone `<Spec>` is an old single-spec build.
             "Tree" | "Spec" => trees.push(section),
+            name if KEPT_SECTIONS.contains(&name) => build.kept_sections.push(section.clone()),
             _ => {}
         }
     }

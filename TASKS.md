@@ -290,15 +290,19 @@ Broken down 2026-11-24. Basic load/save for the GUI was done in T9.7. These task
     - PoB's state is taken right before its first calc pass, because calc setup changes socket groups for item-granted skills (M6).
     - Config option defaults are compared only where the file sets a value (T5.5). PoB's tattoo data is exported as `tattoo_passives.json`. Quirks Q24, Q25.
     - The GUI still edits through `BuildData`; T5.2 moves saving onto the model.
-- [ ] **T5.2** Save a whole build like PoB: write the loaded model back as PoB's savers do.
-  - Done when: for every committed build, our saved XML equals PoB's saved XML (sections that need calc results, like `<PlayerStat>`, excepted until M6).
+- [x] **T5.2** Save a whole build like PoB: write the loaded model back as PoB's savers do.
+  - Done when: for every committed build, our saved XML equals PoB's saved XML (sections that need calc results, like `<PlayerStat>`, excepted until M6). ✅ 2026-11-24
+  - Note: `pob_build::save` plus `xml::compose_pob` (PoB's exact writer). All 13 committed builds save byte for byte like PoB (fixture `build_save`, captured with PoB's calcs stubbed out).
+    - Excepted until the config options task: config inputs PoB adds from presets and computed placeholders. `<Calcs>`/`<Import>`/`<Party>`/`<TreeView>` are kept as they were in the file. Trade search weights aren't loaded.
+    - `parse_item_onto` now resets the fields PoB's `ParseRaw` resets, so items can be re-parsed in place (`BuildAndParseRaw`).
+    - The user asked about JSON (2026-11-24): XML stays the save format for PoB compatibility; JSON output goes into the CLI (T5.6).
 - [ ] **T5.3** Legacy formats: what PoB's loaders migrate (single `<Spec>` sections, URL-only specs, `<Skill>` without `<SkillSet>`, gems by name only, `mainSkillIndex`, top-level `<Slot>`, old `<Input>` values such as `enemyIsBoss`, `ModRange` ids, `defaultGemLevel` forms).
   - Done when: hand-written legacy build files load into the same state as in PoB (fixture).
 - [ ] **T5.4** Input limits and fuzzing: caps on XML element and attribute counts and on build collections (specs, items, sets, groups, gems), fuzz targets for build XML, share codes and tree links, plus stable random-input tests like `item_text_safety` (docs/10 §2.1).
   - Done when: the fuzz targets run clean for 10 minutes each and the limits are documented.
 - [ ] **T5.5** Config options via codegen: generate the option list (var, type, label, defaults, choices, conditions) from PoB's `ConfigOptions.lua`, and port each option's `apply` function.
   - Done when: a PoB fixture of the mods each option produces for sample values matches.
-- [ ] **T5.6** `pob-cli`: `decode`, `encode`, `inspect`, `export-data`.
+- [ ] **T5.6** `pob-cli`: `decode`, `encode`, `inspect` (with `--json`: the loaded build as JSON), `export-data`.
   - Done when: every corpus build round-trips through `decode`/`encode`, and `inspect` prints the loaded build.
 
 ## M6 · Calc vertical slices 1–4 *(break down when reached)*

@@ -139,18 +139,18 @@ Implicits: 2
 			<Skill enabled="true" slot="Body Armour" label="Main" mainActiveSkill="1" includeInFullDPS="true">
 				<Gem gemId="Metadata/Items/Gems/SkillGemFireball" variantId="FireballAltX" skillId="FireballAltX" nameSpec="Fireball of Radiation" level="20" quality="20" enabled="true" count="1"/>
 				<Gem gemId="Metadata/Items/Gems/SupportGemAddedFireDamage" skillId="SupportAddedFireDamage" level="21" quality="0" enabled="false"/>
-				<Gem gemId="Metadata/Items/Gems/SupportGemArcaneSurge" variantId="SupportArcaneSurge" level="1"/>
+				<Gem quality="0" gemId="Metadata/Items/Gems/SupportGemArcaneSurge" variantId="SupportArcaneSurge" level="1"/>
 			</Skill>
 			<Skill enabled="true" mainActiveSkill="2" skillPart="2" groupCount="3">
 				<Gem gemId="Metadata/Items/Gems/SkillGemVaalFireball" variantId="VaalFireball" skillId="VaalFireball" level="20" quality="0" enableGlobal1="true" enableGlobal2="true" skillPartCalcs="1" skillStageCount="4" skillMinion="SummonedSkeleton" skillMinionItemSet="2"/>
-				<Gem gemId="Metadata/Items/Gems/NoSuchGem" skillId="Nope" nameSpec="Mystery Gem" level="20"/>
+				<Gem quality="0" gemId="Metadata/Items/Gems/NoSuchGem" skillId="Nope" nameSpec="Mystery Gem" level="20"/>
 				<Gem nameSpec="Raise Zombie" level="0" quality="5"/>
 			</Skill>
 			<Skill enabled="false" source="Item:3:Bramblejack" mainActiveSkill="1">
-				<Gem skillId="RaiseZombie" nameSpec="" level="10" enableGlobal1="false" count="nil"/>
+				<Gem quality="0" skillId="RaiseZombie" nameSpec="" level="10" enableGlobal1="false" count="nil"/>
 			</Skill>
 			<Skill active="true" slot="Weapon 1" imbuedSupport="Inspiration" mainActiveSkillCalcs="3">
-				<Gem skillId="AilmentBearer" level="20"/>
+				<Gem quality="0" skillId="AilmentBearer" level="20"/>
 			</Skill>
 		</SkillSet>
 		<SkillSet id="3" title="Alt">

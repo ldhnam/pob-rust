@@ -417,6 +417,35 @@ pub fn parse_item_onto(
     data: &ItemData,
 ) -> ParsedItem {
     let raw = sanitise_text(raw);
+    // What PoB's `ParseRaw` resets before reading; everything else carries over.
+    let preset = ParsedItem {
+        base_name: None,
+        name_prefix: String::new(),
+        name_suffix: String::new(),
+        quality: None,
+        sockets: Vec::new(),
+        class_requirement_mod_lines: Vec::new(),
+        buff_mod_lines: Vec::new(),
+        enchant_mod_lines: Vec::new(),
+        scourge_mod_lines: Vec::new(),
+        implicit_mod_lines: Vec::new(),
+        explicit_mod_lines: Vec::new(),
+        crucible_mod_lines: Vec::new(),
+        advanced_copy: Default::default(),
+        mod_magnitude_mods: Vec::new(),
+        variant_list: None,
+        version_list: None,
+        allow_duplicate_variants: Default::default(),
+        variant_groups: Default::default(),
+        uses_variant_groups: Default::default(),
+        prefixes: Default::default(),
+        suffixes: Default::default(),
+        requirements: Default::default(),
+        base_lines: Vec::new(),
+        foulborn: Default::default(),
+        vestigial: Default::default(),
+        ..preset
+    };
     let mut p = Parser {
         data,
         item: ParsedItem {
