@@ -46,14 +46,22 @@ fn build_files() -> Vec<PathBuf> {
 
 #[test]
 fn builds_round_trip_and_inspect() {
-    for path in build_files() {
-        let xml = std::fs::read_to_string(&path).unwrap();
-        let code = pob(&["encode"], &xml);
-        assert_eq!(pob(&["decode"], &code), xml, "{}", path.display());
-        let json: serde_json::Value =
-            serde_json::from_str(&pob(&["inspect", "--json"], &code)).unwrap();
-        assert!(json["build"]["level"].is_number(), "{}", path.display());
-        let summary = pob(&["inspect", path.to_str().unwrap()], "");
-        assert!(summary.starts_with("Level "), "{}: {summary}", path.display());
-    }
+    // One thread per build: each `inspect` loads the game data, so running them one after
+    // another took over 20 seconds. `thread::scope` lets the threads borrow local data and
+    // joins them all at the end (a panic in one fails the test).
+    let files = build_files();
+    std::thread::scope(|scope| {
+        for path in &files {
+            scope.spawn(move || {
+                let xml = std::fs::read_to_string(path).unwrap();
+                let code = pob(&["encode"], &xml);
+                assert_eq!(pob(&["decode"], &code), xml, "{}", path.display());
+                let json: serde_json::Value =
+                    serde_json::from_str(&pob(&["inspect", "--json"], &code)).unwrap();
+                assert!(json["build"]["level"].is_number(), "{}", path.display());
+                let summary = pob(&["inspect", path.to_str().unwrap()], "");
+                assert!(summary.starts_with("Level "), "{}: {summary}", path.display());
+            });
+        }
+    });
 }

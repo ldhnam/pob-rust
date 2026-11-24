@@ -15,6 +15,9 @@ use pob_modparser::mods_from_json;
 use pob_mods::Mod;
 use serde_json::Value;
 
+mod common;
+use common::par_filter_map;
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
@@ -239,8 +242,7 @@ fn item_mod_lists_match_pob() {
         &pob_data::GameData::load(&root().join("../../data/poe1")).unwrap(),
     );
     let items = fixture["items"].as_array().unwrap();
-    let mut failures = Vec::new();
-    for pob in items {
+    let failures = par_filter_map(items, |pob| {
         let raw = pob["raw"].as_str().unwrap();
         let mut item = parse_item(
             raw,
@@ -250,10 +252,8 @@ fn item_mod_lists_match_pob() {
         );
         item.build_mod_list(&data);
         let d = diff(&item, pob);
-        if !d.is_empty() {
-            failures.push(format!("{}:\n    {}", pob["name"], d.join("\n    ")));
-        }
-    }
+        (!d.is_empty()).then(|| format!("{}:\n    {}", pob["name"], d.join("\n    ")))
+    });
     for f in failures.iter().take(40) {
         eprintln!("{f}");
     }

@@ -5,6 +5,9 @@ use std::path::PathBuf;
 
 use pob_items::{ItemData, ItemTextError, MAX_ITEM_LINES, MAX_ITEM_TEXT_BYTES, load_item_checked};
 
+mod common;
+use common::par_filter_map;
+
 fn data() -> (ItemData, Vec<String>) {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/poe1");
     let game = pob_data::GameData::load(&root).unwrap();
@@ -150,23 +153,30 @@ fn random_item_text_never_panics() {
     let (data, uniques) = data();
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
     let rarities = [None, Some("RARE"), Some("UNIQUE"), Some("MAGIC"), Some("NORMAL")];
-    for case in 0..1000 {
-        let text = if case % 3 == 0 {
-            // Fragments only.
-            (0..1 + rng.below(12))
-                .map(|_| FRAGMENTS[rng.below(FRAGMENTS.len())])
-                .collect::<Vec<_>>()
-                .join("\n")
-        } else {
-            let base = &uniques[rng.below(uniques.len())];
-            mutate(&mut rng, &format!("Rarity: UNIQUE\n{base}"))
-        };
-        let rarity = rarities[rng.below(rarities.len())];
-        let item = load_item_checked(&text, rarity, case % 2 == 0, &data).expect("within limits");
+    // The inputs come from one random sequence, so they are made first (in order, so they stay
+    // the same on every run) and then checked in parallel.
+    let cases: Vec<(usize, String, Option<&str>)> = (0..1000)
+        .map(|case| {
+            let text = if case % 3 == 0 {
+                // Fragments only.
+                (0..1 + rng.below(12))
+                    .map(|_| FRAGMENTS[rng.below(FRAGMENTS.len())])
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            } else {
+                let base = &uniques[rng.below(uniques.len())];
+                mutate(&mut rng, &format!("Rarity: UNIQUE\n{base}"))
+            };
+            (case, text, rarities[rng.below(rarities.len())])
+        })
+        .collect();
+    par_filter_map(&cases, |(case, text, rarity)| {
+        let item = load_item_checked(text, *rarity, case % 2 == 0, &data).expect("within limits");
         // Writing back, and parsing what was written, must not panic either.
         let again = item.build_raw();
         let _ = load_item_checked(&again, None, false, &data);
-    }
+        None::<()>
+    });
 }
 
 /// Inputs the fuzzer found where a line holds many numbers. PoB tries every subset of them to

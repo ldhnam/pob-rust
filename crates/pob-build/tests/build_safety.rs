@@ -4,6 +4,7 @@
 //! limits in `pob_build::model::limits` are checked too.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use pob_build::BuildError;
@@ -115,22 +116,45 @@ fn mutated_builds_load_without_panics() {
     let ctx = LoadContext::new(&game);
     let originals = builds();
     let mut rng = Rng(0x5eed_1234_abcd_ef01);
-    let mut loaded = 0;
     let started = Instant::now();
-    for i in 0..400 {
-        let base = &originals[i % originals.len()];
-        let mut text = base.clone();
-        for _ in 0..1 + rng.below(3) {
-            text = mutate(&text, &mut rng);
+    // The inputs come from one random sequence, so they are made first (in order, so they stay
+    // the same on every run) and then loaded on one thread per CPU.
+    let inputs: Vec<String> = (0..400)
+        .map(|i| {
+            let mut text = originals[i % originals.len()].clone();
+            for _ in 0..1 + rng.below(3) {
+                text = mutate(&text, &mut rng);
+            }
+            text
+        })
+        .collect();
+    let next = AtomicUsize::new(0);
+    let loaded = AtomicUsize::new(0);
+    // `thread::scope` lets the threads borrow the inputs and joins them all at the end; a panic
+    // in any thread fails the test.
+    std::thread::scope(|scope| {
+        let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+        for _ in 0..threads {
+            scope.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(text) = inputs.get(i) else { break };
+                    let t = Instant::now();
+                    if let Ok(build) = load_build(text, &ctx) {
+                        loaded.fetch_add(1, Ordering::Relaxed);
+                        let saved = to_pob_xml(&build, &ctx);
+                        load_build(&saved, &ctx).expect("a saved build loads again");
+                    }
+                    assert!(
+                        t.elapsed() < Duration::from_secs(5),
+                        "input {i} took {:?}",
+                        t.elapsed()
+                    );
+                }
+            });
         }
-        let t = Instant::now();
-        if let Ok(build) = load_build(&text, &ctx) {
-            loaded += 1;
-            let saved = to_pob_xml(&build, &ctx);
-            load_build(&saved, &ctx).expect("a saved build loads again");
-        }
-        assert!(t.elapsed() < Duration::from_secs(5), "input {i} took {:?}", t.elapsed());
-    }
+    });
+    let loaded = loaded.into_inner();
     eprintln!("{loaded} of 400 mutated builds loaded in {:?}", started.elapsed());
     assert!(loaded > 50, "most mutations should still load ({loaded})");
 }

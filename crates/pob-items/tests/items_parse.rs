@@ -12,6 +12,9 @@ use pob_modparser::conformance::same_mods;
 use pob_modparser::mods_from_json;
 use serde_json::Value;
 
+mod common;
+use common::par_filter_map;
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
@@ -158,8 +161,7 @@ fn game_copy_items_parse_like_pob() {
 
 fn check_items(fixture: &Value, data: &ItemData) {
     let items = fixture["items"].as_array().unwrap();
-    let mut failures = Vec::new();
-    for pob in items {
+    let check = |pob: &Value| {
         let raw = pob["raw"].as_str().unwrap();
         let rarity = pob["rarityArg"].as_str();
         let high_quality = pob["highQuality"].as_bool().unwrap_or(true);
@@ -168,10 +170,9 @@ fn check_items(fixture: &Value, data: &ItemData) {
         if let Some(problem) = build_raw_diff(&ours, pob["buildRaw"].as_str().unwrap()) {
             d.push(problem);
         }
-        if !d.is_empty() {
-            failures.push(format!("{}:\n    {}", pob["name"], d.join("\n    ")));
-        }
-    }
+        (!d.is_empty()).then(|| format!("{}:\n    {}", pob["name"], d.join("\n    ")))
+    };
+    let failures = par_filter_map(items, check);
     for f in failures.iter().take(40) {
         eprintln!("{f}");
     }
@@ -228,8 +229,8 @@ fn every_variant_selects_pobs_base() {
             picks.into_iter().map(|i| cs[i]).collect::<Vec<_>>()
         })
         .collect();
-    let mut failures = Vec::new();
-    for case in sampled.iter().copied() {
+    let failures = par_filter_map(&sampled, |case| {
+        let case = *case;
         let item = &items[case["item"].as_u64().unwrap() as usize - 1];
         let raw = item["raw"].as_str().unwrap();
         let selected = case["selected"].as_u64().unwrap();
@@ -251,11 +252,9 @@ fn every_variant_selects_pobs_base() {
             case["name"].as_str().unwrap().to_string(),
             case["type"].as_str().map(str::to_string),
         );
-        if got != want {
-            failures
-                .push(format!("{} variant {selected}: ours {got:?}, pob {want:?}", item["name"]));
-        }
-    }
+        (got != want)
+            .then(|| format!("{} variant {selected}: ours {got:?}, pob {want:?}", item["name"]))
+    });
     for f in failures.iter().take(10) {
         eprintln!("{f}");
     }
