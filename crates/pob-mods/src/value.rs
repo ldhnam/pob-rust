@@ -79,6 +79,9 @@ pub struct ModPayload {
     pub only_allies: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_allies: bool,
+    /// `MinionModifier` only: the minion type the mod is for (e.g. a Herald of Agony crawler).
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub minion_type: Option<String>,
 }
 
 /// A mod to apply to a socket or gem group.
@@ -103,6 +106,10 @@ pub struct SkillGrant {
     pub no_supports: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trigger_chance: Option<f64>,
+    /// A stat value PoB writes into the table when the grant comes from a skill's stat map
+    /// (`mergeLevelMod` sets `value` on any table value without a nested mod).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<f64>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub applies_to_granted_skills: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

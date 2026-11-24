@@ -51,6 +51,10 @@ cargo run --release -p pob-export -- codegen [--check]                          
 cargo run --release -p pob-export -- assets [--check]                            # tree sprites -> assets/tree/
 ```
 
+To look into PoB's state while porting, `cargo run --release -p pob-export -- lua file.lua` runs
+a Lua snippet in the booted PoB (with `newBuild()`, `loadBuildFromXML(xml)`) and prints what it
+returns as JSON.
+
 Datasets are listed in `DATASETS` in `tools/pob-export/src/datasets.rs`. Some datasets write test
 fixtures:
 - `modcache` writes `crates/pob-modparser/tests/fixtures/modcache.json`.

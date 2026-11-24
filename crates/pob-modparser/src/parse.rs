@@ -297,8 +297,12 @@ fn call_mod_tag(pattern: &'static str, caps: &Caps) -> Result<Option<Spec>> {
 /// `mod(name, type, value, ...)` for a LIST mod wrapping another mod (`{ mod = effectMod }`),
 /// as used for auras, minion mods and enemy mods.
 fn wrap(name: &str, inner: Mod, only_allies: bool, tags: Vec<Tag>) -> Mod {
-    let payload =
-        ListValue::Mod(ModPayload { inner: Box::new(inner), only_allies, from_allies: false });
+    let payload = ListValue::Mod(ModPayload {
+        inner: Box::new(inner),
+        only_allies,
+        from_allies: false,
+        minion_type: None,
+    });
     let mut m = Mod::new(name, ModType::List, ModValue::List(Box::new(payload)));
     m.tags = tags;
     m

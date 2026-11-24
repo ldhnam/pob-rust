@@ -11,6 +11,7 @@
 //!
 //! Each stage is checked against PoB with a fixture of its own output.
 
+pub mod active_skill;
 pub mod env;
 pub mod setup;
 pub mod skill_stats;

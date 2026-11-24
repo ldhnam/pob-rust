@@ -47,6 +47,12 @@ enum Command {
         #[arg(long)]
         check: bool,
     },
+    /// Run a Lua file in the booted PoB and print what it returns as JSON (for looking into
+    /// PoB's state while porting). The script can call `newBuild()` and `loadBuildFromXML(xml)`.
+    Lua {
+        /// The Lua file to run.
+        file: std::path::PathBuf,
+    },
     /// Generate Rust code from PoB's data (the crates' src/generated/ directories).
     Codegen {
         /// Don't write; fail if the generated files are out of date (for CI).
@@ -66,6 +72,20 @@ fn main() -> Result<()> {
     match cli.command {
         Command::Globals => {
             println!("{}", serde_json::to_string_pretty(&global_enums(&vm)?)?);
+        }
+        Command::Lua { file } => {
+            let code = std::fs::read_to_string(&file)
+                .with_context(|| format!("reading {}", file.display()))?;
+            let value: mlua::Value = vm.eval("lua script", &code)?;
+            let json = match value {
+                mlua::Value::Table(t) => json::table_to_json(&t)?,
+                mlua::Value::String(s) => serde_json::Value::String(s.to_str()?.to_string()),
+                mlua::Value::Number(n) => serde_json::json!(n),
+                mlua::Value::Integer(i) => serde_json::json!(i),
+                mlua::Value::Boolean(b) => serde_json::json!(b),
+                _ => serde_json::Value::Null,
+            };
+            println!("{}", serde_json::to_string_pretty(&json)?);
         }
         Command::Export { only, check } => {
             for name in &only {

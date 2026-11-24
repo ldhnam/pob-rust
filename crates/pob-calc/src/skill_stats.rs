@@ -168,11 +168,26 @@ pub fn merge_skill_instance_mods(
     shared_stat_map: &BTreeMap<String, RawStatMapEntry>,
     game_constants: &Value,
 ) -> Vec<Mod> {
+    merge_skill_instance_mods_with(inst, shared_stat_map, game_constants, &[])
+}
+
+/// [`merge_skill_instance_mods`] with extra stats added first (PoB's `extraStats`, from
+/// `ExtraSkillStat` mods).
+pub fn merge_skill_instance_mods_with(
+    inst: &SkillInstance<'_>,
+    shared_stat_map: &BTreeMap<String, RawStatMapEntry>,
+    game_constants: &Value,
+    extra: &[(String, f64)],
+) -> Vec<Mod> {
     let level = pob_skills::rules::validate_level(inst.level, inst.skill, None);
     let inst = SkillInstance { level, ..*inst };
     let skill = inst.skill;
     let mut out: Vec<Value> = Vec::new();
-    for (stat, value) in instance_stats(&inst, game_constants) {
+    let mut stats = instance_stats(&inst, game_constants);
+    for (stat, value) in extra {
+        *stats.entry(stat.clone()).or_default() += value;
+    }
+    for (stat, value) in stats {
         // The skill's own map entry; else the shared one, whose groups' mods PoB leaves
         // unprocessed (no source; see docs/upstream-quirks.md, Q28).
         let (entry, own) = match skill.stat_map.get(&stat) {
@@ -205,5 +220,9 @@ pub fn merge_skill_instance_mods(
             out.push(lua_mod(m, inst.skill_id, skill, None, true));
         }
     }
-    pob_modparser::mods_from_json(Value::Array(out)).unwrap_or_default()
+    // One at a time, so a mod in a shape the parser doesn't know can't drop the others.
+    out.into_iter()
+        .filter_map(|m| pob_modparser::mods_from_json(Value::Array(vec![m])).ok())
+        .flatten()
+        .collect()
 }

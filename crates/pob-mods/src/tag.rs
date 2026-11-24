@@ -428,6 +428,13 @@ pub enum Tag {
     /// A marker: the calcs tab's breakdown skips the conditions that follow when it lists what
     /// a mod depends on. `EvalMod` ignores it.
     IgnoreCond {},
+    /// A typo in PoB's skill data (`type = "Skill"` where `SkillPart` was meant, on Charged
+    /// Dash). `EvalMod` doesn't know the type, so the tag has no effect (see
+    /// docs/upstream-quirks.md, Q32).
+    Skill {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        skill_part_list: Option<Vec<u32>>,
+    },
 }
 
 impl Tag {
@@ -461,6 +468,7 @@ impl Tag {
             Tag::InSlot { .. } => "InSlot",
             Tag::DisablesItem { .. } => "DisablesItem",
             Tag::IgnoreCond {} => "IgnoreCond",
+            Tag::Skill { .. } => "Skill",
         }
     }
 }

@@ -70,13 +70,28 @@ struct ModRepr {
     ty: Option<ModType>,
     value: RawValue,
     #[serde(default)]
-    flags: ModFlags,
+    flags: RawFlags,
     #[serde(default)]
     keyword_flags: KeywordFlags,
     source: Option<String>,
     #[serde(default)]
     tags: Vec<Option<Tag>>,
     source_slot: Option<String>,
+}
+
+/// A mod's `flags` as written: normally a bitmask, but a few PoB mods pass a tag table there by
+/// mistake (see docs/upstream-quirks.md, Q1).
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawFlags {
+    Bits(ModFlags),
+    Misplaced(serde::de::IgnoredAny),
+}
+
+impl Default for RawFlags {
+    fn default() -> Self {
+        RawFlags::Bits(ModFlags::empty())
+    }
 }
 
 /// A mod's raw value. `#[serde(untagged)]` tries each variant in order until one fits.
@@ -119,7 +134,12 @@ impl TryFrom<ModRepr> for Mod {
             name: r.name,
             ty: r.ty,
             value,
-            flags: r.flags,
+            // PoB would fail on a misplaced tag table as soon as the mod is queried
+            // (`band(flags, table)`); every bit set makes it match no query instead.
+            flags: match r.flags {
+                RawFlags::Bits(f) => f,
+                RawFlags::Misplaced(_) => ModFlags::all(),
+            },
             keyword_flags: r.keyword_flags,
             source: r.source.as_deref().map_or(ModSource::Unset, ModSource::parse),
             tags,

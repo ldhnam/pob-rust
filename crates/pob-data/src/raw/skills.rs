@@ -99,8 +99,9 @@ pub struct RawSkill {
     #[serde(default)]
     pub parts: Vec<Json>,
 
-    #[serde(default)]
-    pub minion_list: Vec<String>,
+    /// Minions the skill summons. `Some(empty)` (Raise Spectre) means the build's spectres;
+    /// `None` means the skill summons nothing.
+    pub minion_list: Option<Vec<String>>,
     #[serde(default)]
     pub add_minion_list: Vec<String>,
     #[serde(default, deserialize_with = "crate::serde_util::map_or_empty")]

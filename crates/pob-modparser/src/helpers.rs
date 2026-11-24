@@ -40,6 +40,7 @@ fn wrap(name: &str, inner: Mod, tags: Vec<Tag>) -> Mod {
         inner: Box::new(inner),
         only_allies: false,
         from_allies: false,
+        minion_type: None,
     });
     let mut m = Mod::new(name, ModType::List, ModValue::List(Box::new(payload)));
     m.tags = tags;
@@ -158,6 +159,7 @@ fn skill_grant(skill_id: Option<&str>, level: Option<u32>) -> SkillGrant {
         triggered: false,
         no_supports: false,
         trigger_chance: None,
+        value: None,
         applies_to_granted_skills: false,
         apply_to_player: false,
         item_requirement: None,

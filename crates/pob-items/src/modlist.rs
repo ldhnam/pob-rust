@@ -986,6 +986,7 @@ impl ParsedItem {
                         inner: Box::new(spectrum),
                         only_allies: false,
                         from_allies: false,
+                        minion_type: None,
                     }))),
                 )
                 .with_source(&self.name),

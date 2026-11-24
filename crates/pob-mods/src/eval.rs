@@ -680,7 +680,8 @@ impl<'a> ModQuery<'a> {
                 | Tag::SlotNumber { .. }
                 | Tag::InSlot { .. }
                 | Tag::DisablesItem { .. }
-                | Tag::IgnoreCond {} => {}
+                | Tag::IgnoreCond {}
+                | Tag::Skill { .. } => {}
             }
         }
 
