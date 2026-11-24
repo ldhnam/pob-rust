@@ -1,6 +1,6 @@
 [package]
 name = "pob-calc"
-description = "Calculation engine (port of upstream Calc*.lua)"
+description = "Calculation engine: player, enemy and skills to stats and damage"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,3 +11,12 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+pob-build = { path = "../pob-build" }
+pob-data = { workspace = true }
+pob-modparser = { path = "../pob-modparser" }
+pob-mods = { path = "../pob-mods" }
+pob-types = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+flate2 = { workspace = true }

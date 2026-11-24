@@ -65,6 +65,7 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "build_load", export: export_build_load },
     Dataset { name: "build_save", export: export_build_save },
     Dataset { name: "config_apply", export: export_config_apply },
+    Dataset { name: "calc_setup", export: export_calc_setup },
 ];
 
 /// Where the ModParser conformance fixture goes (relative to the workspace root, not `data/`).
@@ -2979,6 +2980,53 @@ for i, opt in ipairs(require("Modules.ConfigOptions")) do
 end
 return { characterLevel = build.characterLevel, enemyLevel = tab.enemyLevel, input = initialInput,
     placeholder = initialPlaceholder, cases = cases }
+"##;
+
+/// The player and enemy mod databases after PoB's base setup in `calcs.initEnv` (base stats,
+/// `initModDB`, level, bandit, Pantheon, config mods), for every committed build file.
+fn export_calc_setup(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    set_build_files(vm)?;
+    let raw: Table = vm.eval("calc setup fixture", CALC_SETUP_LUA)?;
+    let v = json::table_to_json(&raw)?;
+    eprintln!("  calc setup fixture: {} builds", v["builds"].as_array().map_or(0, Vec::len));
+    Ok(vec![("crates/pob-calc/tests/fixtures/calc_setup.json.gz".into(), v)])
+}
+
+const CALC_SETUP_LUA: &str = r##"
+-- Keep what the base setup adds: drop the mods of later stages (tree, items, skills).
+local function baseSource(src)
+    if type(src) ~= "string" then return true end
+    return not (src:match("^Tree") or src:match("^Item") or src:match("^Skill")
+        or src:match("^Jewel") or src:match("^Socket") or src:match("^Gem")
+        or src == "Quality" or src == "Unlinked Item Sockets")
+end
+local function dumpDB(db)
+    local names = {}
+    for name, list in pairs(db.mods) do names[#names + 1] = name end
+    table.sort(names)
+    local out = {}
+    for _, name in ipairs(names) do
+        local list = {}
+        for _, m in ipairs(db.mods[name]) do
+            -- The tree's notable count is added later too, without a source.
+            if baseSource(m.source) and name ~= "Multiplier:AllocatedNotable" then list[#list + 1] = m end
+        end
+        if #list > 0 then out[name] = list end
+    end
+    local mult, cond = {}, {}
+    for k, v in pairs(db.multipliers) do mult[k] = v end
+    for k, v in pairs(db.conditions) do cond[k] = v end
+    return { mods = out, multipliers = mult, conditions = cond }
+end
+local builds = {}
+for _, file in ipairs(BUILD_FILES) do
+    __mainObject__.main:SetMode("BUILD", false, file.name, file.xml, true)
+    runCallback("OnFrame")
+    local env = build.calcsTab.calcs.initEnv(build, "MAIN")
+    builds[#builds + 1] = { file = file.name, enemyLevel = env.enemyLevel,
+        player = dumpDB(env.modDB), enemy = dumpDB(env.enemyDB) }
+end
+return { builds = builds }
 "##;
 
 const BUILD_LOAD_LUA: &str = r##"

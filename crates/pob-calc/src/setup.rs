@@ -1,0 +1,611 @@
+//! Setting up a calculation: a port of the start of PoB's `calcs.initEnv` and of
+//! `calcs.initModDB` (`CalcSetup.lua`).
+//!
+//! [`init_env`] makes the player and the enemy and fills their mod databases with:
+//! - the class's base attributes and the level (`Multiplier:Level`),
+//! - PoB's base mods (resistance caps, charge limits, condition-driven effects; [`init_mod_db`]),
+//! - level-based life, mana and accuracy, and other base values,
+//! - the bandit choice and the Pantheon gods,
+//! - the enemy's base accuracy,
+//! - the config tab's player and enemy mods.
+//!
+//! The tree, items and skills come later.
+
+use pob_build::model::{Build, ConfigValue, LoadContext};
+use pob_modparser::dsl::md;
+use pob_mods::{Mod, ModDb, ModStorage, ModValue, Tag};
+use pob_types::{KeywordFlags, ModFlags};
+use serde_json::{Value, json};
+
+use crate::env::{Actor, Env};
+
+/// A tag from its PoB form, e.g. `json!({ "type": "Condition", "var": "Maimed" })`.
+fn tag(v: Value) -> Tag {
+    serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("bad tag {v}: {e}"))
+}
+
+/// PoB's `modDB:NewMod(name, type, value, source, [flags, [keywordFlags,]] tags...)`.
+// The parameters mirror PoB's `NewMod`, so the ported calls read like the Lua.
+#[allow(clippy::too_many_arguments)]
+fn new_mod(
+    db: &mut ModDb,
+    name: &str,
+    ty: &str,
+    value: impl Into<ModValue>,
+    source: &str,
+    flags: ModFlags,
+    keyword_flags: KeywordFlags,
+    tags: &[Value],
+) {
+    let mut m: Mod =
+        md(name, ty, value).with_source(source).with_flags(flags).with_keyword_flags(keyword_flags);
+    for t in tags {
+        m = m.with_tag(tag(t.clone()));
+    }
+    db.add_mod(m);
+}
+
+/// The game constants PoB reads (`data.characterConstants`, `data.misc`, monster tables).
+pub struct Constants<'a> {
+    character: &'a Value,
+    misc: &'a Value,
+    tables: &'a Value,
+}
+
+impl<'a> Constants<'a> {
+    /// The constants in the game data's tables.
+    pub fn new(tables: &'a std::collections::BTreeMap<String, Value>) -> Constants<'a> {
+        static EMPTY: Value = Value::Null;
+        Constants {
+            character: tables
+                .get("misc.json")
+                .and_then(|m| m.get("characterConstants"))
+                .unwrap_or(&EMPTY),
+            misc: tables.get("data_misc.json").unwrap_or(&EMPTY),
+            tables: tables.get("misc.json").unwrap_or(&EMPTY),
+        }
+    }
+
+    /// `data.characterConstants[key]` (0 if missing).
+    fn c(&self, key: &str) -> f64 {
+        self.character.get(key).and_then(Value::as_f64).unwrap_or(0.0)
+    }
+
+    /// `data.misc[key]`.
+    fn misc(&self, key: &str) -> f64 {
+        self.misc.get(key).and_then(Value::as_f64).unwrap_or(0.0)
+    }
+
+    /// `data.<table>[level]` for a 1-based level table such as `monsterAccuracyTable`.
+    fn level_table(&self, table: &str, level: f64) -> f64 {
+        let i = (level as usize).saturating_sub(1);
+        self.tables.get(table).and_then(|t| t.get(i)).and_then(Value::as_f64).unwrap_or(0.0)
+    }
+}
+
+/// PoB's `calcs.initModDB`: base mods every actor (player, enemy, minion) starts with.
+pub fn init_mod_db(env: &Env, db: &mut ModDb, k: &Constants<'_>) {
+    let none = (ModFlags::empty(), KeywordFlags::empty());
+    let mut add = |name: &str, ty: &str, value: ModValue, tags: &[Value]| {
+        new_mod(db, name, ty, value, "Base", none.0, none.1, tags);
+    };
+    let num = ModValue::Number;
+    let yes = || ModValue::Bool(true);
+    let cond = |var: &str| json!({ "type": "Condition", "var": var });
+    let max_res = k.c("base_maximum_all_resistances_%");
+    for name in [
+        "FireResistMax",
+        "ColdResistMax",
+        "LightningResistMax",
+        "ChaosResistMax",
+        "TotemFireResistMax",
+        "TotemColdResistMax",
+        "TotemLightningResistMax",
+        "TotemChaosResistMax",
+    ] {
+        add(name, "BASE", num(max_res), &[]);
+    }
+    add("BlockChanceMax", "BASE", num(k.c("maximum_block_%")), &[]);
+    add("SpellBlockChanceMax", "BASE", num(k.c("base_maximum_spell_block_%")), &[]);
+    add("SpellDodgeChanceMax", "BASE", num(75.0), &[]);
+    add("ChargeDuration", "BASE", num(10.0), &[]);
+    add("PowerChargesMax", "BASE", num(k.c("max_power_charges")), &[]);
+    add("FrenzyChargesMax", "BASE", num(k.c("max_frenzy_charges")), &[]);
+    add("EnduranceChargesMax", "BASE", num(k.c("max_endurance_charges")), &[]);
+    add("SiphoningChargesMax", "BASE", num(0.0), &[]);
+    add("ChallengerChargesMax", "BASE", num(0.0), &[]);
+    add("BlitzChargesMax", "BASE", num(0.0), &[]);
+    add("InspirationChargesMax", "BASE", num(k.c("maximum_righteous_charges")), &[]);
+    add("CrabBarriersMax", "BASE", num(0.0), &[]);
+    add("BrutalChargesMax", "BASE", num(0.0), &[]);
+    add("BrineChargesMax", "BASE", num(0.0), &[]);
+    let brine = json!({ "type": "Multiplier", "var": "BrineCharge" });
+    add(
+        "PhysicalDamageGainAsCold",
+        "BASE",
+        num(k.c("physical_damage_%_to_add_as_cold_per_brine_charge")),
+        std::slice::from_ref(&brine),
+    );
+    add(
+        "PhysicalDamageGainAsLightning",
+        "BASE",
+        num(k.c("physical_damage_%_to_add_as_lightning_per_brine_charge")),
+        &[brine],
+    );
+    add("AbsorptionChargesMax", "BASE", num(0.0), &[]);
+    add("AfflictionChargesMax", "BASE", num(0.0), &[]);
+    add("BloodChargesMax", "BASE", num(k.c("maximum_blood_scythe_charges")), &[]);
+    add("MaxLifeLeechRate", "BASE", num(k.c("maximum_life_leech_rate_%_per_minute") / 60.0), &[]);
+    add("MaxManaLeechRate", "BASE", num(k.c("maximum_mana_leech_rate_%_per_minute") / 60.0), &[]);
+    add("ImpaleStacksMax", "BASE", num(k.c("impaled_debuff_number_of_reflected_hits")), &[]);
+    add("SoulEaterMax", "BASE", num(k.c("soul_eater_maximum_stacks")), &[]);
+    add("BleedStacksMax", "BASE", num(1.0), &[]);
+    add("MaxEnergyShieldLeechRate", "BASE", num(10.0), &[]);
+    add(
+        "MaxLifeLeechInstance",
+        "BASE",
+        num(k.c("maximum_life_leech_amount_per_leech_%_max_life")),
+        &[],
+    );
+    add(
+        "MaxManaLeechInstance",
+        "BASE",
+        num(k.c("maximum_mana_leech_amount_per_leech_%_max_mana")),
+        &[],
+    );
+    add(
+        "MaxEnergyShieldLeechInstance",
+        "BASE",
+        num(k.c("maximum_energy_shield_leech_amount_per_leech_%_max_energy_shield")),
+        &[],
+    );
+    add("TrapThrowingTime", "BASE", num(0.6), &[]);
+    add("MineLayingTime", "BASE", num(0.3), &[]);
+    add("WarcryCastTime", "BASE", num(0.8), &[]);
+    add("TotemPlacementTime", "BASE", num(0.6), &[]);
+    add("BallistaPlacementTime", "BASE", num(0.5), &[]);
+    add("ActiveTotemLimit", "BASE", num(k.c("base_number_of_totems_allowed")), &[]);
+    add("ShockStacksMax", "BASE", num(1.0), &[]);
+    add("ScorchStacksMax", "BASE", num(1.0), &[]);
+    add("MovementSpeed", "INC", num(-30.0), &[cond("Maimed")]);
+    drop(add);
+    let attack = ModFlags::Attack;
+    let spell = ModFlags::Spell;
+    let kw = KeywordFlags::empty();
+    new_mod(db, "DamageTaken", "INC", 10.0, "Base", attack, kw, &[cond("Intimidated")]);
+    new_mod(
+        db,
+        "DamageTaken",
+        "INC",
+        10.0,
+        "Base",
+        attack,
+        kw,
+        &[
+            json!({ "type": "Condition", "var": "Intimidated", "neg": true }),
+            cond("Party:Intimidated"),
+        ],
+    );
+    new_mod(db, "DamageTaken", "INC", 10.0, "Base", spell, kw, &[cond("Unnerved")]);
+    new_mod(
+        db,
+        "DamageTaken",
+        "INC",
+        10.0,
+        "Base",
+        spell,
+        kw,
+        &[json!({ "type": "Condition", "var": "Unnerved", "neg": true }), cond("Party:Unnerved")],
+    );
+    let mut add = |name: &str, ty: &str, value: ModValue, tags: &[Value]| {
+        new_mod(db, name, ty, value, "Base", none.0, none.1, tags);
+    };
+    let debuff =
+        |name: &str| json!({ "type": "GlobalEffect", "effectName": name, "effectType": "Debuff" });
+    add("Damage", "MORE", num(-10.0), &[cond("Debilitated"), debuff("Debilitated")]);
+    add("MovementSpeed", "MORE", num(-20.0), &[cond("Debilitated"), debuff("Debilitated")]);
+    add("Damage", "MORE", num(-10.0), &[cond("MalignantMadness"), debuff("Malignant Madness")]);
+    add(
+        "ActionSpeed",
+        "MORE",
+        num(-10.0),
+        &[cond("MalignantMadness"), debuff("Malignant Madness")],
+    );
+    add("Condition:Burning", "FLAG", yes(), &[json!({ "type": "IgnoreCond" }), cond("Ignited")]);
+    add(
+        "Condition:Poisoned",
+        "FLAG",
+        yes(),
+        &[
+            json!({ "type": "IgnoreCond" }),
+            json!({ "type": "MultiplierThreshold", "var": "PoisonStack", "threshold": 1 }),
+        ],
+    );
+    // Effects that are on while a condition of the same (or a similar) name is.
+    for (name, var) in [
+        ("Blind", "Blinded"),
+        ("Chill", "Chilled"),
+        ("Freeze", "Frozen"),
+        ("Fortify", "Fortify"),
+        ("Fortified", "Fortified"),
+        ("Excommunicated", "Excommunicated"),
+        ("Fanaticism", "Fanaticism"),
+        ("Onslaught", "Onslaught"),
+        ("UnholyMight", "UnholyMight"),
+        ("ChaoticMight", "ChaoticMight"),
+        ("Tailwind", "Tailwind"),
+        ("Adrenaline", "Adrenaline"),
+        ("AccelerationShrine", "AccelerationShrine"),
+        ("BrutalShrine", "BrutalShrine"),
+        ("DiamondShrine", "DiamondShrine"),
+        ("DivineShrine", "DivineShrine"),
+        ("EchoingShrine", "EchoingShrine"),
+        ("GloomShrine", "GloomShrine"),
+        ("GreaterFreezingShrine", "GreaterFreezingShrine"),
+        ("GreaterShockingShrine", "GreaterShockingShrine"),
+        ("GreaterSkeletalShrine", "GreaterSkeletalShrine"),
+        ("ImpenetrableShrine", "ImpenetrableShrine"),
+        ("MassiveShrine", "MassiveShrine"),
+        ("ReplenishingShrine", "ReplenishingShrine"),
+        ("ResistanceShrine", "ResistanceShrine"),
+        ("ResonatingShrine", "ResonatingShrine"),
+    ] {
+        add(name, "FLAG", yes(), &[cond(var)]);
+    }
+    // A lesser shrine counts only without its greater version.
+    for (lesser, greater) in [
+        ("LesserAccelerationShrine", "AccelerationShrine"),
+        ("LesserBrutalShrine", "BrutalShrine"),
+        ("LesserImpenetrableShrine", "ImpenetrableShrine"),
+        ("LesserMassiveShrine", "MassiveShrine"),
+        ("LesserReplenishingShrine", "ReplenishingShrine"),
+        ("LesserResistanceShrine", "ResistanceShrine"),
+    ] {
+        add(
+            lesser,
+            "FLAG",
+            yes(),
+            &[cond(lesser), json!({ "type": "Condition", "var": greater, "neg": true })],
+        );
+    }
+    for name in [
+        "BloodShrineOfRats",
+        "BloodShrineOfLocusts",
+        "BloodShrineOfToads",
+        "BloodShrineOfCrows",
+        "BloodShrineOfBats",
+        "AlchemistsGenius",
+        "LuckyHits",
+        "Convergence",
+    ] {
+        add(name, "FLAG", yes(), &[cond(name)]);
+    }
+    add("PhysicalDamageReduction", "BASE", num(-15.0), &[cond("Crushed")]);
+    add("CritChanceCap", "BASE", num(100.0), &[]);
+    db.conditions.insert("Buffed".into(), env.mode_buffs);
+    db.conditions.insert("Combat".into(), env.mode_combat);
+    db.conditions.insert("Effective".into(), env.mode_effective);
+}
+
+/// The active config set's input `name`.
+fn config_input<'b>(build: &'b Build, name: &str) -> Option<&'b ConfigValue> {
+    build.config.sets.get(&build.config.active_config_set).and_then(|s| s.input.get(name))
+}
+
+/// Adds a Pantheon god's soul mods (PoB's `pantheon.applySoulMod`): every soul's lines are
+/// parsed, and all of them take the first soul's name as their source.
+fn apply_soul_mods(db: &mut ModDb, god: &Value) {
+    let souls = god.get("souls").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let first = souls.first().and_then(|s| s.get("name")).and_then(Value::as_str).unwrap_or("");
+    let source = format!("Pantheon:{first}");
+    for soul in souls {
+        for line in soul.get("mods").and_then(Value::as_array).into_iter().flatten() {
+            let Some(text) = line.get("line").and_then(Value::as_str) else { continue };
+            let mut stats = pob_modparser::ParseStats::default();
+            if let Ok(pob_modparser::Parsed { mods: Some(mods), extra: None }) =
+                pob_modparser::parse_line(text, &mut stats)
+            {
+                for mut m in mods {
+                    m.set_source(pob_mods::ModSource::parse(&source));
+                    db.add_mod(m);
+                }
+            }
+        }
+    }
+}
+
+/// The start of PoB's `calcs.initEnv(build, "MAIN")`: the player and enemy with their base
+/// mods and the config tab's mods.
+pub fn init_env(build: &Build, ctx: &LoadContext<'_>) -> Env {
+    let tables = &ctx.game.tables;
+    let k = Constants::new(tables);
+    let level = build.level;
+    let enemy_level = if build.config_mods.mods.enemy_level > 0.0 {
+        build.config_mods.mods.enemy_level
+    } else {
+        f64::from(level).min(k.misc("MaxEnemyLevel"))
+    };
+    // `MAIN` mode uses the `EFFECTIVE` buff mode: all three on.
+    let mut env = Env {
+        player: Actor { mod_db: ModDb::new(), level },
+        enemy: Actor { mod_db: ModDb::new(), level: enemy_level as u32 },
+        enemy_level,
+        mode_buffs: true,
+        mode_combat: true,
+        mode_effective: true,
+    };
+    let mut db = ModDb::new();
+    let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
+    let class = spec.and_then(|s| {
+        let tree = ctx.tree(&s.tree_version)?;
+        tree.raw.classes.get(s.spec.class_id as usize).map(|c| (c.base_str, c.base_dex, c.base_int))
+    });
+    let (str_, dex, int) = class.unwrap_or((0, 0, 0));
+    let base = |db: &mut ModDb, name: &str, value: f64, tags: &[Value]| {
+        new_mod(db, name, "BASE", value, "Base", ModFlags::empty(), KeywordFlags::empty(), tags);
+    };
+    base(&mut db, "Str", f64::from(str_), &[]);
+    base(&mut db, "Dex", f64::from(dex), &[]);
+    base(&mut db, "Int", f64::from(int), &[]);
+    db.multipliers.insert("Level".into(), f64::from(level.clamp(1, 100)));
+    init_mod_db(&env, &mut db, &k);
+    let per_level = |base: f64| json!({ "type": "Multiplier", "var": "Level", "base": base });
+    base(&mut db, "Life", k.c("life_per_level"), &[per_level(38.0)]);
+    base(&mut db, "Mana", k.c("mana_per_level"), &[per_level(34.0)]);
+    base(
+        &mut db,
+        "ManaRegen",
+        k.misc("ManaRegenBase"),
+        &[json!({ "type": "PerStat", "stat": "Mana", "div": 1 })],
+    );
+    base(&mut db, "Devotion", 0.0, &[]);
+    base(&mut db, "Evasion", k.c("base_evasion_rating"), &[]);
+    let acc = k.c("accuracy_rating_per_level");
+    base(&mut db, "Accuracy", acc, &[per_level(-acc)]);
+    base(&mut db, "CritMultiplier", k.c("base_critical_strike_multiplier") - 100.0, &[]);
+    base(
+        &mut db,
+        "DotMultiplier",
+        k.c("critical_ailment_dot_multiplier_+"),
+        &[json!({ "type": "Condition", "var": "CriticalStrike" })],
+    );
+    let penalty = match config_input(build, "resistancePenalty") {
+        Some(ConfigValue::Number(n)) => *n,
+        _ => -60.0,
+    };
+    for name in ["FireResist", "ColdResist", "LightningResist", "ChaosResist"] {
+        base(&mut db, name, penalty, &[]);
+    }
+    base(&mut db, "TotemFireResist", 40.0, &[]);
+    base(&mut db, "TotemColdResist", 40.0, &[]);
+    base(&mut db, "TotemLightningResist", 40.0, &[]);
+    base(&mut db, "TotemChaosResist", 20.0, &[]);
+    let mult = |var: &str| json!({ "type": "Multiplier", "var": var });
+    let none = KeywordFlags::empty();
+    new_mod(
+        &mut db,
+        "CritChance",
+        "INC",
+        k.c("critical_strike_chance_+%_per_power_charge"),
+        "Base",
+        ModFlags::empty(),
+        none,
+        &[mult("PowerCharge")],
+    );
+    new_mod(
+        &mut db,
+        "Speed",
+        "INC",
+        k.c("base_attack_speed_+%_per_frenzy_charge"),
+        "Base",
+        ModFlags::Attack,
+        none,
+        &[mult("FrenzyCharge")],
+    );
+    new_mod(
+        &mut db,
+        "Speed",
+        "INC",
+        k.c("base_cast_speed_+%_per_frenzy_charge"),
+        "Base",
+        ModFlags::Cast,
+        none,
+        &[mult("FrenzyCharge")],
+    );
+    new_mod(
+        &mut db,
+        "Damage",
+        "MORE",
+        k.c("object_inherent_damage_+%_final_per_frenzy_charge"),
+        "Base",
+        ModFlags::empty(),
+        none,
+        &[mult("FrenzyCharge")],
+    );
+    base(
+        &mut db,
+        "PhysicalDamageReduction",
+        k.c("physical_damage_reduction_%_per_endurance_charge"),
+        &[mult("EnduranceCharge")],
+    );
+    base(
+        &mut db,
+        "ElementalDamageReduction",
+        k.c("elemental_damage_reduction_%_per_endurance_charge"),
+        &[mult("EnduranceCharge")],
+    );
+    base(&mut db, "MaximumRage", k.c("maximum_rage"), &[]);
+    base(&mut db, "Multiplier:GaleForce", 0.0, &[]);
+    base(&mut db, "MaximumGaleForce", 10.0, &[]);
+    base(&mut db, "MaximumFortification", k.c("base_max_fortification"), &[]);
+    base(&mut db, "MaximumValour", 50.0, &[]);
+    base(&mut db, "Multiplier:IntensityLimit", 3.0, &[]);
+    let rampage = json!({ "type": "Multiplier", "var": "Rampage",
+        "limit": k.c("max_rampage_stacks") / 20.0, "div": 20 });
+    new_mod(
+        &mut db,
+        "Damage",
+        "INC",
+        k.c("damage_+%_per_10_rampage_stacks"),
+        "Base",
+        ModFlags::empty(),
+        none,
+        std::slice::from_ref(&rampage),
+    );
+    new_mod(
+        &mut db,
+        "MovementSpeed",
+        "INC",
+        k.c("movement_velocity_+%_per_10_rampage_stacks"),
+        "Base",
+        ModFlags::empty(),
+        none,
+        &[rampage],
+    );
+    base(&mut db, "ActiveTrapLimit", k.c("base_number_of_traps_allowed"), &[]);
+    base(&mut db, "ActiveMineLimit", k.c("base_number_of_remote_mines_allowed"), &[]);
+    base(&mut db, "MineThrowCount", 1.0, &[]);
+    base(&mut db, "TrapThrowCount", 1.0, &[]);
+    base(&mut db, "ActiveBrandLimit", 3.0, &[]);
+    base(&mut db, "EnemyCurseLimit", 1.0, &[]);
+    base(&mut db, "SocketedCursesHexLimitValue", 1.0, &[]);
+    base(&mut db, "ProjectileCount", 1.0, &[]);
+    let cond = |var: &str| json!({ "type": "Condition", "var": var });
+    let not = |var: &str| json!({ "type": "Condition", "var": var, "neg": true });
+    let dual_speed = k.c("dual_wield_inherent_attack_speed_+%_final");
+    new_mod(
+        &mut db,
+        "Speed",
+        "MORE",
+        dual_speed,
+        "Base",
+        ModFlags::Attack,
+        none,
+        &[cond("DualWielding"), not("DoubledInherentDualWieldingSpeed")],
+    );
+    new_mod(
+        &mut db,
+        "Speed",
+        "MORE",
+        2.0 * dual_speed,
+        "Base",
+        ModFlags::Attack,
+        none,
+        &[cond("DualWielding"), cond("DoubledInherentDualWieldingSpeed")],
+    );
+    let dual_block = k.c("inherent_block_while_dual_wielding_%");
+    base(
+        &mut db,
+        "BlockChance",
+        dual_block,
+        &[cond("DualWielding"), not("NoInherentBlock"), not("DoubledInherentDualWieldingBlock")],
+    );
+    base(
+        &mut db,
+        "BlockChance",
+        2.0 * dual_block,
+        &[cond("DualWielding"), not("NoInherentBlock"), cond("DoubledInherentDualWieldingBlock")],
+    );
+    new_mod(
+        &mut db,
+        "Damage",
+        "MORE",
+        200.0,
+        "Base",
+        ModFlags::empty(),
+        KeywordFlags::Bleed,
+        &[
+            json!({ "type": "ActorCondition", "actor": "enemy", "var": "Moving" }),
+            not("NoExtraBleedDamageToMovingEnemy"),
+        ],
+    );
+    let flag = |db: &mut ModDb, name: &str, tags: &[Value]| {
+        new_mod(db, name, "FLAG", true, "Base", ModFlags::empty(), KeywordFlags::empty(), tags);
+    };
+    flag(&mut db, "Condition:BloodStance", &[not("SandStance")]);
+    flag(&mut db, "Condition:PrideMinEffect", &[not("PrideMaxEffect")]);
+    base(
+        &mut db,
+        "PerBrutalTripleDamageChance",
+        k.c("chance_to_deal_triple_damage_%_per_brutal_charge"),
+        &[],
+    );
+    base(
+        &mut db,
+        "PerAfflictionAilmentDamage",
+        k.c("ailment_damage_+%_final_per_affliction_charge"),
+        &[],
+    );
+    base(
+        &mut db,
+        "PerAfflictionNonDamageEffect",
+        k.c("non_damaging_ailment_effect_+%_final_per_affliction_charge"),
+        &[],
+    );
+    base(
+        &mut db,
+        "PerAbsorptionElementalEnergyShieldRecoup",
+        k.c("elemental_damage_taken_goes_to_energy_shield_over_4_seconds_%_per_absorption_charge"),
+        &[],
+    );
+    base(&mut db, "TinctureLimit", 1.0, &[]);
+    base(&mut db, "ManaDegenPercentTincture", 1.0, &[mult("EffectiveManaBurnStacks")]);
+    base(&mut db, "LifeDegenPercentTincture", 1.0, &[mult("WeepingWoundsStacks")]);
+    base(&mut db, "PresenceRadius", k.c("base_presence_radius"), &[]);
+
+    // The bandit choice: a reward from one bandit, or a passive point for killing all three.
+    let bandit_mod = |db: &mut ModDb, name: &str, ty: &str, value: f64| {
+        new_mod(db, name, ty, value, "Bandit", ModFlags::empty(), KeywordFlags::empty(), &[]);
+    };
+    match config_input(build, "bandit") {
+        Some(ConfigValue::String(b)) if b == "Alira" => {
+            bandit_mod(&mut db, "ElementalResist", "BASE", 15.0);
+        }
+        Some(ConfigValue::String(b)) if b == "Kraityn" => {
+            bandit_mod(&mut db, "MovementSpeed", "INC", 8.0);
+        }
+        Some(ConfigValue::String(b)) if b == "Oak" => bandit_mod(&mut db, "Life", "BASE", 40.0),
+        _ => bandit_mod(&mut db, "ExtraPoints", "BASE", 1.0),
+    }
+    // Pantheon gods.
+    for key in ["pantheonMajorGod", "pantheonMinorGod"] {
+        if let Some(ConfigValue::String(god)) = config_input(build, key)
+            && god != "None"
+            && let Some(data) = tables.get("pantheons.json").and_then(|p| p.get(god))
+        {
+            apply_soul_mods(&mut db, data);
+        }
+    }
+
+    // The enemy.
+    let mut enemy = ModDb::new();
+    init_mod_db(&env, &mut enemy, &k);
+    new_mod(
+        &mut enemy,
+        "Accuracy",
+        "BASE",
+        k.level_table("monsterAccuracyTable", enemy_level),
+        "Base",
+        ModFlags::empty(),
+        KeywordFlags::empty(),
+        &[],
+    );
+    new_mod(
+        &mut enemy,
+        "Condition:AgainstDamageOverTime",
+        "FLAG",
+        true,
+        "Base",
+        ModFlags::Dot,
+        KeywordFlags::empty(),
+        &[json!({ "type": "ActorCondition", "actor": "player", "var": "Combat" })],
+    );
+
+    // The config tab's mods.
+    db.add_list(build.config_mods.mods.mods.iter().cloned());
+    enemy.add_list(build.config_mods.mods.enemy_mods.iter().cloned());
+
+    env.player.mod_db = db;
+    env.enemy.mod_db = enemy;
+    env
+}

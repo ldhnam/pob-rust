@@ -172,6 +172,9 @@ Implicits: 2
 			<Input name="presetBossSkills" string="Uber Atziri Flameblast"/>
 			<Input name="customMods" string="+1 to Level of all Fire Spell Skill Gems"/>
 			<Input name="multiplierPoisonOnEnemy" number="25.5"/>
+			<Input name="bandit" string="Oak"/>
+			<Input name="pantheonMajorGod" string="TheBrineKing"/>
+			<Input name="pantheonMinorGod" string="Shakari"/>
 			<Placeholder name="note" string="placeholder text"/>
 			<CustomModifierBlock enabled="false" title="Off">5% increased Damage</CustomModifierBlock>
 		</ConfigSet>

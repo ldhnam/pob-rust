@@ -1,5 +1,17 @@
-//! Calculation engine. Not built yet: this crate is an empty placeholder.
+//! The calculation engine: a port of Path of Building's `Calcs*.lua` modules.
 //!
-//! It will port Path of Building's calculation modules: set up the player, enemy and minions
-//! from the tree, items and skills, then compute offence (damage, speed, crit) and defence
-//! (life, resistances, effective HP). See `docs/02-architecture.md` for the plan.
+//! PoB computes a build in stages, and this crate follows them:
+//! 1. Setup (`CalcSetup.lua`, [`setup`]): an environment ([`Env`]) with a player and an enemy,
+//!    each with a mod database filled from base values, the config tab, the tree, items and
+//!    skills.
+//! 2. Active skills (`CalcActiveSkill.lua`): not ported yet.
+//! 3. Perform, defence and offence (`CalcPerform.lua`, `CalcDefence.lua`, `CalcOffence.lua`):
+//!    not ported yet.
+//!
+//! Each stage is checked against PoB with a fixture of its own output.
+
+pub mod env;
+pub mod setup;
+
+pub use env::{Actor, Env};
+pub use setup::init_env;

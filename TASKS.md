@@ -336,7 +336,8 @@ database after setup, a skill's mod list, the output table), so a mistake shows 
 instead of as a wrong final number.
 
 - [ ] **T6.1** Slice 1, a new build (Scion level 1, no items, Default Attack): parity of the whole output table.
-  - [ ] **T6.1a** Calc environment and base mods: `env` with player and enemy (`ModDb`, output, conditions, multipliers), PoB's `calcs.initModDB` base mods, class base attributes and level-based stats, enemy level and base stats, config mods from `pob_build::config_mods`. Done when: the player and enemy mod databases after setup match PoB's for the hand corpus (fixture).
+  - [x] **T6.1a** Calc environment and base mods: `env` with player and enemy (`ModDb`, output, conditions, multipliers), PoB's `calcs.initModDB` base mods, class base attributes and level-based stats, enemy level and base stats, config mods from `pob_build::config_mods`. Done when: the player and enemy mod databases after setup match PoB's for the hand corpus (fixture). ✅ 2026-11-24
+    - Note: `pob_calc::{Env, init_env}`, `setup::init_mod_db`; fixture `calc_setup` (16 builds, mods from later stages filtered out) matches, including bandit, Pantheon and config mods. The kitchen-sink build now picks Oak and two Pantheon gods.
   - [ ] **T6.1b** Skill stats: a gem's stats at a level and quality (`calcLib.buildSkillInstanceStats`) turned into mods through the skill stat maps (`SkillStatMap`). Done when: every gem's skill mod list at levels 1 and 20 matches PoB (fixture).
   - [ ] **T6.1c** Active skills: `CalcActiveSkill` (create the active skill from a socket group with its supports, skill flags and types, the skill's mod list and config). Done when: the active skills of the hand corpus match PoB (fixture).
   - [ ] **T6.1d** `CalcPerform` basics: attributes, life, mana, energy shield, reservation-free regen, charges at 0. Done when: those output fields match PoB for the new build.

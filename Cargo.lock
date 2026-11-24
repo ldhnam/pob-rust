@@ -2871,6 +2871,15 @@ dependencies = [
 [[package]]
 name = "pob-calc"
 version = "0.1.0"
+dependencies = [
+ "flate2",
+ "pob-build",
+ "pob-data",
+ "pob-modparser",
+ "pob-mods",
+ "pob-types",
+ "serde_json",
+]
 
 [[package]]
 name = "pob-cli"

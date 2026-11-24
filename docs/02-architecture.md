@@ -35,7 +35,7 @@ pob-rust/
 │   ├── pob-tree/           # partly built: layout, allocation, paths, tree links, masteries, node mods, jewel radius, cluster jewels. Planned: timeless jewels
 │   ├── pob-items/          # partly built: item header (rarity/name/base), slots, item sets. Planned: full item parsing
 │   ├── pob-skills/         # skill sets, socket groups, gems, support matching, gem processing
-│   ├── pob-calc/           # planned: the calc engine (empty placeholder today)
+│   ├── pob-calc/           # the calc engine: environment and base setup so far
 │   ├── pob-build/          # built: build XML load/save (keeps unknown parts), share codes. Planned: config options
 │   ├── pob-import/         # built: pobb.in / poe.ninja build links (desktop only). Planned: PoE account import
 │   ├── pob-cli/            # planned: `pob` command-line tool (prints "not implemented yet")
@@ -72,7 +72,8 @@ Workspace crates each crate uses, as listed in the `Cargo.toml` files today:
 | `pob-build` | `pob-data`, `pob-items`, `pob-modparser`, `pob-skills`, `pob-tree` |
 | `pob-gui` | `pob-build`, `pob-data`, `pob-items`, `pob-skills`, `pob-tree`; `pob-import` on desktop only |
 | `pob-cli` | `pob-build`, `pob-data` |
-| `pob-lua-pattern`, `pob-types`, `pob-data`, `pob-import`, `pob-calc` | none |
+| `pob-calc` | `pob-build`, `pob-data`, `pob-modparser`, `pob-mods`, `pob-types` |
+| `pob-lua-pattern`, `pob-types`, `pob-data`, `pob-import` | none |
 
 `pob-modparser` does not depend on `pob-data`: the game data it needs (gem ids, cluster jewel
 skills, and so on) is generated into its own tables by `pob-export codegen`.

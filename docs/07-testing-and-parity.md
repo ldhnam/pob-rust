@@ -50,6 +50,8 @@ Terms used below:
 | `items_mods` | `crates/pob-items/tests/fixtures/items_mods.json.gz` | item mod lists and stats (`BuildModList`) for all of the above |
 | `build_load` | `crates/pob-build/tests/fixtures/build_load.json.gz` | the whole loaded state of every committed build file (`tests/corpus/hand`, `upstream_saved`, `tests/fixtures/load`) |
 | `build_save` | `crates/pob-build/tests/fixtures/build_save.json.gz` | the XML PoB writes when saving each committed build right after loading it (calculations switched off) |
+| `calc_setup` | `crates/pob-calc/tests/fixtures/calc_setup.json.gz` | player and enemy mod databases after the base calc setup (`calcs.initEnv`), without tree, item and skill mods |
+| `config_apply` | `crates/pob-build/tests/fixtures/config_apply.json.gz` | every config option's `apply` function for sample values: mods, enemy mods, changed placeholders and inputs |
 | `skills_gems` | `crates/pob-skills/tests/fixtures/skills_gems.json.gz` | support × active skill compatibility, gem processing (`ProcessSocketGroup`) by gem id, skill id and name |
 
 Large fixtures are stored gzipped (`.json.gz`); the exporter writes them deterministically, and
