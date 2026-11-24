@@ -32,7 +32,7 @@ pob-rust/
 │   ├── pob-data/           # built: raw game data types + loader (JSON, MessagePack cache)
 │   ├── pob-mods/           # built: Mod, ModValue, Tag, ModList, ModDb, ModQuery, EvalMod
 │   ├── pob-modparser/      # built: mod text → mods (lookup tables and functions generated from PoB)
-│   ├── pob-tree/           # partly built: layout, allocation, paths, tree links, masteries, node mods, jewel radius. Planned: cluster and timeless jewels
+│   ├── pob-tree/           # partly built: layout, allocation, paths, tree links, masteries, node mods, jewel radius, cluster jewels. Planned: timeless jewels
 │   ├── pob-items/          # partly built: item header (rarity/name/base), slots, item sets. Planned: full item parsing
 │   ├── pob-skills/         # partly built: skill sets, socket groups, gems. Planned: support matching
 │   ├── pob-calc/           # planned: the calc engine (empty placeholder today)

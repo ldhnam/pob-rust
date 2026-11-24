@@ -264,8 +264,13 @@ results as a fixture (`pob-export export --only <name>`) and replays them.
   - Note: `check_item_text` limits item text to 512 KB and 8,192 lines (the largest unique is 78 KB, 1,325 lines), used by `parse_item_checked`/`load_item_checked`. Socket counts from mods are capped at 100: PoB has no cap, and absurd input like "+1000000000 Sockets" would allocate without limit.
     - New fuzz target `fuzz/fuzz_targets/item_text.rs` (parse, build, write back, parse again). It compiles; running it needs nightly.
     - New `item_text_safety` test: 1,000 random inputs (mutated uniques and tricky fragments) in every test run, with no panics.
-- [ ] **T4.8** Cluster jewels: PoB's `BuildClusterJewelGraphs` / `BuildSubgraph` (subgraph nodes, positions, notables, keystones, allocation in subgraphs, cluster node ids in tree links).
+- [x] **T4.8** Cluster jewels: PoB's `BuildClusterJewelGraphs` / `BuildSubgraph` (subgraph nodes, positions, notables, keystones, allocation in subgraphs, cluster node ids in tree links). ✅ 2026-11-24
   - Done when: PoB's subgraphs for a set of cluster jewels match node for node.
+  - Note: `pob-tree::cluster` ports `BuildSubgraph`, `getClusterJewelNotableIndices`, `TranslateClusterOrbitIndex` and the orbit adjustment, using `ClusterJewels` (read from `cluster_jewels.json`) and `ClusterJewelData` (a jewel's `jewelData`).
+    - `TreeGraph::with_subgraphs` adds the rings to the allocatable graph.
+    - `PassiveSpec::build_cluster_graphs` rebuilds them and re-allocates saved cluster nodes, as PoB does.
+    - The new `tree_clusters` fixture builds real cluster jewel items in PoB from its own enchant lines: 34 scenarios covering Large/Medium/Small node, socket and notable counts, nested Large→Medium→Small, a keystone cluster, added mods and small passive effect. All of them match: every node's id, type, stats, orbit position, coordinates, links and mods, plus allocation through the rings and the tree link.
+    - Not ported: PoB's migration of cluster node ids from old saves, account-import id matching, and Putrid Seed subgraphs. Drawing subgraphs in the GUI is M10.
 - [ ] **T4.9** Timeless jewels: export PoB's lookup tables, conquered node replacement (`ReplaceNode` and the timeless jewel mod functions).
   - Done when: conquered nodes for sampled seeds of every timeless jewel match PoB.
 - [ ] **T4.10** `pob-skills`: socket groups, gem instances (level, quality, enabled), granted effects, support compatibility (PoB's `CalcTools` support checks).

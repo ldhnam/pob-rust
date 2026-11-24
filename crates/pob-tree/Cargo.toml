@@ -15,7 +15,9 @@ pob-data = { workspace = true }
 pob-mods = { path = "../pob-mods" }
 pob-types = { workspace = true }
 pob-modparser = { path = "../pob-modparser" }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-serde_json = { workspace = true }
+flate2 = { workspace = true }
+pob-items = { workspace = true }

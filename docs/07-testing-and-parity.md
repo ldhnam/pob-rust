@@ -42,6 +42,7 @@ Terms used below:
 | `tree_spec` | `crates/pob-tree/tests/fixtures/spec_3_30.json` | paths, point counts, tree links |
 | `tree_masteries` | `crates/pob-tree/tests/fixtures/masteries.json` | mastery options, official/PoE Planner links, saved node lists |
 | `tree_stats` | `crates/pob-tree/tests/fixtures/node_stats.json` | every node's mods (older versions store only what differs from 3.30) |
+| `tree_clusters` | `crates/pob-tree/tests/fixtures/clusters.json.gz` | cluster jewel subgraphs: every node, allocation through them, tree links |
 | `tree_jewels` | `crates/pob-tree/tests/fixtures/jewels.json` | jewel radius sets, Intuitive Leap / Thread of Hope / Impossible Escape / Split Personality |
 | `apply_range` | `crates/pob-items/tests/fixtures/apply_range.json` | item mod rolls (`itemLib.applyRange`) |
 | `items_parse` | `crates/pob-items/tests/fixtures/items_parse.json.gz` | item text parsing (`Item:ParseRaw`) for every unique and rare template |

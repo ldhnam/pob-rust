@@ -2952,7 +2952,9 @@ version = "0.1.0"
 name = "pob-tree"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "pob-data",
+ "pob-items",
  "pob-modparser",
  "pob-mods",
  "pob-types",

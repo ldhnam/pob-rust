@@ -8,16 +8,19 @@
 //! - [`import`]: other ways to load an allocation (PoE Planner links, saved node lists).
 //! - [`stats`]: the mods each node's stat lines give ([`NodeStats`]).
 //! - [`radius`]: the nodes inside each jewel radius of every socket and keystone.
+//! - [`cluster`]: the passives cluster jewels add (subgraphs).
 //!
 //! Jewels that change allocation (Intuitive Leap, Thread of Hope, Impossible Escape, Split
-//! Personality) are handled; cluster and timeless jewels are not ported yet.
+//! Personality) and cluster jewels are handled; timeless jewels are not ported yet.
 
+pub mod cluster;
 pub mod import;
 pub mod layout;
 pub mod radius;
 pub mod spec;
 pub mod stats;
 
+pub use cluster::{ClusterJewelData, ClusterJewels, Subgraph, SubgraphNode, build_subgraphs};
 pub use import::{ClassChoice, UnknownClass, poeplanner_tree_version};
 pub use layout::{ConnectorShape, NodeKind, TreeGroup, TreeLayout, TreeNode};
 pub use radius::{JEWEL_RADII, JewelRadius, RadiusSets};
