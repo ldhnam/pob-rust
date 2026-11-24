@@ -1,0 +1,1247 @@
+//! The main calculation pass: a port of PoB's `calcs.perform` (`CalcPerform.lua`).
+//!
+//! PoB's `perform` runs its steps in a fixed order, and this file keeps that order. Ported so
+//! far:
+//! - the start: Alchemist's Genius, banners, warcry power, enemy modifiers, the "only one
+//!   minion" condition, Bisco's loot outputs, and the conversions from Breach rings (damage to
+//!   aura effect) and Rigwald's Hunt (minion life to player life);
+//! - `doActorAttribsConditions`: weapon and skill conditions, shrines, exposure, attributes
+//!   (with Omniscience) and the bonuses they give;
+//! - `doActorLifeMana`: maximum life and mana;
+//! - `doActorLifeManaReservation`: reserved and unreserved life and mana;
+//! - `doActorCharges`: charge limits and counts, for the player and the enemy.
+//!
+//! Not ported yet, each marked with a TODO where it belongs:
+//! - keystone merging (needs the tree's keystones);
+//! - per-skill effects (brands, totems, hexes, Bonechill, Skitterbots, minion counts);
+//! - minions, flasks, tinctures and Mageblood;
+//! - skills' reservations, buffs, auras, curses, `doActorMisc`, ailments, defence and
+//!   offence.
+//!
+//! PoB also builds breakdown text for its calcs tab. Only the numbers are ported here.
+
+use std::collections::BTreeMap;
+
+use pob_build::model::ConfigValue;
+use pob_mods::{
+    ActorRef, ListValue, Mod, ModCfg, ModDb, ModQuery, ModSource, ModStorage, ModValue, SkillGrant,
+    Tag,
+};
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType};
+use serde_json::Value;
+
+use crate::env::{Actor, CalcActor, Env};
+
+/// PoB's `round`: half up.
+fn round(x: f64) -> f64 {
+    (x + 0.5).floor()
+}
+
+fn names(list: &[&str]) -> Vec<ModName> {
+    list.iter().map(|n| ModName::new(n)).collect()
+}
+
+/// Queries on one actor's mod database, with its enemy linked (PoB's `modDB:Sum(...)` etc.).
+struct Q<'e> {
+    actor: CalcActor<'e>,
+}
+
+impl<'e> Q<'e> {
+    fn new(db: &'e ModDb, enemy: &'e ModDb) -> Q<'e> {
+        Q { actor: CalcActor::player(db, enemy) }
+    }
+
+    /// The player's queries.
+    fn player(env: &'e Env<'_>) -> Q<'e> {
+        Q::new(&env.player.mod_db, &env.enemy.mod_db)
+    }
+
+    fn q(&self) -> ModQuery<'_> {
+        ModQuery::new(self.actor.db).with_actor(&self.actor)
+    }
+
+    fn sum(&self, ty: ModType, list: &[&str]) -> f64 {
+        self.q().sum(ty, None, &names(list))
+    }
+
+    fn more(&self, name: &str) -> f64 {
+        self.q().more(None, &names(&[name]))
+    }
+
+    fn flag(&self, name: &str) -> bool {
+        self.q().flag(None, &names(&[name]))
+    }
+
+    fn override_number(&self, name: &str) -> Option<f64> {
+        self.q().override_number(None, &names(&[name]))
+    }
+
+    fn max(&self, name: &str) -> Option<f64> {
+        self.q().max(None, &names(&[name]))
+    }
+
+    /// PoB's `calcLib.val`: base × (1 + increased/100) × more, or 0 without a base.
+    fn val(&self, name: &str) -> f64 {
+        let base = self.sum(ModType::Base, &[name]);
+        if base == 0.0 {
+            0.0
+        } else {
+            base * (1.0 + self.sum(ModType::Inc, &[name]) / 100.0) * self.more(name)
+        }
+    }
+}
+
+/// A constant from PoB's `data.misc`.
+fn misc(tables: &BTreeMap<String, Value>, key: &str) -> f64 {
+    tables.get("data_misc.json").and_then(|m| m.get(key)).and_then(Value::as_f64).unwrap_or(0.0)
+}
+
+/// PoB's `modDB:NewMod(name, type, value, source, flags)`.
+fn new_mod(actor: &mut Actor, name: &str, ty: ModType, value: f64, source: &str, flags: ModFlags) {
+    let m = Mod::new(ModName::new(name), ty, ModValue::Number(value))
+        .with_source(source)
+        .with_flags(flags);
+    actor.mod_db.add_mod(m);
+}
+
+fn add(actor: &mut Actor, name: &str, ty: ModType, value: f64, source: &str) {
+    new_mod(actor, name, ty, value, source, ModFlags::empty());
+}
+
+/// PoB's `calcs.perform`, as far as it is ported (see the file comment).
+///
+/// `tables` are the game data's JSON tables (`data.misc` is read from them).
+pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
+    // TODO: `modLib.mergeKeystones` needs the tree's keystones (see TASKS.md, T6.2).
+    env.player.output.clear();
+    env.enemy.output.clear();
+
+    let genius = {
+        let q = Q::player(env);
+        q.flag("AlchemistsGenius").then(|| 1.0 + q.sum(ModType::Inc, &["BuffEffectOnSelf"]) / 100.0)
+    };
+    if let Some(effect) = genius {
+        let p = &mut env.player;
+        add(p, "FlaskEffect", ModType::Inc, (10.0 * effect).floor(), "Alchemist's Genius");
+        add(p, "FlaskChargesGained", ModType::Inc, (20.0 * effect).floor(), "Alchemist's Genius");
+    }
+
+    // Banners.
+    let valour = {
+        let q = Q::player(env);
+        q.flag("Condition:BannerPlanted").then(|| {
+            let max = q.sum(ModType::Base, &["MaximumValour"]);
+            q.sum(ModType::Base, &["Multiplier:ValourStacks"]).min(max)
+        })
+    };
+    if let Some(valour) = valour {
+        add(&mut env.player, "Multiplier:BannerValour", ModType::Base, valour, "Base");
+    }
+
+    let cry_wolf = {
+        let q = Q::player(env);
+        q.flag("CryWolfMinimumPower") && q.sum(ModType::Base, &["WarcryPower"]) < 10.0
+    };
+    if cry_wolf {
+        let source = "Minimum Warcry Power from CryWolf";
+        add(&mut env.player, "WarcryPower", ModType::Override, 10.0, source);
+    }
+    if Q::player(env).flag("WarcryInfinitePower") {
+        let source = "Warcries have infinite power";
+        add(&mut env.player, "WarcryPower", ModType::Override, 999_999.0, source);
+    }
+    let power = {
+        let q = Q::player(env);
+        q.override_number("WarcryPower").unwrap_or_else(|| q.sum(ModType::Base, &["WarcryPower"]))
+    };
+    env.player.set("WarcryPower", power);
+    env.player.mod_db.multipliers.insert("WarcryPower".into(), power);
+
+    // The player's enemy modifiers go to the enemy, then the enemy's to the player.
+    // TODO: minions' enemy modifiers, once minions are set up (T7.2).
+    let to_enemy = enemy_modifiers(&env.player.mod_db, &env.enemy.mod_db);
+    env.enemy.mod_db.add_list(to_enemy);
+    let to_player = enemy_modifiers(&env.enemy.mod_db, &env.player.mod_db);
+    env.player.mod_db.add_list(to_player);
+
+    // TODO: per-skill effects (brands, totems, hexes, Shock Ground, Bonechill, Skitterbots,
+    // warcries, minion counts), which need the skill list (T6.3/T6.4).
+    let summoned_minions = 0.0;
+    // PoB's `x ~= 0 and x or nil`: a config value of 0 means "not set".
+    let count_override = match env.config_input.get("multiplierSummonedMinion") {
+        Some(ConfigValue::Number(n)) if *n != 0.0 => Some(*n),
+        _ => None,
+    };
+    env.player.cond("OnlyMinion", count_override.unwrap_or(summoned_minions) == 1.0);
+
+    // Bisco's Collar: loot quantity from normal enemies, rarity from magic ones.
+    let (quantity, rarity) = {
+        let q = Q::player(env);
+        let normal = q.sum(ModType::Inc, &["LootQuantityNormalEnemies"]);
+        let magic = q.sum(ModType::Inc, &["LootRarityMagicEnemies"]);
+        let quantity =
+            if normal > 0.0 { normal + q.sum(ModType::Inc, &["LootQuantity"]) } else { 0.0 };
+        let rarity = if magic > 0.0 { magic + q.sum(ModType::Inc, &["LootRarity"]) } else { 0.0 };
+        (quantity, rarity)
+    };
+    env.player.set("LootQuantityNormalEnemies", quantity);
+    env.player.set("LootRarityMagicEnemies", rarity);
+
+    // TODO: `ConvertArmourESToLife` reads the equipped armour's energy shield (T6.2).
+    damage_to_aura_effect(env);
+    minion_life_to_player(env);
+    // TODO: Mageblood, flasks and tinctures, and merging keystones again after them (T6.2).
+
+    attributes_and_conditions(env, tables);
+    life_and_mana(&mut env.player, &env.enemy.mod_db, tables);
+    // TODO: minions' attributes (T7.2).
+
+    // Life and mana reserved by skills.
+    // TODO: each skill's reservation, which needs the skill list (T6.4).
+    let reserved = Reserved {
+        life_percent: Q::player(env).sum(ModType::Base, &["ExtraLifeReserved"]),
+        ..Reserved::default()
+    };
+    let grant_auras = !Q::player(env).flag("ManaIncreasedByOvercappedLightningRes");
+    life_mana_reservation(&mut env.player, &env.enemy.mod_db, &reserved, grant_auras, tables);
+
+    // TODO: heralds and auras affecting the player (T6.4).
+    // PoB counts charges early, so stats that depend on them work, and again after buffs.
+    charges(&mut env.player, &env.enemy.mod_db, true);
+    // TODO: buffs, debuffs, curses, auras, `defenceForConditionals`, `doActorMisc`, ailments
+    // (T6.4). PoB counts the player's charges again here.
+
+    // The enemy's charges.
+    charges(&mut env.enemy, &env.player.mod_db, false);
+}
+
+/// PoB's `applyEnemyModifiers`: the nested mods of `db`'s `EnemyModifier` mods, to add to its
+/// enemy. Each gets the outer mod's source when it has none of its own.
+fn enemy_modifiers(db: &ModDb, enemy: &ModDb) -> Vec<Mod> {
+    let q = Q::new(db, enemy);
+    let rows = q.q().tabulate(None, None, &[ModName::new("EnemyModifier")]);
+    rows.into_iter()
+        .filter_map(|row| {
+            let ModValue::List(list) = row.value else { return None };
+            let ListValue::Mod(payload) = *list else { return None };
+            let mut m = *payload.inner;
+            let source = match m.source {
+                ModSource::Unset => row.m.source.clone(),
+                ref s => s.clone(),
+            };
+            // PoB's `modLib.setSource`.
+            m.set_source(source);
+            Some(m)
+        })
+        .collect()
+}
+
+/// Breach rings: increased damage of an element also applies to that element's auras.
+fn damage_to_aura_effect(env: &mut Env<'_>) {
+    for element in ["Lightning", "Fire", "Cold", "Chaos", "Physical"] {
+        let new_mods: Vec<Mod> = {
+            let q = Q::player(env);
+            if !q.flag(&format!("{element}DamageAppliesTo{element}AuraEffect")) {
+                continue;
+            }
+            // PoB writes `Sum(...) or 100`, but a sum is never nil, so without an `Improved...`
+            // mod nothing converts (see docs/upstream-quirks.md, Q33).
+            let improved = format!("Improved{element}DamageAppliesTo{element}AuraEffect");
+            let multiplier = q.sum(ModType::Base, &[&improved]) / 100.0;
+            let limit = q.max(&format!("{element}DamageAppliesTo{element}AuraEffectLimit"));
+            let keyword = KeywordFlags::from_name(element).unwrap_or(KeywordFlags::empty());
+            let mut total = 0.0;
+            let mut out = Vec::new();
+            let damage = ModName::new(&format!("{element}Damage"));
+            let cfg = ModCfg::default();
+            for row in q.q().tabulate(Some(ModType::Inc), Some(&cfg), &[damage]) {
+                let ModValue::Number(value) = row.m.value else { continue };
+                let mut converted = (value * multiplier).floor();
+                if let Some(limit) = limit
+                    && converted > 0.0
+                {
+                    let remaining = limit - total;
+                    if remaining <= 0.0 {
+                        converted = 0.0;
+                    } else {
+                        converted = converted.min(remaining);
+                        total += converted;
+                    }
+                }
+                if converted != 0.0 {
+                    out.push(converted_mod(row.m, "AuraEffect", converted, keyword, multiplier));
+                }
+            }
+            out
+        };
+        env.player.mod_db.add_list(new_mods);
+    }
+}
+
+/// A copy of `from` under a new name and value, keeping its type, source and flags, with the
+/// given keyword flags and PoB's `calcLib.getConvertedModTags(mod, multiplier, true)` tags.
+fn converted_mod(from: &Mod, name: &str, value: f64, keyword: KeywordFlags, mult: f64) -> Mod {
+    let mut m = Mod::new(ModName::new(name), from.ty.unwrap_or(ModType::Inc), value)
+        .with_flags(from.flags)
+        .with_keyword_flags(keyword);
+    m.source = from.source.clone();
+    m.tags = converted_tags(&from.tags, mult);
+    m
+}
+
+/// PoB's `calcLib.getConvertedModTags(mod, multiplier, true)`: tags copied, except that a
+/// `parent` actor condition becomes a plain condition and a total limit is scaled.
+fn converted_tags(tags: &[Tag], multiplier: f64) -> Vec<Tag> {
+    tags.iter()
+        .map(|t| match t {
+            Tag::ActorCondition { actor: Some(ActorRef::Parent), var, .. } => {
+                Tag::Condition { actor: None, var: *var, var_list: None, neg: false }
+            }
+            _ => {
+                let mut copy = t.clone();
+                if let Tag::Multiplier { limit_total: true, limit, .. }
+                | Tag::PerStat { limit_total: true, limit, .. } = &mut copy
+                {
+                    // Lua would fail on a missing limit here; keep it missing.
+                    *limit = limit.map(|l| l * multiplier);
+                }
+                copy
+            }
+        })
+        .collect()
+}
+
+/// Rigwald's Hunt: increased and reduced minion life also applies to the player.
+fn minion_life_to_player(env: &mut Env<'_>) {
+    let new_mods: Vec<Mod> = {
+        let q = Q::player(env);
+        if !q.flag("MinionLifeAppliesToPlayer") {
+            return;
+        }
+        let multiplier = q.max("ImprovedMinionLifeAppliesToPlayer").unwrap_or(100.0) / 100.0;
+        let mut out = Vec::new();
+        for value in q.q().list(None, &[ModName::new("MinionModifier")]) {
+            let ModValue::List(list) = value else { continue };
+            let ListValue::Mod(payload) = *list else { continue };
+            let inner = &payload.inner;
+            if inner.name.as_str() != "Life" || inner.ty != Some(ModType::Inc) {
+                continue;
+            }
+            let Some(v) = inner.value.as_number() else { continue };
+            let life = (v * multiplier).floor();
+            out.push(converted_mod(inner, "Life", life, inner.keyword_flags, multiplier));
+        }
+        out
+    };
+    env.player.mod_db.add_list(new_mods);
+}
+
+/// PoB's `data.weaponTypeInfo`: whether a weapon type is one-handed and melee, and the name
+/// used in its `Using<name>` condition.
+fn weapon_info(ty: &str) -> Option<(bool, bool, &'static str)> {
+    Some(match ty {
+        "None" => (true, true, "None"),
+        "Bow" => (false, false, "Bow"),
+        "Claw" => (true, true, "Claw"),
+        "Dagger" => (true, true, "Dagger"),
+        "Staff" => (false, true, "Staff"),
+        "Wand" => (true, false, "Wand"),
+        "One Handed Axe" => (true, true, "Axe"),
+        "One Handed Mace" | "Sceptre" => (true, true, "Mace"),
+        "One Handed Sword" => (true, true, "Sword"),
+        "Two Handed Axe" => (false, true, "Axe"),
+        "Two Handed Mace" => (false, true, "Mace"),
+        "Two Handed Sword" => (false, true, "Sword"),
+        "Fishing Rod" => (false, true, "FishingRod"),
+        _ => return None,
+    })
+}
+
+/// The conditions for wielding a weapon of this type.
+fn using_weapon(player: &mut Actor, ty: &str) {
+    let Some((one_hand, melee, flag)) = weapon_info(ty) else { return };
+    player.cond(&format!("Using{flag}"), true);
+    if melee {
+        player.cond("UsingMeleeWeapon", true);
+    }
+    player.cond(if one_hand { "UsingOneHandedWeapon" } else { "UsingTwoHandedWeapon" }, true);
+}
+
+/// PoB's `doActorAttribsConditions` for the player, which ends with `doActorLifeMana`.
+fn attributes_and_conditions(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
+    weapon_conditions(env);
+    if env.mode_combat {
+        combat_conditions(env);
+        shrines(env);
+    }
+    if env.mode_effective {
+        exposure_conditions(env);
+    }
+
+    if Q::player(env).flag("Omniscience") {
+        omniscience(env);
+    } else {
+        // Twice, because attributes can depend on how they compare ("while Strength is higher
+        // than Dexterity").
+        for _ in 0..2 {
+            let values = {
+                let q = Q::player(env);
+                ["Str", "Dex", "Int"].map(|stat| round(q.val(stat)).max(0.0))
+            };
+            for (stat, value) in ["Str", "Dex", "Int"].iter().zip(values) {
+                env.player.set(stat, value);
+            }
+            attribute_conditions(&mut env.player);
+        }
+    }
+    let p = &env.player;
+    let (s, d, i) = (p.out("Str"), p.out("Dex"), p.out("Int"));
+    env.player.set("TotalAttr", s + d + i);
+    let devotion = Q::player(env).sum(ModType::Base, &["Devotion"]);
+    env.player.set("Devotion", devotion);
+    attribute_bonuses(env, tables, [s, d, i]);
+    life_and_mana(&mut env.player, &env.enemy.mod_db, tables);
+}
+
+fn weapon_conditions(env: &mut Env<'_>) {
+    let weapons = &env.weapons;
+    let player = &mut env.player;
+    // TODO: Aegis Aurora's calculator pass also counts as using a shield.
+    if weapons.weapon2_type.as_deref() == Some("Shield") {
+        player.cond("UsingShield", true);
+    } else if weapons.weapon2_type.is_none() {
+        player.cond("OffHandIsEmpty", true);
+    }
+    match weapons.weapon_data1.ty.as_deref() {
+        Some("None") => {
+            player.cond("Unarmed", true);
+            // TODO: also needs empty gloves once items are set up (T6.2).
+            if weapons.weapon2_type.is_none() {
+                player.cond("Unencumbered", true);
+            }
+        }
+        Some(ty) => using_weapon(player, ty),
+        None => {}
+    }
+    // TODO (T6.2): "counts as all one-handed weapons" (Varunastra), `Using<armour slot>`,
+    // grafts, and the dual wielding conditions need the equipped items.
+    if let Some(ty) = weapons.weapon_data2.ty.as_deref() {
+        using_weapon(player, ty);
+    }
+    if weapons.weapon_data1.ty.is_some() && weapons.weapon_data2.ty.is_some() {
+        player.cond("DualWielding", true);
+    }
+}
+
+/// Conditions from what the main skill is (an attack, a totem, ...) and the ailments the
+/// player can inflict.
+fn combat_conditions(env: &mut Env<'_>) {
+    let Some(skill) = env.main_skill.as_ref() else { return };
+    let f = |n: &str| skill.flags.contains(n);
+    let t = |n: &str| skill.skill_types.contains(n);
+    let triggered = match skill.skill_data.get("triggered") {
+        None | Some(pob_mods::DataValue::Bool(false)) => false,
+        Some(_) => true,
+    };
+    let mut set: Vec<&str> = Vec::new();
+    if !triggered && !f("trap") && !f("mine") && !f("totem") {
+        if f("attack") {
+            set.push("AttackedRecently");
+        } else if f("spell") {
+            set.push("CastSpellRecently");
+        }
+        if t("Movement") {
+            set.push("UsedMovementSkillRecently");
+        }
+        if f("minion") && !f("permanentMinion") {
+            set.push("UsedMinionSkillRecently");
+        }
+        if t("Vaal") {
+            set.push("UsedVaalSkillRecently");
+        }
+        if t("Channel") {
+            set.push("Channelling");
+        }
+    }
+    if f("hit") && !f("trap") && !f("mine") && !f("totem") {
+        set.push("HitRecently");
+        if f("spell") {
+            set.push("HitSpellRecently");
+        }
+    }
+    if f("totem") {
+        set.extend(["HaveTotem", "SummonedTotemRecently"]);
+        if f("hit") {
+            set.push("TotemsHitRecently");
+            if f("spell") {
+                set.push("TotemsSpellHitRecently");
+            }
+        }
+    }
+    if f("mine") {
+        set.push("DetonatedMinesRecently");
+    }
+    if f("trap") {
+        set.push("TriggeredTrapsRecently");
+    }
+    {
+        let q = Q::player(env);
+        let never_crit = q.q().flag(Some(&skill.cfg), &[ModName::new("NeverCrit")]);
+        let alt = q.flag("CritAlwaysAltAilments") && !never_crit;
+        let chance = |n: &str| q.sum(ModType::Base, &[n]) > 0.0;
+        if chance("EnemyScorchChance") || alt || q.flag("IgniteCanScorch") {
+            set.push("CanInflictScorch");
+        }
+        if chance("EnemyBrittleChance") || alt {
+            set.push("CanInflictBrittle");
+        }
+        if chance("EnemySapChance") || alt {
+            set.push("CanInflictSap");
+        }
+    }
+    for c in set {
+        env.player.cond(c, true);
+    }
+}
+
+/// A shrine mod: name, type, value before the buff effect, whether it is rounded down after
+/// scaling, and its mod flags.
+type ShrineMod = (&'static str, ModType, f64, bool, ModFlags);
+
+const NO: ModFlags = ModFlags::empty();
+
+/// Shrine buffs, in PoB's order. Most values scale with the shrine buff effect and round
+/// down; the replenishing shrines' don't round, and a few don't scale at all (added in
+/// [`shrines`]).
+const SHRINES: &[(&str, &[ShrineMod])] = &[
+    (
+        "Acceleration",
+        &[
+            ("ActionSpeed", ModType::Inc, 50.0, true, NO),
+            ("ProjectileSpeed", ModType::Inc, 80.0, true, NO),
+        ],
+    ),
+    (
+        "Brutal",
+        &[
+            ("Damage", ModType::Inc, 50.0, true, NO),
+            ("EnemyStunDuration", ModType::Inc, 30.0, true, NO),
+        ],
+    ),
+    ("Diamond", &[]),
+    ("Divine", &[]),
+    (
+        "Echoing",
+        &[
+            ("Speed", ModType::More, 100.0, true, ModFlags::Attack),
+            ("Speed", ModType::More, 100.0, true, ModFlags::Cast),
+            ("RepeatCount", ModType::Base, 1.0, true, NO),
+        ],
+    ),
+    ("Gloom", &[("NonChaosDamageGainAsChaos", ModType::Base, 10.0, true, NO)]),
+    ("GreaterFreezing", &[("PhysicalDamageGainAsCold", ModType::Base, 30.0, true, NO)]),
+    ("GreaterShocking", &[("PhysicalDamageGainAsLightning", ModType::Base, 30.0, true, NO)]),
+    ("GreaterSkeletal", &[("PhysicalDamageGainAsChaos", ModType::Base, 30.0, true, NO)]),
+    (
+        "Impenetrable",
+        &[
+            ("Armour", ModType::Inc, 100.0, true, NO),
+            ("Evasion", ModType::Inc, 100.0, true, NO),
+            ("EnergyShield", ModType::Inc, 100.0, true, NO),
+        ],
+    ),
+    (
+        "Massive",
+        &[("Life", ModType::Inc, 40.0, true, NO), ("AreaOfEffect", ModType::Inc, 40.0, true, NO)],
+    ),
+    (
+        "Replenishing",
+        &[
+            ("ManaRegen", ModType::Inc, 200.0, false, NO),
+            ("LifeRegenPercent", ModType::Base, 6.7, false, NO),
+        ],
+    ),
+    (
+        "Resistance",
+        &[
+            ("ElementalResist", ModType::Base, 50.0, true, NO),
+            ("ElementalResistMax", ModType::Base, 10.0, true, NO),
+            ("ChaosResistMax", ModType::Base, 10.0, true, NO),
+        ],
+    ),
+    (
+        "Resonating",
+        &[
+            ("PowerChargesMax", ModType::Base, 1.0, true, NO),
+            ("FrenzyChargesMax", ModType::Base, 1.0, true, NO),
+            ("EnduranceChargesMax", ModType::Base, 1.0, true, NO),
+        ],
+    ),
+    (
+        "LesserAcceleration",
+        &[
+            ("ActionSpeed", ModType::Inc, 10.0, true, NO),
+            ("ProjectileSpeed", ModType::Inc, 30.0, true, NO),
+        ],
+    ),
+    (
+        "LesserBrutal",
+        &[
+            ("Damage", ModType::Inc, 20.0, true, NO),
+            ("EnemyStunDuration", ModType::Inc, 20.0, true, NO),
+        ],
+    ),
+    (
+        "LesserImpenetrable",
+        &[
+            ("Armour", ModType::Inc, 50.0, true, NO),
+            ("Evasion", ModType::Inc, 50.0, true, NO),
+            ("EnergyShield", ModType::Inc, 50.0, true, NO),
+        ],
+    ),
+    (
+        "LesserMassive",
+        &[("Life", ModType::Inc, 20.0, true, NO), ("AreaOfEffect", ModType::Inc, 20.0, true, NO)],
+    ),
+    (
+        "LesserReplenishing",
+        &[
+            ("ManaRegen", ModType::Inc, 100.0, false, NO),
+            ("LifeRegenPercent", ModType::Base, 3.3, false, NO),
+        ],
+    ),
+    (
+        "LesserResistance",
+        &[
+            ("ElementalResist", ModType::Base, 25.0, true, NO),
+            ("ElementalResistMax", ModType::Base, 2.0, true, NO),
+            ("ChaosResistMax", ModType::Base, 2.0, true, NO),
+        ],
+    ),
+    ("BloodShrineOfRats", &[("ElementalDamageGainAsChaos", ModType::Base, 30.0, true, NO)]),
+    ("BloodShrineOfLocusts", &[("DotMultiplier", ModType::Base, 30.0, true, NO)]),
+    (
+        "BloodShrineOfToads",
+        &[("BloodShrineExplodingToadTriggerChance", ModType::Base, 25.0, true, NO)],
+    ),
+    (
+        "BloodShrineOfCrows",
+        &[
+            ("ChaosResist", ModType::Base, 50.0, true, NO),
+            ("ElementalDamageFromHitsTakenAsChaos", ModType::Base, 10.0, true, NO),
+            ("PhysicalDamageFromHitsTakenAsChaos", ModType::Base, 10.0, true, NO),
+        ],
+    ),
+    ("BloodShrineOfBats", &[("EnemyCurseLimit", ModType::Base, 1.0, true, NO)]),
+];
+
+/// The flag that turns a shrine on (`AccelerationShrine`, `BloodShrineOfRats`).
+fn shrine_flag(name: &str) -> String {
+    if name.starts_with("BloodShrine") { name.to_string() } else { format!("{name}Shrine") }
+}
+
+/// The source PoB gives a shrine's mods: "Acceleration Shrine", "Blood Shrine of Rats".
+fn shrine_source(flag: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in flag.char_indices() {
+        if i > 0 && c.is_ascii_uppercase() {
+            out.push(' ');
+        }
+        out.push(c);
+    }
+    out.replace(" Of ", " of ")
+}
+
+/// Shrine buffs. PoB adds these before life is calculated, for the Massive Shrine.
+fn shrines(env: &mut Env<'_>) {
+    let (effect, active) = {
+        let q = Q::player(env);
+        let effect = 1.0 + q.sum(ModType::Inc, &["BuffEffectOnSelf", "ShrineBuffEffect"]) / 100.0;
+        let active: Vec<&str> = SHRINES
+            .iter()
+            .map(|(name, _)| *name)
+            .filter(|name| q.flag(&shrine_flag(name)))
+            // The lesser Acceleration Shrine does nothing next to the greater one.
+            .filter(|name| *name != "LesserAcceleration" || !q.flag("AccelerationShrine"))
+            .collect();
+        (effect, active)
+    };
+    let p = &mut env.player;
+    for name in active {
+        let source = shrine_source(&shrine_flag(name));
+        let mods = SHRINES.iter().find(|(n, _)| *n == name).map_or(&[][..], |(_, m)| *m);
+        for (stat, ty, value, floor, flags) in mods {
+            let scaled = value * effect;
+            new_mod(p, stat, *ty, if *floor { scaled.floor() } else { scaled }, &source, *flags);
+        }
+        // The mods that don't scale with the shrine buff effect.
+        match name {
+            "Brutal" | "LesserBrutal" => {
+                add(p, "EnemyKnockbackChance", ModType::Inc, 100.0, &source);
+            }
+            "Diamond" => add(p, "CritChance", ModType::Override, 100.0, &source),
+            "Divine" => add(p, "DamageTaken", ModType::More, -100.0, &source),
+            "BloodShrineOfBats" => {
+                let grant = SkillGrant {
+                    skill_id: Some("Enfeeble".into()),
+                    level: Some(1),
+                    triggered: false,
+                    no_supports: false,
+                    trigger_chance: None,
+                    value: None,
+                    applies_to_granted_skills: false,
+                    apply_to_player: false,
+                    item_requirement: None,
+                    source: None,
+                };
+                let value = ModValue::List(Box::new(ListValue::Skill(grant)));
+                let m = Mod::new(ModName::new("ExtraCurse"), ModType::List, value);
+                p.mod_db.add_mod(m.with_source(&source));
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Whether the main skill or the player can apply each exposure.
+fn exposure_conditions(env: &mut Env<'_>) {
+    let Some(skill) = env.main_skill.as_ref() else { return };
+    let mut set = Vec::new();
+    {
+        let q = Q::player(env);
+        for element in ["Fire", "Cold", "Lightning"] {
+            let name = ModName::new(&format!("{element}ExposureChance"));
+            let on_skill = ModQuery::new(&skill.mods).with_actor(&q.actor).sum(
+                ModType::Base,
+                Some(&skill.cfg),
+                &[name],
+            );
+            if on_skill > 0.0 || q.q().sum(ModType::Base, None, &[name]) > 0.0 {
+                set.push(format!("CanApply{element}Exposure"));
+            }
+        }
+    }
+    for c in set {
+        env.player.cond(&c, true);
+    }
+}
+
+/// The attribute comparison conditions and `LowestAttribute`, from the Str/Dex/Int outputs.
+fn attribute_conditions(p: &mut Actor) {
+    let (s, d, i) = (p.out("Str"), p.out("Dex"), p.out("Int"));
+    let mut sorted = [s, d, i];
+    sorted.sort_by(f64::total_cmp);
+    p.set("LowestAttribute", sorted[0]);
+    p.cond("TwoHighestAttributesEqual", sorted[1] == sorted[2]);
+    p.cond("DexHigherThanInt", d > i);
+    p.cond("StrHigherThanInt", s > i);
+    p.cond("IntHigherThanDex", i > d);
+    p.cond("StrHigherThanDex", s > d);
+    p.cond("IntHigherThanStr", i > s);
+    p.cond("DexHigherThanStr", d > s);
+    p.cond("StrHighestAttribute", s >= d && s >= i);
+    p.cond("IntHighestAttribute", i >= s && i >= d);
+    p.cond("DexHighestAttribute", d >= s && d >= i);
+    p.cond("IntSingleHighestAttribute", i > s && i > d);
+    p.cond("DexSingleHighestAttribute", d > s && d > i);
+}
+
+/// PoB's `calculateOmniscience`: attributes stay at the class's base values, and what they
+/// would gain becomes Omniscience instead.
+fn omniscience(env: &mut Env<'_>) {
+    let base = env.class_base;
+    let stats = ["Str", "Dex", "Int"];
+    for pass in 1..=2 {
+        if pass != 1 {
+            for (k, stat) in stats.iter().enumerate() {
+                let (value, b, inc, more) = {
+                    let q = Q::player(env);
+                    let value = round(q.val(stat)).min(base[k]);
+                    let sum = |ty| q.sum(ty, &[stat]);
+                    (value, sum(ModType::Base), sum(ModType::Inc), sum(ModType::More))
+                };
+                let p = &mut env.player;
+                p.set(stat, value);
+                let source = format!("{stat} conversion Omniscience");
+                add(p, "Omni", ModType::Base, b - base[k], &source);
+                add(p, "Omni", ModType::Inc, inc, "Omniscience");
+                add(p, "Omni", ModType::More, more, "Omniscience");
+            }
+        }
+        if pass != 2 {
+            // Mods to two or three attributes would count more than once: take them back out.
+            let reduction = {
+                let q = Q::player(env);
+                [ModType::Base, ModType::Inc, ModType::More].map(|ty| {
+                    let sum = |n: &str| q.sum(ty, &[n]);
+                    sum("StrDex") + sum("StrInt") + sum("DexInt") + 2.0 * sum("All")
+                })
+            };
+            let src = "Reduction from Double/Triple Dipped attributes to Omniscience";
+            let p = &mut env.player;
+            add(p, "Omni", ModType::Base, -reduction[0], src);
+            add(p, "Omni", ModType::Inc, -reduction[1], src);
+            add(p, "Omni", ModType::More, -reduction[2], src);
+        }
+        for (k, stat) in stats.iter().enumerate() {
+            env.player.set(stat, base[k]);
+        }
+        let omni = round(Q::player(env).val("Omni")).max(0.0);
+        env.player.set("Omni", omni);
+        attribute_conditions(&mut env.player);
+    }
+}
+
+/// Life and melee damage from Strength, accuracy and evasion from Dexterity, mana and energy
+/// shield from Intelligence.
+fn attribute_bonuses(env: &mut Env<'_>, tables: &BTreeMap<String, Value>, [s, d, i]: [f64; 3]) {
+    let q = Q::player(env);
+    if q.flag("NoAttributeBonuses") {
+        return;
+    }
+    let mut mods: Vec<(&str, ModType, f64, &str, ModFlags)> = Vec::new();
+    let mut str_dmg_bonus = None;
+    if !q.flag("NoStrengthAttributeBonuses") {
+        if !q.flag("NoStrBonusToLife") {
+            mods.push(("Life", ModType::Base, (s / 2.0).floor(), "Strength", NO));
+        }
+        let ratio = q.sum(ModType::Base, &["StrDmgBonusRatioOverride"]);
+        let melee_str = s + q.sum(ModType::Base, &["DexIntToMeleeBonus"]);
+        let bonus =
+            if ratio > 0.0 { (melee_str * ratio).floor() } else { (melee_str / 5.0).floor() };
+        str_dmg_bonus = Some(bonus);
+        mods.push(("PhysicalDamage", ModType::Inc, bonus, "Strength", ModFlags::Melee));
+    }
+    if !q.flag("NoDexterityAttributeBonuses") {
+        let per_dex = q
+            .override_number("DexAccBonusOverride")
+            .unwrap_or_else(|| misc(tables, "AccuracyPerDexBase"));
+        mods.push(("Accuracy", ModType::Base, d * per_dex, "Dexterity", NO));
+        if !q.flag("NoDexBonusToEvasion") {
+            mods.push(("Evasion", ModType::Inc, (d / 5.0).floor(), "Dexterity", NO));
+        }
+    }
+    if !q.flag("NoIntelligenceAttributeBonuses") {
+        if !q.flag("NoIntBonusToMana") {
+            mods.push(("Mana", ModType::Base, (i / 2.0).floor(), "Intelligence", NO));
+        }
+        if !q.flag("NoIntBonusToES") {
+            mods.push(("EnergyShield", ModType::Inc, (i / 10.0).floor(), "Intelligence", NO));
+        }
+    }
+    // `q` borrows the player's database; it has to go before the mods can be added.
+    drop(q);
+    if let Some(bonus) = str_dmg_bonus {
+        env.player.str_dmg_bonus = bonus;
+    }
+    for (name, ty, value, source, flags) in mods {
+        new_mod(&mut env.player, name, ty, value, source, flags);
+    }
+}
+
+/// PoB's `doActorLifeMana`: maximum life and mana.
+pub fn life_and_mana(player: &mut Actor, enemy: &ModDb, tables: &BTreeMap<String, Value>) {
+    let q = Q::new(&player.mod_db, enemy);
+    let low = q.sum(ModType::Base, &["LowLifePercentage"]);
+    let full = q.sum(ModType::Base, &["FullLifePercentage"]);
+    let ci = q.flag("ChaosInoculation");
+    let life = if ci {
+        1.0
+    } else {
+        let base = q.sum(ModType::Base, &["Life"]);
+        let inc = q.sum(ModType::Inc, &["Life"]);
+        let more = q.more("Life");
+        let conv = q.sum(ModType::Base, &["LifeConvertToEnergyShield"]);
+        q.override_number("Life").unwrap_or_else(|| {
+            round(base * (1.0 + inc / 100.0) * more * (1.0 - conv / 100.0)).max(1.0)
+        })
+    };
+    let mana_conv = q.sum(ModType::Base, &["ManaConvertToArmour"]);
+    let mana = round(q.val("Mana") * (1.0 - mana_conv / 100.0));
+    drop(q);
+
+    let low = if low > 0.0 { low } else { misc(tables, "LowPoolThreshold") };
+    player.set("LowLifePercentage", 100.0 * low);
+    player.set("FullLifePercentage", 100.0 * if full > 0.0 { full } else { 1.0 });
+    player.set_bool("ChaosInoculation", ci);
+    if ci {
+        player.cond("FullLife", true);
+    }
+    player.set("Life", life);
+    player.set("Mana", mana);
+    player.set("LowestOfMaximumLifeAndMaximumMana", life.min(mana));
+    player.set("MaximumLifeManaDifference", (life - mana).abs());
+}
+
+/// What skills reserve from each pool (PoB's `actor.reserved_<pool>Base` / `Percent`, and
+/// `uncancellable_<pool>Reservation`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Reserved {
+    pub life_base: f64,
+    pub life_percent: f64,
+    pub life_uncancellable: f64,
+    pub mana_base: f64,
+    pub mana_percent: f64,
+    pub mana_uncancellable: f64,
+}
+
+/// PoB's `doActorLifeManaReservation`: reserved and unreserved life and mana, the `LowLife` and
+/// `LowMana` conditions, and with `grant_auras`, the auras granted from reserved life or mana.
+pub fn life_mana_reservation(
+    actor: &mut Actor,
+    enemy: &ModDb,
+    reserved: &Reserved,
+    grant_auras: bool,
+    tables: &BTreeMap<String, Value>,
+) {
+    let pools = [
+        ("Life", reserved.life_base, reserved.life_percent, reserved.life_uncancellable),
+        ("Mana", reserved.mana_base, reserved.mana_percent, reserved.mana_uncancellable),
+    ];
+    for (pool, base, percent, uncancellable) in pools {
+        let max = actor.out(pool);
+        let (low_perc, aura_mods) = {
+            let q = Q::new(&actor.mod_db, enemy);
+            let auras = if grant_auras {
+                q.q().list(None, &[ModName::new(&format!("GrantReserved{pool}AsAura"))])
+            } else {
+                Vec::new()
+            };
+            (q.sum(ModType::Base, &[&format!("Low{pool}Percentage")]), auras)
+        };
+        let mut reserved = 0.0;
+        if max > 0.0 {
+            reserved = base + (max * percent / 100.0).ceil();
+            actor.set(&format!("{pool}Reserved"), reserved.min(max));
+            actor.set(&format!("{pool}ReservedPercent"), (reserved / max * 100.0).min(100.0));
+            actor.set(&format!("{pool}Unreserved"), max - reserved);
+            actor.set(&format!("{pool}UnreservedPercent"), (max - reserved) / max * 100.0);
+            // PoB takes the smaller of the reservation and 0, so this is never above 0.
+            actor.set(&format!("{pool}UncancellableReservation"), uncancellable.min(0.0));
+            actor.set(&format!("{pool}CancellableReservation"), 100.0 - uncancellable);
+            let threshold =
+                if low_perc > 0.0 { low_perc } else { misc(tables, "LowPoolThreshold") };
+            if (max - reserved) / max <= threshold {
+                actor.cond(&format!("Low{pool}"), true);
+            }
+        }
+        for value in aura_mods {
+            let ModValue::List(list) = value else { continue };
+            let ListValue::Mod(mut payload) = *list else { continue };
+            if let Some(v) = payload.inner.value.as_number() {
+                payload.inner.value = ModValue::Number((v * reserved.min(max)).floor());
+            }
+            let aura = pob_mods::ModPayload {
+                only_allies: false,
+                from_allies: false,
+                minion_type: None,
+                inner: payload.inner,
+            };
+            let value = ModValue::List(Box::new(ListValue::Mod(aura)));
+            actor.mod_db.add_mod(Mod::new(ModName::new("ExtraAura"), ModType::List, value));
+        }
+    }
+}
+
+/// PoB's `doActorCharges`: charge limits, durations and counts, and the multipliers that count
+/// them. `is_player` gives the player its inspiration charges.
+pub fn charges(actor: &mut Actor, enemy: &ModDb, is_player: bool) {
+    // `max(x, 0)` for a sum.
+    fn at_least_zero(x: f64) -> f64 {
+        x.max(0.0)
+    }
+    // PoB's `ReplaceMod`: replace a matching mod, or add it.
+    fn replace_mod(actor: &mut Actor, m: Mod) {
+        if let Some(m) = actor.mod_db.replace_mod_internal(m) {
+            actor.mod_db.add_mod(m);
+        }
+    }
+    // The source of the first mod with this name (PoB's `modDB.mods[name][1].source`).
+    fn first_source(actor: &Actor, name: &str) -> ModSource {
+        let mods = actor.mod_db.mods_named(ModName::new(name));
+        mods.first().map(|m| m.source.clone()).unwrap_or_default()
+    }
+    // Maximum frenzy and endurance charges can be set to another maximum, and PoB does that
+    // part way through, so the queries are in steps around the replacements.
+    let power_max = {
+        let q = Q::new(&actor.mod_db, enemy);
+        let max = q.override_number("PowerChargesMax");
+        max.unwrap_or_else(|| at_least_zero(q.sum(ModType::Base, &["PowerChargesMax"])))
+    };
+    let (frenzy_is_power, endurance_is_frenzy) = {
+        let q = Q::new(&actor.mod_db, enemy);
+        (
+            q.flag("MaximumFrenzyChargesIsMaximumPowerCharges"),
+            q.flag("MaximumEnduranceChargesIsMaximumFrenzyCharges"),
+        )
+    };
+    if frenzy_is_power {
+        let mut m = Mod::new(ModName::new("FrenzyChargesMax"), ModType::Override, power_max);
+        m.source = first_source(actor, "MaximumFrenzyChargesIsMaximumPowerCharges");
+        replace_mod(actor, m);
+    }
+    let frenzy_max = {
+        let q = Q::new(&actor.mod_db, enemy);
+        q.override_number("FrenzyChargesMax").unwrap_or_else(|| {
+            let base = q.sum(ModType::Base, &["FrenzyChargesMax"]);
+            at_least_zero(if frenzy_is_power { power_max } else { base })
+        })
+    };
+    if endurance_is_frenzy {
+        let mut m = Mod::new(ModName::new("EnduranceChargesMax"), ModType::Override, frenzy_max);
+        m.source = first_source(actor, "MaximumEnduranceChargesIsMaximumFrenzyCharges");
+        replace_mod(actor, m);
+    }
+
+    let mut out: Vec<(&str, f64)> = Vec::new();
+    {
+        let q = Q::new(&actor.mod_db, enemy);
+        let sum = |n: &str| q.sum(ModType::Base, &[n]);
+        let flag = |n: &str| q.flag(n);
+        let ovr = |n: &str| q.override_number(n);
+        // PoB's `calcLib.mod(modDB, nil, name, "ChargeDuration")`.
+        let duration = |n: &str| {
+            let list = [n, "ChargeDuration"];
+            let more = q.q().more(None, &names(&list));
+            (sum("ChargeDuration") * (1.0 + q.sum(ModType::Inc, &list) / 100.0) * more).floor()
+        };
+
+        let power_min = at_least_zero(sum("PowerChargesMin"));
+        let power_duration = duration("PowerChargesDuration");
+        let frenzy_min = at_least_zero(sum("FrenzyChargesMin"));
+        let frenzy_duration = duration("FrenzyChargesDuration");
+        let endurance_min = at_least_zero(sum("EnduranceChargesMin"));
+        // TODO: party members' "maximum endurance charges equal to yours" (the party tab).
+        let endurance_max = ovr("EnduranceChargesMax").unwrap_or_else(|| {
+            at_least_zero(if endurance_is_frenzy { frenzy_max } else { sum("EnduranceChargesMax") })
+        });
+        let endurance_duration = duration("EnduranceChargesDuration");
+        let siphoning_max = at_least_zero(sum("SiphoningChargesMax"));
+        let challenger_max = at_least_zero(sum("ChallengerChargesMax"));
+        let blitz_max = at_least_zero(sum("BlitzChargesMax"));
+        let inspiration_max = at_least_zero(sum("InspirationChargesMax"));
+        let crab_max = at_least_zero(sum("CrabBarriersMax"));
+        let pick = |cond: bool, a: f64, b: f64| if cond { a } else { b };
+        let brutal_min = if flag("MinimumEnduranceChargesEqualsMinimumBrutalCharges") {
+            let all = flag("MinimumEnduranceChargesIsMaximumEnduranceCharges");
+            at_least_zero(pick(all, endurance_max, endurance_min))
+        } else {
+            0.0
+        };
+        let brutal_max =
+            pick(flag("MaximumEnduranceChargesEqualsMaximumBrutalCharges"), endurance_max, 0.0)
+                .max(0.0);
+        let brine_max = at_least_zero(endurance_max);
+        let absorption_min = if flag("MinimumPowerChargesEqualsMinimumAbsorptionCharges") {
+            let all = flag("MinimumPowerChargesIsMaximumPowerCharges");
+            at_least_zero(pick(all, power_max, power_min))
+        } else {
+            0.0
+        };
+        let absorption_max =
+            pick(flag("MaximumPowerChargesEqualsMaximumAbsorptionCharges"), power_max, 0.0)
+                .max(0.0);
+        let affliction_min = if flag("MinimumFrenzyChargesEqualsMinimumAfflictionCharges") {
+            let all = flag("MinimumFrenzyChargesIsMaximumFrenzyCharges");
+            at_least_zero(pick(all, frenzy_max, frenzy_min))
+        } else {
+            0.0
+        };
+        let affliction_max =
+            pick(flag("MaximumFrenzyChargesEqualsMaximumAfflictionCharges"), frenzy_max, 0.0)
+                .max(0.0);
+        let blood_max = at_least_zero(sum("BloodChargesMax"));
+        let spirit_max = at_least_zero(sum("SpiritChargesMax"));
+        let infusions_max = sum("SpiritInfusionsMax")
+            + if flag("Condition:CanGainSpiritInfusion") { 10.0 } else { 0.0 };
+
+        // The minimums can be raised to the maximums.
+        let frenzy_min =
+            pick(flag("MinimumFrenzyChargesIsMaximumFrenzyCharges"), frenzy_max, frenzy_min);
+        let endurance_min = pick(
+            flag("MinimumEnduranceChargesIsMaximumEnduranceCharges"),
+            endurance_max,
+            endurance_min,
+        );
+        let power_min =
+            pick(flag("MinimumPowerChargesIsMaximumPowerCharges"), power_max, power_min);
+
+        // Current charges: what the config tab says to use, else none.
+        let used = |use_flag: &str, name: &str, max: f64| {
+            if flag(use_flag) { ovr(name).unwrap_or(max) } else { 0.0 }
+        };
+        let mut power = used("UsePowerCharges", "PowerCharges", power_max);
+        let mut absorption = 0.0;
+        if flag("PowerChargesConvertToAbsorptionCharges") {
+            absorption = power.max(absorption_max.min(absorption_min));
+            power = 0.0;
+        } else {
+            power = power.max(power_max.min(power_min));
+        }
+        let removable_power = (power - power_min).max(0.0);
+        let mut frenzy = used("UseFrenzyCharges", "FrenzyCharges", frenzy_max);
+        let mut affliction = 0.0;
+        if flag("FrenzyChargesConvertToAfflictionCharges") {
+            affliction = frenzy.max(affliction_max.min(affliction_min));
+            frenzy = 0.0;
+        } else {
+            frenzy = frenzy.max(frenzy_max.min(frenzy_min));
+        }
+        let removable_frenzy = (frenzy - frenzy_min).max(0.0);
+        let mut endurance = used("UseEnduranceCharges", "EnduranceCharges", endurance_max);
+        let brine = if flag("UseEnduranceCharges") && flag("CanGainBrineCharges") {
+            brine_max
+        } else {
+            0.0
+        };
+        let mut brutal = 0.0;
+        if flag("EnduranceChargesConvertToBrutalCharges") {
+            brutal = endurance.max(brutal_max.min(brutal_min));
+            endurance = 0.0;
+        } else {
+            endurance = endurance.max(endurance_max.min(endurance_min));
+        }
+        let removable_endurance = (endurance - endurance_min).max(0.0);
+        let siphoning = used("UseSiphoningCharges", "SiphoningCharges", siphoning_max);
+        let challenger = used("UseChallengerCharges", "ChallengerCharges", challenger_max);
+        let blitz = used("UseBlitzCharges", "BlitzCharges", blitz_max);
+        let inspiration =
+            if is_player { ovr("InspirationCharges").unwrap_or(inspiration_max) } else { 0.0 };
+        let ghost_shrouds = used("UseGhostShrouds", "GhostShrouds", 3.0);
+        let blood = ovr("BloodCharges").unwrap_or(blood_max).min(blood_max);
+        let spirit = ovr("SpiritCharges").unwrap_or(0.0).min(spirit_max);
+        // PoB reads the override `SpiritInfusion`, without the plural.
+        let infusions = ovr("SpiritInfusion").unwrap_or(0.0).min(infusions_max);
+        let crab = ovr("CrabBarriers").unwrap_or(crab_max).min(crab_max);
+        if flag("HaveMaximumPowerCharges") {
+            power = power_max;
+        }
+        if flag("HaveMaximumFrenzyCharges") {
+            frenzy = frenzy_max;
+        }
+        if flag("HaveMaximumEnduranceCharges") {
+            endurance = endurance_max;
+        }
+        let total = power + frenzy + endurance;
+        let removable_total = removable_endurance + removable_frenzy + removable_power;
+
+        out.extend([
+            ("PowerChargesMin", power_min),
+            ("PowerChargesMax", power_max),
+            ("PowerChargesDuration", power_duration),
+            ("FrenzyChargesMin", frenzy_min),
+            ("FrenzyChargesMax", frenzy_max),
+            ("FrenzyChargesDuration", frenzy_duration),
+            ("EnduranceChargesMin", endurance_min),
+            ("EnduranceChargesMax", endurance_max),
+            ("EnduranceChargesDuration", endurance_duration),
+            ("SiphoningChargesMax", siphoning_max),
+            ("ChallengerChargesMax", challenger_max),
+            ("BlitzChargesMax", blitz_max),
+            ("InspirationChargesMax", inspiration_max),
+            ("CrabBarriersMax", crab_max),
+            ("BrutalChargesMin", brutal_min),
+            ("BrutalChargesMax", brutal_max),
+            ("BrineChargesMax", brine_max),
+            ("AbsorptionChargesMin", absorption_min),
+            ("AbsorptionChargesMax", absorption_max),
+            ("AfflictionChargesMin", affliction_min),
+            ("AfflictionChargesMax", affliction_max),
+            ("BloodChargesMax", blood_max),
+            ("SpiritChargesMax", spirit_max),
+            ("SpiritInfusionsMax", infusions_max),
+            ("PowerCharges", power),
+            ("FrenzyCharges", frenzy),
+            ("EnduranceCharges", endurance),
+            ("SiphoningCharges", siphoning),
+            ("ChallengerCharges", challenger),
+            ("BlitzCharges", blitz),
+            ("InspirationCharges", inspiration),
+            ("GhostShrouds", ghost_shrouds),
+            ("BrutalCharges", brutal),
+            ("BrineCharges", brine),
+            ("AbsorptionCharges", absorption),
+            ("AfflictionCharges", affliction),
+            ("BloodCharges", blood),
+            ("SpiritCharges", spirit),
+            ("SpiritInfusions", infusions),
+            ("CrabBarriers", crab),
+            ("RemovablePowerCharges", removable_power),
+            ("RemovableFrenzyCharges", removable_frenzy),
+            ("RemovableEnduranceCharges", removable_endurance),
+            ("TotalCharges", total),
+            ("RemovableTotalCharges", removable_total),
+        ]);
+    }
+    for (name, value) in &out {
+        actor.set(name, *value);
+    }
+    let multipliers = [
+        ("PowerCharge", "PowerCharges"),
+        ("PowerChargeMax", "PowerChargesMax"),
+        ("RemovablePowerCharge", "RemovablePowerCharges"),
+        ("FrenzyCharge", "FrenzyCharges"),
+        ("RemovableFrenzyCharge", "RemovableFrenzyCharges"),
+        ("EnduranceCharge", "EnduranceCharges"),
+        ("RemovableEnduranceCharge", "RemovableEnduranceCharges"),
+        ("TotalCharges", "TotalCharges"),
+        ("RemovableTotalCharges", "RemovableTotalCharges"),
+        ("SiphoningCharge", "SiphoningCharges"),
+        ("ChallengerCharge", "ChallengerCharges"),
+        ("BlitzCharge", "BlitzCharges"),
+        ("InspirationCharge", "InspirationCharges"),
+        ("GhostShroud", "GhostShrouds"),
+        ("CrabBarrier", "CrabBarriers"),
+        ("BrutalCharge", "BrutalCharges"),
+        ("BrineCharge", "BrineCharges"),
+        ("AbsorptionCharge", "AbsorptionCharges"),
+        ("AfflictionCharge", "AfflictionCharges"),
+        ("BloodCharge", "BloodCharges"),
+        ("SpiritCharge", "SpiritCharges"),
+        ("SpiritInfusion", "SpiritInfusions"),
+    ];
+    for (var, output) in multipliers {
+        let value = actor.out(output);
+        actor.mod_db.multipliers.insert(var.into(), value);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn flag_mod(name: &str) -> Mod {
+        Mod::new(ModName::new(name), ModType::Flag, ModValue::Bool(true))
+    }
+
+    /// The aura effect the Breach ring conversion adds for 20% increased lightning damage.
+    fn converted_aura_effect(improved: Option<f64>) -> f64 {
+        let mut env = Env::default();
+        let db = &mut env.player.mod_db;
+        db.add_mod(flag_mod("LightningDamageAppliesToLightningAuraEffect"));
+        db.add_mod(Mod::new(ModName::new("LightningDamage"), ModType::Inc, 20.0));
+        if let Some(v) = improved {
+            let name = "ImprovedLightningDamageAppliesToLightningAuraEffect";
+            db.add_mod(Mod::new(ModName::new(name), ModType::Base, v));
+        }
+        damage_to_aura_effect(&mut env);
+        let q = Q::player(&env);
+        // The converted mod carries the Lightning keyword, so only lightning skills see it.
+        let cfg = ModCfg { keyword_flags: KeywordFlags::Lightning, ..ModCfg::default() };
+        q.q().sum(ModType::Inc, Some(&cfg), &[ModName::new("AuraEffect")])
+    }
+
+    /// PoB's `Sum(...) or 100` never falls back to 100, so nothing converts without the
+    /// `Improved...` mod (see docs/upstream-quirks.md, Q33).
+    #[test]
+    fn breach_conversion_needs_the_improved_mod() {
+        assert_eq!(converted_aura_effect(None), 0.0);
+        assert_eq!(converted_aura_effect(Some(50.0)), 10.0);
+    }
+
+    #[test]
+    fn shrine_sources_read_like_pob() {
+        assert_eq!(shrine_source(&shrine_flag("LesserAcceleration")), "Lesser Acceleration Shrine");
+        assert_eq!(shrine_source(&shrine_flag("BloodShrineOfRats")), "Blood Shrine of Rats");
+    }
+}

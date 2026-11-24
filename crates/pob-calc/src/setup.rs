@@ -17,6 +17,10 @@ use pob_mods::{Mod, ModDb, ModStorage, ModValue, Tag};
 use pob_types::{KeywordFlags, ModFlags};
 use serde_json::{Value, json};
 
+use crate::active_skill::{
+    SkillActor, SkillContext, SkillEffect, WeaponData, build_active_skill_mod_list,
+    create_active_skill,
+};
 use crate::env::{Actor, Env};
 
 /// A tag from its PoB form, e.g. `json!({ "type": "Condition", "var": "Maimed" })`.
@@ -316,7 +320,7 @@ fn apply_soul_mods(db: &mut ModDb, god: &Value) {
 
 /// The start of PoB's `calcs.initEnv(build, "MAIN")`: the player and enemy with their base
 /// mods and the config tab's mods.
-pub fn init_env(build: &Build, ctx: &LoadContext<'_>) -> Env {
+pub fn init_env<'c>(build: &Build, ctx: &'c LoadContext<'_>) -> Env<'c> {
     let tables = &ctx.game.tables;
     let k = Constants::new(tables);
     let level = build.level;
@@ -326,13 +330,21 @@ pub fn init_env(build: &Build, ctx: &LoadContext<'_>) -> Env {
         f64::from(level).min(k.misc("MaxEnemyLevel"))
     };
     // `MAIN` mode uses the `EFFECTIVE` buff mode: all three on.
+    let inputs = build
+        .config
+        .sets
+        .get(&build.config.active_config_set)
+        .map(|s| s.input.clone())
+        .unwrap_or_default();
     let mut env = Env {
-        player: Actor { mod_db: ModDb::new(), level },
-        enemy: Actor { mod_db: ModDb::new(), level: enemy_level as u32 },
+        player: Actor { mod_db: ModDb::new(), level, ..Actor::default() },
+        enemy: Actor { mod_db: ModDb::new(), level: enemy_level as u32, ..Actor::default() },
         enemy_level,
         mode_buffs: true,
         mode_combat: true,
         mode_effective: true,
+        config_input: inputs,
+        ..Env::default()
     };
     let mut db = ModDb::new();
     let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
@@ -341,6 +353,7 @@ pub fn init_env(build: &Build, ctx: &LoadContext<'_>) -> Env {
         tree.raw.classes.get(s.spec.class_id as usize).map(|c| (c.base_str, c.base_dex, c.base_int))
     });
     let (str_, dex, int) = class.unwrap_or((0, 0, 0));
+    env.class_base = [f64::from(str_), f64::from(dex), f64::from(int)];
     let base = |db: &mut ModDb, name: &str, value: f64, tags: &[Value]| {
         new_mod(db, name, "BASE", value, "Base", ModFlags::empty(), KeywordFlags::empty(), tags);
     };
@@ -607,5 +620,52 @@ pub fn init_env(build: &Build, ctx: &LoadContext<'_>) -> Env {
 
     env.player.mod_db = db;
     env.enemy.mod_db = enemy;
+    env.class_id = spec.map_or(0, |s| s.spec.class_id);
+
+    // Items aren't set up yet (see TASKS.md, T6.2): the player is unarmed.
+    env.weapons =
+        SkillActor { weapon_data1: WeaponData::unarmed(env.class_id), ..SkillActor::default() };
+    // Skills from socket groups aren't set up yet either (T6.2/T6.3): like PoB without a main
+    // skill, the player uses Default Attack (`Melee`) at level 1.
+    if let Some(melee) = ctx.skills.skills.get("Melee") {
+        let distance = |k: &str| match env.config_input.get(k) {
+            Some(ConfigValue::Number(n)) => Some(*n),
+            _ => build.config.sets.get(&build.config.active_config_set).and_then(|s| {
+                match s.placeholder.get(k) {
+                    Some(ConfigValue::Number(n)) => Some(*n),
+                    _ => None,
+                }
+            }),
+        };
+        let sctx = SkillContext {
+            mod_db: &env.player.mod_db,
+            enemy_db: &env.enemy.mod_db,
+            enemy_level: env.enemy_level,
+            mode_buffs: env.mode_buffs,
+            mode_combat: env.mode_combat,
+            mode_effective: env.mode_effective,
+            melee_distance: distance("meleeDistance"),
+            projectile_distance: distance("projectileDistance"),
+            character_level: build.level,
+            shared_stat_map: &ctx.game.skill_stat_map,
+            game_constants: &tables["misc.json"]["gameConstants"],
+            minions: &ctx.game.minions,
+            spectres: &build.spectres,
+        };
+        let effect = SkillEffect {
+            skill_id: "Melee".into(),
+            skill: melee,
+            level: 1,
+            quality: 0.0,
+            has_gem: false,
+            src_level: None,
+            src_quality: None,
+            skill_part: None,
+            skill_minion: None,
+        };
+        let mut skill = create_active_skill(effect, &[]);
+        build_active_skill_mod_list(&sctx, &env.weapons, &mut skill);
+        env.main_skill = Some(skill);
+    }
     env
 }

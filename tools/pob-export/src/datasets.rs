@@ -68,6 +68,7 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "calc_setup", export: export_calc_setup },
     Dataset { name: "skill_stats", export: export_skill_stats },
     Dataset { name: "active_skills", export: export_active_skills },
+    Dataset { name: "calc_output", export: export_calc_output },
 ];
 
 /// Where the ModParser conformance fixture goes (relative to the workspace root, not `data/`).
@@ -3312,6 +3313,42 @@ for _, id in ipairs(ids) do
     if not ok then skills[#skills + 1] = { id = id, error = tostring(err) } end
 end
 return { skills = skills }
+"##;
+
+/// PoB's calculated output tables (player and enemy, `MAIN` mode) for every committed build
+/// file and a new build, plus the player's conditions. The parity target of the calc engine.
+fn export_calc_output(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    set_build_files(vm)?;
+    let raw: Table = vm.eval("calc output fixture", CALC_OUTPUT_LUA)?;
+    let v = json::table_to_json(&raw)?;
+    eprintln!("  calc output fixture: {} builds", v["builds"].as_array().map_or(0, Vec::len));
+    Ok(vec![("crates/pob-calc/tests/fixtures/calc_output.json.gz".into(), v)])
+}
+
+const CALC_OUTPUT_LUA: &str = r##"
+local function plain(t)
+    local out = {}
+    for k, v in pairs(t or {}) do
+        if type(v) ~= "table" and type(v) ~= "function" then out[k] = v end
+    end
+    return out
+end
+local builds = {}
+local files = { { name = "<new build>" } }
+for _, f in ipairs(BUILD_FILES) do files[#files + 1] = f end
+for _, file in ipairs(files) do
+    if file.xml then
+        __mainObject__.main:SetMode("BUILD", false, file.name, file.xml, true)
+        runCallback("OnFrame")
+    else
+        newBuild()
+    end
+    local env = build.calcsTab.mainEnv
+    builds[#builds + 1] = { file = file.name, player = plain(env.player.output),
+        enemy = plain(env.enemy.output), conditions = plain(env.player.modDB.conditions),
+        mainSkill = env.player.mainSkill.activeEffect.grantedEffect.id }
+end
+return { builds = builds }
 "##;
 
 const BUILD_LOAD_LUA: &str = r##"
