@@ -334,8 +334,87 @@ fn lua_len(skill: &RawSkill) -> u32 {
     i
 }
 
+/// LuaJIT's number hash (`hashnum`, from `lj_tab.c`): the main node of a number key in a
+/// hash part of `size` nodes. LuaJIT uses one mixing routine on x86 and another elsewhere, so
+/// PoB's table order differs by machine; this follows the machine we're built for, like PoB.
+fn luajit_num_slot(key: f64, size: usize) -> usize {
+    let bits = key.to_bits();
+    let (mut lo, mut hi) = (bits as u32, ((bits >> 32) as u32) << 1);
+    const ROT1: u32 = 14;
+    const ROT2: u32 = 5;
+    const ROT3: u32 = 13;
+    if cfg!(any(target_arch = "x86", target_arch = "x86_64")) {
+        lo ^= hi;
+        hi = hi.rotate_left(ROT1);
+        lo = lo.wrapping_sub(hi);
+        hi = hi.rotate_left(ROT2);
+        hi ^= lo;
+        hi = hi.wrapping_sub(lo.rotate_left(ROT3));
+    } else {
+        lo ^= hi;
+        lo = lo.wrapping_sub(hi.rotate_left(ROT1));
+        hi = lo ^ hi.rotate_left(ROT1 + ROT2);
+        hi = hi.wrapping_sub(lo.rotate_left(ROT3));
+    }
+    hi as usize & (size - 1)
+}
+
+/// The first key Lua's `next` returns for a table built by a constructor like
+/// `{ [18] = ..., [20] = ... }`: every key goes into the hash part (sized to hold them), in the
+/// order written, using LuaJIT's collision handling (`lj_tab_newkey`); `next` then walks the
+/// nodes in order.
+pub fn lua_next_key(keys: &[u32]) -> Option<u32> {
+    if keys.is_empty() {
+        return None;
+    }
+    // LuaJIT's `hsize2hbits`: enough nodes for the keys, as a power of two (at least 2).
+    let n = keys.len() as u32;
+    let bits = if n == 1 { 1 } else { 1 + (31 - (n - 1).leading_zeros()) };
+    let size = 1usize << bits;
+    // Each node: its key and the index of the next node in its collision chain.
+    let mut nodes: Vec<Option<(u32, Option<usize>)>> = vec![None; size];
+    let mut free_top = size;
+    let slot = |k: u32| luajit_num_slot(f64::from(k), size);
+    for &k in keys {
+        let main = slot(k);
+        if nodes[main].is_none() {
+            nodes[main] = Some((k, None));
+            continue;
+        }
+        // The next free node, searching down from the top.
+        let mut free = free_top;
+        loop {
+            free = free.checked_sub(1)?;
+            if nodes[free].is_none() {
+                break;
+            }
+        }
+        free_top = free;
+        let (other_key, other_next) = nodes[main].expect("occupied");
+        let other_main = slot(other_key);
+        if other_main != main {
+            // The node there isn't in its own main position: move it to the free node (fixing
+            // the chain that leads to it) and take its place.
+            let mut prev = other_main;
+            while nodes[prev].and_then(|(_, next)| next) != Some(main) {
+                prev = nodes[prev]?.1?;
+            }
+            if let Some((pk, _)) = nodes[prev] {
+                nodes[prev] = Some((pk, Some(free)));
+            }
+            nodes[free] = Some((other_key, other_next));
+            nodes[main] = Some((k, None));
+        } else {
+            // Chain the new key from the main node.
+            nodes[free] = Some((k, other_next));
+            nodes[main] = Some((other_key, Some(free)));
+        }
+    }
+    nodes.iter().flatten().map(|(k, _)| *k).next()
+}
+
 /// PoB's `calcLib.validateGemLevel`: moves `level` to one the skill has data for.
-fn validate_level(level: u32, skill: &RawSkill, natural_max: Option<u32>) -> u32 {
+pub fn validate_level(level: u32, skill: &RawSkill, natural_max: Option<u32>) -> u32 {
     let has = |l: u32| skill.levels.iter().any(|x| x.level == l);
     let mut level = level;
     if !has(level) {
@@ -352,8 +431,10 @@ fn validate_level(level: u32, skill: &RawSkill, natural_max: Option<u32>) -> u32
         level = n;
     }
     if !has(level) {
-        // Any level will do (PoB takes `next(levels)`).
-        level = skill.levels.first().map_or(level, |l| l.level);
+        // Any level will do: PoB takes `next(levels)`, the first key in LuaJIT's table layout
+        // (see docs/upstream-quirks.md, Q29).
+        let keys: Vec<u32> = skill.levels.iter().map(|l| l.level).collect();
+        level = lua_next_key(&keys).unwrap_or(level);
     }
     level
 }
@@ -442,6 +523,16 @@ fn is_lua_space(b: u8) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Results PoB gave on an ARM Mac (LuaJIT's non-x86 hash).
+    #[test]
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    fn lua_next_key_follows_luajit() {
+        assert_eq!(lua_next_key(&[18, 20]), Some(20));
+        assert_eq!(lua_next_key(&[20, 30, 35]), Some(35));
+        assert_eq!(lua_next_key(&[16, 20]), Some(20));
+        assert_eq!(lua_next_key(&[]), None);
+    }
 
     #[test]
     fn stat_requirement() {

@@ -4,7 +4,8 @@
 //! 1. Setup (`CalcSetup.lua`, [`setup`]): an environment ([`Env`]) with a player and an enemy,
 //!    each with a mod database filled from base values, the config tab, the tree, items and
 //!    skills.
-//! 2. Active skills (`CalcActiveSkill.lua`): not ported yet.
+//! 2. Skill stats ([`skill_stats`]: a gem's stats at a level, and their mods) and active skills
+//!    (`CalcActiveSkill.lua`, not ported yet).
 //! 3. Perform, defence and offence (`CalcPerform.lua`, `CalcDefence.lua`, `CalcOffence.lua`):
 //!    not ported yet.
 //!
@@ -12,6 +13,7 @@
 
 pub mod env;
 pub mod setup;
+pub mod skill_stats;
 
 pub use env::{Actor, Env};
 pub use setup::init_env;

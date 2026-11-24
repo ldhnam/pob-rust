@@ -2877,6 +2877,7 @@ dependencies = [
  "pob-data",
  "pob-modparser",
  "pob-mods",
+ "pob-skills",
  "pob-types",
  "serde_json",
 ]
