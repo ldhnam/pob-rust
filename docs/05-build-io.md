@@ -77,7 +77,7 @@ PoB saves a `PathOfBuilding` root element with children such as:
   file, taken just before its first calculation. Config sets start with every option's default
   (`config_options.json`, PoB's `NewConfigSet`), and the active set's options are run like PoB's
   `ConfigTab:BuildModList` (`pob_build::config_mods`): `Build::config_mods` holds the player and
-  enemy mods, and boss presets update the placeholders. The 8 map affix options aren't ported.
+  enemy mods, and boss presets update the placeholders. Every option is ported, map affixes included.
 - `pob_build::save::save_build` writes a `model::Build` back the way PoB's savers do, and
   `xml::compose_pob` writes XML exactly like PoB's `xml.ComposeXML` (sorted attributes, tab
   indents, `<x/>` for an element without children). Items are rebuilt as text with their

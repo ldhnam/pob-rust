@@ -514,6 +514,16 @@ impl Gen<'_> {
                 {
                     return Ok(table.get(k).map_or("LV::Nil".into(), |v| lit_num(*v)));
                 }
+                // `data.mapMods` (map affixes with functions): built by the generated
+                // `map_mods()` in `config_apply.rs`, the only file that reads it.
+                if let (Expr::Name(g), Expr::Str(k)) = (&**obj, &**key)
+                    && g == "data"
+                    && k == "mapMods"
+                    && self.local(g).is_none()
+                    && !self.upvalues.contains_key(g)
+                {
+                    return Ok("map_mods()?".into());
+                }
                 // `data.<name>` holding plain data: embedded as a constant.
                 if let (Expr::Name(g), Expr::Str(k)) = (&**obj, &**key)
                     && g == "data"
