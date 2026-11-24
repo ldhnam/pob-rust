@@ -4,6 +4,7 @@
     "bases.json": {"bytes":901972,"sha256":"5399e84015a4b39cb5b5b79eae96ff3301ee26c31eefc35b357d0c8ed0f3af82"},
     "bosses.json": {"bytes":1415,"sha256":"3fbac47727c7255ef1b8a54788b99af0089530273730278335e9c206e4bd7871"},
     "cluster_jewels.json": {"bytes":36360,"sha256":"52758a255479fbffd8cee1cb74bcdeebc235e0b20d0dbbf99363e4e261ed6f6f"},
+    "config_options.json": {"bytes":98279,"sha256":"276d7587b5755e700d0b2d2dc72fe5ed4162d495f2dfbaffd5f2d5c59875c9da"},
     "costs.json": {"bytes":1658,"sha256":"b36ccafb98d70393e0decec28ff24176607b5ccca085ef6014784477ef763a5d"},
     "crucible_tag_uniques.json": {"bytes":1166,"sha256":"b0202710353d0ce802f24fe268195a42f89acee45a2a55e1686e5e000128825c"},
     "enchantments.json": {"bytes":125680,"sha256":"87ff4343c0825ddac66cedb16ad2ef7ec1f2bc271d5f91ca030b3629fcfbd3d0"},

@@ -74,8 +74,9 @@ PoB saves a `PathOfBuilding` root element with children such as:
   - the notes.
 
   Checked against PoB by the `build_load` fixture: PoB's state after loading every committed build
-  file, taken just before its first calculation. Config option defaults (added by PoB's config
-  tab) are not filled in yet.
+  file, taken just before its first calculation. Config sets start with every option's default
+  (`config_options.json`, PoB's `NewConfigSet`); what option `apply` functions compute (boss
+  placeholders) isn't ported yet.
 - `pob_build::save::save_build` writes a `model::Build` back the way PoB's savers do, and
   `xml::compose_pob` writes XML exactly like PoB's `xml.ComposeXML` (sorted attributes, tab
   indents, `<x/>` for an element without children). Items are rebuilt as text with their

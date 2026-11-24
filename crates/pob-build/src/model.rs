@@ -39,6 +39,119 @@ pub struct LoadContext<'a> {
     pub clusters: ClusterJewels,
     /// The newest tree version (PoB's `latestTreeVersion`), used when a spec names none.
     pub latest_tree: String,
+    /// The config tab's options, in PoB's order.
+    pub config_options: Vec<ConfigOption>,
+}
+
+/// One config tab option (from PoB's `ConfigOptions.lua`, without its functions).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ConfigOption {
+    pub var: String,
+    /// `check`, `count`, `integer`, `countAllowZero`, `float`, `list` or `text`.
+    pub kind: String,
+    pub default_state: Option<ConfigValue>,
+    /// 1-based index into `list` of the default choice.
+    pub default_index: Option<usize>,
+    pub default_placeholder: Option<ConfigValue>,
+    /// A list option's choices (their values).
+    pub list: Vec<ConfigValue>,
+    /// The option turns its value into mods (an `apply` function in PoB).
+    pub has_apply: bool,
+}
+
+impl ConfigValue {
+    fn from_json(v: &Value) -> Option<ConfigValue> {
+        match v {
+            Value::Bool(b) => Some(ConfigValue::Bool(*b)),
+            Value::Number(n) => n.as_f64().map(ConfigValue::Number),
+            Value::String(s) => Some(ConfigValue::String(s.clone())),
+            _ => None,
+        }
+    }
+}
+
+/// Reads `config_options.json` (entries without a `var` are section headings).
+fn config_options(json: Option<&Value>) -> Vec<ConfigOption> {
+    let entries = json.and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    entries
+        .iter()
+        .filter_map(|e| {
+            Some(ConfigOption {
+                var: e.get("var")?.as_str()?.to_string(),
+                kind: e.get("type").and_then(Value::as_str).unwrap_or_default().to_string(),
+                default_state: e.get("defaultState").and_then(ConfigValue::from_json),
+                default_index: e.get("defaultIndex").and_then(Value::as_u64).map(|i| i as usize),
+                default_placeholder: e
+                    .get("defaultPlaceholderState")
+                    .and_then(ConfigValue::from_json),
+                list: e
+                    .get("list")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|i| i.get("val").and_then(ConfigValue::from_json))
+                    .collect(),
+                has_apply: e.get("hasApply") == Some(&Value::Bool(true)),
+            })
+        })
+        .collect()
+}
+
+impl LoadContext<'_> {
+    /// A new config set with every option's default, like PoB's `NewConfigSet`. Options are
+    /// applied in order, so a later option with the same name wins (and one without a default
+    /// clears it).
+    pub fn new_config_set(&self, title: &str) -> ConfigSet {
+        let mut set = ConfigSet {
+            title: title.to_string(),
+            custom_mods: vec![CustomModBlock {
+                title: "Default".into(),
+                enabled: true,
+                text: String::new(),
+            }],
+            ..ConfigSet::default()
+        };
+        for o in &self.config_options {
+            let input = match o.default_index {
+                Some(i) => o.list.get(i.wrapping_sub(1)).cloned(),
+                None => o.default_state.clone(),
+            };
+            match input {
+                Some(v) => set.input.insert(o.var.clone(), v),
+                None => set.input.remove(&o.var),
+            };
+            match &o.default_placeholder {
+                Some(v) => set.placeholder.insert(o.var.clone(), v.clone()),
+                None => set.placeholder.remove(&o.var),
+            };
+        }
+        set
+    }
+
+    /// An option's default value for saving (PoB's `defaultState` table): its `defaultState`,
+    /// or the empty value of its type, or a list's default choice. The last option with the
+    /// name wins.
+    pub fn config_default(&self, var: &str) -> Option<ConfigValue> {
+        let o = self.config_options.iter().rev().find(|o| o.var == var)?;
+        match o.kind.as_str() {
+            "check" => Some(o.default_state.clone().unwrap_or(ConfigValue::Bool(false))),
+            "count" | "integer" | "countAllowZero" | "float" => {
+                Some(o.default_state.clone().unwrap_or(ConfigValue::Number(0.0)))
+            }
+            "list" => o.list.get(o.default_index.unwrap_or(1).wrapping_sub(1)).cloned(),
+            "text" => Some(o.default_state.clone().unwrap_or(ConfigValue::String(String::new()))),
+            _ => o.default_state.clone(),
+        }
+    }
+
+    /// A new build's config tab: one set called "Default".
+    pub fn default_config(&self) -> ConfigSection {
+        ConfigSection {
+            sets: BTreeMap::from([(1, self.new_config_set("Default"))]),
+            order: BTreeMap::from([(1, 1)]),
+            active_config_set: 1,
+        }
+    }
 }
 
 impl<'a> LoadContext<'a> {
@@ -59,6 +172,7 @@ impl<'a> LoadContext<'a> {
             trees,
             clusters: ClusterJewels::from_json(&game.tables["cluster_jewels.json"]),
             latest_tree,
+            config_options: config_options(game.tables.get("config_options.json")),
         }
     }
 }
@@ -500,12 +614,13 @@ pub fn load_build(xml_text: &str, ctx: &LoadContext<'_>) -> Result<Build, BuildE
     let b = root.child("Build").ok_or(BuildError::Missing("Build"))?;
     check_limits(&root)?;
     let mut build = load_build_section(b, ctx);
+    build.config = ctx.default_config();
     let mut trees = Vec::new();
     for section in root.elements() {
         match section.name.as_str() {
             "Items" => build.items = load_items(section, ctx),
             "Skills" => build.skills = load_skills(section, ctx),
-            "Config" => build.config = load_config(section)?,
+            "Config" => build.config = load_config(section, ctx)?,
             "Notes" => build.notes = texts(section).into_iter().next().unwrap_or_default(),
             // A lone `<Spec>` is an old single-spec build.
             "Tree" | "Spec" => trees.push(section),
@@ -1269,7 +1384,7 @@ fn find_imbued_support(name: &str, data: &SkillData) -> Option<String> {
 }
 
 /// `<Config>`: PoB's `ConfigTab:Load`.
-fn load_config(section: &Element) -> Result<ConfigSection, BuildError> {
+fn load_config(section: &Element, ctx: &LoadContext<'_>) -> Result<ConfigSection, BuildError> {
     let mut out = ConfigSection {
         sets: BTreeMap::new(),
         order: BTreeMap::from([(1, 1)]),
@@ -1285,15 +1400,15 @@ fn load_config(section: &Element) -> Result<ConfigSection, BuildError> {
         })
         .collect();
     if children.is_empty() {
-        out.sets.insert(1, ConfigSet::new("Default"));
+        out.sets.insert(1, ctx.new_config_set("Default"));
     }
     for (i, child) in children.iter().enumerate() {
         let Node::Element(node) = child else {
-            out.sets.entry(1).or_insert_with(|| ConfigSet::new("Default"));
+            out.sets.entry(1).or_insert_with(|| ctx.new_config_set("Default"));
             continue;
         };
         if node.name != "ConfigSet" {
-            let set = out.sets.entry(1).or_insert_with(|| ConfigSet::new("Default"));
+            let set = out.sets.entry(1).or_insert_with(|| ctx.new_config_set("Default"));
             if node.name == "CustomModifierBlock" {
                 set.custom_mods.push(custom_block(node));
             } else {
@@ -1302,7 +1417,9 @@ fn load_config(section: &Element) -> Result<ConfigSection, BuildError> {
             continue;
         }
         let id = to_u32(node.attr("id")).unwrap_or(0);
-        let mut set = ConfigSet::new(node.attr("title").unwrap_or("Default"));
+        let mut set = ctx.new_config_set(node.attr("title").unwrap_or("Default"));
+        // `ConfigTab:Load` empties the custom mod list of a `<ConfigSet>` before reading it.
+        set.custom_mods.clear();
         for c in node.elements() {
             if c.name == "CustomModifierBlock" {
                 set.custom_mods.push(custom_block(c));

@@ -307,8 +307,11 @@ Broken down 2026-11-24. Basic load/save for the GUI was done in T9.7. These task
   - Done when: the fuzz targets run clean for 10 minutes each and the limits are documented. ✅ 2026-11-24 (fuzz runs pending, see note)
   - Note: XML caps (200,000 elements, 64 attributes), `pob_build::model::limits` checked before loading, and a 20,000-step budget per gem in the gem name search (crafted names could otherwise backtrack for tens of seconds). Fuzz targets `build_xml`, `share_code` and `tree_link` added, and `build_safety` (400 mutated builds loaded and saved, plus the limits) runs in the normal test suite.
     - Follow-up: the 10-minute `cargo fuzz` runs started but printed no libFuzzer output (all four at full CPU, nothing logged), so they gave no result. Investigate the fuzz setup on macOS; the user asked not to block on it.
-- [ ] **T5.5** Config options via codegen: generate the option list (var, type, label, defaults, choices, conditions) from PoB's `ConfigOptions.lua`, and port each option's `apply` function.
-  - Done when: a PoB fixture of the mods each option produces for sample values matches, and `build_load`/`build_save` compare config inputs and placeholders strictly (today they skip PoB's defaults and computed placeholders, and `builds_save_like_pob` only warns about inputs PoB leaves out as defaults).
+- [x] **T5.5a** Config option definitions and defaults: export PoB's `ConfigOptions.lua` without its functions (`config_options.json`: name, type, defaults, list choices), fill every new config set with the defaults like `NewConfigSet`, and leave out saved inputs equal to `GetDefaultState`. ✅ 2026-11-24
+  - Done when: `build_load` and `build_save` compare config inputs strictly.
+  - Note: `LoadContext::config_options`, `new_config_set`, `config_default`. Still loose: the active set's placeholders and the `enemyDamageType` input, which option `apply` functions compute (T5.5b).
+- [ ] **T5.5b** Config option `apply` functions: port the 535 functions that turn option values into player and enemy mods (including the boss presets that set placeholders), and the custom modifier lines.
+  - Done when: a PoB fixture of the mods each option produces for sample values matches, and `build_load`/`build_save` compare placeholders and `enemyDamageType` strictly.
 - [ ] **T5.6** `pob-cli`: `decode`, `encode`, `inspect` (with `--json`: the loaded build as JSON), `export-data`.
   - Done when: every corpus build round-trips through `decode`/`encode`, and `inspect` prints the loaded build.
 

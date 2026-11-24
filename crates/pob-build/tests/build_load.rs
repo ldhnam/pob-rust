@@ -5,10 +5,9 @@
 //! before its first calculation. Regenerate it with
 //! `cargo run -p pob-export -- export --only build_load`.
 //!
-//! Two things are compared loosely until the config options are ported:
-//! - Config inputs and placeholders: PoB's config tab adds every option's default, so only
-//!   the values the file sets are compared.
-//! - Placeholders of the active config set: PoB recomputes them.
+//! Compared loosely:
+//! - Placeholders of the active config set, and the `enemyDamageType` input: option `apply`
+//!   functions (not ported yet) compute them.
 //! - Jewel sockets: PoB marks every empty socket of the active spec with item 0; those are
 //!   dropped before comparing.
 
@@ -139,7 +138,12 @@ fn ours(b: &Build) -> Value {
                                 "skillMinionItemSetCalcs": opt(m.skill_minion_item_set_calcs),
                                 "skillMinionSkill": opt(m.skill_minion_skill),
                                 "skillMinionSkillCalcs": opt(m.skill_minion_skill_calcs),
-                                "errMsg": opt(m.err_msg.clone()), "color": m.color,
+                                // The fixture keeps only the start of an "ambiguous" message
+                                // (see docs/upstream-quirks.md, Q23).
+                                "errMsg": opt(m.err_msg.as_ref().map(|e| {
+                                    e.split(": matches ").next().unwrap_or_default().to_string()
+                                })),
+                                "color": m.color,
                                 "reqLevel": opt(m.req_level), "reqStr": opt(m.req_str),
                                 "reqDex": opt(m.req_dex), "reqInt": opt(m.req_int),
                             })
@@ -228,7 +232,7 @@ fn diff(path: &str, a: &Value, b: &Value, out: &mut Vec<String>) {
 }
 
 /// Applies the loose comparisons described at the top of the file to PoB's state.
-fn loosen(pob: &mut Value, ours: &Value) {
+fn loosen(pob: &mut Value) {
     for spec in pob["tree"]["specs"].as_array_mut().unwrap() {
         if let Some(j) = spec["jewels"].as_object_mut() {
             j.retain(|_, v| v.as_f64() != Some(0.0));
@@ -241,19 +245,6 @@ fn loosen(pob: &mut Value, ours: &Value) {
                 o.retain(|k, v| {
                     !(k == "active" && v == &json!(false)) && !(k == "pbURL" && v == &json!(""))
                 });
-            }
-        }
-    }
-    let our_sets = ours["config"]["sets"].as_array().unwrap();
-    for set in pob["config"]["sets"].as_array_mut().unwrap() {
-        let mine = our_sets.iter().find(|s| s["id"] == set["id"]);
-        for key in ["input", "placeholder"] {
-            let keep: Vec<String> = mine
-                .and_then(|m| m[key].as_object())
-                .map(|m| m.keys().cloned().collect())
-                .unwrap_or_default();
-            if let Some(o) = set[key].as_object_mut() {
-                o.retain(|k, _| keep.contains(k));
             }
         }
     }
@@ -283,16 +274,20 @@ fn builds_load_like_pob() {
         };
         let mut mine = norm(&ours(&build));
         let mut theirs = norm(pob);
-        // PoB recomputes the active config set's placeholders (config options task).
+        // PoB recomputes the active config set's placeholders, and the boss preset option
+        // writes `enemyDamageType`; both come from option `apply` functions (not ported yet).
         for v in [&mut mine, &mut theirs] {
             let active = v["config"]["activeConfigSet"].clone();
             for set in v["config"]["sets"].as_array_mut().unwrap() {
                 if set["id"] == active {
                     set["placeholder"] = json!({});
                 }
+                if let Some(input) = set["input"].as_object_mut() {
+                    input.remove("enemyDamageType");
+                }
             }
         }
-        loosen(&mut theirs, &mine);
+        loosen(&mut theirs);
         theirs.as_object_mut().unwrap().remove("file");
         let mut d = Vec::new();
         diff("", &mine, &theirs, &mut d);

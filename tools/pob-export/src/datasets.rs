@@ -182,6 +182,10 @@ const SIMPLE_TABLES: &[SimpleTable] = &[
     plain("foulborn_map.json", "data.foulbornMap", "data.foulbornMap"),
     // Uniques crafted like rares: affix limits, and each allowed mod id's affix name.
     plain("rare_like_uniques.json", RARE_LIKE_UNIQUES_LUA, RARE_LIKE_UNIQUES_LUA),
+    // The config tab's options in PoB's order: name, type, defaults and list choices. Their
+    // `apply` functions (which turn a value into mods) are ported separately; `hasApply` marks
+    // the options that have one.
+    plain("config_options.json", CONFIG_OPTIONS_LUA, CONFIG_OPTIONS_LUA),
     // Tattoo passives by name (`dn`): what a tattoo turns a tree node into. Build files store
     // tattoos by name.
     plain(
@@ -202,6 +206,22 @@ const SIMPLE_TABLES: &[SimpleTable] = &[
         r#"(function() local t = {} for k in pairs(LoadModule("Data/Misc")) do t[k] = data[k] end return t end)()"#,
     ),
 ];
+
+/// `Modules/ConfigOptions.lua` without its functions.
+const CONFIG_OPTIONS_LUA: &str = r#"(function()
+    local out = {}
+    for i, v in ipairs(require("Modules.ConfigOptions")) do
+        local e = { var = v.var, type = v.type, label = v.label, section = v.section,
+            defaultState = v.defaultState, defaultIndex = v.defaultIndex,
+            defaultPlaceholderState = v.defaultPlaceholderState, hasApply = v.apply ~= nil }
+        if type(v.list) == "table" then
+            e.list = {}
+            for j, item in ipairs(v.list) do e.list[j] = { val = item.val, label = item.label } end
+        end
+        out[i] = e
+    end
+    return out
+end)()"#;
 
 /// `data.rareLikeUniques`. An affix table that is one of PoB's `data.itemMods` tables is
 /// written as that table's name (`affixTable`); others are written out with what item parsing
@@ -287,7 +307,15 @@ pub fn write_or_check(rel: &str, value: &Json, check: bool) -> Result<PathBuf> {
     if check {
         let current = if gzipped { gunzip(&path) } else { std::fs::read_to_string(&path).ok() };
         if current.as_deref() != Some(text.as_str()) {
-            bail!("{} is out of date; run `cargo run -p pob-export -- export`", path.display());
+            // Keep what was generated, so the difference can be inspected.
+            let fresh = root.join("target/pob-export-check").join(rel.trim_end_matches(".gz"));
+            std::fs::create_dir_all(fresh.parent().expect("has parent"))?;
+            std::fs::write(&fresh, &text)?;
+            bail!(
+                "{} is out of date; run `cargo run -p pob-export -- export` (generated text: {})",
+                path.display(),
+                fresh.display()
+            );
         }
     } else {
         std::fs::create_dir_all(path.parent().expect("has parent"))?;
@@ -2893,7 +2921,9 @@ for _, file in ipairs(BUILD_FILES) do
                     skillMinion = gem.skillMinion, skillMinionCalcs = gem.skillMinionCalcs,
                     skillMinionItemSet = gem.skillMinionItemSet, skillMinionItemSetCalcs = gem.skillMinionItemSetCalcs,
                     skillMinionSkill = gem.skillMinionSkill, skillMinionSkillCalcs = gem.skillMinionSkillCalcs,
-                    errMsg = gem.errMsg, color = gem.color, reqLevel = gem.reqLevel, reqStr = gem.reqStr,
+                    -- Which gems an "ambiguous" message names depends on hash order (Q23).
+                    errMsg = gem.errMsg and (gem.errMsg:gsub(": matches .*", "")), color = gem.color,
+                    reqLevel = gem.reqLevel, reqStr = gem.reqStr,
                     reqDex = gem.reqDex, reqInt = gem.reqInt }
             end
             groups[gi] = { enabled = g.enabled, includeInFullDPS = g.includeInFullDPS, groupCount = g.groupCount,

@@ -1,0 +1,1995 @@
+[
+  {"hasApply":false,"section":"General"},
+  {
+    "defaultIndex": 3,
+    "hasApply": false,
+    "label": "Resistance penalty:",
+    "list": [{"label":"None","val":0},{"label":"Act 5 (-30%)","val":-30},{"label":"Act 10 (-60%)","val":-60}],
+    "type": "list",
+    "var": "resistancePenalty"
+  },
+  {
+    "defaultIndex": 1,
+    "hasApply": false,
+    "label": "Bandit quest:",
+    "list": [
+      {"label":"Kill all","val":"None"},
+      {"label":"Help Oak","val":"Oak"},
+      {"label":"Help Kraityn","val":"Kraityn"},
+      {"label":"Help Alira","val":"Alira"}
+    ],
+    "type": "list",
+    "var": "bandit"
+  },
+  {
+    "defaultIndex": 1,
+    "hasApply": false,
+    "label": "Major God:",
+    "list": [
+      {"label":"Nothing","val":"None"},
+      {"label":"Soul of the Brine King","val":"TheBrineKing"},
+      {"label":"Soul of Lunaris","val":"Lunaris"},
+      {"label":"Soul of Solaris","val":"Solaris"},
+      {"label":"Soul of Arakaali","val":"Arakaali"}
+    ],
+    "type": "list",
+    "var": "pantheonMajorGod"
+  },
+  {
+    "defaultIndex": 1,
+    "hasApply": false,
+    "label": "Minor God:",
+    "list": [
+      {"label":"Nothing","val":"None"},
+      {"label":"Soul of Gruthkul","val":"Gruthkul"},
+      {"label":"Soul of Yugul","val":"Yugul"},
+      {"label":"Soul of Abberath","val":"Abberath"},
+      {"label":"Soul of Tukohama","val":"Tukohama"},
+      {"label":"Soul of Garukhan","val":"Garukhan"},
+      {"label":"Soul of Ralakesh","val":"Ralakesh"},
+      {"label":"Soul of Ryslatha","val":"Ryslatha"},
+      {"label":"Soul of Shakari","val":"Shakari"}
+    ],
+    "type": "list",
+    "var": "pantheonMinorGod"
+  },
+  {"hasApply":true,"label":"Enemy Corpse ^xE05030Life:","type":"count","var":"detonateDeadCorpseLife"},
+  {"hasApply":true,"label":"Time spent stationary","type":"count","var":"conditionStationary"},
+  {"hasApply":true,"label":"Are you always moving?","type":"check","var":"conditionMoving"},
+  {"hasApply":true,"label":"Are you always on Full ^xE05030Life?","type":"check","var":"conditionFullLife"},
+  {
+    "hasApply": true,
+    "label": "Missing unreserved Life % (override):",
+    "type": "countAllowZero",
+    "var": "missingUnreservedLifePercent"
+  },
+  {"hasApply":true,"label":"Are you always on Low ^xE05030Life?","type":"check","var":"conditionLowLife"},
+  {"hasApply":true,"label":"Are you always on Full ^x7070FFMana?","type":"check","var":"conditionFullMana"},
+  {"hasApply":true,"label":"Are you always on Low ^x7070FFMana?","type":"check","var":"conditionLowMana"},
+  {
+    "hasApply": true,
+    "label": "Are you always on Full ^x88FFFFEnergy Shield?",
+    "type": "check",
+    "var": "conditionFullEnergyShield"
+  },
+  {
+    "hasApply": true,
+    "label": "Are you always on Low ^x88FFFFEnergy Shield?",
+    "type": "check",
+    "var": "conditionLowEnergyShield"
+  },
+  {"hasApply":true,"label":"Do you always have ^x88FFFFEnergy Shield?","type":"check","var":"conditionHaveEnergyShield"},
+  {"hasApply":true,"label":"Do you have unbroken ^xFFFF77Ward?","type":"check","var":"conditionUnbrokenWard"},
+  {
+    "hasApply": true,
+    "label": "Are your Minions always on Full ^xE05030Life?",
+    "type": "check",
+    "var": "minionsConditionFullLife"
+  },
+  {
+    "hasApply": true,
+    "label": "Are your Minions always on Low ^xE05030Life?",
+    "type": "check",
+    "var": "minionsConditionLowLife"
+  },
+  {
+    "hasApply": true,
+    "label": "Minion is always on Full ^x88FFFFEnergy Shield?",
+    "type": "check",
+    "var": "minionsConditionFullEnergyShield"
+  },
+  {
+    "hasApply": true,
+    "label": "Have your Minions been created Recently?",
+    "type": "check",
+    "var": "minionsConditionCreatedRecently"
+  },
+  {
+    "hasApply": false,
+    "label": "Ailment calculation mode:",
+    "list": [{"label":"Average","val":"AVERAGE"},{"label":"Crits Only","val":"CRIT"}],
+    "type": "list",
+    "var": "ailmentMode"
+  },
+  {
+    "hasApply": false,
+    "label": "Random element mode:",
+    "list": [
+      {"label":"Average","val":"AVERAGE"},
+      {"label":"^xB97123Fire","val":"FIRE"},
+      {"label":"^x3F6DB3Cold","val":"COLD"},
+      {"label":"^xADAA47Lightning","val":"LIGHTNING"}
+    ],
+    "type": "list",
+    "var": "physMode"
+  },
+  {
+    "hasApply": true,
+    "label": "^xE05030Life ^7regen calculation mode:",
+    "list": [{"label":"Minimum","val":"MIN"},{"label":"Average","val":"AVERAGE"},{"label":"Burst","val":"FULL"}],
+    "type": "list",
+    "var": "lifeRegenMode"
+  },
+  {
+    "defaultIndex": 2,
+    "hasApply": true,
+    "label": "Resource gain calculation mode:",
+    "list": [{"label":"Minimum","val":"MIN"},{"label":"Average","val":"AVERAGE"},{"label":"Maximum","val":"MAX"}],
+    "type": "list",
+    "var": "resourceGainMode"
+  },
+  {
+    "hasApply": false,
+    "label": "EHP calc unlucky:",
+    "list": [{"label":"Average","val":1},{"label":"Unlucky","val":2},{"label":"Very Unlucky","val":4}],
+    "type": "list",
+    "var": "EHPUnluckyWorstOf"
+  },
+  {"hasApply":false,"label":"Disable EHP gain when hit:","type":"check","var":"DisableEHPGainOnBlock"},
+  {
+    "hasApply": true,
+    "label": "Armour calculation mode:",
+    "list": [{"label":"Minimum","val":"MIN"},{"label":"Average","val":"AVERAGE"},{"label":"Maximum","val":"MAX"}],
+    "type": "list",
+    "var": "armourCalculationMode"
+  },
+  {
+    "hasApply": true,
+    "label": "Exerted/Boosted calc mode:",
+    "list": [{"label":"Average","val":"AVERAGE"},{"label":"Max Hit","val":"MAX"}],
+    "type": "list",
+    "var": "warcryMode"
+  },
+  {
+    "hasApply": true,
+    "label": "Pact calc mode:",
+    "list": [{"label":"Average","val":"AVERAGE"},{"label":"Max Hit","val":"MAX"}],
+    "type": "list",
+    "var": "pactMode"
+  },
+  {"hasApply":true,"label":"Disable Emperor's Vigilance Bypass","type":"check","var":"EVBypass"},
+  {"hasApply":false,"label":"Don't disable items","type":"check","var":"ignoreItemDisablers"},
+  {"hasApply":false,"label":"Ignore Jewel Limits","type":"check","var":"ignoreJewelLimits"},
+  {"hasApply":false,"label":"# of Empty ^xE05030Red^7 Sockets","type":"count","var":"overrideEmptyRedSockets"},
+  {"hasApply":false,"label":"# of Empty ^x70FF70Green^7 Sockets","type":"count","var":"overrideEmptyGreenSockets"},
+  {"hasApply":false,"label":"# of Empty ^x7070FFBlue^7 Sockets","type":"count","var":"overrideEmptyBlueSockets"},
+  {"hasApply":false,"label":"# of Empty White Sockets","type":"count","var":"overrideEmptyWhiteSockets"},
+  {"hasApply":false,"section":"Skill Options"},
+  {"hasApply":false,"label":"Arcane Cloak:"},
+  {
+    "hasApply": true,
+    "label": "Include in ^x7070FFMana ^7spent Recently?",
+    "type": "check",
+    "var": "arcaneCloakUsedRecentlyCheck"
+  },
+  {"hasApply":false,"label":"Aspect of Lunaris:"},
+  {
+    "defaultPlaceholderState": 8,
+    "hasApply": true,
+    "label": "# of Lunar Protection:",
+    "type": "countAllowZero",
+    "var": "aspectOfLunarisLunarProtection"
+  },
+  {
+    "defaultPlaceholderState": 8,
+    "hasApply": true,
+    "label": "# of Lunar Resistance:",
+    "type": "countAllowZero",
+    "var": "aspectOfLunarisLunarResistance"
+  },
+  {"hasApply":false,"label":"Aspect of Solaris:"},
+  {
+    "defaultPlaceholderState": 5,
+    "hasApply": true,
+    "label": "# of Sunscald Stacks:",
+    "type": "countAllowZero",
+    "var": "aspectOfSolarisSunscaldStacks"
+  },
+  {"hasApply":false,"label":"Aspect of the Avian:"},
+  {"hasApply":true,"label":"Is Avian's Might active?","type":"check","var":"aspectOfTheAvianAviansMight"},
+  {"hasApply":true,"label":"Is Avian's Flight active?","type":"check","var":"aspectOfTheAvianAviansFlight"},
+  {"hasApply":false,"label":"Aspect of the Cat:"},
+  {"hasApply":true,"label":"Is Cat's Stealth active?","type":"check","var":"aspectOfTheCatCatsStealth"},
+  {"hasApply":true,"label":"Is Cat's Agility active?","type":"check","var":"aspectOfTheCatCatsAgility"},
+  {"hasApply":false,"label":"Aspect of the Crab:"},
+  {"hasApply":true,"label":"# of Crab Barriers (if not maximum):","type":"countAllowZero","var":"overrideCrabBarriers"},
+  {"hasApply":false,"label":"Aspect of the Spider:"},
+  {"hasApply":true,"label":"# of Spider's Web Stacks:","type":"countAllowZero","var":"aspectOfTheSpiderWebStacks"},
+  {"hasApply":false,"label":"Banner Skills:"},
+  {"hasApply":true,"label":"Is Banner Planted?","type":"check","var":"bannerPlanted"},
+  {"hasApply":true,"label":"Banner Valour:","type":"count","var":"bannerValour"},
+  {"hasApply":false,"label":"Barkskin:"},
+  {"hasApply":true,"label":"# of Barkskin Stacks:","type":"count","var":"barkskinStacks"},
+  {"hasApply":false,"label":"Unbound Avatar:"},
+  {"hasApply":true,"label":"Are you Unbound?","type":"check","var":"Unbound"},
+  {"hasApply":false,"label":"Bladestorm:"},
+  {"hasApply":true,"label":"Are you in a Bloodstorm?","type":"check","var":"bladestormInBloodstorm"},
+  {"hasApply":true,"label":"Are you in a Sandstorm?","type":"check","var":"bladestormInSandstorm"},
+  {"hasApply":false,"label":"Bloodsoaked Banner:"},
+  {
+    "defaultState": 1,
+    "hasApply": true,
+    "label": "# of Bloodsoaked Banner stacks on enemy",
+    "type": "count",
+    "var": "bloodsoakedBannerStages"
+  },
+  {"hasApply":false,"label":"Blood Sacrament:"},
+  {"hasApply":true,"label":"Count Skill Reservation towards eHP?","type":"check","var":"bloodSacramentReservationEHP"},
+  {"hasApply":false,"label":"Brand Skills:"},
+  {"hasApply":true,"label":"# of active Brands:","type":"count","var":"ActiveBrands"},
+  {
+    "hasApply": true,
+    "label": "# of Brands attached to enemy (if not maximum):",
+    "type": "count",
+    "var": "BrandsAttachedToEnemy"
+  },
+  {
+    "defaultState": true,
+    "hasApply": true,
+    "label": "Skill is targeting the Branded enemy",
+    "type": "check",
+    "var": "targetBrandedEnemy"
+  },
+  {"hasApply":true,"label":"Last 25% of attached duration?","type":"check","var":"BrandsInLastQuarter"},
+  {"hasApply":true,"label":"Last 50% of attached duration?","type":"check","var":"BrandsInLastHalf"},
+  {"hasApply":false,"label":"Carrion Golem:"},
+  {"hasApply":true,"label":"# of Nearby Non-Golem Minions:","type":"count","var":"carrionGolemNearbyMinion"},
+  {"hasApply":true,"label":"# Carrion Golem = # Chaos Golem:","type":"check","var":"carrionGolemEqualsChaosGolem"},
+  {"hasApply":true,"label":"# Chaos Golem = # Stone Golem:","type":"check","var":"chaosGolemEqualsStoneGolem"},
+  {"hasApply":true,"label":"# of Cinderflame stacks on enemy:","type":"count","var":"cinderflameStacks"},
+  {"hasApply":true,"label":"# Stone Golem = # Carrion Golem:","type":"check","var":"stoneGolemEqualsCarrionGolem"},
+  {"hasApply":false,"label":"Close Combat:"},
+  {"hasApply":true,"label":"Is Combat Rush active?","type":"check","var":"closeCombatCombatRush"},
+  {"hasApply":false,"label":"Cold Snap:"},
+  {"hasApply":true,"label":"Bypass CD?","type":"check","var":"ColdSnapBypassCD"},
+  {"hasApply":false,"label":"Consecrated Path of Endurance:"},
+  {"defaultState":true,"hasApply":true,"label":"Bypass CD?","type":"check","var":"ConcPathBypassCD"},
+  {"hasApply":false,"label":"Corrupting Cry:"},
+  {
+    "defaultState": 1,
+    "hasApply": true,
+    "label": "# of Corrupting Cry stacks on enemy",
+    "type": "count",
+    "var": "conditionCorruptingCryStages"
+  },
+  {"hasApply":false,"label":"Cruelty:"},
+  {"hasApply":true,"label":"Damage % (if not maximum):","type":"count","var":"overrideCruelty"},
+  {"hasApply":false,"label":"Cyclone:"},
+  {"hasApply":true,"label":"Are you Channelling Cyclone?","type":"check","var":"channellingCycloneCheck"},
+  {"hasApply":false,"label":"Dark Bargain:"},
+  {"hasApply":true,"label":"Skeleton ^xE05030Life:","type":"count","var":"darkPactSkeletonLife"},
+  {"hasApply":false,"label":"Divine Sentinel Auras:"},
+  {"hasApply":true,"label":"Phys as ^xB97123Fire","type":"check","var":"divineSentinelPhysAsFire"},
+  {"hasApply":true,"label":"Phys as ^xADAA47Lightning","type":"check","var":"divineSentinelPhysAsLightning"},
+  {"hasApply":true,"label":"Regen ^xE05030Life","type":"check","var":"divineSentinelRegenLife"},
+  {"hasApply":true,"label":"^x7070FFMana ^7Regeneration Rate","type":"check","var":"divineSentinelRegenMana"},
+  {"hasApply":true,"label":"^xD02090Chaos ^7Resistance","type":"check","var":"divineSentinelChaosResistance"},
+  {"hasApply":true,"label":"Curse Effect on Self","type":"check","var":"divineSentinelSelfCurseEffect"},
+  {"hasApply":false,"label":"Doom Blast:"},
+  {
+    "defaultIndex": 3,
+    "hasApply": false,
+    "label": "Doom Blast Trigger Source:",
+    "list": [
+      {"label":"Curse Expiration","val":"expiration"},
+      {"label":"Curse Replacement","val":"replacement"},
+      {"label":"Vixen's Curse","val":"vixen"},
+      {"label":"Hexblast Replacement","val":"hexblast"}
+    ],
+    "type": "list",
+    "var": "doomBlastSource"
+  },
+  {"hasApply":true,"label":"Curse overlaps:","type":"count","var":"curseOverlaps"},
+  {"hasApply":false,"label":"Elemental Army:"},
+  {
+    "hasApply": true,
+    "label": "Exposure Type:",
+    "list": [
+      {"label":"None","val":0},
+      {"label":"^xB97123Fire","val":"Fire"},
+      {"label":"^x3F6DB3Cold","val":"Cold"},
+      {"label":"^xADAA47Lightning","val":"Lightning"}
+    ],
+    "type": "list",
+    "var": "elementalArmyExposureType"
+  },
+  {"hasApply":false,"label":"Embrace Madness:"},
+  {"hasApply":true,"label":"Is Embrace Madness active?","type":"check","var":"embraceMadnessActive"},
+  {
+    "defaultState": 10,
+    "hasApply": true,
+    "label": "Glorious Madness Stacks",
+    "type": "countAllowZero",
+    "var": "touchedDebuffsCount"
+  },
+  {"hasApply":false,"label":"Feeding Frenzy:"},
+  {"hasApply":true,"label":"Is Feeding Frenzy active?","type":"check","var":"feedingFrenzyFeedingFrenzyActive"},
+  {"hasApply":false,"label":"Flame Wall:"},
+  {"hasApply":true,"label":"Projectile Travelled through Flame Wall?","type":"check","var":"flameWallAddedDamage"},
+  {"hasApply":false,"label":"Flicker Strike:"},
+  {"defaultState":true,"hasApply":true,"label":"Bypass CD?","type":"check","var":"FlickerStrikeBypassCD"},
+  {"hasApply":false,"label":"Fresh Meat:"},
+  {"hasApply":true,"label":"Is Fresh Meat active?","type":"check","var":"freshMeatBuffs"},
+  {"hasApply":false,"label":"Frost Shield:"},
+  {"hasApply":true,"label":"Stages:","type":"count","var":"frostShieldStages"},
+  {"hasApply":false,"label":"Gluttony:"},
+  {"hasApply":true,"label":"Is Disgorge active?","type":"check","var":"Disgorged"},
+  {"hasApply":false,"label":"Goreblossom:"},
+  {"hasApply":true,"label":"# of Blooms nearby (if not maximum):","type":"count","var":"goreblossomBlooms"},
+  {"hasApply":false,"label":"Greater Harbinger of Time:"},
+  {"hasApply":true,"label":"Is Slipstream active?:","type":"check","var":"greaterHarbingerOfTimeSlipstream"},
+  {"hasApply":false,"label":"Harbinger of Time:"},
+  {"hasApply":true,"label":"Is Slipstream active?:","type":"check","var":"harbingerOfTimeSlipstream"},
+  {"hasApply":false,"label":"Hex:"},
+  {"hasApply":true,"label":"Doom on Hex:","type":"count","var":"multiplierHexDoom"},
+  {"hasApply":false,"label":"Herald of Agony:"},
+  {"hasApply":true,"label":"# of Virulence Stacks:","type":"count","var":"heraldOfAgonyVirulenceStack"},
+  {"hasApply":false,"label":"Herald of Ash:"},
+  {"hasApply":true,"label":"Overkill damage:","type":"count","var":"hoaOverkill"},
+  {"hasApply":false,"label":"Herald of the Hive:"},
+  {"hasApply":true,"label":"# of Otherworldly Pressure Stacks:","type":"count","var":"heraldOfTheHivePressure"},
+  {"hasApply":false,"label":"Invention:"},
+  {"hasApply":true,"label":"Placed duration of Mine / Traps:","type":"count","var":"inventionMineTrapPlacedDuration"},
+  {"hasApply":false,"label":"Ice Nova:"},
+  {"hasApply":true,"label":"Cast on Frostbolt?","type":"check","var":"iceNovaCastOnFrostbolt"},
+  {"hasApply":false,"label":"Infusion:"},
+  {"hasApply":true,"label":"Is Infusion active?","type":"check","var":"infusedChannellingInfusion"},
+  {"hasApply":false,"label":"Innervate:"},
+  {"hasApply":true,"label":"Is Innervation active?","type":"check","var":"innervateInnervation"},
+  {"hasApply":false,"label":"Intensify:"},
+  {"hasApply":true,"label":"# of Intensity:","type":"count","var":"intensifyIntensity"},
+  {"hasApply":true,"label":"# of Overloaded Intensity:","type":"count","var":"OverloadedIntensity"},
+  {"hasApply":false,"label":"Link Skills:"},
+  {"hasApply":true,"label":"# of linked Targets:","type":"count","var":"multiplierLinkedTargets"},
+  {"hasApply":true,"label":"Linked To Minion?","type":"check","var":"linkedToMinion"},
+  {"hasApply":true,"label":"Source rate for Intuitive Link","type":"float","var":"linkedSourceRate"},
+  {"hasApply":false,"label":"Manabond:"},
+  {
+    "hasApply": true,
+    "label": "Missing Unreserved ^x7070FFMana^7 %:",
+    "type": "count",
+    "var": "manabondMissingUnreservedManaPercentage"
+  },
+  {"hasApply":false,"label":"Communion:"},
+  {"hasApply":true,"label":"Damageable Minion ^xE05030Life:","type":"count","var":"minionPactLife"},
+  {"hasApply":false,"label":"Eldritch Blasphemy:"},
+  {"hasApply":true,"label":"Enemy has Malignant Madness?","type":"check","var":"conditionEnemyMalignantMadness"},
+  {"hasApply":false,"label":"Meat Shield:"},
+  {"hasApply":true,"label":"Is the enemy near you?","type":"check","var":"meatShieldEnemyNearYou"},
+  {"hasApply":false,"label":"Misty Reflection:"},
+  {"hasApply":true,"label":"Enemy hit by Misty Reflection?","type":"check","var":"enemyHitMistyReflection"},
+  {"hasApply":false,"label":"Momentum:"},
+  {"hasApply":true,"label":"# of Momentum (if not average):","type":"count","var":"MomentumStacks"},
+  {"hasApply":true,"label":"Swiftness # of Momentum Removed:","type":"count","var":"MomentumSwiftnessStacks"},
+  {"hasApply":false,"label":"Plague Bearer:"},
+  {
+    "defaultIndex": 1,
+    "hasApply": true,
+    "label": "State:",
+    "list": [{"label":"Incubating","val":"INC"},{"label":"Infecting","val":"INF"}],
+    "type": "list",
+    "var": "plagueBearerState"
+  },
+  {"hasApply":false,"label":"Perforate:"},
+  {"hasApply":true,"label":"# of Overlapping Spikes:","type":"count","var":"perforateSpikeOverlap"},
+  {"hasApply":false,"label":"Physical Aegis:"},
+  {"hasApply":true,"label":"Is Physical Aegis depleted?","type":"check","var":"physicalAegisDepleted"},
+  {"hasApply":false,"label":"Predator:"},
+  {"hasApply":true,"label":"Is the enemy marked with Signal Prey?","type":"check","var":"deathmarkDeathmarkActive"},
+  {"hasApply":false,"label":"Pride:"},
+  {
+    "hasApply": true,
+    "label": "Pride Aura Effect:",
+    "list": [{"label":"Initial effect","val":"MIN"},{"label":"Maximum effect","val":"MAX"}],
+    "type": "list",
+    "var": "prideEffect"
+  },
+  {"hasApply":false,"label":"Rage Vortex:"},
+  {
+    "hasApply": true,
+    "label": "Amount of ^xFF9922Rage ^7Sacrificed (if not maximum):",
+    "type": "count",
+    "var": "sacrificedRageCount"
+  },
+  {"hasApply":false,"label":"Raise Spectre:"},
+  {"defaultState":true,"hasApply":true,"label":"Enable buffs:","type":"check","var":"raiseSpectreEnableBuffs"},
+  {"defaultState":true,"hasApply":true,"label":"Enable curses:","type":"check","var":"raiseSpectreEnableCurses"},
+  {
+    "hasApply": true,
+    "label": "Summoned Spectre in past 8 Seconds?",
+    "type": "check",
+    "var": "conditionSummonedSpectreInPast8Sec"
+  },
+  {"hasApply":true,"label":"Blade Vortex blade count:","type":"count","var":"raiseSpectreBladeVortexBladeCount"},
+  {"hasApply":true,"label":"Scorching Ray Totem stage count:","type":"count","var":"raiseSpectreKaomFireBeamTotemStage"},
+  {
+    "hasApply": true,
+    "label": "Enable Summoned Ursa's Rallying Cry:",
+    "type": "check",
+    "var": "raiseSpectreEnableSummonedUrsaRallyingCry"
+  },
+  {
+    "hasApply": true,
+    "label": "Disable Slashing Horror's Enrage:",
+    "type": "check",
+    "var": "raiseSpectreEnableSlashingHorrorEnrage"
+  },
+  {
+    "hasApply": true,
+    "label": "Sanguimancer Demon not on Low Life:",
+    "type": "check",
+    "var": "raiseSpectreEnableSanguimancerDemonLowLife"
+  },
+  {"hasApply":false,"label":"Raise Spiders:"},
+  {"hasApply":true,"label":"# of Spiders:","type":"count","var":"raiseSpidersSpiderCount"},
+  {"hasApply":false,"label":"Raise Zombie:"},
+  {
+    "hasApply": true,
+    "label": "Summoned Zombie in past 8 Seconds?",
+    "type": "check",
+    "var": "conditionSummonedZombieInPast8Sec"
+  },
+  {"hasApply":true,"label":"Are you animating Lingering Blades?","type":"check","var":"animateWeaponLingeringBlade"},
+  {"hasApply":false,"label":"Shrapnel Ballista:"},
+  {"hasApply":true,"label":"# of Shotgunning Projectiles:","type":"count","var":"ShrapnelBallistaProjectileOverlap"},
+  {"hasApply":false,"label":"Sigil of Power:"},
+  {"defaultPlaceholderState":1,"hasApply":true,"label":"Stages:","type":"countAllowZero","var":"sigilOfPowerStages"},
+  {"hasApply":false,"label":"Siphoning Trap:"},
+  {"hasApply":true,"label":"# of Enemies affected:","type":"count","var":"siphoningTrapAffectedEnemies"},
+  {"hasApply":false,"label":"Snipe:"},
+  {"hasApply":true,"label":"# of Snipe stages:","type":"count","var":"configSnipeStages"},
+  {"hasApply":false,"label":"Spectral Tiger:"},
+  {
+    "defaultPlaceholderState": 5,
+    "hasApply": true,
+    "label": "# of Active Spectral Tigers:",
+    "type": "count",
+    "var": "configSpectralTigerCount"
+  },
+  {"hasApply":false,"label":"Spectral Wolf:"},
+  {"hasApply":true,"label":"# of Active Spectral Wolves:","type":"count","var":"configSpectralWolfCount"},
+  {"hasApply":false,"label":"Stance Skills:"},
+  {
+    "hasApply": true,
+    "label": "Stance:",
+    "list": [{"label":"Blood Stance","val":"BLOOD"},{"label":"Sand Stance","val":"SAND"}],
+    "type": "list",
+    "var": "bloodSandStance"
+  },
+  {"hasApply":true,"label":"Changed Stance recently?","type":"check","var":"changedStance"},
+  {"hasApply":false,"label":"Steel Skills:"},
+  {"hasApply":true,"label":"Steel Shards consumed:","type":"count","var":"shardsConsumed"},
+  {"hasApply":true,"label":"Steel Wards:","type":"count","var":"steelWards"},
+  {"hasApply":false,"label":"Storm Rain:"},
+  {"hasApply":true,"label":"# of Overlapping Beams:","type":"count","var":"stormRainBeamOverlap"},
+  {"hasApply":false,"label":"Storm Rain of the Conduit:"},
+  {"hasApply":true,"label":"# of Active Arrows:","type":"count","var":"stormRainActiveArrows"},
+  {"hasApply":false,"label":"Summon Elemental Relic:"},
+  {
+    "defaultState": true,
+    "hasApply": true,
+    "label": "Enable Anger Aura:",
+    "type": "check",
+    "var": "summonElementalRelicEnableAngerAura"
+  },
+  {
+    "defaultState": true,
+    "hasApply": true,
+    "label": "Enable Hatred Aura:",
+    "type": "check",
+    "var": "summonElementalRelicEnableHatredAura"
+  },
+  {
+    "defaultState": true,
+    "hasApply": true,
+    "label": "Enable Wrath Aura:",
+    "type": "check",
+    "var": "summonElementalRelicEnableWrathAura"
+  },
+  {"hasApply":false,"label":"Summon Holy Relic:"},
+  {"hasApply":true,"label":"Enable Holy Relic's Boon Aura:","type":"check","var":"summonHolyRelicEnableHolyRelicBoon"},
+  {"hasApply":false,"label":"Summon Lightning Golem:"},
+  {"hasApply":true,"label":"Enable Wrath Aura:","type":"check","var":"summonLightningGolemEnableWrath"},
+  {"hasApply":false,"label":"Summon Reaper:"},
+  {"hasApply":true,"label":"Reaper Consumed recently?","type":"check","var":"summonReaperConsumeRecently"},
+  {"hasApply":true,"label":"# of Weeping Black stacks on enemy:","type":"count","var":"weepingBlackStacks"},
+  {"hasApply":false,"label":"Thirst for Blood:"},
+  {"hasApply":true,"label":"# of Nearby Bleeding Enemies:","type":"count","var":"nearbyBleedingEnemies"},
+  {"hasApply":false,"label":"Tornado Shot:"},
+  {"hasApply":true,"label":"% chance for second proj to hit:","type":"count","var":"tornadoShotSecondaryHitChance"},
+  {"hasApply":false,"label":"Toxic Rain:"},
+  {"hasApply":true,"label":"# of Overlapping Pods:","type":"count","var":"toxicRainPodOverlap"},
+  {"hasApply":false,"label":"Trauma:"},
+  {"hasApply":true,"label":"# of Trauma Stacks:","type":"count","var":"traumaStacks"},
+  {"hasApply":false,"label":"Trinity Support:"},
+  {"hasApply":true,"label":"Lowest Resonance Count:","type":"count","var":"configResonanceCount"},
+  {"hasApply":false,"label":"Unholy Trinity Support:"},
+  {"hasApply":true,"label":"Lowest Resonance Count:","type":"count","var":"configUnholyResonanceCount"},
+  {"hasApply":false,"label":"Unhinge:"},
+  {"hasApply":true,"label":"Are you Insane?","type":"check","var":"conditionInsane"},
+  {"hasApply":false,"label":"Vigilant Strike:"},
+  {"defaultState":true,"hasApply":true,"label":"Bypass CD?","type":"check","var":"VigilantStrikeBypassCD"},
+  {"hasApply":false,"label":"Voltaxic Burst:"},
+  {"hasApply":true,"label":"# of Casts currently waiting:","type":"count","var":"voltaxicBurstSpellsQueued"},
+  {"hasApply":false,"label":"Vortex:"},
+  {"hasApply":true,"label":"Cast on Frostbolt?","type":"check","var":"vortexCastOnFrostbolt"},
+  {"hasApply":false,"label":"Warcry Skills:"},
+  {"hasApply":true,"label":"Warcry Power:","type":"count","var":"multiplierWarcryPower"},
+  {"hasApply":false,"label":"Wave of Conviction:"},
+  {
+    "hasApply": true,
+    "label": "Exposure Type:",
+    "list": [
+      {"label":"None","val":0},
+      {"label":"^xB97123Fire","val":"Fire"},
+      {"label":"^x3F6DB3Cold","val":"Cold"},
+      {"label":"^xADAA47Lightning","val":"Lightning"}
+    ],
+    "type": "list",
+    "var": "waveOfConvictionExposureType"
+  },
+  {"hasApply":true,"label":"% Wave of Conviction duration expired:","type":"count","var":"multiplierWoCExpiredDuration"},
+  {"hasApply":false,"label":"Witchhunter's Pyre:"},
+  {"hasApply":true,"label":"# of burning debuffs on enemy:","type":"count","var":"witchhuntersPyreBurningDebuffs"},
+  {
+    "hasApply": true,
+    "label": "Absolution: Count skill damage once",
+    "type": "check",
+    "var": "absolutionSkillDamageCountedOnce"
+  },
+  {
+    "hasApply": true,
+    "label": "Dom. Blow: Count skill damage once",
+    "type": "check",
+    "var": "dominatingBlowSkillDamageCountedOnce"
+  },
+  {
+    "hasApply": true,
+    "label": "Holy Strike: Count skill damage once",
+    "type": "check",
+    "var": "holyStrikeSkillDamageCountedOnce"
+  },
+  {"hasApply":false,"label":"Molten Shell:"},
+  {"hasApply":true,"label":"Damage mitigated:","type":"count","var":"MoltenShellDamageMitigated"},
+  {"hasApply":false,"label":"Vaal Molten Shell:"},
+  {"hasApply":true,"label":"Damage mitigated:","type":"count","var":"VaalMoltenShellDamageMitigated"},
+  {"hasApply":false,"label":"Multi-part area skills:"},
+  {
+    "defaultIndex": 2,
+    "hasApply": true,
+    "label": "Enemy size preset:",
+    "list": [
+      {"label":"Small","val":"Small"},
+      {"label":"Medium","val":"Medium"},
+      {"label":"Large","val":"Large"},
+      {"label":"Huge","val":"Huge"}
+    ],
+    "type": "list",
+    "var": "enemySizePreset"
+  },
+  {"hasApply":true,"label":"Enemy radius:","type":"integer","var":"enemyRadius"},
+  {"hasApply":true,"label":"Minion Life override:","type":"integer","var":"TotalMinionLife"},
+  {"hasApply":true,"label":"Total Spectre Life override:","type":"integer","var":"TotalSpectreLife"},
+  {"hasApply":true,"label":"Nearest Totem Life override:","type":"integer","var":"TotalTotemLife"},
+  {"hasApply":true,"label":"Sentinel of Radiance Life override:","type":"integer","var":"TotalRadianceSentinelLife"},
+  {"hasApply":true,"label":"Total Void Spawn Life override:","type":"integer","var":"TotalVoidSpawnLife"},
+  {"hasApply":true,"label":"Stone Golem Life override:","type":"integer","var":"TotalStoneGolemLife"},
+  {
+    "hasApply": true,
+    "label": "Vaal Rejuvenation Totem Life override:",
+    "type": "integer",
+    "var": "TotalVaalRejuvenationTotemLife"
+  },
+  {"hasApply":false,"label":"^xAF6025Balance of Terror ^7Curse Disable:"},
+  {"hasApply":false,"label":"Conductivity self-only","type":"check","var":"balanceOfTerrorSelfCastConductivity"},
+  {"hasApply":false,"label":"Despair self-only","type":"check","var":"balanceOfTerrorSelfCastDespair"},
+  {
+    "hasApply": false,
+    "label": "Elemental Weakness self-only",
+    "type": "check",
+    "var": "balanceOfTerrorSelfCastElementalWeakness"
+  },
+  {"hasApply":false,"label":"Enfeeble self-only","type":"check","var":"balanceOfTerrorSelfCastEnfeeble"},
+  {"hasApply":false,"label":"Flammability self-only","type":"check","var":"balanceOfTerrorSelfCastFlammability"},
+  {"hasApply":false,"label":"Frostbite self-only","type":"check","var":"balanceOfTerrorSelfCastFrostbite"},
+  {"hasApply":false,"label":"Punishment self-only","type":"check","var":"balanceOfTerrorSelfCastPunishment"},
+  {"hasApply":false,"label":"Temporal Chains self-only","type":"check","var":"balanceOfTerrorSelfCastTemporalChains"},
+  {"hasApply":false,"label":"Vulnerability self-only","type":"check","var":"balanceOfTerrorSelfCastVulnerability"},
+  {"hasApply":false,"section":"Map Modifiers and Player Debuffs"},
+  {"hasApply":true,"label":"# of Sextants affecting the area","type":"count","var":"multiplierSextant"},
+  {"hasApply":false,"label":"% increased effect of map mods","type":"count","var":"multiplierMapModEffect"},
+  {
+    "hasApply": false,
+    "label": "Map Tier",
+    "list": [{"label":"Red","val":"HIGH"},{"label":"Yellow","val":"MED"},{"label":"White","val":"LOW"}],
+    "type": "list",
+    "var": "multiplierMapModTier"
+  },
+  {"hasApply":false,"label":"Map Prefix Modifiers:"},
+  {
+    "hasApply": true,
+    "label": "Prefix",
+    "list": [
+      {"label":"None","val":"NONE"},
+      {"label":"Enemy Phys D R                                Physical Damage reductionArmoured","val":"Armoured"},
+      {"label":"Enemy is Hexproof?                                Hexproof","val":"Hexproof"},
+      {"label":"Less Curse effect                                of Curses on enemyHexwarded","val":"Hexwarded"},
+      {"label":"Enemy Resist                                has Elemental / ChaosResistant","val":"Resistant"},
+      {
+        "label": "Enemy Cannot Be Slowed                                 Monsters Taunted Action Speed modified below base valueUnstoppable",
+        "val": "Unstoppable"
+      },
+      {"label":"avoid Poison and Bleed:                                Enemy Impervious","val":"Impervious"},
+      {"label":"Enemy Inc Damage                                has increased DamageSavage","val":"Savage"},
+      {
+        "label": "Enemy Phys As Fire                                 Monsters deal to extra Physical DamageBurning",
+        "val": "Burning"
+      },
+      {
+        "label": "Enemy Phys As Cold                                 Monsters deal to extra Physical DamageFreezing",
+        "val": "Freezing"
+      },
+      {
+        "label": "Enemy Phys As Lightning                                 Monsters deal to extra Physical DamageShocking",
+        "val": "Shocking"
+      },
+      {
+        "label": "Enemy Phys As Chaos                                 Monsters deal to extra Physical Damage Inflict Withered for seconds on Hit Profane",
+        "val": "Profane"
+      },
+      {
+        "label": "Enemy Inc Speed                                 to increased Monster Movement Attack CastFleet",
+        "val": "Fleet"
+      },
+      {
+        "label": "Enemy Impale                                 Monsters have chance to with Attacks Impaling",
+        "val": "Impaling"
+      },
+      {
+        "label": "Hits always Ignites                                 All Monster Damage from Conflagrating",
+        "val": "Conflagrating"
+      },
+      {
+        "label": "Elemental Ailments on Hit                                 Monsters have chance to cause Empowered",
+        "val": "Empowered"
+      },
+      {
+        "label": "Boss Inc Damage / Speed                                 Unique deals increased has Attack and CastOverlord's",
+        "val": "Overlord's"
+      }
+    ],
+    "type": "list",
+    "var": "MapPrefix1"
+  },
+  {
+    "hasApply": true,
+    "label": "Prefix",
+    "list": [
+      {"label":"None","val":"NONE"},
+      {"label":"Enemy Phys D R                                Physical Damage reductionArmoured","val":"Armoured"},
+      {"label":"Enemy is Hexproof?                                Hexproof","val":"Hexproof"},
+      {"label":"Less Curse effect                                of Curses on enemyHexwarded","val":"Hexwarded"},
+      {"label":"Enemy Resist                                has Elemental / ChaosResistant","val":"Resistant"},
+      {
+        "label": "Enemy Cannot Be Slowed                                 Monsters Taunted Action Speed modified below base valueUnstoppable",
+        "val": "Unstoppable"
+      },
+      {"label":"avoid Poison and Bleed:                                Enemy Impervious","val":"Impervious"},
+      {"label":"Enemy Inc Damage                                has increased DamageSavage","val":"Savage"},
+      {
+        "label": "Enemy Phys As Fire                                 Monsters deal to extra Physical DamageBurning",
+        "val": "Burning"
+      },
+      {
+        "label": "Enemy Phys As Cold                                 Monsters deal to extra Physical DamageFreezing",
+        "val": "Freezing"
+      },
+      {
+        "label": "Enemy Phys As Lightning                                 Monsters deal to extra Physical DamageShocking",
+        "val": "Shocking"
+      },
+      {
+        "label": "Enemy Phys As Chaos                                 Monsters deal to extra Physical Damage Inflict Withered for seconds on Hit Profane",
+        "val": "Profane"
+      },
+      {
+        "label": "Enemy Inc Speed                                 to increased Monster Movement Attack CastFleet",
+        "val": "Fleet"
+      },
+      {
+        "label": "Enemy Impale                                 Monsters have chance to with Attacks Impaling",
+        "val": "Impaling"
+      },
+      {
+        "label": "Hits always Ignites                                 All Monster Damage from Conflagrating",
+        "val": "Conflagrating"
+      },
+      {
+        "label": "Elemental Ailments on Hit                                 Monsters have chance to cause Empowered",
+        "val": "Empowered"
+      },
+      {
+        "label": "Boss Inc Damage / Speed                                 Unique deals increased has Attack and CastOverlord's",
+        "val": "Overlord's"
+      }
+    ],
+    "type": "list",
+    "var": "MapPrefix2"
+  },
+  {
+    "hasApply": true,
+    "label": "Prefix",
+    "list": [
+      {"label":"None","val":"NONE"},
+      {"label":"Enemy Phys D R                                Physical Damage reductionArmoured","val":"Armoured"},
+      {"label":"Enemy is Hexproof?                                Hexproof","val":"Hexproof"},
+      {"label":"Less Curse effect                                of Curses on enemyHexwarded","val":"Hexwarded"},
+      {"label":"Enemy Resist                                has Elemental / ChaosResistant","val":"Resistant"},
+      {
+        "label": "Enemy Cannot Be Slowed                                 Monsters Taunted Action Speed modified below base valueUnstoppable",
+        "val": "Unstoppable"
+      },
+      {"label":"avoid Poison and Bleed:                                Enemy Impervious","val":"Impervious"},
+      {"label":"Enemy Inc Damage                                has increased DamageSavage","val":"Savage"},
+      {
+        "label": "Enemy Phys As Fire                                 Monsters deal to extra Physical DamageBurning",
+        "val": "Burning"
+      },
+      {
+        "label": "Enemy Phys As Cold                                 Monsters deal to extra Physical DamageFreezing",
+        "val": "Freezing"
+      },
+      {
+        "label": "Enemy Phys As Lightning                                 Monsters deal to extra Physical DamageShocking",
+        "val": "Shocking"
+      },
+      {
+        "label": "Enemy Phys As Chaos                                 Monsters deal to extra Physical Damage Inflict Withered for seconds on Hit Profane",
+        "val": "Profane"
+      },
+      {
+        "label": "Enemy Inc Speed                                 to increased Monster Movement Attack CastFleet",
+        "val": "Fleet"
+      },
+      {
+        "label": "Enemy Impale                                 Monsters have chance to with Attacks Impaling",
+        "val": "Impaling"
+      },
+      {
+        "label": "Hits always Ignites                                 All Monster Damage from Conflagrating",
+        "val": "Conflagrating"
+      },
+      {
+        "label": "Elemental Ailments on Hit                                 Monsters have chance to cause Empowered",
+        "val": "Empowered"
+      },
+      {
+        "label": "Boss Inc Damage / Speed                                 Unique deals increased has Attack and CastOverlord's",
+        "val": "Overlord's"
+      }
+    ],
+    "type": "list",
+    "var": "MapPrefix3"
+  },
+  {
+    "hasApply": true,
+    "label": "Prefix",
+    "list": [
+      {"label":"None","val":"NONE"},
+      {"label":"Enemy Phys D R                                Physical Damage reductionArmoured","val":"Armoured"},
+      {"label":"Enemy is Hexproof?                                Hexproof","val":"Hexproof"},
+      {"label":"Less Curse effect                                of Curses on enemyHexwarded","val":"Hexwarded"},
+      {"label":"Enemy Resist                                has Elemental / ChaosResistant","val":"Resistant"},
+      {
+        "label": "Enemy Cannot Be Slowed                                 Monsters Taunted Action Speed modified below base valueUnstoppable",
+        "val": "Unstoppable"
+      },
+      {"label":"avoid Poison and Bleed:                                Enemy Impervious","val":"Impervious"},
+      {"label":"Enemy Inc Damage                                has increased DamageSavage","val":"Savage"},
+      {
+        "label": "Enemy Phys As Fire                                 Monsters deal to extra Physical DamageBurning",
+        "val": "Burning"
+      },
+      {
+        "label": "Enemy Phys As Cold                                 Monsters deal to extra Physical DamageFreezing",
+        "val": "Freezing"
+      },
+      {
+        "label": "Enemy Phys As Lightning                                 Monsters deal to extra Physical DamageShocking",
+        "val": "Shocking"
+      },
+      {
+        "label": "Enemy Phys As Chaos                                 Monsters deal to extra Physical Damage Inflict Withered for seconds on Hit Profane",
+        "val": "Profane"
+      },
+      {
+        "label": "Enemy Inc Speed                                 to increased Monster Movement Attack CastFleet",
+        "val": "Fleet"
+      },
+      {
+        "label": "Enemy Impale                                 Monsters have chance to with Attacks Impaling",
+        "val": "Impaling"
+      },
+      {
+        "label": "Hits always Ignites                                 All Monster Damage from Conflagrating",
+        "val": "Conflagrating"
+      },
+      {
+        "label": "Elemental Ailments on Hit                                 Monsters have chance to cause Empowered",
+        "val": "Empowered"
+      },
+      {
+        "label": "Boss Inc Damage / Speed                                 Unique deals increased has Attack and CastOverlord's",
+        "val": "Overlord's"
+      }
+    ],
+    "type": "list",
+    "var": "MapPrefix4"
+  },
+  {"hasApply":false,"label":"Map Suffix Modifiers:"},
+  {
+    "hasApply": true,
+    "label": "Suffix",
+    "list": [
+      {"label":"None","val":"NONE"},
+      {"label":"Cannot Leech                                Life / Manaof Congealment","val":"of Congealment"},
+      {"label":"reduced Flask Charges                                Gainsof Drought","val":"of Drought"},
+      {"label":"-X% maximum Res                                Resistancesof Exposure","val":"of Exposure"},
+      {"label":"Less Area of Effect:                                of Impotence","val":"of Impotence"},
+      {"label":"avoid Elemental Ailments:                                Enemyof Impotence","val":"of Insulation"},
+      {
+        "label": "Enemy has inc. Accuracy: / Players have to amount of Suppressed Spell Damage Prevented                                of Miring",
+        "val": "of Miring"
+      },
+      {"label":"Reduced Block Chance / less Armour:                                of Rust","val":"of Rust"},
+      {
+        "label": "Less Recovery Rate of ^xE05030Life ^7and ^x88FFFFEnergy Shield:                                of Smothering",
+        "val": "of Smothering"
+      },
+      {"label":"Cannot Regen                                Life, Mana or ESof Stasis","val":"of Stasis"},
+      {"label":"Enemy takes red. Extra Crit Damage:                                of Toughness","val":"of Toughness"},
+      {"label":"Less Cooldown Recovery                                 Players have Rateof Fatigue","val":"of Fatigue"},
+      {
+        "label": "Reduced Aura Effect                                 Players have Non-Curse Auras from Skillsof Doubt",
+        "val": "of Doubt"
+      },
+      {"label":"Less Accuracy                                 Players have Ratingof Imprecision","val":"of Imprecision"},
+      {"label":"Poison On Hit                                 Monsters of Venom","val":"of Venom"},
+      {
+        "label": "Enemy Critical Strike                                 Monsters have to increased Chance Monster Multiplierof Deadliness",
+        "val": "of Deadliness"
+      }
+    ],
+    "type": "list",
+    "var": "MapSuffix1"
+  },
+  {
+    "hasApply": true,
+    "label": "Suffix",
+    "list": [
+      {"label":"None","val":"NONE"},
+      {"label":"Cannot Leech                                Life / Manaof Congealment","val":"of Congealment"},
+      {"label":"reduced Flask Charges                                Gainsof Drought","val":"of Drought"},
+      {"label":"-X% maximum Res                                Resistancesof Exposure","val":"of Exposure"},
+      {"label":"Less Area of Effect:                                of Impotence","val":"of Impotence"},
+      {"label":"avoid Elemental Ailments:                                Enemyof Impotence","val":"of Insulation"},
+      {
+        "label": "Enemy has inc. Accuracy: / Players have to amount of Suppressed Spell Damage Prevented                                of Miring",
+        "val": "of Miring"
+      },
+      {"label":"Reduced Block Chance / less Armour:                                of Rust","val":"of Rust"},
+      {
+        "label": "Less Recovery Rate of ^xE05030Life ^7and ^x88FFFFEnergy Shield:                                of Smothering",
+        "val": "of Smothering"
+      },
+      {"label":"Cannot Regen                                Life, Mana or ESof Stasis","val":"of Stasis"},
+      {"label":"Enemy takes red. Extra Crit Damage:                                of Toughness","val":"of Toughness"},
+      {"label":"Less Cooldown Recovery                                 Players have Rateof Fatigue","val":"of Fatigue"},
+      {
+        "label": "Reduced Aura Effect                                 Players have Non-Curse Auras from Skillsof Doubt",
+        "val": "of Doubt"
+      },
+      {"label":"Less Accuracy                                 Players have Ratingof Imprecision","val":"of Imprecision"},
+      {"label":"Poison On Hit                                 Monsters of Venom","val":"of Venom"},
+      {
+        "label": "Enemy Critical Strike                                 Monsters have to increased Chance Monster Multiplierof Deadliness",
+        "val": "of Deadliness"
+      }
+    ],
+    "type": "list",
+    "var": "MapSuffix2"
+  },
+  {
+    "hasApply": true,
+    "label": "Suffix",
+    "list": [
+      {"label":"None","val":"NONE"},
+      {"label":"Cannot Leech                                Life / Manaof Congealment","val":"of Congealment"},
+      {"label":"reduced Flask Charges                                Gainsof Drought","val":"of Drought"},
+      {"label":"-X% maximum Res                                Resistancesof Exposure","val":"of Exposure"},
+      {"label":"Less Area of Effect:                                of Impotence","val":"of Impotence"},
+      {"label":"avoid Elemental Ailments:                                Enemyof Impotence","val":"of Insulation"},
+      {
+        "label": "Enemy has inc. Accuracy: / Players have to amount of Suppressed Spell Damage Prevented                                of Miring",
+        "val": "of Miring"
+      },
+      {"label":"Reduced Block Chance / less Armour:                                of Rust","val":"of Rust"},
+      {
+        "label": "Less Recovery Rate of ^xE05030Life ^7and ^x88FFFFEnergy Shield:                                of Smothering",
+        "val": "of Smothering"
+      },
+      {"label":"Cannot Regen                                Life, Mana or ESof Stasis","val":"of Stasis"},
+      {"label":"Enemy takes red. Extra Crit Damage:                                of Toughness","val":"of Toughness"},
+      {"label":"Less Cooldown Recovery                                 Players have Rateof Fatigue","val":"of Fatigue"},
+      {
+        "label": "Reduced Aura Effect                                 Players have Non-Curse Auras from Skillsof Doubt",
+        "val": "of Doubt"
+      },
+      {"label":"Less Accuracy                                 Players have Ratingof Imprecision","val":"of Imprecision"},
+      {"label":"Poison On Hit                                 Monsters of Venom","val":"of Venom"},
+      {
+        "label": "Enemy Critical Strike                                 Monsters have to increased Chance Monster Multiplierof Deadliness",
+        "val": "of Deadliness"
+      }
+    ],
+    "type": "list",
+    "var": "MapSuffix3"
+  },
+  {
+    "hasApply": true,
+    "label": "Suffix",
+    "list": [
+      {"label":"None","val":"NONE"},
+      {"label":"Cannot Leech                                Life / Manaof Congealment","val":"of Congealment"},
+      {"label":"reduced Flask Charges                                Gainsof Drought","val":"of Drought"},
+      {"label":"-X% maximum Res                                Resistancesof Exposure","val":"of Exposure"},
+      {"label":"Less Area of Effect:                                of Impotence","val":"of Impotence"},
+      {"label":"avoid Elemental Ailments:                                Enemyof Impotence","val":"of Insulation"},
+      {
+        "label": "Enemy has inc. Accuracy: / Players have to amount of Suppressed Spell Damage Prevented                                of Miring",
+        "val": "of Miring"
+      },
+      {"label":"Reduced Block Chance / less Armour:                                of Rust","val":"of Rust"},
+      {
+        "label": "Less Recovery Rate of ^xE05030Life ^7and ^x88FFFFEnergy Shield:                                of Smothering",
+        "val": "of Smothering"
+      },
+      {"label":"Cannot Regen                                Life, Mana or ESof Stasis","val":"of Stasis"},
+      {"label":"Enemy takes red. Extra Crit Damage:                                of Toughness","val":"of Toughness"},
+      {"label":"Less Cooldown Recovery                                 Players have Rateof Fatigue","val":"of Fatigue"},
+      {
+        "label": "Reduced Aura Effect                                 Players have Non-Curse Auras from Skillsof Doubt",
+        "val": "of Doubt"
+      },
+      {"label":"Less Accuracy                                 Players have Ratingof Imprecision","val":"of Imprecision"},
+      {"label":"Poison On Hit                                 Monsters of Venom","val":"of Venom"},
+      {
+        "label": "Enemy Critical Strike                                 Monsters have to increased Chance Monster Multiplierof Deadliness",
+        "val": "of Deadliness"
+      }
+    ],
+    "type": "list",
+    "var": "MapSuffix4"
+  },
+  {"hasApply":false,"label":"Unique Map Modifiers:"},
+  {"hasApply":true,"label":"PvP damage scaling in effect","type":"check","var":"PvpScaling"},
+  {"hasApply":false,"label":"Player is cursed by:"},
+  {"hasApply":true,"label":"Assassin's Mark:","type":"count","var":"playerCursedWithAssassinsMark"},
+  {"hasApply":true,"label":"Conductivity:","type":"count","var":"playerCursedWithConductivity"},
+  {"hasApply":true,"label":"Despair:","type":"count","var":"playerCursedWithDespair"},
+  {"hasApply":true,"label":"Elemental Weakness:","type":"count","var":"playerCursedWithElementalWeakness"},
+  {"hasApply":true,"label":"Enfeeble:","type":"count","var":"playerCursedWithEnfeeble"},
+  {"hasApply":true,"label":"Flammability:","type":"count","var":"playerCursedWithFlammability"},
+  {"hasApply":true,"label":"Frostbite:","type":"count","var":"playerCursedWithFrostbite"},
+  {"hasApply":true,"label":"Poacher's Mark:","type":"count","var":"playerCursedWithPoachersMark"},
+  {"hasApply":true,"label":"Projectile Weakness:","type":"count","var":"playerCursedWithProjectileWeakness"},
+  {"hasApply":true,"label":"Punishment:","type":"count","var":"playerCursedWithPunishment"},
+  {"hasApply":true,"label":"Temporal Chains:","type":"count","var":"playerCursedWithTemporalChains"},
+  {"hasApply":true,"label":"Vulnerability:","type":"count","var":"playerCursedWithVulnerability"},
+  {"hasApply":true,"label":"Warlord's Mark:","type":"count","var":"playerCursedWithWarlordsMark"},
+  {"hasApply":false,"section":"When In Combat"},
+  {"hasApply":true,"label":"Do you use Power Charges?","type":"check","var":"usePowerCharges"},
+  {"hasApply":true,"label":"# of Power Charges (if not maximum):","type":"count","var":"overridePowerCharges"},
+  {"hasApply":true,"label":"Do you use Frenzy Charges?","type":"check","var":"useFrenzyCharges"},
+  {"hasApply":true,"label":"# of Frenzy Charges (if not maximum):","type":"count","var":"overrideFrenzyCharges"},
+  {"hasApply":true,"label":"Do you use Endurance Charges?","type":"check","var":"useEnduranceCharges"},
+  {"hasApply":true,"label":"# of Endurance Charges (if not maximum):","type":"count","var":"overrideEnduranceCharges"},
+  {"hasApply":true,"label":"Do you use Siphoning Charges?","type":"check","var":"useSiphoningCharges"},
+  {"hasApply":true,"label":"# of Siphoning Charges (if not maximum):","type":"count","var":"overrideSiphoningCharges"},
+  {"hasApply":true,"label":"Do you use Challenger Charges?","type":"check","var":"useChallengerCharges"},
+  {"hasApply":true,"label":"# of Challenger Charges (if not maximum):","type":"count","var":"overrideChallengerCharges"},
+  {"hasApply":true,"label":"Do you use Blitz Charges?","type":"check","var":"useBlitzCharges"},
+  {"hasApply":true,"label":"# of Blitz Charges (if not maximum):","type":"count","var":"overrideBlitzCharges"},
+  {"hasApply":true,"label":"# of Gale Force:","type":"count","var":"multiplierGaleForce"},
+  {
+    "hasApply": true,
+    "label": "# of Inspiration Charges (if not maximum):",
+    "type": "countAllowZero",
+    "var": "overrideInspirationCharges"
+  },
+  {"hasApply":true,"label":"Do you use Ghost Shrouds?","type":"check","var":"useGhostShrouds"},
+  {"hasApply":true,"label":"# of Ghost Shrouds (if not maximum):","type":"count","var":"overrideGhostShrouds"},
+  {"hasApply":true,"label":"Do you wait for Max Unleash Seals?","type":"check","var":"waitForMaxSeals"},
+  {
+    "defaultIndex": 2,
+    "hasApply": true,
+    "label": "Repeat Mode:",
+    "list": [
+      {"label":"None","val":"NONE"},
+      {"label":"Average","val":"AVERAGE"},
+      {"label":"Final only","val":"FINAL"},
+      {"label":"Final (all hits use final)","val":"FINAL_DPS"}
+    ],
+    "type": "list",
+    "var": "repeatMode"
+  },
+  {
+    "hasApply": false,
+    "label": "Ruthless Support Mode:",
+    "list": [{"label":"Average","val":"AVERAGE"},{"label":"Max Effect","val":"MAX"}],
+    "type": "list",
+    "var": "ruthlessSupportMode"
+  },
+  {
+    "defaultIndex": 2,
+    "hasApply": false,
+    "label": "Chance To Ignore PDR Mode:",
+    "list": [{"label":"Minimum","val":"MIN"},{"label":"Average","val":"AVERAGE"},{"label":"Max Effect","val":"MAX"}],
+    "type": "list",
+    "var": "ChanceToIgnoreEnemyPhysicalDamageReductionMode"
+  },
+  {"hasApply":true,"label":"# of Blood Charges (if not maximum):","type":"countAllowZero","var":"overrideBloodCharges"},
+  {"hasApply":true,"label":"# of Spirit Charges:","type":"countAllowZero","var":"overrideSpiritCharges"},
+  {"hasApply":true,"label":"# of Spirit Infusions:","type":"countAllowZero","var":"overrideSpiritInfusion"},
+  {"hasApply":true,"label":"Do your Minions use Power Charges?","type":"check","var":"minionsUsePowerCharges"},
+  {"hasApply":true,"label":"Do your Minions use Frenzy Charges?","type":"check","var":"minionsUseFrenzyCharges"},
+  {"hasApply":true,"label":"Do your Minions use Endur. Charges?","type":"check","var":"minionsUseEnduranceCharges"},
+  {"hasApply":true,"label":"# of Power Charges (if not maximum):","type":"count","var":"minionsOverridePowerCharges"},
+  {"hasApply":true,"label":"# of Frenzy Charges (if not maximum):","type":"count","var":"minionsOverrideFrenzyCharges"},
+  {
+    "hasApply": true,
+    "label": "# of Endurance Charges (if not maximum):",
+    "type": "count",
+    "var": "minionsOverrideEnduranceCharges"
+  },
+  {"hasApply":true,"label":"# of Rampage Kills:","type":"count","var":"multiplierRampage"},
+  {"hasApply":true,"label":"# of Soul Eater Stacks:","type":"count","var":"multiplierSoulEater"},
+  {"hasApply":true,"label":"# of Minion Soul Eater Stacks:","type":"count","var":"multiplierMinionSoulEater"},
+  {"hasApply":true,"label":"Are you Focused?","type":"check","var":"conditionFocused"},
+  {"hasApply":true,"label":"Do you have Lifetap?","type":"check","var":"buffLifetap"},
+  {"hasApply":true,"label":"Do you have Onslaught?","type":"check","var":"buffOnslaught"},
+  {"hasApply":true,"label":"Do you have Arcane Surge?","type":"check","var":"buffArcaneSurge"},
+  {"hasApply":true,"label":"Do your minions have Onslaught?","type":"check","var":"minionBuffOnslaught"},
+  {"hasApply":true,"label":"Do you have Unholy Might?","type":"check","var":"buffUnholyMight"},
+  {"hasApply":true,"label":"Do your minions have Unholy Might?","type":"check","var":"minionbuffUnholyMight"},
+  {"hasApply":true,"label":"Do you have Chaotic Might?","type":"check","var":"buffChaoticMight"},
+  {"hasApply":true,"label":"Do you have Sacrificial Zeal?","type":"check","var":"buffSacrificialZeal"},
+  {"hasApply":true,"label":"Do your minions have Chaotic Might?","type":"check","var":"minionbuffChaoticMight"},
+  {"hasApply":true,"label":"Do you have Phasing?","type":"check","var":"buffPhasing"},
+  {"hasApply":true,"label":"Are you Fortified?","type":"check","var":"buffFortification"},
+  {"hasApply":true,"label":"# of Fortification Stacks (if not maximum):","type":"count","var":"overrideFortification"},
+  {"hasApply":true,"label":"Do you have Tailwind?","type":"check","var":"buffTailwind"},
+  {"hasApply":true,"label":"Do you have Adrenaline?","type":"check","var":"buffAdrenaline"},
+  {"hasApply":true,"label":"Changed Stance in the last 1s?","type":"check","var":"conditionChangedStanceLastSecond"},
+  {"hasApply":true,"label":"Do you have Alchemist's Genius?","type":"check","var":"buffAlchemistsGenius"},
+  {"hasApply":true,"label":"Do you have Vaal Arc's Lucky Buff?","type":"check","var":"buffVaalArcLuckyHits"},
+  {"hasApply":true,"label":"Are you Elusive?","type":"check","var":"buffElusive"},
+  {"hasApply":true,"label":"Effect of Elusive (if not average):","type":"count","var":"overrideBuffElusive"},
+  {"hasApply":true,"label":"Do you have Divinity?","type":"check","var":"buffDivinity"},
+  {"hasApply":true,"label":"Defiance:","type":"count","var":"multiplierDefiance"},
+  {"hasApply":true,"label":"^xFF9922Rage:","type":"count","var":"multiplierRage"},
+  {"hasApply":true,"label":"Do you have Wild Savagery?","type":"check","var":"buffWildSavagery"},
+  {"hasApply":true,"label":"Are you Leeching?","type":"check","var":"conditionLeeching"},
+  {"hasApply":true,"label":"Are you Leeching ^xE05030Life?","type":"check","var":"conditionLeechingLife"},
+  {
+    "hasApply": true,
+    "label": "Are you Leeching ^x88FFFFEnergy Shield?",
+    "type": "check",
+    "var": "conditionLeechingEnergyShield"
+  },
+  {"hasApply":true,"label":"Are you Leeching ^x7070FFMana?","type":"check","var":"conditionLeechingMana"},
+  {
+    "hasApply": true,
+    "label": "Minion is Leeching ^x88FFFFEnergy Shield?",
+    "type": "check",
+    "var": "minionsConditionLeechingEnergyShield"
+  },
+  {"hasApply":true,"label":"Do you have a Flask active?","type":"check","var":"conditionUsingFlask"},
+  {"hasApply":true,"label":"Used an Amethyst Flask recently?","type":"check","var":"conditionUsedAmethystFlaskRecently"},
+  {"hasApply":true,"label":"Used a Ruby Flask recently?","type":"check","var":"conditionUsedRubyFlaskRecently"},
+  {"hasApply":true,"label":"Used a Sapphire Flask recently?","type":"check","var":"conditionUsedSapphireFlaskRecently"},
+  {"hasApply":true,"label":"Used a Topaz Flask recently?","type":"check","var":"conditionUsedTopazFlaskRecently"},
+  {"hasApply":true,"label":"Do you have a Tincture active?","type":"check","var":"conditionUsingTincture"},
+  {"hasApply":false,"label":"Mana Burn Stacks:","type":"count","var":"multiplierManaBurnStacks"},
+  {"hasApply":true,"label":"Do you have a Totem summoned?","type":"check","var":"conditionHaveTotem"},
+  {"hasApply":true,"label":"Have you Summoned a Totem Recently?","type":"check","var":"conditionSummonedTotemRecently"},
+  {"hasApply":true,"label":"# of Summoned Totems (if not maximum):","type":"count","var":"TotemsSummoned"},
+  {"hasApply":true,"label":"Summoned Golem in past 8 Seconds?","type":"check","var":"conditionSummonedGolemInPast8Sec"},
+  {
+    "hasApply": true,
+    "label": "Summoned Golem in past 10 Seconds?",
+    "type": "check",
+    "var": "conditionSummonedGolemInPast10Sec"
+  },
+  {"hasApply":true,"label":"# of Nearby Allies:","type":"count","var":"multiplierNearbyAlly"},
+  {"hasApply":true,"label":"# of Nearby Corpses:","type":"count","var":"multiplierNearbyCorpse"},
+  {"hasApply":true,"label":"# of Summoned Minions (if not maximum):","type":"count","var":"multiplierSummonedMinion"},
+  {
+    "hasApply": true,
+    "label": "# of non-vaal skill Summoned Minions:",
+    "type": "count",
+    "var": "multiplierNonVaalSummonedMinion"
+  },
+  {"hasApply":true,"label":"# of Permanent Minions (if not maximum):","type":"count","var":"multiplierPermanentMinion"},
+  {"hasApply":true,"label":"Are you on Consecrated Ground?","type":"check","var":"conditionOnConsecratedGround"},
+  {"hasApply":true,"label":"Are you on Profane Ground?","type":"check","var":"conditionOnProfaneGround"},
+  {"hasApply":true,"label":"Minion on Profane Ground?","type":"check","var":"minionConditionOnProfaneGround"},
+  {"hasApply":true,"label":"Are you on Brine Ground?","type":"check","var":"conditionOnBrineGround"},
+  {"hasApply":true,"label":"Minion on Brine Ground?","type":"check","var":"minionConditionOnBrineGround"},
+  {"hasApply":true,"label":"Are you on Caustic Ground?","type":"check","var":"conditionOnCausticGround"},
+  {"hasApply":true,"label":"Are you on Fungal Ground?","type":"check","var":"conditionOnFungalGround"},
+  {"hasApply":true,"label":"Are you on ^xB97123Burning ^7Ground?","type":"check","var":"conditionOnBurningGround"},
+  {"hasApply":true,"label":"Are you on ^x3F6DB3Chilled ^7Ground?","type":"check","var":"conditionOnChilledGround"},
+  {"hasApply":true,"label":"Are you on ^xADAA47Shocked ^7Ground?","type":"check","var":"conditionOnShockedGround"},
+  {"hasApply":true,"label":"Are you Blinded?","type":"check","var":"conditionBlinded"},
+  {"hasApply":true,"label":"Are you ^xB97123Burning?","type":"check","var":"conditionBurning"},
+  {"hasApply":true,"label":"Are you ^xB97123Ignited?","type":"check","var":"conditionIgnited"},
+  {"hasApply":true,"label":"Are you ^xB97123Scorched?","type":"check","var":"conditionScorched"},
+  {"hasApply":true,"label":"Are you ^x3F6DB3Chilled?","type":"check","var":"conditionChilled"},
+  {"hasApply":true,"label":"Effect of ^x3F6DB3Chill:","type":"count","var":"conditionChilledEffect"},
+  {"hasApply":true,"label":"Are you ^x3F6DB3Frozen?","type":"check","var":"conditionFrozen"},
+  {"hasApply":true,"label":"Are you ^x3F6DB3Brittle?","type":"check","var":"conditionBrittle"},
+  {"hasApply":true,"label":"Are you ^xADAA47Shocked?","type":"check","var":"conditionShocked"},
+  {"hasApply":true,"label":"Effect of ^xADAA47Shock:","type":"count","var":"conditionPlayerShockEffect"},
+  {"hasApply":true,"label":"Are you ^xADAA47Sapped?","type":"check","var":"conditionSapped"},
+  {"hasApply":true,"label":"Are you Bleeding?","type":"check","var":"conditionBleeding"},
+  {"hasApply":true,"label":"Are you Poisoned?","type":"check","var":"conditionPoisoned"},
+  {"hasApply":true,"label":"Are you Immune to Curses?","type":"check","var":"conditionCanBeCurseImmune"},
+  {"hasApply":true,"label":"# of Poison on You:","type":"count","var":"multiplierPoisonOnSelf"},
+  {
+    "defaultPlaceholderState": 15,
+    "hasApply": true,
+    "label": "# of Withered Stacks on you:",
+    "type": "countAllowZero",
+    "var": "multiplierWitheredStackCountSelf"
+  },
+  {"hasApply":true,"label":"# of nearby Enemies:","type":"count","var":"multiplierNearbyEnemies"},
+  {
+    "hasApply": true,
+    "label": "# of nearby Rare or Unique Enemies:",
+    "type": "countAllowZero",
+    "var": "multiplierNearbyRareOrUniqueEnemies"
+  },
+  {"hasApply":true,"label":"Have you Hit Recently?","type":"check","var":"conditionHitRecently"},
+  {"hasApply":true,"label":"Have you Hit with a Spell Recently?","type":"check","var":"conditionHitSpellRecently"},
+  {"hasApply":true,"label":"Have you Crit Recently?","type":"check","var":"conditionCritRecently"},
+  {"hasApply":true,"label":"Have your Skills Crit Recently?","type":"check","var":"conditionSkillCritRecently"},
+  {
+    "hasApply": true,
+    "label": "Have your Herald Skills Crit Recently?",
+    "type": "check",
+    "var": "conditionCritWithHeraldSkillRecently"
+  },
+  {"hasApply":true,"label":"# of times your Attacks have Crit Recently:","type":"count","var":"multiplierCritRecently"},
+  {"hasApply":true,"label":"Lost a Non-Vaal Guard Skill buff recently?","type":"check","var":"LostNonVaalBuffRecently"},
+  {"hasApply":true,"label":"Have you dealt a Non-Crit Recently?","type":"check","var":"conditionNonCritRecently"},
+  {"hasApply":true,"label":"Are you Channelling?","type":"check","var":"conditionChannelling"},
+  {"hasApply":true,"label":"Channeling for # seconds:","type":"count","var":"multiplierChannelling"},
+  {
+    "hasApply": true,
+    "label": "Have you Hit Recently with Your Weapon?",
+    "type": "check",
+    "var": "conditionHitRecentlyWithWeapon"
+  },
+  {"hasApply":true,"label":"Have you Killed Recently?","type":"check","var":"conditionKilledRecently"},
+  {"hasApply":true,"label":"# of Enemies Killed Recently:","type":"count","var":"multiplierKilledRecently"},
+  {"hasApply":true,"label":"Have you Killed in the last 3 Seconds?","type":"check","var":"conditionKilledLast3Seconds"},
+  {
+    "hasApply": true,
+    "label": "Killed a poisoned enemy in the last 2 Seconds?",
+    "type": "check",
+    "var": "conditionKilledPoisonedLast2Seconds"
+  },
+  {
+    "hasApply": true,
+    "label": "Killed a taunted enemy recently?",
+    "type": "check",
+    "var": "conditionKilledTauntedEnemyRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "No summoned Totems in the past 2 seconds?",
+    "type": "check",
+    "var": "conditionTotemsNotSummonedInPastTwoSeconds"
+  },
+  {"hasApply":true,"label":"Have your Totems Killed Recently?","type":"check","var":"conditionTotemsKilledRecently"},
+  {"hasApply":true,"label":"Have your Totems Hit Recently?","type":"check","var":"conditionTotemsHitRecently"},
+  {
+    "hasApply": true,
+    "label": "Have your Totems Hit with a Spell Recently?",
+    "type": "check",
+    "var": "conditionTotemsHitSpellRecently"
+  },
+  {"hasApply":true,"label":"Have you used a Brand Skill recently?","type":"check","var":"conditionUsedBrandRecently"},
+  {
+    "hasApply": true,
+    "label": "# of Enemies Killed by Totems Recently:",
+    "type": "count",
+    "var": "multiplierTotemsKilledRecently"
+  },
+  {"hasApply":true,"label":"Have your Minions Killed Recently?","type":"check","var":"conditionMinionsKilledRecently"},
+  {"hasApply":true,"label":"Has a Minion Died Recently?","type":"check","var":"conditionMinionsDiedRecently"},
+  {
+    "hasApply": true,
+    "label": "# of Enemies Killed by Minions Recently:",
+    "type": "count",
+    "var": "multiplierMinionsKilledRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "Killed enemy affected by your DoT Recently?",
+    "type": "check",
+    "var": "conditionKilledAffectedByDoT"
+  },
+  {
+    "hasApply": true,
+    "label": "# of ^xADAA47Shocked ^7Enemies Killed Recently:",
+    "type": "count",
+    "var": "multiplierShockedEnemyKilledRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "# of Non-^xADAA47Shocked ^7Enemies ^xADAA47Shocked ^7 Recently:",
+    "type": "count",
+    "var": "multiplierShockedNonShockedEnemyRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "Have you ^x3F6DB3Frozen ^7an enemy Recently?",
+    "type": "check",
+    "var": "conditionFrozenEnemyRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "Have you ^x3F6DB3Chilled ^7an enemy Recently?",
+    "type": "check",
+    "var": "conditionChilledEnemyRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "Have you ^x3F6DB3Shattered ^7an enemy Recently?",
+    "type": "check",
+    "var": "conditionShatteredEnemyRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "Have you ^xB97123Ignited ^7an enemy Recently?",
+    "type": "check",
+    "var": "conditionIgnitedEnemyRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "# of ^xB97123Ignites ^7applied Recently:",
+    "type": "count",
+    "var": "multiplierIgniteAppliedRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "Have you ^xADAA47Shocked ^7an enemy Recently?",
+    "type": "check",
+    "var": "conditionShockedEnemyRecently"
+  },
+  {"hasApply":true,"label":"Have you Stunned an enemy Recently?","type":"check","var":"conditionStunnedEnemyRecently"},
+  {"hasApply":true,"label":"Have you been Stunned Recently?","type":"check","var":"conditionStunnedRecently"},
+  {
+    "hasApply": true,
+    "label": "Have you ^x60A060Poisoned ^7an enemy Recently?",
+    "type": "check",
+    "var": "conditionPoisonedEnemyRecently"
+  },
+  {"hasApply":true,"label":"# of Poisons applied Recently:","type":"count","var":"multiplierPoisonAppliedRecently"},
+  {"hasApply":true,"label":"# of ^xE05030Life ^7spent Recently:","type":"count","var":"multiplierLifeSpentRecently"},
+  {"hasApply":true,"label":"# of ^x7070FFMana ^7spent Recently:","type":"count","var":"multiplierManaSpentRecently"},
+  {
+    "hasApply": true,
+    "label": "Has your ^xFFFF77Ward ^7broken in the past 2s?",
+    "type": "check",
+    "var": "conditionWardBrokenPast2Seconds"
+  },
+  {"hasApply":true,"label":"Have you been Hit Recently?","type":"check","var":"conditionBeenHitRecently"},
+  {"hasApply":true,"label":"# of times you have been Hit Recently:","type":"count","var":"multiplierBeenHitRecently"},
+  {
+    "hasApply": true,
+    "label": "Have you been Hit by an Attack Recently?",
+    "type": "check",
+    "var": "conditionBeenHitByAttackRecently"
+  },
+  {"hasApply":true,"label":"Have you been Crit Recently?","type":"check","var":"conditionBeenCritRecently"},
+  {
+    "hasApply": true,
+    "label": "Consumed 12 Steel Shards Recently?",
+    "type": "check",
+    "var": "conditionConsumed12SteelShardsRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "Consumed 8 Steel Shards Recently?",
+    "type": "check",
+    "var": "conditionConsumed8SteelShardsRecently"
+  },
+  {"hasApply":true,"label":"Gained a Power Charge Recently?","type":"check","var":"conditionGainedPowerChargeRecently"},
+  {
+    "hasApply": true,
+    "label": "Gained a Frenzy Charge Recently?",
+    "type": "check",
+    "var": "conditionGainedFrenzyChargeRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "Have you taken a Savage Hit Recently?",
+    "type": "check",
+    "var": "conditionBeenSavageHitRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "Have you been hit by ^xB97123Fire ^7Recently?",
+    "type": "check",
+    "var": "conditionHitByFireDamageRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "Have you been hit by ^x3F6DB3Cold ^7Recently?",
+    "type": "check",
+    "var": "conditionHitByColdDamageRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "Have you been hit by ^xADAA47Light. ^7Recently?",
+    "type": "check",
+    "var": "conditionHitByLightningDamageRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "Have you taken Spell Damage Recently?",
+    "type": "check",
+    "var": "conditionHitBySpellDamageRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "Taken ^xB97123Fire ^7Damage from enemy Hit Recently?",
+    "type": "check",
+    "var": "conditionTakenFireDamageFromEnemyHitRecently"
+  },
+  {"hasApply":true,"label":"Have you Blocked Recently?","type":"check","var":"conditionBlockedRecently"},
+  {"hasApply":true,"label":"Have you Blocked an Attack Recently?","type":"check","var":"conditionBlockedAttackRecently"},
+  {"hasApply":true,"label":"Have you Blocked a Spell Recently?","type":"check","var":"conditionBlockedSpellRecently"},
+  {
+    "hasApply": true,
+    "label": "^x88FFFFEnergy Shield ^7Recharge started Recently?",
+    "type": "check",
+    "var": "conditionEnergyShieldRechargeRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "^x88FFFFES ^7Recharge started past 2 seconds?",
+    "type": "check",
+    "var": "conditionEnergyShieldRechargePastTwoSec"
+  },
+  {
+    "hasApply": true,
+    "label": "Have you stopped taking DoT recently?",
+    "type": "check",
+    "var": "conditionStoppedTakingDamageOverTimeRecently"
+  },
+  {"hasApply":true,"label":"Do you have Convergence?","type":"check","var":"conditionConvergence"},
+  {
+    "hasApply": true,
+    "label": "Is Pendulum of Destruction active?",
+    "list": [{"label":"None","val":0},{"label":"Area of Effect","val":"AREA"},{"label":"Elemental Damage","val":"DAMAGE"}],
+    "type": "list",
+    "var": "buffPendulum"
+  },
+  {
+    "hasApply": true,
+    "label": "Conflux Buff:",
+    "list": [
+      {"label":"None","val":0},
+      {"label":"^x3F6DB3Chilling","val":"CHILLING"},
+      {"label":"^xADAA47Shocking","val":"SHOCKING"},
+      {"label":"^xB97123Igniting","val":"IGNITING"},
+      {"label":"^x3F6DB3Chill ^7+ ^xADAA47Shock ^7+ ^xB97123Ignite","val":"ALL"}
+    ],
+    "type": "list",
+    "var": "buffConflux"
+  },
+  {
+    "hasApply": true,
+    "label": "Highest damage type Override:",
+    "list": [
+      {"label":"Default","val":"NONE"},
+      {"label":"Physical","val":"Physical"},
+      {"label":"Lightning","val":"Lightning"},
+      {"label":"Cold","val":"Cold"},
+      {"label":"Fire","val":"Fire"},
+      {"label":"Chaos","val":"Chaos"}
+    ],
+    "type": "list",
+    "var": "highestDamageType"
+  },
+  {
+    "hasApply": true,
+    "label": "Heartstopper Mode:",
+    "list": [
+      {"label":"None","val":0},
+      {"label":"Average","val":"AVERAGE"},
+      {"label":"Hit","val":"HIT"},
+      {"label":"Damage over Time","val":"DOT"}
+    ],
+    "type": "list",
+    "var": "buffHeartstopper"
+  },
+  {"hasApply":true,"label":"Is Bastion of Hope active?","type":"check","var":"buffBastionOfHope"},
+  {"hasApply":true,"label":"Is Magmatic Strikes active?","type":"check","var":"buffNgamahuFlamesAdvance"},
+  {"hasApply":true,"label":"Are you in Her Embrace?","type":"check","var":"buffHerEmbrace"},
+  {
+    "defaultState": true,
+    "hasApply": true,
+    "label": "Is Champion's Intimidate active?",
+    "type": "check",
+    "var": "conditionChampionIntimidate"
+  },
+  {"hasApply":true,"label":"Have you used a Skill Recently?","type":"check","var":"conditionUsedSkillRecently"},
+  {"hasApply":true,"label":"# of Skills Used Recently:","type":"count","var":"multiplierSkillUsedRecently"},
+  {"hasApply":true,"label":"Have you Attacked Recently?","type":"check","var":"conditionAttackedRecently"},
+  {"hasApply":true,"label":"Have you Cast a Spell Recently?","type":"check","var":"conditionCastSpellRecently"},
+  {
+    "hasApply": true,
+    "label": "# of Non-Instant Spells Cast Recently:",
+    "type": "count",
+    "var": "multiplierNonInstantSpellCastRecently"
+  },
+  {"hasApply":true,"label":"# of Recently Applied Ailments:","type":"count","var":"multiplierAppliedAilmentsRecently"},
+  {"hasApply":true,"label":"Have you Linked recently?","type":"check","var":"conditionLinkedRecently"},
+  {
+    "hasApply": true,
+    "label": "Stunned while Casting Recently?",
+    "type": "check",
+    "var": "conditionStunnedWhileCastingRecently"
+  },
+  {"hasApply":true,"label":"Have you Cast a Spell in the last second?","type":"check","var":"conditionCastLast1Seconds"},
+  {
+    "hasApply": true,
+    "label": "How many spells cast in the last 8 seconds?",
+    "type": "count",
+    "var": "multiplierCastLast8Seconds"
+  },
+  {"hasApply":true,"label":"Have you Suppressed Recently?","type":"check","var":"conditionSuppressedRecently"},
+  {"hasApply":true,"label":"# of Hits Suppressed Recently:","type":"count","var":"multiplierHitsSuppressedRecently"},
+  {
+    "hasApply": true,
+    "label": "Have you used a ^xB97123Fire ^7Skill Recently?",
+    "type": "check",
+    "var": "conditionUsedFireSkillRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "Have you used a ^x3F6DB3Cold ^7Skill Recently?",
+    "type": "check",
+    "var": "conditionUsedColdSkillRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "Have you used a Minion Skill Recently?",
+    "type": "check",
+    "var": "conditionUsedMinionSkillRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "Have you used a Travel Skill Recently?",
+    "type": "check",
+    "var": "conditionUsedTravelSkillRecently"
+  },
+  {"hasApply":true,"label":"Have you cast Dash Recently?","type":"check","var":"conditionUsedDashRecently"},
+  {
+    "hasApply": true,
+    "label": "Have you used a Movement Skill Recently?",
+    "type": "check",
+    "var": "conditionUsedMovementSkillRecently"
+  },
+  {"hasApply":true,"label":"Have you used a Vaal Skill Recently?","type":"check","var":"conditionUsedVaalSkillRecently"},
+  {
+    "hasApply": true,
+    "label": "# of Vaal Skills used in the past 8 Seconds:",
+    "type": "count",
+    "var": "multiplierUsedVaalSkillInPast8Seconds"
+  },
+  {"hasApply":true,"label":"Do you have Soul Gain Prevention?","type":"check","var":"conditionSoulGainPrevention"},
+  {
+    "defaultState": true,
+    "hasApply": true,
+    "label": "Sacrifice Minion on Attack",
+    "type": "check",
+    "var": "conditionSacrificeMinion"
+  },
+  {"hasApply":true,"label":"Have you used a Warcry Recently?","type":"check","var":"conditionUsedWarcryRecently"},
+  {
+    "hasApply": true,
+    "label": "Used a Warcry in the past 8 seconds?",
+    "type": "check",
+    "var": "conditionUsedWarcryInPast8Seconds"
+  },
+  {
+    "hasApply": true,
+    "label": "# of seconds Affected by a Warcry Buff:",
+    "type": "count",
+    "var": "multiplierAffectedByWarcryBuffDuration"
+  },
+  {"hasApply":true,"label":"Have you Detonated a Mine Recently","type":"check","var":"DetonatedMinesRecently"},
+  {"hasApply":true,"label":"# of Mines Detonated Recently:","type":"count","var":"multiplierMineDetonatedRecently"},
+  {"hasApply":true,"label":"# of Mines per throw:","type":"count","var":"minesPerThrow"},
+  {"hasApply":true,"label":"Have you Triggered a Trap Recently?","type":"check","var":"TriggeredTrapsRecently"},
+  {"hasApply":true,"label":"# of Traps Triggered Recently:","type":"count","var":"multiplierTrapTriggeredRecently"},
+  {
+    "hasApply": true,
+    "label": "Have you thrown a Trap or Mine Recently?",
+    "type": "check",
+    "var": "conditionThrownTrapOrMineRecently"
+  },
+  {"hasApply":true,"label":"# of Traps per throw:","type":"count","var":"trapsPerThrow"},
+  {"hasApply":true,"label":"Have you Cursed an enemy Recently?","type":"check","var":"conditionCursedEnemyRecently"},
+  {"hasApply":true,"label":"Have you cast a Mark Spell Recently?","type":"check","var":"conditionCastMarkRecently"},
+  {"hasApply":true,"label":"Spawned a corpse Recently?","type":"check","var":"conditionSpawnedCorpseRecently"},
+  {"hasApply":true,"label":"Consumed a corpse Recently?","type":"check","var":"conditionConsumedCorpseRecently"},
+  {"hasApply":true,"label":"Consumed a corpse in the past 2s?","type":"check","var":"conditionConsumedCorpseInPast2Sec"},
+  {"hasApply":true,"label":"# of Corpses Consumed Recently:","type":"count","var":"multiplierCorpseConsumedRecently"},
+  {"hasApply":true,"label":"Has Ravenous consumed a corpse?","type":"check","var":"conditionRavenousCorpseConsumed"},
+  {"hasApply":true,"label":"# of Warcries Used Recently:","type":"count","var":"multiplierWarcryUsedRecently"},
+  {"hasApply":true,"label":"Taunted an enemy Recently?","type":"check","var":"conditionTauntedEnemyRecently"},
+  {
+    "hasApply": true,
+    "label": "Lost an Endurance Charge in the past 8s?",
+    "type": "check",
+    "var": "conditionLostEnduranceChargeInPast8Sec"
+  },
+  {
+    "hasApply": true,
+    "label": "# of Endurance Charges lost Recently:",
+    "type": "count",
+    "var": "multiplierEnduranceChargesLostRecently"
+  },
+  {
+    "hasApply": true,
+    "label": "Blocked a Hit from a Unique enemy in the past 10s?",
+    "type": "check",
+    "var": "conditionBlockedHitFromUniqueEnemyInPast10Sec"
+  },
+  {"hasApply":true,"label":"Killed a Rare or Unique enemy Recently?","type":"check","var":"conditionKilledUniqueEnemy"},
+  {"hasApply":true,"label":"Number of times you've Blocked in the past 10s","type":"count","var":"BlockedPast10Sec"},
+  {"hasApply":true,"label":"Impaled an enemy recently?","type":"check","var":"conditionImpaledRecently"},
+  {
+    "hasApply": true,
+    "label": "# of Impales on enemy (if not maximum):",
+    "type": "countAllowZero",
+    "var": "multiplierImpalesOnEnemy"
+  },
+  {
+    "hasApply": true,
+    "label": "Have you caused ^xE05030Bleeding ^7Recently?",
+    "type": "check",
+    "var": "conditionCausedBleedingRecently"
+  },
+  {"hasApply":true,"label":"# of Bleeds on enemy (if not maximum):","type":"count","var":"multiplierBleedsOnEnemy"},
+  {"hasApply":true,"label":"# of Fragile Regrowth Stacks:","type":"count","var":"multiplierFragileRegrowth"},
+  {"hasApply":true,"label":"Do you have Iron Reflexes?","type":"check","var":"conditionHaveArborix"},
+  {
+    "hasApply": true,
+    "label": "Augyre rotating buff:",
+    "list": [{"label":"Elemental Overload","val":"EleOverload"},{"label":"Resolute Technique","val":"ResTechnique"}],
+    "type": "list",
+    "var": "conditionHaveAugyre"
+  },
+  {"hasApply":true,"label":"Do you have Avatar Of Fire?","type":"check","var":"conditionHaveVulconus"},
+  {"hasApply":true,"label":"Do you have Manastorm's Buff?","type":"check","var":"conditionHaveManaStorm"},
+  {
+    "defaultIndex": 5,
+    "hasApply": true,
+    "label": "Gamblesprint Movement Speed",
+    "list": [
+      {"label":"-40%","val":-40},
+      {"label":"-20%","val":-20},
+      {"label":"0%","val":0},
+      {"label":"20%","val":20},
+      {"label":"30%","val":30},
+      {"label":"40%","val":40},
+      {"label":"60%","val":60},
+      {"label":"80%","val":80},
+      {"label":"100%","val":100}
+    ],
+    "type": "list",
+    "var": "GamblesprintMovementSpeed"
+  },
+  {"hasApply":true,"label":"Do you have Everlasting Sacrifice?","type":"check","var":"EverlastingSacrifice"},
+  {"hasApply":true,"label":"Do you have Fanaticism?","type":"check","var":"buffFanaticism"},
+  {"hasApply":true,"label":"Do your hits always stun?","type":"check","var":"conditionHitsAlwaysStun"},
+  {"hasApply":true,"label":"PvP Tvalue override (ms):","type":"count","var":"multiplierPvpTvalueOverride"},
+  {"hasApply":true,"label":"Custom PvP Damage multiplier percent:","type":"count","var":"multiplierPvpDamage"},
+  {"hasApply":true,"label":"Have Acceleration Shrine?","type":"check","var":"buffAccelerationShrine"},
+  {"hasApply":true,"label":"Have Brutal Shrine?","type":"check","var":"buffBrutalShrine"},
+  {"hasApply":true,"label":"Have Diamond Shrine?","type":"check","var":"buffDiamondShrine"},
+  {"hasApply":true,"label":"Have Divine Shrine?","type":"check","var":"buffDivineShrine"},
+  {"hasApply":true,"label":"Have Echoing Shrine?","type":"check","var":"buffEchoingShrine"},
+  {"hasApply":true,"label":"Have Gloom Shrine?","type":"check","var":"buffGloomShrine"},
+  {"hasApply":true,"label":"Have Greater Freezing Shrine?","type":"check","var":"buffGreaterFreezingShrine"},
+  {"hasApply":true,"label":"Have Greater Shocking Shrine?","type":"check","var":"buffGreaterShockingShrine"},
+  {"hasApply":true,"label":"Have Greater Skeletal Shrine?","type":"check","var":"buffGreaterSkeletalShrine"},
+  {"hasApply":true,"label":"Have Impenetrable Shrine?","type":"check","var":"buffImpenetrableShrine"},
+  {"hasApply":true,"label":"Have Massive Shrine?","type":"check","var":"buffMassiveShrine"},
+  {"hasApply":true,"label":"Have Replenishing Shrine?","type":"check","var":"buffReplenishingShrine"},
+  {"hasApply":true,"label":"Have Resistance Shrine?","type":"check","var":"buffResistanceShrine"},
+  {"hasApply":true,"label":"Have Resonating Shrine?","type":"check","var":"buffResonatingShrine"},
+  {"hasApply":true,"label":"Have Lesser Acceleration Shrine?","type":"check","var":"buffLesserAccelerationShrine"},
+  {"hasApply":true,"label":"Have Lesser Brutal Shrine?","type":"check","var":"buffLesserBrutalShrine"},
+  {"hasApply":true,"label":"Have Lesser Impenetrable Shrine?","type":"check","var":"buffLesserImpenetrableShrine"},
+  {"hasApply":true,"label":"Have Lesser Massive Shrine?","type":"check","var":"buffLesserMassiveShrine"},
+  {"hasApply":true,"label":"Have Lesser Replenishing Shrine?","type":"check","var":"buffLesserReplenishingShrine"},
+  {"hasApply":true,"label":"Have Lesser Resistance Shrine?","type":"check","var":"buffLesserResistanceShrine"},
+  {"hasApply":true,"label":"Have Blood Shrine of Rats?","type":"check","var":"buffBloodShrineOfRats"},
+  {"hasApply":true,"label":"Have Blood Shrine of Locusts?","type":"check","var":"buffBloodShrineOfLocusts"},
+  {"hasApply":true,"label":"Have Blood Shrine of Toads?","type":"check","var":"buffBloodShrineOfToads"},
+  {"hasApply":true,"label":"Have Blood Shrine of Crows?","type":"check","var":"buffBloodShrineOfCrows"},
+  {"hasApply":true,"label":"Have Blood Shrine of Bats?","type":"check","var":"buffBloodShrineOfBats"},
+  {"hasApply":false,"section":"For Effective DPS"},
+  {"hasApply":true,"label":"# of times Skill has Forked:","type":"count","var":"skillForkCount"},
+  {"hasApply":true,"label":"# of times Skill has Chained:","type":"count","var":"skillChainCount"},
+  {"hasApply":true,"label":"# of times Skill has Pierced:","type":"count","var":"skillPierceCount"},
+  {
+    "defaultPlaceholderState": 15,
+    "hasApply": false,
+    "label": "Melee distance to enemy:",
+    "type": "count",
+    "var": "meleeDistance"
+  },
+  {
+    "defaultPlaceholderState": 40,
+    "hasApply": false,
+    "label": "Projectile travel distance:",
+    "type": "count",
+    "var": "projectileDistance"
+  },
+  {"hasApply":true,"label":"Is the enemy at Close Range?","type":"check","var":"conditionAtCloseRange"},
+  {"hasApply":true,"label":"Enemy in Your Presence Duration","type":"count","var":"enemyMultiplierEnemyPresenceSeconds"},
+  {"hasApply":true,"label":"Is the enemy Moving?","type":"check","var":"conditionEnemyMoving"},
+  {"hasApply":true,"label":"Is the enemy on Full ^xE05030Life?","type":"check","var":"conditionEnemyFullLife"},
+  {"hasApply":true,"label":"Is the enemy on Low ^xE05030Life?","type":"check","var":"conditionEnemyLowLife"},
+  {"hasApply":true,"label":"Is the enemy Cursed?","type":"check","var":"conditionEnemyCursed"},
+  {"hasApply":true,"label":"Is the enemy Stunned?","type":"check","var":"conditionEnemyStunned"},
+  {"hasApply":true,"label":"Is the enemy Bleeding?","type":"check","var":"conditionEnemyBleeding"},
+  {"hasApply":true,"label":"Bleed Stack Potential override:","type":"count","var":"overrideBleedStackPotential"},
+  {"hasApply":true,"label":"Cap to Single Bleed on enemy?","type":"check","var":"conditionSingleBleed"},
+  {"hasApply":true,"label":"# of Rupture stacks?","type":"count","var":"multiplierRuptureStacks"},
+  {"hasApply":true,"label":"Is the enemy Poisoned?","type":"check","var":"conditionEnemyPoisoned"},
+  {"hasApply":true,"label":"# of Poison on enemy:","type":"count","var":"multiplierPoisonOnEnemy"},
+  {"hasApply":true,"label":"Is the enemy non-Poisoned?","type":"check","var":"conditionNonPoisonedOnly"},
+  {"hasApply":true,"label":"#% of Curse Expired on enemy:","type":"count","var":"multiplierCurseExpiredOnEnemy"},
+  {
+    "hasApply": true,
+    "label": "Curse Duration Expired on enemy:",
+    "type": "count",
+    "var": "multiplierCurseDurationExpiredOnEnemy"
+  },
+  {"hasApply":true,"label":"# of Withered Stacks:","type":"count","var":"multiplierWitheredStackCount"},
+  {"hasApply":true,"label":"# of Corrosion Stacks:","type":"count","var":"multiplierCorrosionStackCount"},
+  {"hasApply":true,"label":"# of Ensnare Stacks:","type":"count","var":"multiplierEnsnaredStackCount"},
+  {"hasApply":true,"label":"Is the enemy Maimed?","type":"check","var":"conditionEnemyMaimed"},
+  {"hasApply":true,"label":"Is the enemy Hindered?","type":"check","var":"conditionEnemyHindered"},
+  {"hasApply":true,"label":"Is the enemy Excommunicated?","type":"check","var":"conditionEnemyExcommunicated"},
+  {"hasApply":true,"label":"Is the enemy Blinded?","type":"check","var":"conditionEnemyBlinded"},
+  {"hasApply":true,"label":"Effect of Blind (if not maximum):","type":"count","var":"overrideBuffBlinded"},
+  {"hasApply":true,"label":"Is the enemy Taunted?","type":"check","var":"conditionEnemyTaunted"},
+  {"hasApply":true,"label":"Is the enemy Debilitated?","type":"check","var":"conditionEnemyDebilitated"},
+  {"hasApply":true,"label":"Is the enemy Pacified?","type":"check","var":"conditionEnemyPacified"},
+  {"hasApply":true,"label":"Is the enemy ^xB97123Burning?","type":"check","var":"conditionEnemyBurning"},
+  {"hasApply":true,"label":"Is the enemy ^xB97123Ignited?","type":"check","var":"conditionEnemyIgnited"},
+  {
+    "hasApply": true,
+    "label": "^xB97123Ignite^7 Stack Potential override:",
+    "type": "count",
+    "var": "overrideIgniteStackPotential"
+  },
+  {"hasApply":true,"label":"Is the enemy ^xB97123Scorched?","type":"check","var":"conditionEnemyScorched"},
+  {"hasApply":true,"label":"Effect of ^xB97123Scorched:","type":"count","var":"conditionScorchedEffect"},
+  {"defaultPlaceholderState":1,"hasApply":true,"label":"^xB97123Scorch ^7Stacks","type":"integer","var":"ScorchStacks"},
+  {
+    "hasApply": true,
+    "label": "Is the enemy on ^xB97123Scorched ^7Ground?",
+    "type": "check",
+    "var": "conditionEnemyOnScorchedGround"
+  },
+  {"hasApply":true,"label":"Is the enemy ^x3F6DB3Chilled?","type":"check","var":"conditionEnemyChilled"},
+  {"hasApply":true,"label":"Seconds of chill on enemy?","type":"count","var":"multiplierChilledByYouSeconds"},
+  {"hasApply":true,"label":"Effect of ^x3F6DB3Chill:","type":"count","var":"conditionEnemyChilledEffect"},
+  {
+    "hasApply": true,
+    "label": "Is the enemy ^x3F6DB3Chilled ^7by your Hits?",
+    "type": "check",
+    "var": "conditionEnemyChilledByYourHits"
+  },
+  {"hasApply":true,"label":"^x3F6DB3Hoarfrost ^7Stacks","type":"count","var":"HoarfrostStacks"},
+  {"hasApply":true,"label":"^x3F6DB3Barnacle ^7Stacks","type":"count","var":"multiplierBarnacleStacks"},
+  {"hasApply":true,"label":"Is the enemy ^x3F6DB3Frozen?","type":"check","var":"conditionEnemyFrozen"},
+  {"hasApply":true,"label":"Seconds of freeze on enemy?","type":"count","var":"multiplierFrozenByYouSeconds"},
+  {"hasApply":true,"label":"Is the enemy ^x3F6DB3Brittle?","type":"check","var":"conditionEnemyBrittle"},
+  {"hasApply":true,"label":"Effect of ^x3F6DB3Brittle:","type":"count","var":"conditionBrittleEffect"},
+  {
+    "hasApply": true,
+    "label": "Is the enemy on ^xADAA47Brittle ^7Ground?",
+    "type": "check",
+    "var": "conditionEnemyOnBrittleGround"
+  },
+  {"hasApply":true,"label":"Is the enemy ^xADAA47Shocked?","type":"check","var":"conditionEnemyShocked"},
+  {"hasApply":true,"label":"Effect of ^xADAA47Shock:","type":"count","var":"conditionShockEffect"},
+  {"defaultPlaceholderState":1,"hasApply":true,"label":"^xADAA47Shock ^7Stacks","type":"count","var":"ShockStacks"},
+  {
+    "hasApply": true,
+    "label": "Is the enemy on ^xADAA47Shocked ^7Ground?",
+    "type": "check",
+    "var": "conditionEnemyOnShockedGround"
+  },
+  {"hasApply":true,"label":"Is the enemy ^xADAA47Sapped?","type":"check","var":"conditionEnemySapped"},
+  {"hasApply":true,"label":"Effect of ^xADAA47Sap:","type":"count","var":"conditionSapEffect"},
+  {
+    "hasApply": true,
+    "label": "Is the enemy on ^xADAA47Sapped ^7Ground?",
+    "type": "check",
+    "var": "conditionEnemyOnSappedGround"
+  },
+  {
+    "hasApply": true,
+    "label": "# of ^x3F6DB3Freeze ^7/ ^xADAA47Shock ^7/ ^xB97123Ignite ^7on enemy:",
+    "type": "count",
+    "var": "multiplierFreezeShockIgniteOnEnemy"
+  },
+  {"hasApply":true,"label":"Is the enemy Exposed to ^xB97123Fire?","type":"check","var":"conditionEnemyFireExposure"},
+  {"hasApply":true,"label":"Is the enemy Exposed to ^x3F6DB3Cold?","type":"check","var":"conditionEnemyColdExposure"},
+  {
+    "hasApply": true,
+    "label": "Is the enemy Exposed to ^xADAA47Lightning?",
+    "type": "check",
+    "var": "conditionEnemyLightningExposure"
+  },
+  {"hasApply":true,"label":"Is the enemy Intimidated?","type":"check","var":"conditionEnemyIntimidated"},
+  {"hasApply":true,"label":"Is the enemy Crushed?","type":"check","var":"conditionEnemyCrushed"},
+  {"hasApply":true,"label":"Is enemy affected by Hallowing Flame?","type":"check","var":"conditionEnemyHallowingFlame"},
+  {
+    "defaultPlaceholderState": 1,
+    "hasApply": true,
+    "label": "Hallowing Flame stacks",
+    "type": "count",
+    "var": "multiplierEnemyHallowingFlame"
+  },
+  {
+    "defaultPlaceholderState": 1,
+    "hasApply": true,
+    "label": "Hallowing Flames removed by an ally recently",
+    "type": "countAllowZero",
+    "var": "multiplierHallowingFlameStacksRemovedByAlly"
+  },
+  {
+    "hasApply": true,
+    "label": "Inc. magnitude of Hallowing Flame stacks",
+    "type": "countAllowZero",
+    "var": "conditionHallowingFlameMagnitude"
+  },
+  {"hasApply":true,"label":"Is the enemy near you Linked target?","type":"check","var":"conditionNearLinkedTarget"},
+  {"hasApply":true,"label":"Is the enemy Unnerved?","type":"check","var":"conditionEnemyUnnerved"},
+  {"hasApply":true,"label":"Is the enemy covered in Ash?","type":"check","var":"conditionEnemyCoveredInAsh"},
+  {"hasApply":true,"label":"Is the enemy covered in Frost?","type":"check","var":"conditionEnemyCoveredInFrost"},
+  {
+    "hasApply": true,
+    "label": "Is the enemy on Consecrated Ground?",
+    "type": "check",
+    "var": "conditionEnemyOnConsecratedGround"
+  },
+  {
+    "hasApply": true,
+    "label": "Does the enemy have ^x88FFFFEnergy Shield^7?",
+    "type": "check",
+    "var": "conditionEnemyHaveEnergyShield"
+  },
+  {"hasApply":true,"label":"Is the enemy on Profane Ground?","type":"check","var":"conditionEnemyOnProfaneGround"},
+  {
+    "hasApply": true,
+    "label": "# of Grasping Vines affecting enemy:",
+    "type": "count",
+    "var": "multiplierEnemyAffectedByGraspingVines"
+  },
+  {"hasApply":true,"label":"Is the enemy on Fungal Ground?","type":"check","var":"conditionEnemyOnFungalGround"},
+  {"hasApply":true,"label":"Is the enemy on Brine Ground?","type":"check","var":"conditionEnemyOnBrineGround"},
+  {
+    "hasApply": true,
+    "label": "Is the enemy in a ^x3F6DB3Chilling ^7area?",
+    "type": "check",
+    "var": "conditionEnemyInChillingArea"
+  },
+  {"hasApply":true,"label":"Is the enemy in the Frost Shield area?","type":"check","var":"conditionEnemyInFrostGlobe"},
+  {
+    "hasApply": true,
+    "label": "Is the enemy ^xE05030Life^7% higher than yours?",
+    "type": "check",
+    "var": "conditionEnemyLifeHigherThanPlayer"
+  },
+  {
+    "hasApply": true,
+    "label": "Enemy was Hit by ^xB97123Fire ^7Damage?",
+    "type": "check",
+    "var": "enemyConditionHitByFireDamage"
+  },
+  {
+    "hasApply": true,
+    "label": "Enemy was Hit by ^x3F6DB3Cold ^7Damage?",
+    "type": "check",
+    "var": "enemyConditionHitByColdDamage"
+  },
+  {
+    "hasApply": true,
+    "label": "Enemy was Hit by ^xADAA47Light. ^7Damage?",
+    "type": "check",
+    "var": "enemyConditionHitByLightningDamage"
+  },
+  {"hasApply":true,"label":"Is the enemy in RF or Scorching Ray:","type":"check","var":"enemyInRFOrScorchingRay"},
+  {"hasApply":false,"label":"Ignore Skill Hit Damage?","type":"check","var":"EEIgnoreHitDamage"},
+  {"hasApply":true,"label":"Is the enemy in your Link beams?","type":"check","var":"conditionBetweenYouAndLinkedTarget"},
+  {"hasApply":true,"label":"Enemy hit you with ^xB97123Fire Damage^7?","type":"check","var":"conditionEnemyFireResZero"},
+  {"hasApply":true,"label":"Enemy hit you with ^x3F6DB3Cold Damage^7?","type":"check","var":"conditionEnemyColdResZero"},
+  {
+    "hasApply": true,
+    "label": "Enemy hit you with ^xADAA47Light. Damage^7?",
+    "type": "check",
+    "var": "conditionEnemyLightningResZero"
+  },
+  {"defaultState":15,"hasApply":true,"label":"# of Mania Stacks","type":"countAllowZero","var":"maniaDebuffsCount"},
+  {"hasApply":false,"section":"Enemy Stats"},
+  {"hasApply":false,"label":"Enemy Level:","type":"count","var":"enemyLevel"},
+  {"hasApply":true,"label":"Is the enemy Rare or Unique?","type":"check","var":"conditionEnemyRareOrUnique"},
+  {
+    "defaultIndex": 3,
+    "hasApply": true,
+    "label": "Is the enemy a Boss?",
+    "list": [
+      {"label":"No","val":"None"},
+      {"label":"Standard Boss","val":"Boss"},
+      {"label":"Guardian/Pinnacle Boss","val":"Pinnacle"},
+      {"label":"Uber Pinnacle Boss","val":"Uber"}
+    ],
+    "type": "list",
+    "var": "enemyIsBoss"
+  },
+  {
+    "hasApply": true,
+    "label": "Delirious Effect:",
+    "list": [
+      {"label":"None","val":0},
+      {"label":"20% Delirious","val":"20Percent"},
+      {"label":"40% Delirious","val":"40Percent"},
+      {"label":"60% Delirious","val":"60Percent"},
+      {"label":"80% Delirious","val":"80Percent"},
+      {"label":"100% Delirious","val":"100Percent"}
+    ],
+    "type": "list",
+    "var": "deliriousPercentage"
+  },
+  {"hasApply":true,"label":"Enemy Phys. Damage Reduction:","type":"integer","var":"enemyPhysicalReduction"},
+  {"hasApply":true,"label":"Enemy ^xADAA47Lightning Resistance:","type":"countAllowZero","var":"enemyLightningResist"},
+  {"hasApply":true,"label":"Enemy ^x3F6DB3Cold Resistance:","type":"countAllowZero","var":"enemyColdResist"},
+  {"hasApply":true,"label":"Enemy ^xB97123Fire Resistance:","type":"countAllowZero","var":"enemyFireResist"},
+  {"hasApply":true,"label":"Enemy ^xD02090Chaos Resistance:","type":"countAllowZero","var":"enemyChaosResist"},
+  {"hasApply":true,"label":"Enemy Max Resistance is always 75%","type":"check","var":"enemyMaxResist"},
+  {"hasApply":true,"label":"Enemy Block Chance:","type":"countAllowZero","var":"enemyBlockChance"},
+  {"hasApply":true,"label":"Enemy Base ^x33FF77Evasion:","type":"countAllowZero","var":"enemyEvasion"},
+  {"hasApply":true,"label":"Enemy Base Armour:","type":"countAllowZero","var":"enemyArmour"},
+  {
+    "defaultIndex": 1,
+    "hasApply": true,
+    "label": "Boss Skill Preset",
+    "list": [
+      {"label":"None","val":"None"},
+      {"label":"Atziri Flameblast","val":"Atziri Flameblast"},
+      {"label":"Shaper Ball","val":"Shaper Ball"},
+      {"label":"Shaper Slam","val":"Shaper Slam"},
+      {"label":"Shaper Beam","val":"Shaper Beam"},
+      {"label":"Sirus Meteor","val":"Sirus Meteor"},
+      {"label":"Cortex Ground Degen","val":"Cortex Ground Degen"},
+      {"label":"Exarch Ball","val":"Exarch Ball"},
+      {"label":"Eater Beam","val":"Eater Beam"},
+      {"label":"Maven Fireball","val":"Maven Fireball"},
+      {"label":"Maven Memory Game","val":"Maven Memory Game"}
+    ],
+    "type": "list",
+    "var": "presetBossSkills"
+  },
+  {
+    "defaultPlaceholderState": 70,
+    "hasApply": false,
+    "label": "Enemy Skill Roll Range %:",
+    "type": "integer",
+    "var": "enemyDamageRollRange"
+  },
+  {
+    "hasApply": false,
+    "label": "Enemy Damage Type:",
+    "list": [
+      {"label":"Average","val":"Average"},
+      {"label":"Untyped","val":"Untyped"},
+      {"label":"Damage Over Time","val":"DamageOverTime"},
+      {"label":"Melee","val":"Melee"},
+      {"label":"Projectile","val":"Projectile"},
+      {"label":"Spell","val":"Spell"},
+      {"label":"Projectile Spell","val":"SpellProjectile"}
+    ],
+    "type": "list",
+    "var": "enemyDamageType"
+  },
+  {
+    "defaultPlaceholderState": 700,
+    "hasApply": false,
+    "label": "Enemy attack / cast time in ms:",
+    "type": "countAllowZero",
+    "var": "enemySpeed"
+  },
+  {"hasApply":true,"label":"Custom PvP Damage multiplier percent:","type":"count","var":"enemyMultiplierPvpDamage"},
+  {
+    "defaultPlaceholderState": 5,
+    "hasApply": false,
+    "label": "Enemy critical strike chance:",
+    "type": "countAllowZero",
+    "var": "enemyCritChance"
+  },
+  {
+    "defaultPlaceholderState": 30,
+    "hasApply": false,
+    "label": "Enemy critical strike multiplier:",
+    "type": "countAllowZero",
+    "var": "enemyCritDamage"
+  },
+  {
+    "defaultPlaceholderState": 7,
+    "hasApply": false,
+    "label": "Enemy Skill Physical Damage:",
+    "type": "countAllowZero",
+    "var": "enemyPhysicalDamage"
+  },
+  {"hasApply":false,"label":"Enemy Skill Physical Overwhelm:","type":"countAllowZero","var":"enemyPhysicalOverwhelm"},
+  {
+    "hasApply": false,
+    "label": "Enemy Skill ^xADAA47Lightning Damage:",
+    "type": "countAllowZero",
+    "var": "enemyLightningDamage"
+  },
+  {"hasApply":false,"label":"Enemy Skill ^xADAA47Lightning Pen:","type":"countAllowZero","var":"enemyLightningPen"},
+  {"hasApply":false,"label":"Enemy Skill ^x3F6DB3Cold Damage:","type":"countAllowZero","var":"enemyColdDamage"},
+  {"hasApply":false,"label":"Enemy Skill ^x3F6DB3Cold Pen:","type":"countAllowZero","var":"enemyColdPen"},
+  {"hasApply":false,"label":"Enemy Skill ^xB97123Fire Damage:","type":"countAllowZero","var":"enemyFireDamage"},
+  {"hasApply":false,"label":"Enemy Skill ^xB97123Fire Pen:","type":"countAllowZero","var":"enemyFirePen"},
+  {"hasApply":false,"label":"Enemy Skill ^xD02090Chaos Damage:","type":"countAllowZero","var":"enemyChaosDamage"},
+  {"hasApply":false,"section":"Custom Modifiers"}
+]

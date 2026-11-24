@@ -9,9 +9,8 @@
 //! - `<PlayerStat>`/`<MinionStat>`/`<FullDPSSkill>` under `<Build>`: they are calc results (M6).
 //! - `<Calcs>`, `<Import>`, `<Party>`, `<TreeView>`: kept as they were in the file
 //!   ([`Build::kept_sections`]).
-//! - Config inputs: PoB leaves out values equal to an option's default. Until the config
-//!   options are ported, every input the file had is written (unless it equals the active
-//!   set's placeholder).
+//! - Config placeholders that PoB's option `apply` functions compute (boss presets) aren't
+//!   computed yet.
 //! - `<TradeSearchWeights>` is always empty (trade weights aren't loaded yet).
 
 use pob_items::ParsedItem;
@@ -62,7 +61,7 @@ pub fn save_build(build: &Build, ctx: &LoadContext<'_>) -> Element {
     push(&mut root, save_build_section(build, ctx));
     // PoB writes the other sections sorted by name.
     let mut sections: Vec<Element> = vec![
-        save_config(build),
+        save_config(build, ctx),
         save_items(build, ctx),
         save_notes(build),
         save_skills(build, ctx),
@@ -427,7 +426,7 @@ fn save_gem(m: &Gem, ctx: &LoadContext<'_>) -> Element {
 }
 
 /// `<Config>`: PoB's `ConfigTab:Save`.
-fn save_config(build: &Build) -> Element {
+fn save_config(build: &Build, ctx: &LoadContext<'_>) -> Element {
     let c = &build.config;
     let mut out = el("Config", vec![("activeConfigSet", Some(c.active_config_set.to_string()))]);
     let active = c.sets.get(&c.active_config_set);
@@ -435,7 +434,7 @@ fn save_config(build: &Build) -> Element {
     for pos in 1.. {
         let Some(id) = c.order.get(&pos) else { break };
         let Some(set) = c.sets.get(id) else { break };
-        push(&mut out, save_config_set(*id, set, active));
+        push(&mut out, save_config_set(*id, set, active, ctx));
     }
     out
 }
@@ -448,15 +447,26 @@ fn value_attr(v: &ConfigValue) -> (&'static str, String) {
     }
 }
 
-fn save_config_set(id: u32, set: &ConfigSet, active: Option<&ConfigSet>) -> Element {
+fn save_config_set(
+    id: u32,
+    set: &ConfigSet,
+    active: Option<&ConfigSet>,
+    ctx: &LoadContext<'_>,
+) -> Element {
     let mut e =
         el("ConfigSet", vec![("id", Some(id.to_string())), ("title", Some(set.title.clone()))]);
     for (k, v) in &set.input {
-        // PoB leaves out values equal to `GetDefaultState`: the active set's placeholder, else
-        // the option's default. Option defaults aren't ported yet, and the inputs here are the
-        // ones the file had (which PoB already saved as non-default), so only the placeholder
-        // rule applies.
-        if active.and_then(|a| a.placeholder.get(k)) == Some(v) {
+        // PoB's `GetDefaultState`: the active set's placeholder, else the option's default,
+        // else the empty value of the value's type. Values equal to it aren't saved.
+        let default = active
+            .and_then(|a| a.placeholder.get(k).cloned())
+            .or_else(|| ctx.config_default(k))
+            .unwrap_or(match v {
+                ConfigValue::Number(_) => ConfigValue::Number(0.0),
+                ConfigValue::Bool(_) => ConfigValue::Bool(false),
+                ConfigValue::String(_) => ConfigValue::String(String::new()),
+            });
+        if *v == default {
             continue;
         }
         let (kind, value) = value_attr(v);

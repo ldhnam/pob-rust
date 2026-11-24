@@ -5,9 +5,8 @@
 //! are saved). Regenerate it with `cargo run -p pob-export -- export --only build_save`.
 //!
 //! Left out on both sides until they are ported: the sections we keep as they were
-//! (`<Calcs>`, `<Import>`, `<Party>`, `<TreeView>`), config placeholders (PoB's config tab
-//! computes them) and config inputs (PoB adds some from option presets and leaves out values
-//! equal to an option's default). Inputs we write that PoB doesn't are printed as warnings.
+//! (`<Calcs>`, `<Import>`, `<Party>`, `<TreeView>`), config placeholders and the
+//! `enemyDamageType` input (PoB's option `apply` functions compute them).
 
 use std::io::Read;
 use std::path::PathBuf;
@@ -40,7 +39,7 @@ fn filter_pob(text: &str) -> String {
             continue;
         }
         let t = line.trim_start();
-        if t.starts_with("<Placeholder ") || t.starts_with("<Input ") {
+        if t.starts_with("<Placeholder ") || t.starts_with("<Input name=\"enemyDamageType\"") {
             continue;
         }
         out.push(line);
@@ -68,13 +67,6 @@ fn builds_save_like_pob() {
             .retain(|c| !matches!(c, Node::Element(e) if KEPT_SECTIONS.contains(&e.name.as_str())));
         let composed = xml::compose_pob(&doc);
         let pob_text = pob["xml"].as_str().unwrap();
-        for line in composed.lines().filter(|l| l.trim_start().starts_with("<Input ")) {
-            // Inputs equal to an option's default are left out by PoB; option defaults come
-            // with the config options task, which makes this a hard failure.
-            if !pob_text.contains(line) {
-                eprintln!("{name}: PoB doesn't save {} (option default?)", line.trim());
-            }
-        }
         let ours = filter_pob(&composed);
         let theirs = filter_pob(pob_text);
         if ours != theirs {
