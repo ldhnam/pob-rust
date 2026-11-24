@@ -566,21 +566,49 @@ impl PassiveSpec {
     ///
     /// Masteries can be reached but never passed through, as in PoB's path rules.
     fn connected_to_start(&self, graph: &TreeGraph) -> BTreeSet<u32> {
-        let mut seen: BTreeSet<u32> =
-            self.alloc.iter().copied().filter(|&n| graph.is_start(n)).collect();
-        let mut queue: VecDeque<u32> = seen.iter().copied().collect();
-        while let Some(id) = queue.pop_front() {
-            let Some(node) = graph.nodes.get(&id) else { continue };
-            if node.kind == NodeKind::Mastery {
-                continue;
-            }
-            for &o in &node.linked {
-                if self.alloc.contains(&o) && !graph.is_start(o) && seen.insert(o) {
-                    queue.push_back(o);
+        // PoB's check in `BuildAllDependsAndPaths`: an allocated node is connected when one of
+        // its own links (`node.linked`) is an allocated start, or an allocated node from which
+        // `FindStartFromNode` reaches a start. Links are one-way: each node lists its tree
+        // data's `out` and `in`. Current trees list both directions, but trees before game
+        // version 3.10 only list `out`, so the direction matters.
+        let alloc = |id: u32| self.alloc.contains(&id);
+        let start = |id: u32| graph.is_start(id);
+        // `FindStartFromNode` as a fixed point: `x` reaches a start through its links; a
+        // mastery is never passed through, and an ascendancy node doesn't path out to the main
+        // tree.
+        let mut reach: BTreeSet<u32> = BTreeSet::new();
+        loop {
+            let mut changed = false;
+            for &id in &self.alloc {
+                if reach.contains(&id) {
+                    continue;
+                }
+                let Some(node) = graph.nodes.get(&id) else { continue };
+                let found = node.linked.iter().any(|&o| {
+                    let Some(other) = graph.nodes.get(&o) else { return false };
+                    alloc(o)
+                        && !(node.ascendancy.is_some() && other.ascendancy.is_none())
+                        && (start(o) || (node.kind != NodeKind::Mastery && reach.contains(&o)))
+                });
+                if found {
+                    reach.insert(id);
+                    changed = true;
                 }
             }
+            if !changed {
+                break;
+            }
         }
-        seen
+        self.alloc
+            .iter()
+            .copied()
+            .filter(|&id| {
+                start(id)
+                    || graph.nodes.get(&id).is_some_and(|node| {
+                        node.linked.iter().any(|&o| alloc(o) && (start(o) || reach.contains(&o)))
+                    })
+            })
+            .collect()
     }
 
     /// Points spent, like PoB's `CountAllocNodes`: `(main tree points, ascendancy points)`.

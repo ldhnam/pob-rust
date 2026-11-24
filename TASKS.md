@@ -327,7 +327,11 @@ Broken down 2026-11-24. Basic load/save for the GUI was done in T9.7. These task
   - Done when: a build file on an old tree (including a lone `<Spec>`, which uses tree 3.6) loads like PoB (fixture). ✅ 2026-11-24 (3.10 and later; see note)
   - Note: `tree/old_trees.jsonl.xz` holds the 40 older versions in 606 KB (art lists dropped; xz via `xz2` in pob-export, read with the pure-Rust `lzma-rs` so the web build works). `GameData::old_trees` keeps it packed; `LoadContext::tree` builds a version's graph on first use and caches it. `tests/fixtures/load/10-old-trees.xml` (3.25, 3.13, 3.17 link) loads and saves like PoB.
     - Also matched PoB's new-build defaults for files missing `<Items>`, `<Skills>` or `<Config>`, and bloodlines staying unset on trees without them.
-    - Follow-up: 2.6 and 3.6–3.9 (5 versions, before game version 3.10) use an older layout that PoB converts while loading (classes keyed by number, older node fields); not ported yet, so a lone `<Spec>` (tree 3.6) still fails with `UnknownTreeVersion`.
+    - The 5 versions before game version 3.10 came with T5.8.
+
+- [x] **T5.8** The five oldest tree versions (2.6, 3.6–3.9). ✅ 2026-11-24
+  - Done when: a lone `<Spec>` (tree 3.6) and a 3.9 spec load and save like PoB.
+  - Note: the exporter converts their old layout (classes keyed by number with `characterData`, `n`/`oo` groups, short node fields, PoB's extra "Grants N Passive Skill Point" line) into the current one. Tree connection now follows PoB's direction (`FindStartFromNode`), which only matters for these trees (quirk Q31). Fixtures `11-lone-spec.xml` and a 3.9 spec in `10-old-trees.xml`.
 
 ## M6 · Calc vertical slices 1–4
 

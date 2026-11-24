@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written in the oldest layout: a lone <Spec> with only a tree link (PoB loads it with
+     tree 3.6), and no target version (a 2.6 build, loaded as converted). -->
+<PathOfBuilding>
+	<Build level="50" className="Witch" ascendClassName="None" mainSocketGroup="1"/>
+	<Spec>
+		<URL>https://www.pathofexile.com/passive-skill-tree/AAAABAMDAAAh</URL>
+	</Spec>
+</PathOfBuilding>

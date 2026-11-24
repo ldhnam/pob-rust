@@ -862,6 +862,7 @@ fn export_old_trees(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let mut entries = Vec::new();
     for ver in all.iter().filter(|v| !TREE_VERSIONS.contains(&v.as_str())) {
         let mut tree = load_tree_json(vm, ver)?;
+        convert_legacy_tree(&mut tree);
         // Keep what the tree loader reads; art lists (`assets`, `extraImages`, `skillSprites`,
         // ...) aren't used for old versions.
         if let Some(o) = tree.as_object_mut() {
@@ -870,6 +871,139 @@ fn export_old_trees(vm: &UpstreamVm) -> Result<ExportedFiles> {
         entries.push(serde_json::json!({ "version": ver, "tree": tree }));
     }
     Ok(vec![("tree/old_trees.jsonl.xz".into(), Json::Array(entries))])
+}
+
+/// Rewrites a tree from before game version 3.10 in the current layout, the way PoB's
+/// `PassiveTree` reads both: classes keyed by number with base attributes in `characterData`,
+/// groups with `n`/`oo`, and nodes with short field names (`dn`, `sd`, `g`, `o`, `oidx`,
+/// `spc`, `ks`, `not`, `m`, `sa`, `da`, `ia`). PoB also adds a "Grants N Passive Skill
+/// Point(s)" line to nodes that grant points in these versions.
+fn convert_legacy_tree(tree: &mut Json) {
+    let Some(obj) = tree.as_object_mut() else { return };
+    if !obj.get("classes").is_some_and(Json::is_object) {
+        return;
+    }
+    let num_key = |k: &String| k.parse::<i64>().unwrap_or(i64::MAX);
+    // Classes: a list in index order, with base attributes and ascendancies.
+    let classes = obj.remove("classes").unwrap_or_default();
+    let character = obj.remove("characterData").unwrap_or_default();
+    let mut keys: Vec<String> =
+        classes.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+    keys.sort_by_key(num_key);
+    let list: Vec<Json> = keys
+        .iter()
+        .map(|k| {
+            let c = &classes[k];
+            let stats = &character[k];
+            let ascendancies: Vec<Json> = c["classes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|a| {
+                    let name = a["name"].as_str().unwrap_or_default();
+                    serde_json::json!({
+                        "id": name,
+                        "name": a["displayName"].as_str().unwrap_or(name),
+                        "flavourText": a["flavourText"],
+                        "flavourTextColour": a["flavourTextColour"],
+                    })
+                })
+                .collect();
+            serde_json::json!({
+                "name": c["name"],
+                "base_str": stats["base_str"],
+                "base_dex": stats["base_dex"],
+                "base_int": stats["base_int"],
+                "ascendancies": ascendancies,
+            })
+        })
+        .collect();
+    obj.insert("classes".into(), Json::Array(list));
+    // Groups: `n` and `oo` become `nodes` and `orbits`.
+    if let Some(groups) = obj.get_mut("groups").and_then(Json::as_object_mut) {
+        for g in groups.values_mut() {
+            let Some(go) = g.as_object_mut() else { continue };
+            let nodes: Vec<Json> = go
+                .remove("n")
+                .and_then(|n| n.as_array().cloned())
+                .unwrap_or_default()
+                .iter()
+                .map(|id| Json::String(id.to_string().trim_matches('"').to_string()))
+                .collect();
+            let mut orbits: Vec<i64> = go
+                .remove("oo")
+                .and_then(|o| {
+                    o.as_object().map(|m| m.keys().filter_map(|k| k.parse().ok()).collect())
+                })
+                .unwrap_or_default();
+            orbits.sort_unstable();
+            go.insert("nodes".into(), Json::Array(nodes));
+            go.insert("orbits".into(), serde_json::json!(orbits));
+        }
+    }
+    // Nodes: the current field names.
+    if let Some(nodes) = obj.get_mut("nodes").and_then(Json::as_object_mut) {
+        for n in nodes.values_mut() {
+            let Some(old) = n.as_object() else { continue };
+            let ids = |v: Option<&Json>| -> Vec<Json> {
+                let items: Vec<&Json> = match v {
+                    Some(Json::Array(a)) => a.iter().collect(),
+                    Some(Json::Object(o)) => o.values().collect(),
+                    _ => Vec::new(),
+                };
+                items
+                    .iter()
+                    .map(|x| Json::String(x.to_string().trim_matches('"').to_string()))
+                    .collect()
+            };
+            let points = old.get("passivePointsGranted").and_then(Json::as_u64).unwrap_or(0);
+            let mut stats: Vec<Json> =
+                old.get("sd").and_then(Json::as_array).cloned().unwrap_or_default();
+            if points > 0 {
+                let s = if points > 1 { "s" } else { "" };
+                stats.push(Json::String(format!("Grants {points} Passive Skill Point{s}")));
+            }
+            let class_start = match old.get("spc") {
+                Some(Json::Array(a)) => a.first().cloned(),
+                Some(Json::Object(o)) => o.get("0").cloned().or_else(|| o.values().next().cloned()),
+                _ => None,
+            };
+            let truthy =
+                |k: &str| old.get(k).and_then(Json::as_bool).filter(|b| *b).map(Json::Bool);
+            let mut new = serde_json::Map::new();
+            let mut put = |k: &str, v: Option<Json>| {
+                if let Some(v) = v.filter(|v| !v.is_null()) {
+                    new.insert(k.into(), v);
+                }
+            };
+            put("skill", old.get("id").cloned());
+            put("name", old.get("dn").cloned());
+            put("icon", old.get("icon").cloned());
+            put("group", old.get("g").cloned());
+            put("orbit", old.get("o").cloned());
+            put("orbitIndex", old.get("oidx").cloned());
+            put("stats", Some(Json::Array(stats)));
+            put("reminderText", old.get("reminderText").cloned());
+            put("flavourText", old.get("flavourText").cloned());
+            put("out", Some(Json::Array(ids(old.get("out")))));
+            put("in", Some(Json::Array(ids(old.get("in")))));
+            put("isNotable", truthy("not"));
+            put("isKeystone", truthy("ks"));
+            put("isMastery", truthy("m"));
+            put("isJewelSocket", truthy("isJewelSocket"));
+            put("isAscendancyStart", truthy("isAscendancyStart"));
+            put("isMultipleChoice", truthy("isMultipleChoice"));
+            put("isMultipleChoiceOption", truthy("isMultipleChoiceOption"));
+            put("ascendancyName", old.get("ascendancyName").cloned());
+            put("classStartIndex", class_start);
+            put("grantedStrength", old.get("sa").cloned().filter(|v| v.as_u64() != Some(0)));
+            put("grantedDexterity", old.get("da").cloned().filter(|v| v.as_u64() != Some(0)));
+            put("grantedIntelligence", old.get("ia").cloned().filter(|v| v.as_u64() != Some(0)));
+            put("grantedPassivePoints", (points > 0).then(|| serde_json::json!(points)));
+            *n = Json::Object(new);
+        }
+    }
+    obj.entry("jewelSlots").or_insert_with(|| Json::Array(Vec::new()));
 }
 
 /// Top-level tree keys kept for old versions (what `pob_data::raw::RawTree` reads).

@@ -89,8 +89,9 @@ PoB saves a `PathOfBuilding` root element with children such as:
   - Trade search weights aren't loaded yet, so `<TradeSearchWeights/>` is always empty.
   - Old layouts load like PoB too (single-set skills, gems by name, top-level slots, config
     values straight under `<Config>`, 2.6 builds loaded as converted: `Build::converted_from`).
-    Every tree version from 3.10 loads: 3.28 to 3.30 as plain JSON, older ones from the
-    `tree/old_trees.jsonl.xz` bundle on first use. 2.6 and 3.6–3.9 aren't supported yet.
+    Every tree version PoB supports loads: 3.28 to 3.30 as plain JSON, the other 40 from the
+    `tree/old_trees.jsonl.xz` bundle on first use (versions before 3.10 converted to the current
+    layout by the exporter).
   - XML stays the save format because PoB, build sites and share codes all use it. JSON output
     comes with the CLI (`pob inspect --json`).
 - Limits (see [10](10-security.md) §2.1): input up to 16 MB, nesting up to 64 levels, DOCTYPE
