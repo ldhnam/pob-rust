@@ -1,0 +1,1227 @@
+//! The whole build as Path of Building holds it after loading a build file.
+//!
+//! [`load_build`] reads every section PoB's loaders read, the way they read it:
+//! - `<Build>`: level, bandit, pantheons, main socket group, spectres, timeless jewel search
+//!   settings (PoB's `buildMode:Load`).
+//! - `<Tree>`: every passive tree spec (`TreeTab:Load`, `PassiveSpec:Load`), including jewel
+//!   sockets, tattoo overrides and cluster jewel subgraphs (`PassiveSpec:PostLoad`).
+//! - `<Items>`: every item, fully parsed by `pob-items`, and every item set (`ItemsTab:Load`).
+//! - `<Skills>`: every skill set, with each gem matched to game data (`SkillsTab:Load`).
+//! - `<Config>`: every config set's inputs, placeholders and custom mods (`ConfigTab:Load`).
+//! - `<Notes>`.
+//!
+//! Like PoB, sections load in file order except `<Tree>`, which loads last because tree
+//! allocation depends on the socketed jewels.
+//!
+//! Not here yet: what PoB's config tab fills in from its option defaults (see `TASKS.md`, the
+//! config options task) and changes made by the calculations (such as socket groups for
+//! skills granted by items).
+
+use std::collections::BTreeMap;
+
+use pob_data::GameData;
+use pob_items::item::RollRange;
+use pob_items::{ItemData, ParsedItem, escape_ggg_string, parse_item_onto, sanitise_text};
+use pob_skills::{GemInstance, SkillData, process_gem};
+use pob_tree::{ClusterJewelData, ClusterJewels, PassiveSpec, RadiusJewel, TreeGraph};
+use serde_json::Value;
+
+use crate::BuildError;
+use crate::xml::{self, Element, Node};
+
+/// Game data a build loads against, prepared once and shared between loads.
+pub struct LoadContext<'a> {
+    pub game: &'a GameData,
+    pub items: ItemData,
+    pub skills: SkillData,
+    /// Passive tree graphs by tree version (`3_30`, ...).
+    pub trees: BTreeMap<String, TreeGraph>,
+    pub clusters: ClusterJewels,
+    /// The newest tree version (PoB's `latestTreeVersion`), used when a spec names none.
+    pub latest_tree: String,
+}
+
+impl<'a> LoadContext<'a> {
+    pub fn new(game: &'a GameData) -> LoadContext<'a> {
+        let trees: BTreeMap<String, TreeGraph> =
+            game.trees.iter().map(|(v, t)| (v.clone(), TreeGraph::from_raw(t))).collect();
+        // Versions look like `3_30`; compare them as numbers so `3_9` sorts before `3_10`.
+        let latest_tree = game
+            .trees
+            .keys()
+            .max_by_key(|v| v.split('_').map(|p| p.parse::<u32>().unwrap_or(0)).collect::<Vec<_>>())
+            .cloned()
+            .unwrap_or_default();
+        LoadContext {
+            game,
+            items: ItemData::from_game_data(game),
+            skills: SkillData::from_game_data(game),
+            trees,
+            clusters: ClusterJewels::from_json(&game.tables["cluster_jewels.json"]),
+            latest_tree,
+        }
+    }
+}
+
+/// A loaded build.
+#[derive(Debug, Clone, Default)]
+pub struct Build {
+    /// PoB's `targetVersion` (`3_0`; `2_6` for files that don't say).
+    pub target_version: String,
+    /// The tab the build was saved on (`TREE` when the file doesn't say).
+    pub view_mode: String,
+    pub level: u32,
+    pub level_auto_mode: bool,
+    pub bandit: String,
+    pub pantheon_major_god: String,
+    pub pantheon_minor_god: String,
+    /// 1-based index of the main socket group.
+    pub main_socket_group: usize,
+    /// Spectre monster ids, in file order (unknown ids are dropped).
+    pub spectres: Vec<String>,
+    pub timeless: TimelessData,
+    pub tree: TreeSection,
+    pub items: ItemsSection,
+    pub skills: SkillsSection,
+    pub config: ConfigSection,
+    pub notes: String,
+}
+
+/// The timeless jewel search settings (`<TimelessData>`). Fields a new build leaves unset are
+/// `None`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TimelessData {
+    pub jewel_type_id: Option<f64>,
+    pub conqueror_type_id: Option<f64>,
+    pub devotion_variant1: f64,
+    pub devotion_variant2: f64,
+    pub jewel_socket_id: Option<f64>,
+    pub fallback_weight_mode_idx: Option<f64>,
+    pub socket_filter: Option<bool>,
+    pub socket_allocate: Option<bool>,
+    pub socket_filter_distance: Option<f64>,
+    pub search_list: Option<String>,
+    pub search_list_fallback: Option<String>,
+}
+
+impl Default for TimelessData {
+    /// A new build's settings (PoB's `buildMode:Init`).
+    fn default() -> Self {
+        TimelessData {
+            jewel_type_id: None,
+            conqueror_type_id: None,
+            devotion_variant1: 1.0,
+            devotion_variant2: 1.0,
+            jewel_socket_id: None,
+            fallback_weight_mode_idx: None,
+            socket_filter: None,
+            socket_allocate: None,
+            socket_filter_distance: None,
+            search_list: Some(String::new()),
+            search_list_fallback: Some(String::new()),
+        }
+    }
+}
+
+/// `<Tree>`: the passive tree specs.
+#[derive(Debug, Clone, Default)]
+pub struct TreeSection {
+    /// 1-based index into `specs`.
+    pub active_spec: usize,
+    pub specs: Vec<Spec>,
+}
+
+/// One passive tree spec.
+#[derive(Debug, Clone, Default)]
+pub struct Spec {
+    pub title: Option<String>,
+    pub tree_version: String,
+    pub spec: PassiveSpec,
+    /// Jewel item id in each socket (sockets saved with item 0 are left out, like PoB).
+    pub jewels: BTreeMap<u32, u32>,
+    /// Tattoos by node id, as the tattoo's name. Unknown tattoos are dropped.
+    pub overrides: BTreeMap<u32, String>,
+    /// How cluster jewel node ids are numbered; always 2 once loaded.
+    pub cluster_hash_format_version: u32,
+}
+
+/// `<Items>`: the items and item sets.
+#[derive(Debug, Clone, Default)]
+pub struct ItemsSection {
+    /// Items by id.
+    pub items: BTreeMap<u32, ParsedItem>,
+    /// Item ids in file order. A repeated id appears twice, like PoB's `itemOrderList`.
+    pub order: Vec<u32>,
+    pub item_sets: Vec<ItemSetData>,
+    pub active_item_set: u32,
+    pub show_stat_differences: bool,
+}
+
+/// One item set.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ItemSetData {
+    pub id: u32,
+    pub title: Option<String>,
+    pub use_second_weapon_set: bool,
+    /// Slots by name. Only PoB's known slot names are kept.
+    pub slots: BTreeMap<String, SlotData>,
+    /// Trade links saved for jewel sockets, by socket node id.
+    pub socket_urls: BTreeMap<u32, String>,
+}
+
+/// An item set's slot.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SlotData {
+    pub item_id: u32,
+    /// Flasks and tinctures: switched on.
+    pub active: bool,
+    pub pb_url: String,
+}
+
+/// `<Skills>`: the skill sets and the skills tab options.
+#[derive(Debug, Clone)]
+pub struct SkillsSection {
+    pub sets: Vec<SkillSetData>,
+    pub active_skill_set: u32,
+    /// `normalMaximum`, `corruptedMaximum`, `awakenedMaximum`, `characterLevel` or `levelOne`.
+    pub default_gem_level: String,
+    pub default_gem_quality: u32,
+    pub sort_gems_by_dps: bool,
+    pub sort_gems_by_dps_field: String,
+    pub show_support_gem_types: String,
+    pub show_legacy_gems: bool,
+}
+
+impl Default for SkillsSection {
+    /// A new build's skills tab: one empty skill set.
+    fn default() -> Self {
+        SkillsSection {
+            sets: vec![SkillSetData { id: 1, ..SkillSetData::default() }],
+            active_skill_set: 1,
+            default_gem_level: "normalMaximum".into(),
+            default_gem_quality: 0,
+            sort_gems_by_dps: true,
+            sort_gems_by_dps_field: "CombinedDPS".into(),
+            show_support_gem_types: "ALL".into(),
+            show_legacy_gems: false,
+        }
+    }
+}
+
+/// One skill set.
+#[derive(Debug, Clone, Default)]
+pub struct SkillSetData {
+    pub id: u32,
+    pub title: Option<String>,
+    pub groups: Vec<Group>,
+}
+
+/// A socket group (`<Skill>`).
+#[derive(Debug, Clone, Default)]
+pub struct Group {
+    pub enabled: bool,
+    /// `None` when the file doesn't say (PoB then saves `"nil"`).
+    pub include_in_full_dps: Option<bool>,
+    pub group_count: Option<f64>,
+    pub label: Option<String>,
+    pub slot: Option<String>,
+    /// Where a granted skill comes from, e.g. `Item:3:Bramblejack` or `Tree:55509`.
+    pub source: Option<String>,
+    pub main_active_skill: usize,
+    pub main_active_skill_calcs: usize,
+    /// The support an item's "socketed gems are supported by" applies (needs `slot`).
+    pub imbued_support: Option<String>,
+    pub gems: Vec<Gem>,
+}
+
+/// A gem in a socket group, after PoB's gem processing.
+#[derive(Debug, Clone, Default)]
+pub struct Gem {
+    pub name_spec: String,
+    pub gem_id: Option<String>,
+    pub skill_id: Option<String>,
+    pub level: u32,
+    pub quality: Option<f64>,
+    pub enabled: bool,
+    pub enable_global1: bool,
+    pub enable_global2: bool,
+    pub count: f64,
+    /// Skill part, stage, mine and minion choices for the sidebar and the calcs tab.
+    pub skill_part: Option<f64>,
+    pub skill_part_calcs: Option<f64>,
+    pub skill_stage_count: Option<f64>,
+    pub skill_stage_count_calcs: Option<f64>,
+    pub skill_mine_count: Option<f64>,
+    pub skill_mine_count_calcs: Option<f64>,
+    pub skill_minion: Option<String>,
+    pub skill_minion_calcs: Option<String>,
+    pub skill_minion_item_set: Option<f64>,
+    pub skill_minion_item_set_calcs: Option<f64>,
+    pub skill_minion_skill: Option<f64>,
+    pub skill_minion_skill_calcs: Option<f64>,
+    /// Why the gem couldn't be matched to game data.
+    pub err_msg: Option<String>,
+    /// PoB's colour code for the gem's name.
+    pub color: String,
+    pub req_level: Option<u32>,
+    pub req_str: Option<u32>,
+    pub req_dex: Option<u32>,
+    pub req_int: Option<u32>,
+}
+
+/// `<Config>`: the config sets.
+#[derive(Debug, Clone)]
+pub struct ConfigSection {
+    pub sets: BTreeMap<u32, ConfigSet>,
+    /// Set ids by position, like PoB's `configSetOrderList`. PoB numbers a `<ConfigSet>` by its
+    /// position among the section's children, so the positions can have gaps.
+    pub order: BTreeMap<usize, u32>,
+    pub active_config_set: u32,
+}
+
+impl Default for ConfigSection {
+    /// A new build's config tab: one set called "Default".
+    fn default() -> Self {
+        ConfigSection {
+            sets: BTreeMap::from([(1, ConfigSet::new("Default"))]),
+            order: BTreeMap::from([(1, 1)]),
+            active_config_set: 1,
+        }
+    }
+}
+
+/// One config set.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ConfigSet {
+    pub title: String,
+    /// Option values by option name.
+    pub input: BTreeMap<String, ConfigValue>,
+    /// Suggested values shown greyed out, by option name.
+    pub placeholder: BTreeMap<String, ConfigValue>,
+    pub custom_mods: Vec<CustomModBlock>,
+}
+
+impl ConfigSet {
+    fn new(title: &str) -> ConfigSet {
+        ConfigSet { title: title.to_string(), ..ConfigSet::default() }
+    }
+}
+
+/// A config option value.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ConfigValue {
+    Number(f64),
+    String(String),
+    Bool(bool),
+}
+
+/// A block of custom modifier lines in the config tab.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CustomModBlock {
+    pub title: String,
+    pub enabled: bool,
+    pub text: String,
+}
+
+/// Item slot names PoB knows (its items tab's slots, without jewel sockets).
+pub fn item_slot_names() -> Vec<String> {
+    let mut out = Vec::new();
+    let base = [
+        "Weapon 1",
+        "Weapon 2",
+        "Helmet",
+        "Body Armour",
+        "Gloves",
+        "Boots",
+        "Amulet",
+        "Ring 1",
+        "Ring 2",
+        "Ring 3",
+        "Belt",
+        "Graft 1",
+        "Graft 2",
+        "Flask 1",
+        "Flask 2",
+        "Flask 3",
+        "Flask 4",
+        "Flask 5",
+    ];
+    let abyssal = ["Weapon 1", "Weapon 2", "Helmet", "Gloves", "Body Armour", "Boots", "Belt"];
+    for name in base {
+        out.push(name.to_string());
+        if name.starts_with("Weapon") {
+            out.push(format!("{name} Swap"));
+            out.extend((1..=6).map(|i| format!("{name} Swap Abyssal Socket {i}")));
+        }
+        if abyssal.contains(&name) {
+            out.extend((1..=6).map(|i| format!("{name} Abyssal Socket {i}")));
+        }
+    }
+    out.extend(["Head", "Body", "Arm", "Leg"].map(String::from));
+    out
+}
+
+/// Lua's `tonumber` on an attribute: decimal (with exponent) or `0x` hex, surrounding white
+/// space allowed. `"nil"` and other text give `None`.
+fn tonumber(s: Option<&str>) -> Option<f64> {
+    let t = s?.trim_matches(|c: char| c.is_ascii_whitespace() || c == '\u{b}');
+    let (neg, body) = match t.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, t),
+    };
+    let n = if let Some(hex) = body.strip_prefix("0x").or_else(|| body.strip_prefix("0X")) {
+        u64::from_str_radix(hex, 16).ok()? as f64
+    } else {
+        // Rust also accepts "inf" and "nan", which Lua doesn't.
+        if !body.bytes().next().is_some_and(|b| b.is_ascii_digit() || b == b'.') {
+            return None;
+        }
+        body.parse::<f64>().ok()?
+    };
+    Some(if neg { -n } else { n })
+}
+
+/// `tonumber` as a non-negative integer (fractions dropped).
+fn to_u32(s: Option<&str>) -> Option<u32> {
+    tonumber(s).filter(|n| *n >= 0.0).map(|n| n as u32)
+}
+
+/// The text pieces of an element as PoB's XML reader keeps them: trimmed, empty ones dropped.
+fn texts(e: &Element) -> Vec<String> {
+    e.children
+        .iter()
+        .filter_map(|c| match c {
+            Node::Text(t) => {
+                let t = t.trim_matches(|c: char| c.is_ascii_whitespace() || c == '\u{b}');
+                (!t.is_empty()).then(|| t.to_string())
+            }
+            Node::Element(_) => None,
+        })
+        .collect()
+}
+
+/// Loads a build file like PoB.
+pub fn load_build(xml_text: &str, ctx: &LoadContext<'_>) -> Result<Build, BuildError> {
+    let root = xml::parse(xml_text)?;
+    if root.name != "PathOfBuilding" {
+        return Err(BuildError::Missing("PathOfBuilding"));
+    }
+    let b = root.child("Build").ok_or(BuildError::Missing("Build"))?;
+    let mut build = load_build_section(b, ctx);
+    let mut trees = Vec::new();
+    for section in root.elements() {
+        match section.name.as_str() {
+            "Items" => build.items = load_items(section, ctx),
+            "Skills" => build.skills = load_skills(section, ctx),
+            "Config" => build.config = load_config(section)?,
+            "Notes" => build.notes = texts(section).into_iter().next().unwrap_or_default(),
+            // A lone `<Spec>` is an old single-spec build.
+            "Tree" | "Spec" => trees.push(section),
+            _ => {}
+        }
+    }
+    for section in trees {
+        build.tree = load_tree(section, &build.items, ctx)?;
+    }
+    if build.tree.specs.is_empty() {
+        build.tree = TreeSection { active_spec: 1, specs: vec![new_spec(&ctx.latest_tree, ctx)] };
+    }
+    Ok(build)
+}
+
+/// `<Build>`: PoB's `buildMode:Load`.
+fn load_build_section(b: &Element, ctx: &LoadContext<'_>) -> Build {
+    let attr_or_none = |k: &str| b.attr(k).unwrap_or("None").to_string();
+    let main = to_u32(b.attr("mainSkillIndex")).or_else(|| to_u32(b.attr("mainSocketGroup")));
+    let mut build = Build {
+        target_version: b.attr("targetVersion").unwrap_or("2_6").to_string(),
+        view_mode: b.attr("viewMode").unwrap_or("TREE").to_string(),
+        level: to_u32(b.attr("level")).unwrap_or(1),
+        level_auto_mode: b.attr("characterLevelAutoMode") == Some("true"),
+        bandit: attr_or_none("bandit"),
+        pantheon_major_god: attr_or_none("pantheonMajorGod"),
+        pantheon_minor_god: attr_or_none("pantheonMinorGod"),
+        main_socket_group: main.unwrap_or(1) as usize,
+        ..Build::default()
+    };
+    for child in b.elements() {
+        match child.name.as_str() {
+            "Spectre" => {
+                if let Some(id) = child.attr("id")
+                    && (ctx.game.minions.contains_key(id) || ctx.game.spectres.contains_key(id))
+                {
+                    build.spectres.push(id.to_string());
+                }
+            }
+            "TimelessData" => {
+                let num = |k: &str| tonumber(child.attr(k));
+                build.timeless = TimelessData {
+                    jewel_type_id: num("jewelTypeId"),
+                    conqueror_type_id: num("conquerorTypeId"),
+                    devotion_variant1: num("devotionVariant1").unwrap_or(1.0),
+                    devotion_variant2: num("devotionVariant2").unwrap_or(1.0),
+                    jewel_socket_id: num("jewelSocketId"),
+                    fallback_weight_mode_idx: num("fallbackWeightModeIdx"),
+                    socket_filter: Some(child.attr("socketFilter") == Some("true")),
+                    socket_allocate: Some(child.attr("socketAllocate") == Some("true")),
+                    socket_filter_distance: Some(num("socketFilterDistance").unwrap_or(0.0)),
+                    search_list: child.attr("searchList").map(String::from),
+                    search_list_fallback: child.attr("searchListFallback").map(String::from),
+                };
+            }
+            _ => {}
+        }
+    }
+    build
+}
+
+/// A spec with only the class start allocated (PoB's `new("PassiveSpec")`).
+fn new_spec(version: &str, ctx: &LoadContext<'_>) -> Spec {
+    let spec = ctx.trees.get(version).map(|g| PassiveSpec::new(g, 0)).unwrap_or_default();
+    Spec {
+        tree_version: version.to_string(),
+        spec,
+        cluster_hash_format_version: 2,
+        ..Spec::default()
+    }
+}
+
+/// `<Tree>` (or an old lone `<Spec>`): PoB's `TreeTab:Load` and `PassiveSpec:Load`, then the
+/// cluster jewel subgraphs of `PassiveSpec:PostLoad`.
+fn load_tree(
+    section: &Element,
+    items: &ItemsSection,
+    ctx: &LoadContext<'_>,
+) -> Result<TreeSection, BuildError> {
+    if section.name == "Spec" {
+        let spec = load_spec(section, &ctx.latest_tree, items, ctx)?;
+        return Ok(TreeSection { active_spec: 1, specs: vec![spec] });
+    }
+    let mut specs = Vec::new();
+    for node in section.elements().filter(|e| e.name == "Spec") {
+        let version = match node.attr("treeVersion") {
+            Some(v) if !ctx.trees.contains_key(v) => {
+                return Err(BuildError::UnknownTreeVersion(v.to_string()));
+            }
+            Some(v) => v.to_string(),
+            None => ctx.latest_tree.clone(),
+        };
+        specs.push(load_spec(node, &version, items, ctx)?);
+    }
+    if specs.is_empty() {
+        specs.push(new_spec(&ctx.latest_tree, ctx));
+    }
+    let active = to_u32(section.attr("activeSpec")).unwrap_or(1) as usize;
+    Ok(TreeSection { active_spec: active.min(specs.len()), specs })
+}
+
+/// What a socketed jewel does to tree allocation (Intuitive Leap and the like).
+fn radius_jewel(item: &ParsedItem) -> RadiusJewel {
+    let jd = item.mods.as_ref().and_then(|m| m.jewel_data.as_ref());
+    let truthy = |k: &str| {
+        jd.and_then(|j| j.values.get(k)).is_some_and(|v| !v.is_null() && v != &Value::Bool(false))
+    };
+    RadiusJewel {
+        radius: item.jewel_radius_index,
+        intuitive_leap_like: truthy("intuitiveLeapLike"),
+        keystone_only: truthy("intuitiveLeapKeystoneOnly"),
+        impossible_escape_keystones: jd
+            .map(|j| j.impossible_escape_keystones.keys().cloned().collect())
+            .unwrap_or_default(),
+        split_personality: item.title.as_deref() == Some("Split Personality"),
+    }
+}
+
+/// The tree's view of a cluster jewel item (its `jewelData`), if it is one.
+pub fn cluster_jewel_data(item: &ParsedItem) -> Option<ClusterJewelData> {
+    let jd = item.mods.as_ref()?.jewel_data.as_ref()?;
+    let v = &jd.values;
+    if !item.is_cluster_jewel {
+        return None;
+    }
+    let num = |k: &str| v.get(k).and_then(Value::as_f64).map(|n| n as u32);
+    let truthy = |k: &str| v.get(k).is_some_and(|x| !x.is_null() && x != &Value::Bool(false));
+    Some(ClusterJewelData {
+        base: item.base_name.clone().unwrap_or_default(),
+        keystone: v.get("clusterJewelKeystone").and_then(Value::as_str).map(String::from),
+        notables: jd.cluster_jewel_notables.clone().unwrap_or_default(),
+        skill: v.get("clusterJewelSkill").and_then(Value::as_str).map(String::from),
+        socket_count: num("clusterJewelSocketCount"),
+        socket_count_override: num("clusterJewelSocketCountOverride"),
+        node_count: num("clusterJewelNodeCount"),
+        nothingness_count: num("clusterJewelNothingnessCount"),
+        added_mods: jd.cluster_jewel_added_mods.clone().unwrap_or_default(),
+        inc_effect: v.get("clusterJewelIncEffect").and_then(Value::as_f64),
+        valid: truthy("clusterJewelValid"),
+    })
+}
+
+/// A tattoo's identity in the tattoo data: name, icon and effect image.
+fn tattoo_by_name<'g>(ctx: &'g LoadContext<'_>, dn: &str) -> Option<&'g Value> {
+    ctx.game.tables.get("tattoo_passives.json")?.get(dn)
+}
+
+/// One `<Spec>`: PoB's `PassiveSpec:Load`.
+fn load_spec(
+    node: &Element,
+    version: &str,
+    items: &ItemsSection,
+    ctx: &LoadContext<'_>,
+) -> Result<Spec, BuildError> {
+    let mut out = new_spec(version, ctx);
+    out.title = node.attr("title").map(String::from);
+    let Some(graph) = ctx.trees.get(version) else { return Ok(out) };
+    let mut url = None;
+    for child in node.elements() {
+        match child.name.as_str() {
+            "URL" => match texts(child).into_iter().next() {
+                Some(u) => url = Some(u),
+                None => return Err(BuildError::Invalid("'URL' element missing content")),
+            },
+            "Sockets" => {
+                for s in child.elements().filter(|e| e.name == "Socket") {
+                    let node_id = to_u32(s.attr("nodeId"))
+                        .ok_or(BuildError::Invalid("'Socket' element missing 'nodeId'"))?;
+                    let item_id = tonumber(s.attr("itemId"))
+                        .ok_or(BuildError::Invalid("'Socket' element missing 'itemId'"))?;
+                    // Files saved badly have empty sockets with item 0; PoB skips them.
+                    if item_id > 0.0 {
+                        out.jewels.insert(node_id, item_id as u32);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(nodes_attr) = node.attr("nodes") {
+        let class_id = to_u32(node.attr("classId"))
+            .ok_or(BuildError::Invalid("'Spec' element missing 'classId'"))?;
+        let ascend_id = to_u32(node.attr("ascendClassId"))
+            .ok_or(BuildError::Invalid("'Spec' element missing 'ascendClassId'"))?;
+        let secondary = to_u32(node.attr("secondaryAscendClassId")).unwrap_or(0);
+        let nodes: Vec<u32> = nodes_attr
+            .split(|c: char| !c.is_ascii_digit())
+            .filter_map(|n| n.parse().ok())
+            .collect();
+        let mut mastery = BTreeMap::new();
+        let me = node.attr("masteryEffects").unwrap_or_default();
+        for part in me.split('{').skip(1) {
+            let Some((inner, _)) = part.split_once('}') else { continue };
+            if let Some((m, e)) = inner.split_once(',')
+                && let (Ok(m), Ok(e)) = (m.parse::<u32>(), e.parse::<u32>())
+            {
+                mastery.insert(m, e);
+            }
+        }
+        for child in node.elements().filter(|e| e.name == "Overrides") {
+            for o in child.elements() {
+                let node_id = to_u32(o.attr("nodeId"))
+                    .ok_or(BuildError::Invalid("'Override' element missing 'nodeId'"))?;
+                let dn = o.attr("dn").unwrap_or_default();
+                if let Some(name) = find_tattoo(ctx, dn, o) {
+                    out.overrides.insert(node_id, name);
+                }
+            }
+        }
+        // PoB's `ImportFromNodeList`, with the jewels already socketed so nodes they hold
+        // (Intuitive Leap and the like) stay allocated.
+        let mut spec = PassiveSpec::new(graph, class_id as u8);
+        spec.select_ascend(graph, ascend_id as u8);
+        spec.select_secondary_ascend(graph, secondary as u8);
+        spec.mastery_effects = mastery.into_iter().filter(|(_, e)| *e < 65536).collect();
+        for (socket, item_id) in &out.jewels {
+            if let Some(item) = items.items.get(item_id) {
+                spec.jewels.insert(*socket, radius_jewel(item));
+            }
+        }
+        for id in nodes {
+            match graph.nodes.get(&id) {
+                Some(n) => {
+                    if n.kind != pob_tree::NodeKind::Mastery
+                        || spec.mastery_effects.contains_key(&id)
+                    {
+                        spec.alloc.insert(id);
+                    }
+                }
+                None => spec.subgraph_nodes.push(id),
+            }
+        }
+        spec.refresh(graph);
+        out.spec = spec;
+    } else if let Some(u) = url {
+        if let Ok(spec) = PassiveSpec::decode_url(graph, &u) {
+            out.spec = spec;
+        }
+    }
+    // `PostLoad`: build the cluster jewel subgraphs and allocate their saved nodes.
+    let clusters: BTreeMap<u32, ClusterJewelData> = out
+        .jewels
+        .iter()
+        .filter_map(|(s, id)| Some((*s, cluster_jewel_data(items.items.get(id)?)?)))
+        .collect();
+    if !clusters.is_empty()
+        && let Some(raw) = ctx.game.trees.get(version)
+    {
+        out.spec.build_cluster_graphs(graph, raw, &ctx.clusters, &clusters);
+    }
+    Ok(out)
+}
+
+/// The tattoo an `<Override>` names. A renamed tattoo is found by its icon and effect image
+/// (the last match wins, as in PoB's loop); an unknown one is dropped.
+fn find_tattoo(ctx: &LoadContext<'_>, dn: &str, o: &Element) -> Option<String> {
+    if let Some(t) = tattoo_by_name(ctx, dn) {
+        return t.get("dn").and_then(Value::as_str).map(String::from);
+    }
+    let all = ctx.game.tables.get("tattoo_passives.json")?.as_object()?;
+    let same = |t: &Value, k: &str| t.get(k).and_then(Value::as_str) == o.attr(k);
+    all.values()
+        .rev()
+        .find(|t| same(t, "activeEffectImage") && same(t, "icon"))
+        .and_then(|t| t.get("dn").and_then(Value::as_str).map(String::from))
+}
+
+/// `<Items>`: PoB's `ItemsTab:Load`.
+fn load_items(section: &Element, ctx: &LoadContext<'_>) -> ItemsSection {
+    let slot_names = item_slot_names();
+    let mut out = ItemsSection { show_stat_differences: true, ..ItemsSection::default() };
+    for node in section.elements() {
+        match node.name.as_str() {
+            "Item" => {
+                if let Some((id, item)) = load_item_element(node, ctx) {
+                    out.items.insert(id, item);
+                    out.order.push(id);
+                }
+            }
+            "ItemSet" => {
+                let mut set = ItemSetData {
+                    id: to_u32(node.attr("id")).unwrap_or_else(|| next_free_id(&out.item_sets)),
+                    title: node.attr("title").map(String::from),
+                    use_second_weapon_set: node.attr("useSecondWeaponSet") == Some("true"),
+                    ..ItemSetData::default()
+                };
+                for child in node.elements() {
+                    match child.name.as_str() {
+                        "Slot" => {
+                            let name = child.attr("name").unwrap_or_default();
+                            if slot_names.iter().any(|s| s == name) {
+                                set.slots.insert(
+                                    name.to_string(),
+                                    SlotData {
+                                        item_id: to_u32(child.attr("itemId")).unwrap_or(0),
+                                        active: child.attr("active") == Some("true"),
+                                        pb_url: child.attr("itemPbURL").unwrap_or_default().into(),
+                                    },
+                                );
+                            }
+                        }
+                        "SocketIdURL" => {
+                            if let Some(id) = to_u32(child.attr("nodeId")) {
+                                let url = child.attr("itemPbURL").unwrap_or_default();
+                                set.socket_urls.insert(id, url.to_string());
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                // A repeated id replaces the earlier set but keeps both places in the order.
+                out.item_sets.retain(|s| s.id != set.id);
+                out.item_sets.push(set);
+            }
+            _ => {}
+        }
+    }
+    if out.item_sets.is_empty() {
+        out.item_sets.push(ItemSetData {
+            id: 1,
+            use_second_weapon_set: section.attr("useSecondWeaponSet") == Some("true"),
+            ..ItemSetData::default()
+        });
+    }
+    let active = to_u32(section.attr("activeItemSet")).unwrap_or(1);
+    out.active_item_set =
+        if out.item_sets.iter().any(|s| s.id == active) { active } else { out.item_sets[0].id };
+    if let Some(v) = section.attr("showStatDifferences") {
+        out.show_stat_differences = v == "true";
+    }
+    out
+}
+
+/// The lowest id not used by a set (PoB's `NewItemSet` without an id).
+fn next_free_id(sets: &[ItemSetData]) -> u32 {
+    (1..).find(|id| !sets.iter().any(|s| s.id == *id)).unwrap_or(1)
+}
+
+/// One `<Item>`: its variants, its text and its saved mod rolls (`<ModRange>`). Items whose
+/// base type isn't known are dropped, like PoB.
+fn load_item_element(node: &Element, ctx: &LoadContext<'_>) -> Option<(u32, ParsedItem)> {
+    let id = to_u32(node.attr("id"))?;
+    let num = |k: &str| tonumber(node.attr(k));
+    let mut preset = ParsedItem { variant: num("variant"), ..ParsedItem::default() };
+    let alts: [(&str, &mut Option<bool>, &mut Option<f64>); 5] = [
+        ("variantAlt", &mut preset.has_alt_variant, &mut preset.variant_alt),
+        ("variantAlt2", &mut preset.has_alt_variant2, &mut preset.variant_alt2),
+        ("variantAlt3", &mut preset.has_alt_variant3, &mut preset.variant_alt3),
+        ("variantAlt4", &mut preset.has_alt_variant4, &mut preset.variant_alt4),
+        ("variantAlt5", &mut preset.has_alt_variant5, &mut preset.variant_alt5),
+    ];
+    for (key, has, value) in alts {
+        if node.attr(key).is_some() {
+            *has = Some(true);
+            *value = num(key);
+        }
+    }
+    let range_count = node.elements().filter(|e| e.name == "ModRange").count();
+    let mut item: Option<ParsedItem> = None;
+    let mut ignore_ranges = false;
+    for child in &node.children {
+        match child {
+            Node::Text(t) => {
+                let t = t.trim_matches(|c: char| c.is_ascii_whitespace() || c == '\u{b}');
+                if t.is_empty() {
+                    continue;
+                }
+                let base = item.take().unwrap_or_else(|| preset.clone());
+                let parsed = parse_item_onto(base, t, None, false, &ctx.items);
+                // PoB saves at most one ModRange per mod line; more than that means the lines
+                // changed since, and the text's own `{range:}` tags are used instead.
+                let saved = |l: &[pob_items::ModLine]| {
+                    if l.first().is_some_and(|m| m.added_from_base == Some(true)) {
+                        0
+                    } else {
+                        l.len()
+                    }
+                };
+                ignore_ranges = range_count
+                    > saved(&parsed.enchant_mod_lines)
+                        + parsed.scourge_mod_lines.len()
+                        + parsed.implicit_mod_lines.len()
+                        + parsed.explicit_mod_lines.len()
+                        + parsed.crucible_mod_lines.len();
+                item = Some(parsed);
+            }
+            Node::Element(e) if e.name == "ModRange" && !ignore_ranges => {
+                let Some(it) = item.as_mut() else { continue };
+                apply_mod_range(it, e);
+            }
+            Node::Element(_) => {}
+        }
+    }
+    let mut item = item.unwrap_or_else(|| parse_item_onto(preset, "", None, false, &ctx.items));
+    item.base_name.as_ref().filter(|b| ctx.items.bases.contains_key(*b))?;
+    item.build_mod_list(&ctx.items);
+    Some((id, item))
+}
+
+/// Applies a saved `<ModRange id range>` to the mod line it numbers. Ids count through the
+/// buff, enchant, scourge, implicit, explicit and crucible lines in turn.
+fn apply_mod_range(item: &mut ParsedItem, e: &Element) {
+    let mut id = tonumber(e.attr("id")).unwrap_or(0.0);
+    let range = tonumber(e.attr("range")).unwrap_or(1.0);
+    let lists = [
+        &mut item.buff_mod_lines,
+        &mut item.enchant_mod_lines,
+        &mut item.scourge_mod_lines,
+        &mut item.implicit_mod_lines,
+        &mut item.explicit_mod_lines,
+        &mut item.crucible_mod_lines,
+    ];
+    for list in lists {
+        let saved = if list.first().is_some_and(|m| m.added_from_base == Some(true)) {
+            0
+        } else {
+            list.len()
+        };
+        if id <= saved as f64 {
+            // Lua indexes with the number as is: only a whole id from 1 up names a line.
+            if id >= 1.0 && id.fract() == 0.0 {
+                let line = &mut list[id as usize - 1];
+                // Lines like "value(min-max)" that older versions saved as is keep their roll.
+                if line.range_from_value != Some(true) {
+                    line.range = Some(RollRange::One(range));
+                }
+            }
+            break;
+        }
+        id -= saved as f64;
+    }
+}
+
+/// `<Skills>`: PoB's `SkillsTab:Load`.
+fn load_skills(section: &Element, ctx: &LoadContext<'_>) -> SkillsSection {
+    let mut out = SkillsSection { sets: Vec::new(), ..SkillsSection::default() };
+    let levels =
+        ["normalMaximum", "corruptedMaximum", "awakenedMaximum", "characterLevel", "levelOne"];
+    if section.attr("matchGemLevelToCharacterLevel") == Some("true") {
+        out.default_gem_level = "characterLevel".into();
+    } else if let Some(v) = section.attr("defaultGemLevel")
+        && tonumber(Some(v)).is_none()
+    {
+        // An unknown value leaves the dropdown where it was.
+        if levels.contains(&v) {
+            out.default_gem_level = v.to_string();
+        }
+    }
+    out.default_gem_quality =
+        tonumber(section.attr("defaultGemQuality")).unwrap_or(0.0).clamp(0.0, 23.0) as u32;
+    if let Some(v) = section.attr("sortGemsByDPS") {
+        out.sort_gems_by_dps = v == "true";
+    }
+    if let Some(v) = section.attr("showLegacyGems") {
+        out.show_legacy_gems = v == "true";
+    }
+    let show = section.attr("showSupportGemTypes").unwrap_or("ALL");
+    if ["ALL", "NORMAL", "EXCEPTIONAL"].contains(&show) {
+        out.show_support_gem_types = show.to_string();
+    }
+    let field = section.attr("sortGemsByDPSField").unwrap_or("CombinedDPS");
+    if DPS_FIELDS.contains(&field) {
+        out.sort_gems_by_dps_field = field.to_string();
+    }
+    for node in section.elements() {
+        match node.name.as_str() {
+            // Old files put socket groups straight under `<Skills>`: they go to set 1.
+            "Skill" => {
+                if out.sets.is_empty() {
+                    out.sets.push(SkillSetData { id: 1, ..SkillSetData::default() });
+                }
+                let group = load_group(node, ctx);
+                let set = out.sets.iter_mut().find(|s| s.id == 1);
+                if let Some(set) = set {
+                    set.groups.push(group);
+                }
+            }
+            "SkillSet" => {
+                let id = to_u32(node.attr("id")).unwrap_or_else(|| {
+                    (1..).find(|id| !out.sets.iter().any(|s| s.id == *id)).unwrap_or(1)
+                });
+                let set = SkillSetData {
+                    id,
+                    title: node.attr("title").map(String::from),
+                    groups: node
+                        .elements()
+                        .filter(|e| e.name == "Skill")
+                        .map(|e| load_group(e, ctx))
+                        .collect(),
+                };
+                out.sets.retain(|s| s.id != id);
+                out.sets.push(set);
+            }
+            _ => {}
+        }
+    }
+    if out.sets.is_empty() {
+        out.sets.push(SkillSetData { id: 1, ..SkillSetData::default() });
+    }
+    let active = to_u32(section.attr("activeSkillSet")).unwrap_or(1);
+    out.active_skill_set =
+        if out.sets.iter().any(|s| s.id == active) { active } else { out.sets[0].id };
+    out
+}
+
+/// The skills tab's "sort gems by" choices.
+const DPS_FIELDS: &[&str] = &[
+    "FullDPS",
+    "CombinedDPS",
+    "TotalDPS",
+    "AverageDamage",
+    "TotalDot",
+    "BleedDPS",
+    "IgniteDPS",
+    "TotalPoisonDPS",
+    "TotalEHP",
+];
+
+/// One `<Skill>` (socket group): PoB's `SkillsTab:LoadSkill`, then `ProcessSocketGroup`.
+fn load_group(node: &Element, ctx: &LoadContext<'_>) -> Group {
+    let data = &ctx.skills;
+    let num = |e: &Element, k: &str| tonumber(e.attr(k));
+    let mut group = Group {
+        enabled: node.attr("active") == Some("true") || node.attr("enabled") == Some("true"),
+        include_in_full_dps: node.attr("includeInFullDPS").map(|v| v == "true"),
+        group_count: num(node, "groupCount"),
+        label: node.attr("label").map(String::from),
+        slot: node.attr("slot").map(String::from),
+        source: node.attr("source").map(String::from),
+        main_active_skill: num(node, "mainActiveSkill").unwrap_or(1.0) as usize,
+        main_active_skill_calcs: num(node, "mainActiveSkillCalcs").unwrap_or(1.0) as usize,
+        ..Group::default()
+    };
+    if let (Some(imbued), Some(_)) = (node.attr("imbuedSupport"), node.attr("slot")) {
+        let name = escape_ggg_string(imbued);
+        group.imbued_support = Some(find_imbued_support(&name, data).unwrap_or(name));
+    }
+    for child in node.elements() {
+        let mut name_spec = sanitise_text(child.attr("nameSpec").unwrap_or_default());
+        let mut gem_id = None;
+        let mut skill_id = None;
+        if let Some(game_id) = child.attr("gemId") {
+            let variants = data.gems.iter().filter(|(_, g)| g.game_id == game_id);
+            let found = if let Some(variant) = child.attr("variantId") {
+                variants.into_iter().find(|(_, g)| g.variant_id == variant)
+            } else if let Some(sid) = child.attr("skillId") {
+                variants.into_iter().find(|(_, g)| g.granted_effect_id == sid)
+            } else {
+                None
+            };
+            if let Some((id, g)) = found {
+                gem_id = Some(id.clone());
+                skill_id = Some(g.granted_effect_id.clone());
+                // PoB reads `gemData.nameSpec`, which gems don't have.
+                name_spec = String::new();
+            }
+        } else if let Some(sid) = child.attr("skillId")
+            && let Some(skill) = data.skills.get(sid)
+        {
+            // PoB's `gemForSkill` lookup by skill table: the last gem that grants it.
+            gem_id = data
+                .gems
+                .iter()
+                .rev()
+                .find(|(_, g)| g.granted_effect_id == sid)
+                .map(|(id, _)| id.clone());
+            skill_id = Some(sid.to_string());
+            name_spec = skill.name.clone();
+        }
+        let input = GemInstance::new(
+            gem_id.as_deref().unwrap_or_default(),
+            skill_id.as_deref().unwrap_or_default(),
+            &name_spec,
+            to_u32(child.attr("level")).unwrap_or(0),
+        );
+        let p = process_gem(&input, None, data);
+        group.gems.push(Gem {
+            name_spec: p.name_spec,
+            gem_id: p.gem_id,
+            skill_id: p.skill_id,
+            level: p.level,
+            quality: num(child, "quality"),
+            enabled: child.attr("enabled").is_none_or(|v| v == "true"),
+            enable_global1: child.attr("enableGlobal1").is_none_or(|v| v == "true"),
+            enable_global2: child.attr("enableGlobal2") == Some("true"),
+            count: num(child, "count").unwrap_or(1.0),
+            skill_part: num(child, "skillPart"),
+            skill_part_calcs: num(child, "skillPartCalcs"),
+            skill_stage_count: num(child, "skillStageCount"),
+            skill_stage_count_calcs: num(child, "skillStageCountCalcs"),
+            skill_mine_count: num(child, "skillMineCount"),
+            skill_mine_count_calcs: num(child, "skillMineCountCalcs"),
+            skill_minion: child.attr("skillMinion").map(String::from),
+            skill_minion_calcs: child.attr("skillMinionCalcs").map(String::from),
+            skill_minion_item_set: num(child, "skillMinionItemSet"),
+            skill_minion_item_set_calcs: num(child, "skillMinionItemSetCalcs"),
+            skill_minion_skill: num(child, "skillMinionSkill"),
+            skill_minion_skill_calcs: num(child, "skillMinionSkillCalcs"),
+            err_msg: p.err_msg,
+            color: p.color,
+            req_level: p.req_level,
+            req_str: p.req_str,
+            req_dex: p.req_dex,
+            req_int: p.req_int,
+        });
+    }
+    if let (Some(part), Some(first)) = (num(node, "skillPart"), group.gems.first_mut()) {
+        first.skill_part = Some(part);
+    }
+    group
+}
+
+/// PoB's `SkillsTab:FindImbuedSupport`: the support gem with this name (with or without
+/// " Support").
+fn find_imbued_support(name: &str, data: &SkillData) -> Option<String> {
+    let lower = name.to_lowercase();
+    let by_base = |want: &str| {
+        // PoB's `gemForBaseName`: a gem's name (plus " Support" for supports, except Barrage),
+        // and its base type name when that differs. Later gems overwrite earlier ones.
+        data.gems
+            .iter()
+            .rev()
+            .find(|(_, g)| {
+                let skill = data.skills.get(&g.granted_effect_id);
+                let is_support = skill.is_some_and(|s| s.support == Some(true));
+                let mut base = g.name.clone();
+                if is_support && g.granted_effect_id != "SupportBarrage" {
+                    base.push_str(" Support");
+                }
+                base.to_lowercase() == want
+                    || g.base_type_name
+                        .as_ref()
+                        .is_some_and(|b| *b != base && b.to_lowercase() == want)
+            })
+            .map(|(_, g)| g)
+    };
+    let gem = by_base(&format!("{lower} support")).or_else(|| by_base(&lower))?;
+    let is_support =
+        data.skills.get(&gem.granted_effect_id).is_some_and(|s| s.support == Some(true));
+    is_support.then(|| gem.name.clone())
+}
+
+/// `<Config>`: PoB's `ConfigTab:Load`.
+fn load_config(section: &Element) -> Result<ConfigSection, BuildError> {
+    let mut out = ConfigSection {
+        sets: BTreeMap::new(),
+        order: BTreeMap::from([(1, 1)]),
+        active_config_set: 1,
+    };
+    // PoB numbers children from 1, counting text pieces too.
+    let children: Vec<&Node> = section
+        .children
+        .iter()
+        .filter(|c| match c {
+            Node::Text(t) => !t.trim().is_empty(),
+            Node::Element(_) => true,
+        })
+        .collect();
+    if children.is_empty() {
+        out.sets.insert(1, ConfigSet::new("Default"));
+    }
+    for (i, child) in children.iter().enumerate() {
+        let Node::Element(node) = child else {
+            out.sets.entry(1).or_insert_with(|| ConfigSet::new("Default"));
+            continue;
+        };
+        if node.name != "ConfigSet" {
+            let set = out.sets.entry(1).or_insert_with(|| ConfigSet::new("Default"));
+            if node.name == "CustomModifierBlock" {
+                set.custom_mods.push(custom_block(node));
+            } else {
+                config_value(node, set)?;
+            }
+            continue;
+        }
+        let id = to_u32(node.attr("id")).unwrap_or(0);
+        let mut set = ConfigSet::new(node.attr("title").unwrap_or("Default"));
+        for c in node.elements() {
+            if c.name == "CustomModifierBlock" {
+                set.custom_mods.push(custom_block(c));
+            } else {
+                config_value(c, &mut set)?;
+            }
+        }
+        out.sets.insert(id, set);
+        out.order.insert(i + 1, id);
+    }
+    // Old builds kept custom mods in a `customMods` input.
+    for id in out.order.values() {
+        let Some(set) = out.sets.get_mut(id) else { continue };
+        let legacy = match set.input.get("customMods") {
+            Some(ConfigValue::String(s)) => s.clone(),
+            _ => String::new(),
+        };
+        let blank = set.custom_mods.is_empty()
+            || (set.custom_mods.len() == 1 && set.custom_mods[0].text.is_empty());
+        if !legacy.is_empty() && blank {
+            set.custom_mods =
+                vec![CustomModBlock { title: "Default".into(), enabled: true, text: legacy }];
+        } else if set.custom_mods.is_empty() {
+            set.custom_mods = vec![CustomModBlock {
+                title: "Default".into(),
+                enabled: true,
+                text: String::new(),
+            }];
+        }
+        set.input.remove("customMods");
+    }
+    let active = to_u32(section.attr("activeConfigSet")).unwrap_or(1);
+    out.active_config_set = if out.sets.contains_key(&active) {
+        active
+    } else {
+        out.order.get(&1).copied().unwrap_or(1)
+    };
+    Ok(out)
+}
+
+fn custom_block(node: &Element) -> CustomModBlock {
+    CustomModBlock {
+        title: node.attr("title").unwrap_or("Default").to_string(),
+        enabled: node.attr("enabled").is_none_or(|v| v == "true"),
+        text: texts(node).into_iter().next().unwrap_or_default(),
+    }
+}
+
+/// An `<Input>` or `<Placeholder>`, with PoB's fixes for old values.
+fn config_value(node: &Element, set: &mut ConfigSet) -> Result<(), BuildError> {
+    let name = || node.attr("name").ok_or(BuildError::Invalid("config value missing name"));
+    match node.name.as_str() {
+        "Input" => {
+            let name = name()?.to_string();
+            if let Some(n) = node.attr("number") {
+                match tonumber(Some(n)) {
+                    Some(n) => set.input.insert(name, ConfigValue::Number(n)),
+                    None => set.input.remove(&name),
+                };
+            } else if let Some(s) = node.attr("string") {
+                let v = match name.as_str() {
+                    "enemyIsBoss" => title_case(s)
+                        .replace("Uber Atziri", "Boss")
+                        .replace("Shaper", "Pinnacle")
+                        .replace("Sirus", "Pinnacle"),
+                    // Up to 3.20: "Uber Atziri Flameblast" became "Atziri Flameblast".
+                    "presetBossSkills" => s.strip_prefix("Uber ").unwrap_or(s).to_string(),
+                    _ => s.to_string(),
+                };
+                set.input.insert(name, ConfigValue::String(v));
+            } else if let Some(b) = node.attr("boolean") {
+                set.input.insert(name, ConfigValue::Bool(b == "true"));
+            } else {
+                return Err(BuildError::Invalid("'Input' element missing a value"));
+            }
+        }
+        "Placeholder" => {
+            let name = name()?.to_string();
+            if let Some(n) = node.attr("number") {
+                match tonumber(Some(n)) {
+                    Some(n) => set.placeholder.insert(name, ConfigValue::Number(n)),
+                    None => set.placeholder.remove(&name),
+                };
+            } else if let Some(s) = node.attr("string") {
+                // PoB stores a text placeholder as an input.
+                set.input.insert(name, ConfigValue::String(s.to_string()));
+            } else {
+                return Err(BuildError::Invalid("'Placeholder' element missing number"));
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// PoB's `s:lower():gsub("(%l)(%w*)", upper first letter)`: each word capitalised.
+fn title_case(s: &str) -> String {
+    let lower = s.to_lowercase();
+    let mut out = String::with_capacity(lower.len());
+    let mut in_word = false;
+    for c in lower.chars() {
+        let alnum = c.is_ascii_alphanumeric();
+        if c.is_ascii_lowercase() && !in_word {
+            out.push(c.to_ascii_uppercase());
+        } else {
+            out.push(c);
+        }
+        in_word = alnum && (in_word || c.is_ascii_lowercase());
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lua_tonumber() {
+        assert_eq!(tonumber(Some(" 12 ")), Some(12.0));
+        assert_eq!(tonumber(Some("0x10")), Some(16.0));
+        assert_eq!(tonumber(Some("1e2")), Some(100.0));
+        assert_eq!(tonumber(Some("-3.5")), Some(-3.5));
+        assert_eq!(tonumber(Some("nil")), None);
+        assert_eq!(tonumber(Some("inf")), None);
+        assert_eq!(tonumber(None), None);
+    }
+
+    #[test]
+    fn boss_names() {
+        assert_eq!(title_case("uber atziri"), "Uber Atziri");
+        assert_eq!(title_case("PINNACLE"), "Pinnacle");
+        assert_eq!(title_case("none"), "None");
+    }
+}

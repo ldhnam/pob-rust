@@ -7,6 +7,7 @@
 //! XML into a share code and back.
 
 pub mod code;
+pub mod model;
 pub mod xml;
 
 use std::collections::BTreeMap;
@@ -27,6 +28,10 @@ pub enum BuildError {
     TooLarge,
     #[error("invalid build code")]
     BadCode,
+    #[error("the build uses an unknown passive tree version ({0})")]
+    UnknownTreeVersion(String),
+    #[error("invalid build: {0}")]
+    Invalid(&'static str),
 }
 
 /// The parts of a build the app edits.

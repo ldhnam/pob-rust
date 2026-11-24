@@ -15,8 +15,9 @@ flate2 = { workspace = true }
 pob-data = { workspace = true }
 pob-items = { workspace = true }
 pob-skills = { workspace = true }
+pob-tree = { workspace = true }
 quick-xml = { workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-pob-tree = { workspace = true }

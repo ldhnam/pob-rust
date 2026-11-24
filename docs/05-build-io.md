@@ -12,6 +12,7 @@ Round trips are tested (see [07](07-testing-and-parity.md)).
 | Part | Status |
 |------|--------|
 | Build XML load/save for the parts the GUI edits, everything else kept as is | **Built** (`pob-build`) |
+| Loading the whole build like PoB (every spec, item, item set, skill set, config set) | **Built** (`pob_build::model`) |
 | Build share codes | **Built** (`pob_build::code`) |
 | Passive tree links (formats 1–6), allocation and paths | **Built** (`pob_tree::spec`) |
 | Socket groups and gems: data model, support gem rules, gem processing | **Built** (`pob-skills`) |
@@ -57,6 +58,23 @@ PoB saves a `PathOfBuilding` root element with children such as:
 - `BuildFile` holds the document. `parse` and `from_code` read a build. `to_xml` and `to_code`
   write `BuildData` back into the document and return the result. `new_empty` makes a blank build.
 - Gems are looked up the way PoB does it: by game id plus variant first, then by skill id.
+- `pob_build::model::load_build` loads the *whole* build the way PoB's loaders do, for the calc
+  engine (the GUI still edits through `BuildData`). A `LoadContext` holds the prepared game data
+  (item data, skill data, tree graphs). The result, `model::Build`, has:
+  - the `<Build>` attributes, spectres and timeless jewel search settings,
+  - every tree spec, loaded like `PassiveSpec:Load`: allocation pruned with the socketed jewels
+    taken into account (Intuitive Leap and the like), tattoo overrides checked against PoB's
+    tattoo data (`tattoo_passives.json`), cluster jewel subgraphs built and their nodes allocated,
+  - every item, fully parsed by `pob-items` with its saved variants and `<ModRange>` rolls (items
+    with an unknown base are dropped), and every item set,
+  - every skill set, each gem matched to game data like `SkillsTab:LoadSkill` and
+    `ProcessSocketGroup` (`pob-skills`),
+  - every config set: inputs (with PoB's fixes for old boss names), placeholders, custom mods,
+  - the notes.
+
+  Checked against PoB by the `build_load` fixture: PoB's state after loading every committed build
+  file, taken just before its first calculation. Config option defaults (added by PoB's config
+  tab) are not filled in yet.
 - Limits (see [10](10-security.md) §2.1): input up to 16 MB, nesting up to 64 levels, DOCTYPE
   rejected, unknown entities rejected.
 - Tests in `crates/pob-build/tests/build_files.rs`: every corpus build and every PoB-saved fixture

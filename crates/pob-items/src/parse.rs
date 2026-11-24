@@ -172,7 +172,7 @@ pub fn sanitise_text(text: &str) -> String {
 }
 
 /// PoB's `escapeGGGString`: removes the game's markup like `<tag>{text}` and `[Link|Text]`.
-fn escape_ggg_string(text: &str) -> String {
+pub fn escape_ggg_string(text: &str) -> String {
     let s = gsub_str(text, "<[^>]+>{([^}]+)}", "%1", None);
     let s = gsub_str(&s, "%[([^|%]]+)%]", "%1", None);
     gsub_str(&s, "%[[^|]+|([^|]+)%]", "%1", None)
@@ -403,6 +403,19 @@ pub fn parse_item(
     high_quality: bool,
     data: &ItemData,
 ) -> ParsedItem {
+    parse_item_onto(ParsedItem::default(), raw, rarity, high_quality, data)
+}
+
+/// Like [`parse_item`], but starts from `preset` instead of an empty item. PoB's build loader
+/// sets an item's variants from the `<Item>` attributes and then calls `ParseRaw`, which keeps
+/// them unless the text has its own `Selected Variant:` lines.
+pub fn parse_item_onto(
+    preset: ParsedItem,
+    raw: &str,
+    rarity: Option<&str>,
+    high_quality: bool,
+    data: &ItemData,
+) -> ParsedItem {
     let raw = sanitise_text(raw);
     let mut p = Parser {
         data,
@@ -410,7 +423,7 @@ pub fn parse_item(
             raw: raw.clone(),
             name: "?".into(),
             rarity: rarity.unwrap_or("UNIQUE").to_string(),
-            ..ParsedItem::default()
+            ..preset
         },
         lines: Vec::new(),
         base: None,

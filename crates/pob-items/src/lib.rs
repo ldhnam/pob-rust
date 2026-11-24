@@ -18,8 +18,8 @@ pub mod range;
 pub use item::{ItemData, ModLine, ParsedItem};
 pub use modlist::ItemMods;
 pub use parse::{
-    ItemTextError, MAX_ITEM_LINES, MAX_ITEM_TEXT_BYTES, check_item_text, load_item,
-    load_item_checked, parse_item, parse_item_checked, sanitise_text,
+    ItemTextError, MAX_ITEM_LINES, MAX_ITEM_TEXT_BYTES, check_item_text, escape_ggg_string,
+    load_item, load_item_checked, parse_item, parse_item_checked, parse_item_onto, sanitise_text,
 };
 
 use std::collections::BTreeMap;

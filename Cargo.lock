@@ -2820,6 +2820,7 @@ dependencies = [
  "pob-skills",
  "pob-tree",
  "quick-xml 0.42.0",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

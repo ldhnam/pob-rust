@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written to exercise the build loader: two tree specs (jewel socket, cluster jewel, tattoo
+     overrides, mastery selection), several item sets, variants and mod ranges, two skill sets
+     (transfigured, Vaal, item-granted, unknown and old-format gems) and two config sets. -->
+<PathOfBuilding>
+	<Build level="85" className="Witch" ascendClassName="Necromancer" bandit="Alira" pantheonMajorGod="TheBrineKing" pantheonMinorGod="Shakari" mainSocketGroup="2" characterLevelAutoMode="false" viewMode="SKILLS" targetVersion="3_0">
+		<Spectre id="Metadata/Monster/KitavaDemon/KitavaDemon"/>
+		<Spectre id="Metadata/Monster/NotARealMonster"/>
+		<PlayerStat stat="Life" value="1"/>
+		<TimelessData jewelTypeId="1" conquerorTypeId="2" devotionVariant1="3" jewelSocketId="36634" fallbackWeightModeIdx="1" socketFilter="true" socketFilterDistance="2" searchList="abc"/>
+	</Build>
+	<Tree activeSpec="2">
+		<Spec title="Leveling" treeVersion="3_30" classId="3" ascendClassId="3" secondaryAscendClassId="0" masteryEffects="" nodes="54447,57264,37569,36542,4397,31875,60398,7388,36634,99999">
+			<URL>https://www.pathofexile.com/passive-skill-tree/AAAABgMBAAA=</URL>
+			<Sockets>
+				<Socket nodeId="36634" itemId="5"/>
+				<Socket nodeId="41263" itemId="0"/>
+			</Sockets>
+			<Overrides>
+				<Override nodeId="57264" dn="Tattoo of the Ramako Archer" icon="Art/2DArt/SkillIcons/passives/accuracy.png" activeEffectImage="Art/2DArt/UIImages/InGame/AncestralTrial/PassiveTreeTattoos/RamakoTribePassiveBG.png"/>
+				<Override nodeId="37569" dn="Tattoo of Nobody" icon="none.png" activeEffectImage="none.png"/>
+			</Overrides>
+		</Spec>
+		<Spec title="Endgame" treeVersion="3_30" classId="3" ascendClassId="2" masteryEffects="{10141,19002},{27929,5}" nodes="54447,57226,21678,32210,8948,38176,49651,41635,32710,49605,22618,21033,21984,27929,10141">
+			<Sockets>
+				<Socket nodeId="21984" itemId="6"/>
+			</Sockets>
+		</Spec>
+		<Spec title="Cluster" treeVersion="3_30" classId="3" ascendClassId="0" nodes="4397,7938,7960,14021,20987,36542,36678,37569,42760,52502,54447,55332,57264,65568,65576,65578,65599">
+			<Sockets>
+				<Socket nodeId="7960" itemId="9"/>
+			</Sockets>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="2" useSecondWeaponSet="false" showStatDifferences="false">
+		<Item id="1">
+Rarity: NORMAL
+Driftwood Wand
+Quality: 12
+Sockets: B-B-B
+Implicits: 0
+		</Item>
+		<Item id="2">
+Rarity: RARE
+Doom Shell
+Astral Plate
+Quality: 20
+Sockets: R-R-B-B-G-G
+LevelReq: 62
+Implicits: 1
++10% to all Elemental Resistances
++92 to maximum Life
++40% to Fire Resistance
+{crafted}+18% to Cold Resistance
+		</Item>
+		<Item id="3" variant="1">
+Rarity: UNIQUE
+Bramblejack
+Plate Vest
+Variant: Pre 3.19.0
+Variant: Current
+Implicits: 0
+{variant:1}Adds 2 to 4 Physical Damage to Attacks
+{variant:1}+(12-20) to maximum Life
+{variant:2}+(30-60) to maximum Life
+{variant:1}-2 Physical Damage taken from Attack Hits
+{variant:2}-(15-10) Physical Damage taken from Attack Hits
+{variant:1}40% of Melee Physical Damage taken reflected to Attacker
+{variant:2}1000% of Melee Physical Damage taken reflected to Attacker
+		</Item>
+		<Item id="4">
+Rarity: UNIQUE
+Zerphi's Last Breath
+Grand Mana Flask
+Variant: Pre 3.2.0
+Variant: Current
+Selected Variant: 2
+Implicits: 0
+50% increased Charges per use
+{variant:1}Grants Last Breath when you Use a Skill during Effect, for 800% of Mana Cost
+{variant:2}Grants Last Breath when you Use a Skill during Effect, for (450-600)% of Mana Cost
+			<ModRange id="3" range="0.25"/>
+		</Item>
+		<Item id="5">
+Rarity: RARE
+Gale Spark
+Cobalt Jewel
+Implicits: 0
++7% to all Elemental Resistances
+12% increased Spell Damage
+		</Item>
+		<Item id="6">
+Rarity: MAGIC
+Large Cluster Jewel of Fire
+Large Cluster Jewel
+Item Level: 84
+Implicits: 3
+{crafted}Adds 8 Passive Skills
+{crafted}2 Added Passive Skills are Jewel Sockets
+{crafted}Added Small Passive Skills grant: 12% increased Fire Damage
+		</Item>
+		<Item id="7">
+Rarity: NORMAL
+This Is Not A Base Type
+		</Item>
+		<Item id="8">
+Rarity: UNIQUE
+Divination Distillate
+Large Hybrid Flask
+Implicits: 0
+		</Item>
+		<Item id="9">
+Rarity: RARE
+Test Cluster
+Large Cluster Jewel
+Item Level: 84
+Implicits: 2
+{enchant}Adds 8 Passive Skills
+{enchant}Added Small Passive Skills grant: 12% increased Attack Damage while holding a Shield
+1 Added Passive Skill is Alchemist
+1 Added Passive Skill is Ancestral Echo
+1 Added Passive Skill is Ancestral Guidance
+		</Item>
+		<ItemSet id="1" title="Leveling">
+			<Slot name="Weapon 1" itemId="1"/>
+			<Slot name="Body Armour" itemId="2"/>
+			<Slot name="Flask 1" itemId="4" active="true"/>
+			<Slot name="Flask 2" itemId="8" active="false" itemPbURL="https://pobb.in/x"/>
+			<Slot name="Bogus Slot" itemId="1"/>
+		</ItemSet>
+		<ItemSet id="2" title="Swap" useSecondWeaponSet="true">
+			<Slot name="Weapon 1" itemId="1"/>
+			<Slot name="Body Armour" itemId="3"/>
+			<SocketIdURL nodeId="36634" itemPbURL="https://pobb.in/y"/>
+		</ItemSet>
+	</Items>
+	<Skills activeSkillSet="1" defaultGemLevel="normalMaximum" defaultGemQuality="20" sortGemsByDPS="true" showSupportGemTypes="ALL" showLegacyGems="false">
+		<SkillSet id="1" title="Main">
+			<Skill enabled="true" slot="Body Armour" label="Main" mainActiveSkill="1" includeInFullDPS="true">
+				<Gem gemId="Metadata/Items/Gems/SkillGemFireball" variantId="FireballAltX" skillId="FireballAltX" nameSpec="Fireball of Radiation" level="20" quality="20" enabled="true" count="1"/>
+				<Gem gemId="Metadata/Items/Gems/SupportGemAddedFireDamage" skillId="SupportAddedFireDamage" level="21" quality="0" enabled="false"/>
+				<Gem gemId="Metadata/Items/Gems/SupportGemArcaneSurge" variantId="SupportArcaneSurge" level="1"/>
+			</Skill>
+			<Skill enabled="true" mainActiveSkill="2" skillPart="2" groupCount="3">
+				<Gem gemId="Metadata/Items/Gems/SkillGemVaalFireball" variantId="VaalFireball" skillId="VaalFireball" level="20" quality="0" enableGlobal1="true" enableGlobal2="true" skillPartCalcs="1" skillStageCount="4" skillMinion="SummonedSkeleton" skillMinionItemSet="2"/>
+				<Gem gemId="Metadata/Items/Gems/NoSuchGem" skillId="Nope" nameSpec="Mystery Gem" level="20"/>
+				<Gem nameSpec="Raise Zombie" level="0" quality="5"/>
+			</Skill>
+			<Skill enabled="false" source="Item:3:Bramblejack" mainActiveSkill="1">
+				<Gem skillId="RaiseZombie" nameSpec="" level="10" enableGlobal1="false" count="nil"/>
+			</Skill>
+			<Skill active="true" slot="Weapon 1" imbuedSupport="Inspiration" mainActiveSkillCalcs="3">
+				<Gem skillId="AilmentBearer" level="20"/>
+			</Skill>
+		</SkillSet>
+		<SkillSet id="3" title="Alt">
+			<Skill enabled="true" label="Frostblink">
+				<Gem gemId="Metadata/Items/Gems/SkillGemFrostblink" variantId="Frostblink" level="20" quality="23"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="2">
+		<ConfigSet id="1" title="Default">
+			<Input name="usePowerCharges" boolean="true"/>
+			<Input name="enemyLevel" number="83"/>
+			<Input name="conditionStationary" boolean="false"/>
+			<Placeholder name="enemyArmour" number="12345"/>
+			<CustomModifierBlock enabled="true" title="Default">+10 to maximum Life</CustomModifierBlock>
+		</ConfigSet>
+		<ConfigSet id="2" title="Boss">
+			<Input name="enemyIsBoss" string="uber atziri"/>
+			<Input name="presetBossSkills" string="Uber Atziri Flameblast"/>
+			<Input name="customMods" string="+1 to Level of all Fire Spell Skill Gems"/>
+			<Input name="multiplierPoisonOnEnemy" number="25.5"/>
+			<Placeholder name="note" string="placeholder text"/>
+			<CustomModifierBlock enabled="false" title="Off">5% increased Damage</CustomModifierBlock>
+		</ConfigSet>
+	</Config>
+	<Notes>
+^xFF0000Red notes^7 and plain text.
+Second line.
+	</Notes>
+</PathOfBuilding>
