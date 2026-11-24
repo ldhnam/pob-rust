@@ -312,8 +312,9 @@ Broken down 2026-11-24. Basic load/save for the GUI was done in T9.7. These task
   - Note: `LoadContext::config_options`, `new_config_set`, `config_default`. Still loose: the active set's placeholders and the `enemyDamageType` input, which option `apply` functions compute (T5.5b).
 - [ ] **T5.5b** Config option `apply` functions: port the 535 functions that turn option values into player and enemy mods (including the boss presets that set placeholders), and the custom modifier lines.
   - Done when: a PoB fixture of the mods each option produces for sample values matches, and `build_load`/`build_save` compare placeholders and `enemyDamageType` strictly.
-- [ ] **T5.6** `pob-cli`: `decode`, `encode`, `inspect` (with `--json`: the loaded build as JSON), `export-data`.
-  - Done when: every corpus build round-trips through `decode`/`encode`, and `inspect` prints the loaded build.
+- [x] **T5.6** `pob-cli`: `decode`, `encode`, `inspect` (with `--json`: the loaded build as JSON), `export-data`.
+  - Done when: every corpus build round-trips through `decode`/`encode`, and `inspect` prints the loaded build. ✅ 2026-11-24
+  - Note: binary `pob` (`crates/pob-cli`). `inspect` takes XML or a share code (file or standard input); `--json` prints `Build::to_json` (`pob_build::json`, PoB's field names, the same shape as the `build_load` fixture). `export-data` writes the MessagePack game data. Test `crates/pob-cli/tests/cli.rs` runs the binary on every committed build.
 
 ## M6 · Calc vertical slices 1–4 *(break down when reached)*
 

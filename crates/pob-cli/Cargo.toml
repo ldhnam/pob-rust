@@ -10,4 +10,13 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[[bin]]
+name = "pob"
+path = "src/main.rs"
+
 [dependencies]
+anyhow = { workspace = true }
+clap = { workspace = true }
+pob-build = { path = "../pob-build" }
+pob-data = { workspace = true }
+serde_json = { workspace = true }

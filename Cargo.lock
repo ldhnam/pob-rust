@@ -2832,6 +2832,13 @@ version = "0.1.0"
 [[package]]
 name = "pob-cli"
 version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "pob-build",
+ "pob-data",
+ "serde_json",
+]
 
 [[package]]
 name = "pob-data"

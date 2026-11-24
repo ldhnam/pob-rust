@@ -69,9 +69,10 @@ Workspace crates each crate uses, as listed in the `Cargo.toml` files today:
 | `pob-tree` | `pob-data`, `pob-mods`, `pob-modparser`, `pob-types` |
 | `pob-items` | `pob-data`, `pob-lua-pattern`, `pob-modparser`, `pob-mods`, `pob-types` |
 | `pob-skills` | `pob-data`, `pob-items`, `pob-lua-pattern` |
-| `pob-build` | `pob-data`, `pob-items`, `pob-skills` |
+| `pob-build` | `pob-data`, `pob-items`, `pob-modparser`, `pob-skills`, `pob-tree` |
 | `pob-gui` | `pob-build`, `pob-data`, `pob-items`, `pob-skills`, `pob-tree`; `pob-import` on desktop only |
-| `pob-lua-pattern`, `pob-types`, `pob-data`, `pob-import`, `pob-calc`, `pob-cli` | none |
+| `pob-cli` | `pob-build`, `pob-data` |
+| `pob-lua-pattern`, `pob-types`, `pob-data`, `pob-import`, `pob-calc` | none |
 
 `pob-modparser` does not depend on `pob-data`: the game data it needs (gem ids, cluster jewel
 skills, and so on) is generated into its own tables by `pob-export codegen`.

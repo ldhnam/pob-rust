@@ -64,6 +64,13 @@ cargo run --release -p pob-modparser --example conformance              # full M
 cargo run --release -p pob-modparser --example throughput -- 3 --min 50000
 ```
 
+### CLI
+
+```sh
+cargo run -q -p pob-cli -- inspect build.xml          # summary; --json for the whole loaded build
+cargo run -q -p pob-cli -- decode <code> | ... encode # share code <-> XML (stdin when no file)
+```
+
 ### GUI
 
 ```sh
@@ -114,8 +121,7 @@ reruns. So sort anything that comes from a hash order.
   - Radius jewels: `JewelFunc`/`jewel_func`.
 - `pob-tree` (passive tree, jewels, cluster subgraphs), `pob-items` (item text, mod lists),
   `pob-skills` (socket groups, support rules, gem processing), `pob-build` (build XML and share
-  codes), `pob-import` (build sites), `pob-gui` (egui, laid out like PoB's UI). `pob-calc` and
-  `pob-cli` are stubs.
+  codes), `pob-import` (build sites), `pob-gui` (egui, laid out like PoB's UI). `pob-cli` (the `pob` binary: decode, encode, inspect, export-data). `pob-calc` is a stub.
 
 ### Parity rules
 

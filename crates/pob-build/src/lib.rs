@@ -7,6 +7,7 @@
 //! XML into a share code and back.
 
 pub mod code;
+pub mod json;
 pub mod model;
 pub mod save;
 pub mod xml;
