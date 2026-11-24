@@ -94,6 +94,75 @@ pub struct Build {
     pub kept_sections: Vec<Element>,
 }
 
+/// Caps on what one build may hold, far above real builds (PoB itself has none). They keep a
+/// crafted file from making the loader do unbounded work; see docs/10-security.md §2.1.
+pub mod limits {
+    /// Tree specs.
+    pub const SPECS: usize = 256;
+    /// Items.
+    pub const ITEMS: usize = 5_000;
+    /// Item sets, skill sets and config sets (each).
+    pub const SETS: usize = 256;
+    /// Socket groups in one skill set.
+    pub const GROUPS: usize = 1_000;
+    /// Gems in one socket group.
+    pub const GEMS: usize = 64;
+    /// Inputs plus placeholders in one config set.
+    pub const CONFIG_VALUES: usize = 5_000;
+    /// Characters in a gem name looked up by name.
+    pub const GEM_NAME: usize = 128;
+}
+
+/// Errors with [`BuildError::TooMany`] when `n` is over `max`.
+fn cap(n: usize, max: usize, what: &'static str) -> Result<(), BuildError> {
+    if n > max { Err(BuildError::TooMany(what)) } else { Ok(()) }
+}
+
+/// Checks the [`limits`] before loading anything.
+fn check_limits(root: &Element) -> Result<(), BuildError> {
+    let count = |e: &Element, name: &str| e.elements().filter(|c| c.name == name).count();
+    let mut specs = count(root, "Spec");
+    for section in root.elements() {
+        match section.name.as_str() {
+            "Tree" => specs += count(section, "Spec"),
+            "Items" => {
+                cap(count(section, "Item"), limits::ITEMS, "items")?;
+                cap(count(section, "ItemSet"), limits::SETS, "item sets")?;
+                for item in section.elements().filter(|e| e.name == "Item") {
+                    for t in texts(item) {
+                        pob_items::check_item_text(&t)
+                            .map_err(|_| BuildError::TooMany("lines or bytes in an item"))?;
+                    }
+                }
+            }
+            "Skills" => {
+                cap(count(section, "SkillSet"), limits::SETS, "skill sets")?;
+                cap(count(section, "Skill"), limits::GROUPS, "socket groups")?;
+                let sets = section.elements().filter(|e| e.name == "SkillSet");
+                for set in std::iter::once(section).chain(sets) {
+                    cap(count(set, "Skill"), limits::GROUPS, "socket groups")?;
+                    for group in set.elements().filter(|e| e.name == "Skill") {
+                        cap(group.elements().count(), limits::GEMS, "gems in a group")?;
+                        for gem in group.elements() {
+                            let len = gem.attr("nameSpec").map_or(0, |n| n.chars().count());
+                            cap(len, limits::GEM_NAME, "characters in a gem name")?;
+                        }
+                    }
+                }
+            }
+            "Config" => {
+                cap(count(section, "ConfigSet"), limits::SETS, "config sets")?;
+                cap(section.elements().count(), limits::CONFIG_VALUES, "config values")?;
+                for set in section.elements().filter(|e| e.name == "ConfigSet") {
+                    cap(set.elements().count(), limits::CONFIG_VALUES, "config values")?;
+                }
+            }
+            _ => {}
+        }
+    }
+    cap(specs, limits::SPECS, "tree specs")
+}
+
 /// The game version builds target today (PoB's `liveTargetVersion`).
 pub const LIVE_TARGET_VERSION: &str = "3_0";
 /// The version PoB assumes for files that don't say (`legacyTargetVersion`).
@@ -429,6 +498,7 @@ pub fn load_build(xml_text: &str, ctx: &LoadContext<'_>) -> Result<Build, BuildE
         return Err(BuildError::Missing("PathOfBuilding"));
     }
     let b = root.child("Build").ok_or(BuildError::Missing("Build"))?;
+    check_limits(&root)?;
     let mut build = load_build_section(b, ctx);
     let mut trees = Vec::new();
     for section in root.elements() {

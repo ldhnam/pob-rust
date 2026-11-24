@@ -257,12 +257,19 @@ fn gsub_str(s: &str, pat: &str, repl: &str) -> String {
     }
 }
 
+/// Step budget for matching one gem name in [`find_skill_gem`]. Real names and abbreviations
+/// need a few hundred steps; a crafted name full of letters turns the "letters in order"
+/// patterns into heavy backtracking, which this cuts short (that gem then counts as no match).
+const NAME_SEARCH_LIMITS: pob_lua_pattern::MatchLimits =
+    pob_lua_pattern::MatchLimits { max_steps: 20_000 };
+
 /// PoB's `SkillsTab:FindSkillGem`: finds a gem by name, trying looser and looser patterns
 /// (exact ignoring case, then abbreviations such as "CtF" for "Cold to Fire"). Fails on an
 /// unknown name, or when a pattern matches two gems.
 ///
 /// Like PoB, the name goes into Lua patterns as is, so pattern characters in it count as
-/// pattern syntax; a pattern that doesn't compile matches nothing.
+/// pattern syntax; a pattern that doesn't compile matches nothing. Each match has a step
+/// budget (see `NAME_SEARCH_LIMITS`), so untrusted names can't hang the search.
 pub fn find_skill_gem<'d>(
     name: &str,
     data: &'d SkillData,
@@ -285,7 +292,13 @@ pub fn find_skill_gem<'d>(
         let mut found: Option<(&String, &RawGem)> = None;
         for (id, gem) in &data.gems {
             let subject = format!(" {}", gem.name);
-            let hit = pob_lua_pattern::match_(subject.as_bytes(), pattern.as_bytes(), 1);
+            let hit = pob_lua_pattern::find_with(
+                subject.as_bytes(),
+                pattern.as_bytes(),
+                1,
+                false,
+                NAME_SEARCH_LIMITS,
+            );
             if matches!(hit, Ok(Some(_))) {
                 if let Some((_, first)) = found {
                     return Err(format!(

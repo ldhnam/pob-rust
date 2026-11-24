@@ -14,6 +14,10 @@ use crate::BuildError;
 pub const MAX_XML_BYTES: usize = 16 * 1024 * 1024;
 /// Maximum element nesting depth (real builds use about 5).
 pub const MAX_DEPTH: usize = 64;
+/// The most elements a document may have. Real builds have a few thousand.
+pub const MAX_ELEMENTS: usize = 200_000;
+/// The most attributes one element may have (PoB's widest elements have about 25).
+pub const MAX_ATTRIBUTES: usize = 64;
 
 /// One child of an element: another element, or a run of text.
 #[derive(Debug, Clone, PartialEq)]
@@ -127,8 +131,15 @@ pub fn parse(xml: &str) -> Result<Element, BuildError> {
     reader.config_mut().trim_text(false);
     let mut stack: Vec<Element> = Vec::new();
     let mut root: Option<Element> = None;
+    let mut elements = 0usize;
     loop {
         let event = reader.read_event().map_err(|e| BuildError::Xml(e.to_string()))?;
+        if matches!(event, Event::Start(_) | Event::Empty(_)) {
+            elements += 1;
+            if elements > MAX_ELEMENTS {
+                return Err(BuildError::Xml(format!("more than {MAX_ELEMENTS} elements")));
+            }
+        }
         match event {
             Event::Start(start) => {
                 if stack.len() >= MAX_DEPTH {
@@ -232,6 +243,9 @@ fn element_from(start: &BytesStart<'_>) -> Result<Element, BuildError> {
     let name = start.name().as_ref().to_string();
     let mut attrs = Vec::new();
     for attr in start.attributes() {
+        if attrs.len() >= MAX_ATTRIBUTES {
+            return Err(BuildError::Xml(format!("more than {MAX_ATTRIBUTES} attributes")));
+        }
         let attr = attr.map_err(|e| BuildError::Xml(e.to_string()))?;
         let key = attr.key.as_ref().to_string();
         let value = attr

@@ -15,6 +15,8 @@ libfuzzer-sys = "0.4"
 pob-lua-pattern = { path = "../crates/pob-lua-pattern" }
 pob-items = { path = "../crates/pob-items" }
 pob-data = { path = "../crates/pob-data" }
+pob-build = { path = "../crates/pob-build" }
+pob-tree = { path = "../crates/pob-tree" }
 
 # Not part of the main workspace (it needs nightly and libFuzzer).
 [workspace]
@@ -30,6 +32,27 @@ bench = false
 [[bin]]
 name = "item_text"
 path = "fuzz_targets/item_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "build_xml"
+path = "fuzz_targets/build_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "share_code"
+path = "fuzz_targets/share_code.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tree_link"
+path = "fuzz_targets/tree_link.rs"
 test = false
 doc = false
 bench = false

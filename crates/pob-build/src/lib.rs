@@ -33,6 +33,8 @@ pub enum BuildError {
     UnknownTreeVersion(String),
     #[error("invalid build: {0}")]
     Invalid(&'static str),
+    #[error("build has too many {0} (see pob_build::model::limits)")]
+    TooMany(&'static str),
 }
 
 /// The parts of a build the app edits.
