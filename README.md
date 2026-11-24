@@ -34,7 +34,7 @@ Requirements: [Rust](https://rustup.rs) (the right toolchain is picked up from `
 ```sh
 # Build and test everything
 cargo build --workspace
-cargo test --workspace
+cargo test --workspace          # or, faster: cargo nextest run --workspace
 
 # Clone PoB (about 1.4 GB, first time only) at the pinned commit into upstream/PathOfBuilding/
 cargo xtask fetch-upstream
@@ -97,7 +97,7 @@ upstream/        local clone of PoB (gitignored, created by `cargo xtask fetch-u
 
 1. Pick the first unchecked task in [TASKS.md](TASKS.md) and follow its **Done when** check.
 2. Before sending changes: `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`,
-   `cargo test --workspace`, `cargo deny check`.
+   `cargo nextest run --workspace` (or `cargo test --workspace`), `cargo deny check`.
 3. Write comments for a reader who is learning Rust: say "Path of Building" (or "PoB") in plain
    words instead of "upstream", explain why a behaviour copies PoB, and leave out task ids.
 4. Follow the per-PR checklist in [docs/10-security.md](docs/10-security.md#3-secure-development-checklist-per-pr).

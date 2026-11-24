@@ -164,7 +164,8 @@ Interned strings are never freed, so only parser and calc names are interned, ne
 
 - Rust stable (`rust-toolchain.toml`), edition 2024.
 - Before a commit: `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`,
-  `cargo test --workspace`, `cargo deny check`.
+  `cargo nextest run --workspace` (runs test binaries in parallel; `cargo test --workspace` also
+  works), `cargo deny check`.
 - Ported code names its Lua source (file and function) in a comment, so PoB changes can be traced
   to Rust.
 - No fixed-point numbers. Lua uses doubles, so we use `f64` everywhere and copy PoB's rounding

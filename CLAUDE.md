@@ -22,9 +22,13 @@ The commit gate. Use `pipefail`: piping clippy into `head` once hid a failure.
 set -o pipefail
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo nextest run --workspace                             # all tests, binaries in parallel
 cargo run -q --release -p pob-export -- codegen --check   # generated code is up to date
 ```
+
+`cargo nextest` (install: `cargo install --locked cargo-nextest`) runs every test binary at once,
+so the suite takes about 15 s instead of 40 s with `cargo test --workspace` (which still works).
+It doesn't run doc tests. The workspace has none; if you add one, also run `cargo test --doc`.
 
 Run part of the test suite:
 

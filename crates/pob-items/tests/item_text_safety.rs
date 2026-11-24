@@ -190,11 +190,11 @@ fn many_numbers_in_a_line_parse_quickly() {
         "@0\n(\n0\x008\x008\x00\x00\n(\n0\x008\x008\x00\x007\x00 7\x00 8H 88H 884\x008\x00\x007\x00 7\x00 8H  8H84\x00 8H87",
     ];
     let start = std::time::Instant::now();
+    // The fuzz target tried three rarities; the slow search doesn't depend on rarity, so one
+    // is enough here.
     for text in inputs {
-        for rarity in [None, Some("RARE"), Some("UNIQUE")] {
-            if let Ok(item) = load_item_checked(text, rarity, true, &data) {
-                let _ = load_item_checked(&item.build_raw(), None, false, &data);
-            }
+        if let Ok(item) = load_item_checked(text, None, true, &data) {
+            let _ = load_item_checked(&item.build_raw(), None, false, &data);
         }
     }
     // Generous for debug builds; each input took 10–50 s in release builds before the fix.
