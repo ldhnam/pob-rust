@@ -66,8 +66,12 @@ impl<'a> LoadContext<'a> {
 /// A loaded build.
 #[derive(Debug, Clone, Default)]
 pub struct Build {
-    /// PoB's `targetVersion` (`3_0`; `2_6` for files that don't say).
+    /// PoB's `targetVersion`: always `3_0` once loaded (see `converted_from`).
     pub target_version: String,
+    /// The game version an old build was made for (`2_6` when the file doesn't say). PoB asks
+    /// whether to convert such a build and loads it only if the user agrees; we load it as
+    /// converted and keep the old version here so the app can say so.
+    pub converted_from: Option<String>,
     /// The tab the build was saved on (`TREE` when the file doesn't say).
     pub view_mode: String,
     pub level: u32,
@@ -89,6 +93,15 @@ pub struct Build {
     /// `<Import>`, `<Party>` and `<TreeView>` (GUI state, party members).
     pub kept_sections: Vec<Element>,
 }
+
+/// The game version builds target today (PoB's `liveTargetVersion`).
+pub const LIVE_TARGET_VERSION: &str = "3_0";
+/// The version PoB assumes for files that don't say (`legacyTargetVersion`).
+pub const LEGACY_TARGET_VERSION: &str = "2_6";
+
+/// The tree version PoB gives specs that don't name one (`defaultTreeVersion`: the version
+/// that introduced several specs per build). Our game data may not include it.
+pub const DEFAULT_TREE_VERSION: &str = "3_6";
 
 /// Sections [`Build::kept_sections`] holds.
 pub const KEPT_SECTIONS: &[&str] = &["Calcs", "Import", "Party", "TreeView"];
@@ -149,6 +162,9 @@ pub struct Spec {
     pub overrides: BTreeMap<u32, String>,
     /// How cluster jewel node ids are numbered; always 2 once loaded.
     pub cluster_hash_format_version: u32,
+    /// The spec never chose a bloodline: it had neither a node list nor a tree link, so PoB
+    /// leaves `curSecondaryAscendClassId` unset (and saves it as `"nil"`).
+    pub secondary_ascend_unset: bool,
 }
 
 /// `<Items>`: the items and item sets.
@@ -441,7 +457,10 @@ fn load_build_section(b: &Element, ctx: &LoadContext<'_>) -> Build {
     let attr_or_none = |k: &str| b.attr(k).unwrap_or("None").to_string();
     let main = to_u32(b.attr("mainSkillIndex")).or_else(|| to_u32(b.attr("mainSocketGroup")));
     let mut build = Build {
-        target_version: b.attr("targetVersion").unwrap_or("2_6").to_string(),
+        target_version: LIVE_TARGET_VERSION.to_string(),
+        converted_from: Some(b.attr("targetVersion").unwrap_or(LEGACY_TARGET_VERSION))
+            .filter(|v| *v != LIVE_TARGET_VERSION)
+            .map(String::from),
         view_mode: b.attr("viewMode").unwrap_or("TREE").to_string(),
         level: to_u32(b.attr("level")).unwrap_or(1),
         level_auto_mode: b.attr("characterLevelAutoMode") == Some("true"),
@@ -489,6 +508,7 @@ fn new_spec(version: &str, ctx: &LoadContext<'_>) -> Spec {
         tree_version: version.to_string(),
         spec,
         cluster_hash_format_version: 2,
+        secondary_ascend_unset: true,
         ..Spec::default()
     }
 }
@@ -501,7 +521,10 @@ fn load_tree(
     ctx: &LoadContext<'_>,
 ) -> Result<TreeSection, BuildError> {
     if section.name == "Spec" {
-        let spec = load_spec(section, &ctx.latest_tree, items, ctx)?;
+        if !ctx.trees.contains_key(DEFAULT_TREE_VERSION) {
+            return Err(BuildError::UnknownTreeVersion(DEFAULT_TREE_VERSION.into()));
+        }
+        let spec = load_spec(section, DEFAULT_TREE_VERSION, items, ctx)?;
         return Ok(TreeSection { active_spec: 1, specs: vec![spec] });
     }
     let mut specs = Vec::new();
@@ -511,7 +534,8 @@ fn load_tree(
                 return Err(BuildError::UnknownTreeVersion(v.to_string()));
             }
             Some(v) => v.to_string(),
-            None => ctx.latest_tree.clone(),
+            None if ctx.trees.contains_key(DEFAULT_TREE_VERSION) => DEFAULT_TREE_VERSION.into(),
+            None => return Err(BuildError::UnknownTreeVersion(DEFAULT_TREE_VERSION.into())),
         };
         specs.push(load_spec(node, &version, items, ctx)?);
     }
@@ -655,9 +679,11 @@ fn load_spec(
         }
         spec.refresh(graph);
         out.spec = spec;
+        out.secondary_ascend_unset = false;
     } else if let Some(u) = url {
         if let Ok(spec) = PassiveSpec::decode_url(graph, &u) {
             out.spec = spec;
+            out.secondary_ascend_unset = false;
         }
     }
     // `PostLoad`: build the cluster jewel subgraphs and allocate their saved nodes.
@@ -692,8 +718,22 @@ fn find_tattoo(ctx: &LoadContext<'_>, dn: &str, o: &Element) -> Option<String> {
 fn load_items(section: &Element, ctx: &LoadContext<'_>) -> ItemsSection {
     let slot_names = item_slot_names();
     let mut out = ItemsSection { show_stat_differences: true, ..ItemsSection::default() };
+    // Old files list slots straight under `<Items>`. They fill the equipped slots, which end
+    // up in set 1 only when the file has no item sets.
+    let mut legacy_slots: BTreeMap<String, SlotData> = BTreeMap::new();
     for node in section.elements() {
         match node.name.as_str() {
+            "Slot" => {
+                let name = node.attr("name").unwrap_or_default();
+                if slot_names.iter().any(|s| s == name) {
+                    let slot = legacy_slots.entry(name.to_string()).or_default();
+                    slot.item_id = to_u32(node.attr("itemId")).unwrap_or(0);
+                    // Only flasks and tinctures have an on/off switch.
+                    if name.starts_with("Flask") {
+                        slot.active = node.attr("active") == Some("true");
+                    }
+                }
+            }
             "Item" => {
                 if let Some((id, item)) = load_item_element(node, ctx) {
                     out.items.insert(id, item);
@@ -742,16 +782,111 @@ fn load_items(section: &Element, ctx: &LoadContext<'_>) -> ItemsSection {
         out.item_sets.push(ItemSetData {
             id: 1,
             use_second_weapon_set: section.attr("useSecondWeaponSet") == Some("true"),
+            slots: legacy_slots,
             ..ItemSetData::default()
         });
     }
     let active = to_u32(section.attr("activeItemSet")).unwrap_or(1);
     out.active_item_set =
         if out.item_sets.iter().any(|s| s.id == active) { active } else { out.item_sets[0].id };
+    // Equipping the active set empties slots whose item is missing or doesn't fit (PoB's
+    // `ItemSlot:Populate`).
+    let items = &out.items;
+    if let Some(set) = out.item_sets.iter_mut().find(|s| s.id == out.active_item_set) {
+        for name in &slot_names {
+            let id = set.slots.get(name).map_or(0, |s| s.item_id);
+            let fits =
+                items.get(&id).is_some_and(|item| item_fits_slot(item, name, set, items, ctx));
+            if !fits && let Some(slot) = set.slots.get_mut(name) {
+                slot.item_id = 0;
+            }
+        }
+    }
     if let Some(v) = section.attr("showStatDifferences") {
         out.show_stat_differences = v == "true";
     }
     out
+}
+
+/// Weapon types held in one hand (PoB's `weaponTypeInfo[...].oneHand`), plus "None".
+const ONE_HANDED: &[&str] = &[
+    "None",
+    "Claw",
+    "Dagger",
+    "Wand",
+    "One Handed Axe",
+    "One Handed Mace",
+    "One Handed Sword",
+    "Sceptre",
+    "Thrusting One Handed Sword",
+];
+
+/// PoB's `ItemsTab:IsItemValidForSlot` for item set slots (jewel sockets aside).
+pub fn item_fits_slot(
+    item: &ParsedItem,
+    slot: &str,
+    set: &ItemSetData,
+    items: &BTreeMap<u32, ParsedItem>,
+    ctx: &LoadContext<'_>,
+) -> bool {
+    let base_of = |i: &ParsedItem| i.base_name.as_deref().and_then(|b| ctx.items.bases.get(b));
+    let Some(base) = base_of(item) else { return false };
+    let item_type = base.item_type.as_str();
+    // PoB's `^([%a ]+) (%d+)$`: "Ring 1" -> "Ring"; other names stay whole.
+    let slot_type = match slot.rsplit_once(' ') {
+        Some((head, num))
+            if !num.is_empty()
+                && num.bytes().all(|b| b.is_ascii_digit())
+                && head.bytes().all(|b| b.is_ascii_alphabetic() || b == b' ') =>
+        {
+            head
+        }
+        _ => slot,
+    };
+    if item_type == slot_type {
+        return true;
+    }
+    if item_type == "Viscera" {
+        // The slot name with its first letter lowered, e.g. "viscera_head".
+        let mut tag = String::from("viscera_");
+        let mut chars = slot.chars();
+        if let Some(first) = chars.next() {
+            tag.extend(first.to_lowercase());
+            tag.push_str(chars.as_str());
+        }
+        return base.tags.get(&tag) == Some(&true);
+    }
+    if item_type == "Tincture" && slot_type == "Flask" {
+        return true;
+    }
+    if item_type == "Jewel"
+        && base.sub_type.as_deref() == Some("Abyss")
+        && slot.contains("Abyssal Socket")
+    {
+        return true;
+    }
+    match slot {
+        "Weapon 1" | "Weapon 1 Swap" | "Weapon" => base.weapon.is_some(),
+        "Weapon 2" | "Weapon 2 Swap" => {
+            let main = if slot == "Weapon 2" { "Weapon 1" } else { "Weapon 1 Swap" };
+            let main_id = set.slots.get(main).map_or(0, |s| s.item_id);
+            let main_type =
+                items.get(&main_id).and_then(base_of).map_or("None", |b| b.item_type.as_str());
+            let one_hand = |t: &str| t != "None" && ONE_HANDED.contains(&t);
+            if main_type == "None" {
+                item_type == "Shield" || one_hand(item_type)
+            } else if main_type == "Bow" {
+                item_type == "Quiver"
+            } else if ONE_HANDED.contains(&main_type) {
+                // Wands pair only with wands; other one-handers with anything but wands.
+                item_type == "Shield"
+                    || (one_hand(item_type) && ((main_type == "Wand") == (item_type == "Wand")))
+            } else {
+                false
+            }
+        }
+        _ => false,
+    }
 }
 
 /// The lowest id not used by a set (PoB's `NewItemSet` without an id).

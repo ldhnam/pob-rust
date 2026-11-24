@@ -2781,7 +2781,8 @@ CalcsTab.BuildOutput = function(self)
 end
 local out = {}
 for _, file in ipairs(BUILD_FILES) do
-    loadBuildFromXML(file.xml, file.name)
+    __mainObject__.main:SetMode("BUILD", false, file.name, file.xml, true)
+    runCallback("OnFrame")
     out[#out + 1] = { file = file.name, xml = build:SaveDB("fixture") }
 end
 CalcsTab.BuildOutput = buildOutput
@@ -2917,7 +2918,9 @@ for _, file in ipairs(BUILD_FILES) do
     r.config = { activeConfigSet = b.configTab.activeConfigSetId, order = order, sets = configSets }
     r.notes = b.notesTab.controls.edit.buf
     end
-    loadBuildFromXML(file.xml, file.name)
+    -- Old (2.6) builds ask whether to convert them; accept, like the Rust loader does.
+    __mainObject__.main:SetMode("BUILD", false, file.name, file.xml, true)
+    runCallback("OnFrame")
     if dump then error("no calc pass while loading " .. file.name) end
     builds[#builds + 1] = r
 end

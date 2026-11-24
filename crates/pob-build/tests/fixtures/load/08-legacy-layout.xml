@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written in the old layouts PoB still reads: no targetVersion, mainSkillIndex, a
+     URL-only spec, socket groups straight under <Skills> found by gem name, top-level item
+     slots, too many ModRange entries, and config values straight under <Config>. -->
+<PathOfBuilding>
+	<Build level="70" className="Ranger" ascendClassName="None" mainSkillIndex="2" mainSocketGroup="1"/>
+	<Tree activeSpec="5">
+		<Spec treeVersion="3_30">
+			<URL>https://www.pathofexile.com/passive-skill-tree/AAAABgMDCBEtHNx8g46-jxqSwd-w6-4AAA==</URL>
+		</Spec>
+	</Tree>
+	<Skills defaultGemLevel="20" defaultGemQuality="30">
+		<Skill active="true" slot="Body Armour" mainActiveSkill="1">
+			<Gem nameSpec="Fireball" level="20" quality="0"/>
+			<Gem nameSpec="faster casting" level="18" quality="10"/>
+			<Gem skillId="Fireball" level="20" quality="0" enabled="false"/>
+			<Gem gemId="Metadata/Items/Gems/SkillGemFireball" skillId="FireballAltX" level="20" quality="0"/>
+		</Skill>
+		<Skill enabled="true" skillPart="2" label="Strike">
+			<Gem nameSpec="Molten Strike" level="25" quality="0"/>
+			<Gem nameSpec="CtF" level="20" quality="0"/>
+		</Skill>
+	</Skills>
+	<Items>
+		<Item id="1">
+Rarity: RARE
+Old Shell
+Astral Plate
+Implicits: 1
++10% to all Elemental Resistances
++80 to maximum Life
+			<ModRange id="1" range="0.3"/>
+			<ModRange id="2" range="0.3"/>
+			<ModRange id="3" range="0.3"/>
+		</Item>
+		<Item id="2">
+Kaom's Heart
+Glorious Plate
+Implicits: 0
+Has no Sockets
++(20-40)% to Fire Resistance
++500 to maximum Life
+			<ModRange id="2" range="0.75"/>
+		</Item>
+		<Item id="3">
+Rarity: MAGIC
+Seething Divine Life Flask of Staunching
+Divine Life Flask
+		</Item>
+		<Slot name="Body Armour" itemId="2"/>
+		<Slot name="Flask 1" itemId="3" active="true"/>
+		<Slot name="Helmet" itemId="1" active="true"/>
+	</Items>
+	<Config>
+		<Input name="enemyIsBoss" string="Shaper"/>
+		<Input name="customMods" string="+5 to Strength"/>
+		<Input name="presetBossSkills" string="Uber Atziri Flameblast"/>
+		<Input name="enemyLevel" number="not a number"/>
+		<Placeholder name="enemyLevel" number="80"/>
+	</Config>
+	<Notes>old notes</Notes>
+</PathOfBuilding>

@@ -85,6 +85,9 @@ PoB saves a `PathOfBuilding` root element with children such as:
     PoB adds from option presets and computed placeholders (config options task), and
     `<Calcs>`/`<Import>`/`<Party>`/`<TreeView>`, which are kept as they were in the file.
   - Trade search weights aren't loaded yet, so `<TradeSearchWeights/>` is always empty.
+  - Old layouts load like PoB too (single-set skills, gems by name, top-level slots, config
+    values straight under `<Config>`, 2.6 builds loaded as converted: `Build::converted_from`).
+    Only the tree versions in our game data load (3.28 to 3.30); PoB has 43.
   - XML stays the save format because PoB, build sites and share codes all use it. JSON output
     comes with the CLI (`pob inspect --json`).
 - Limits (see [10](10-security.md) §2.1): input up to 16 MB, nesting up to 64 levels, DOCTYPE

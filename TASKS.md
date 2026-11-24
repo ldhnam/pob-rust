@@ -296,12 +296,17 @@ Broken down 2026-11-24. Basic load/save for the GUI was done in T9.7. These task
     - Excepted until the config options task: config inputs PoB adds from presets and computed placeholders. `<Calcs>`/`<Import>`/`<Party>`/`<TreeView>` are kept as they were in the file. Trade search weights aren't loaded.
     - `parse_item_onto` now resets the fields PoB's `ParseRaw` resets, so items can be re-parsed in place (`BuildAndParseRaw`).
     - The user asked about JSON (2026-11-24): XML stays the save format for PoB compatibility; JSON output goes into the CLI (T5.6).
-- [ ] **T5.3** Legacy formats: what PoB's loaders migrate (single `<Spec>` sections, URL-only specs, `<Skill>` without `<SkillSet>`, gems by name only, `mainSkillIndex`, top-level `<Slot>`, old `<Input>` values such as `enemyIsBoss`, `ModRange` ids, `defaultGemLevel` forms).
-  - Done when: hand-written legacy build files load into the same state as in PoB (fixture).
+- [x] **T5.3** Legacy formats: what PoB's loaders migrate (single `<Spec>` sections, URL-only specs, `<Skill>` without `<SkillSet>`, gems by name only, `mainSkillIndex`, top-level `<Slot>`, old `<Input>` values such as `enemyIsBoss`, `ModRange` ids, `defaultGemLevel` forms).
+  - Done when: hand-written legacy build files load into the same state as in PoB (fixture). ✅ 2026-11-24
+  - Note: `tests/fixtures/load/08-legacy-layout.xml` and `09-legacy-sets.xml` load and save like PoB (the `build_load`/`build_save` fixtures pick up every file in that folder).
+    - Old 2.6 builds: PoB asks whether to convert them; we load them as converted and keep the old version in `Build::converted_from`. The fixtures accept the conversion too.
+    - Equipping the active item set empties slots whose item doesn't fit (`model::item_fits_slot`, PoB's `IsItemValidForSlot`).
+    - A spec with no nodes and no link keeps its bloodline unset (saved as `"nil"`), like PoB.
+    - Blocked on data: a lone `<Spec>` or a spec without `treeVersion` uses tree 3.6, and builds on trees before 3.28 need those trees. We export only 3.28–3.30 (about 2 MB each, 43 versions in PoB). Legacy cluster node numbering (`clusterHashFormatVersion` 1) needs old builds with cluster jewels to test.
 - [ ] **T5.4** Input limits and fuzzing: caps on XML element and attribute counts and on build collections (specs, items, sets, groups, gems), fuzz targets for build XML, share codes and tree links, plus stable random-input tests like `item_text_safety` (docs/10 §2.1).
   - Done when: the fuzz targets run clean for 10 minutes each and the limits are documented.
 - [ ] **T5.5** Config options via codegen: generate the option list (var, type, label, defaults, choices, conditions) from PoB's `ConfigOptions.lua`, and port each option's `apply` function.
-  - Done when: a PoB fixture of the mods each option produces for sample values matches.
+  - Done when: a PoB fixture of the mods each option produces for sample values matches, and `build_load`/`build_save` compare config inputs and placeholders strictly (today they skip PoB's defaults and computed placeholders, and `builds_save_like_pob` only warns about inputs PoB leaves out as defaults).
 - [ ] **T5.6** `pob-cli`: `decode`, `encode`, `inspect` (with `--json`: the loaded build as JSON), `export-data`.
   - Done when: every corpus build round-trips through `decode`/`encode`, and `inspect` prints the loaded build.
 

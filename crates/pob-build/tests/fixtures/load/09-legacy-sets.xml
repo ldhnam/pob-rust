@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written: item sets next to old top-level slots (the slots are ignored), skill sets
+     without ids, the gem level following the character level, a spec without nodes or a URL,
+     and a config set placed after other config children. -->
+<PathOfBuilding>
+	<Build level="40" className="Duelist" ascendClassName="None" targetVersion="3_0" mainSocketGroup="1" viewMode="ITEMS"/>
+	<Tree>
+		<Spec treeVersion="3_29" classId="4" ascendClassId="0" nodes="">
+			<Sockets/>
+		</Spec>
+		<Spec title="Empty" treeVersion="3_28"/>
+	</Tree>
+	<Skills matchGemLevelToCharacterLevel="true" showSupportGemTypes="BOGUS" sortGemsByDPSField="TotalPoisonDPS" showLegacyGems="true" sortGemsByDPS="false" activeSkillSet="9">
+		<SkillSet title="First">
+			<Skill enabled="true"><Gem nameSpec="Cleave" level="5" quality="0"/></Skill>
+		</SkillSet>
+		<SkillSet title="Second">
+			<Skill enabled="false" includeInFullDPS="false"><Gem nameSpec="Lacerate" level="5" quality="0" count="3"/></Skill>
+		</SkillSet>
+	</Skills>
+	<Items activeItemSet="7" showStatDifferences="true">
+		<Item id="1">
+Rarity: NORMAL
+Rusted Sword
+		</Item>
+		<Slot name="Weapon 1" itemId="1"/>
+		<ItemSet id="4" title="Only">
+			<Slot name="Weapon 2" itemId="1"/>
+		</ItemSet>
+	</Items>
+	<Config activeConfigSet="3">
+		<Input name="conditionStationary" boolean="true"/>
+		<ConfigSet id="2" title="Late">
+			<Input name="usePowerCharges" boolean="true"/>
+		</ConfigSet>
+	</Config>
+</PathOfBuilding>

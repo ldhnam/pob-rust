@@ -166,7 +166,14 @@ fn save_tree(build: &Build, ctx: &LoadContext<'_>) -> Element {
                 ("clusterHashFormatVersion", Some(s.cluster_hash_format_version.to_string())),
                 ("classId", Some(s.spec.class_id.to_string())),
                 ("ascendClassId", Some(s.spec.ascend_id.to_string())),
-                ("secondaryAscendClassId", Some(s.spec.secondary_ascend_id.to_string())),
+                (
+                    "secondaryAscendClassId",
+                    Some(if s.secondary_ascend_unset {
+                        "nil".into()
+                    } else {
+                        s.spec.secondary_ascend_id.to_string()
+                    }),
+                ),
                 ("nodes", Some(nodes.join(","))),
                 ("masteryEffects", Some(mastery.join(","))),
             ],

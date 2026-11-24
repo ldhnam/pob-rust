@@ -8,6 +8,7 @@
 //! Two things are compared loosely until the config options are ported:
 //! - Config inputs and placeholders: PoB's config tab adds every option's default, so only
 //!   the values the file sets are compared.
+//! - Placeholders of the active config set: PoB recomputes them.
 //! - Jewel sockets: PoB marks every empty socket of the active spec with item 0; those are
 //!   dropped before comparing.
 
@@ -61,7 +62,8 @@ fn ours(b: &Build) -> Value {
             json!({
                 "title": opt(s.title.clone()), "treeVersion": s.tree_version,
                 "classId": s.spec.class_id, "ascendClassId": s.spec.ascend_id,
-                "secondaryAscendClassId": s.spec.secondary_ascend_id,
+                "secondaryAscendClassId":
+                    (!s.secondary_ascend_unset).then_some(s.spec.secondary_ascend_id),
                 "clusterHashFormatVersion": s.cluster_hash_format_version,
                 "nodes": s.spec.alloc.iter().collect::<Vec<_>>(),
                 "masteryEffects": map(s.spec.mastery_effects.iter().map(|(k, v)| (k.to_string(), json!(v))).collect()),
@@ -96,7 +98,8 @@ fn ours(b: &Build) -> Value {
                 .map(|(k, v)| {
                     (
                         k.clone(),
-                        json!({ "selItemId": v.item_id, "active": v.active, "pbURL": v.pb_url }),
+                        json!({ "selItemId": v.item_id, "active": v.active.then_some(true),
+                            "pbURL": (!v.pb_url.is_empty()).then(|| v.pb_url.clone()) }),
                     )
                 })
                 .collect();
@@ -231,6 +234,16 @@ fn loosen(pob: &mut Value, ours: &Value) {
             j.retain(|_, v| v.as_f64() != Some(0.0));
         }
     }
+    // A slot's `active` false and empty `pbURL` mean the same as unset ones.
+    for set in pob["items"]["itemSets"].as_array_mut().unwrap() {
+        for slot in set["slots"].as_object_mut().into_iter().flat_map(|o| o.values_mut()) {
+            if let Some(o) = slot.as_object_mut() {
+                o.retain(|k, v| {
+                    !(k == "active" && v == &json!(false)) && !(k == "pbURL" && v == &json!(""))
+                });
+            }
+        }
+    }
     let our_sets = ours["config"]["sets"].as_array().unwrap();
     for set in pob["config"]["sets"].as_array_mut().unwrap() {
         let mine = our_sets.iter().find(|s| s["id"] == set["id"]);
@@ -268,8 +281,17 @@ fn builds_load_like_pob() {
                 continue;
             }
         };
-        let mine = norm(&ours(&build));
+        let mut mine = norm(&ours(&build));
         let mut theirs = norm(pob);
+        // PoB recomputes the active config set's placeholders (config options task).
+        for v in [&mut mine, &mut theirs] {
+            let active = v["config"]["activeConfigSet"].clone();
+            for set in v["config"]["sets"].as_array_mut().unwrap() {
+                if set["id"] == active {
+                    set["placeholder"] = json!({});
+                }
+            }
+        }
         loosen(&mut theirs, &mine);
         theirs.as_object_mut().unwrap().remove("file");
         let mut d = Vec::new();
