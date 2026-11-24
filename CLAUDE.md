@@ -112,9 +112,10 @@ reruns. So sort anything that comes from a hash order.
     values, `Rc<RefCell>` tables, closures).
   - Helpers cross the boundary as JSON.
   - Radius jewels: `JewelFunc`/`jewel_func`.
-- `pob-tree`, `pob-build` (build XML and share codes), `pob-import` (build sites), `pob-gui`
-  (egui, laid out like PoB's UI). `pob-items`, `pob-skills`, `pob-calc` and `pob-cli` are mostly
-  stubs.
+- `pob-tree` (passive tree, jewels, cluster subgraphs), `pob-items` (item text, mod lists),
+  `pob-skills` (socket groups, support rules, gem processing), `pob-build` (build XML and share
+  codes), `pob-import` (build sites), `pob-gui` (egui, laid out like PoB's UI). `pob-calc` and
+  `pob-cli` are stubs.
 
 ### Parity rules
 

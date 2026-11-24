@@ -149,7 +149,7 @@ fn spec_to_number(s: &str) -> Option<f64> {
 
 /// PoB's `sanitiseText`: only when the text has a byte of 128-255 or `<`, removes `<...>`
 /// markup and replaces dashes, zero-width spaces and umlauts.
-fn sanitise_text(text: &str) -> String {
+pub fn sanitise_text(text: &str) -> String {
     if !text.bytes().any(|b| b >= 128 || b == b'<') {
         return text.to_string();
     }

@@ -48,6 +48,7 @@ Terms used below:
 | `items_parse` | `crates/pob-items/tests/fixtures/items_parse.json.gz` | item text parsing (`Item:ParseRaw`) for every unique and rare template |
 | `items_game` | `crates/pob-items/tests/fixtures/items_game.json.gz` | game clipboard and advanced copy item texts, taken from PoB's own item specs |
 | `items_mods` | `crates/pob-items/tests/fixtures/items_mods.json.gz` | item mod lists and stats (`BuildModList`) for all of the above |
+| `skills_gems` | `crates/pob-skills/tests/fixtures/skills_gems.json.gz` | support × active skill compatibility, gem processing (`ProcessSocketGroup`) by gem id, skill id and name |
 
 Large fixtures are stored gzipped (`.json.gz`); the exporter writes them deterministically, and
 `--check` compares the decompressed text.

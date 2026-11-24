@@ -2947,6 +2947,13 @@ dependencies = [
 [[package]]
 name = "pob-skills"
 version = "0.1.0"
+dependencies = [
+ "flate2",
+ "pob-data",
+ "pob-items",
+ "pob-lua-pattern",
+ "serde_json",
+]
 
 [[package]]
 name = "pob-tree"

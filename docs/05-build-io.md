@@ -14,10 +14,11 @@ Round trips are tested (see [07](07-testing-and-parity.md)).
 | Build XML load/save for the parts the GUI edits, everything else kept as is | **Built** (`pob-build`) |
 | Build share codes | **Built** (`pob_build::code`) |
 | Passive tree links (formats 1–6), allocation and paths | **Built** (`pob_tree::spec`) |
-| Socket groups and gems (data model) | **Built** (`pob-skills`) |
+| Socket groups and gems: data model, support gem rules, gem processing | **Built** (`pob-skills`) |
 | Item header (rarity, name, base), slots, item sets | **Built** (`pob-items`) |
 | Import from pobb.in and poe.ninja links | **Built** (`pob-import`), desktop only |
-| Full item parsing, support gem rules, cluster and timeless jewels | Planned (M4) |
+| Full item parsing, cluster jewels | **Built** (`pob-items`, `pob_tree::cluster`) |
+| Timeless jewels | Planned (M4) |
 | Legacy format migration, config options, more limits, fuzz targets | Planned (M5) |
 | Account import, build library | Planned (M10) |
 
@@ -124,9 +125,20 @@ which of the 15 equipment slots. `ItemSet` maps slots to items.
 - `SocketGroup { label, slot, enabled, include_in_full_dps, gems, main_active_skill }`
 - `GemInstance { gem_id, skill_id, level, quality, quality_id, enabled, enable_global1/2, count, ... }`
 
-**Planned (M4):** support gem compatibility (`requireSkillTypes` / `excludeSkillTypes` with PoB's
-`AND`/`OR`/`NOT` encoding, ported from `CalcTools`/`CalcActiveSkill`), and skills and supports
-granted by items.
+**Built:** the rules in `pob_skills::rules`, checked against PoB by the `skills_gems` fixture:
+- `SkillData::from_game_data`: gems and skills as PoB has them after loading. Names are cleaned
+  like PoB's `sanitiseText`, and the Vaal `AltX`/`AltY` gems PoB makes at load are added.
+- `can_support`: PoB's `canGrantedEffectSupportActiveSkill`. Skill type expressions
+  (`requireSkillTypes` / `excludeSkillTypes`) are postfix with `AND`/`OR`/`NOT`
+  (`type_expression_matches`); weapon types, trigger supports, item-granted supports and
+  Varunastra are handled. The fixture checks all 302 supports × 1230 active skills.
+- `process_gem`: PoB's `ProcessSocketGroup` for one gem. It finds the gem by gem id, skill id or
+  name (`find_skill_gem`, with PoB's abbreviation patterns), fixes the level
+  (`validateGemLevel`) and works out the level and attribute requirements
+  (`gem_stat_requirement`).
+
+**Planned (M6):** building active skills from socket groups (`CalcActiveSkill`), and skills and
+supports granted by items.
 
 ## 7. Build site links (`pob-import`) — built, desktop only
 

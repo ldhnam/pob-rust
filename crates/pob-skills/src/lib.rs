@@ -1,11 +1,19 @@
-//! Gems and socket groups: the skill setup of a build. Early stage, mostly not built yet.
+//! Gems and socket groups: the skill setup of a build.
 //!
 //! A *socket group* is a set of linked gems in one item, such as an active skill gem plus the
 //! support gems that modify it. [`SkillSet`] holds [`SocketGroup`]s, and each group holds
 //! [`GemInstance`]s. The fields mirror the `<SkillSet>`, `<Skill>` and `<Gem>` elements of
 //! Path of Building's build XML, and its skills tab.
 //!
-//! Still to come: checking which supports can apply to which skills.
+//! The `rules` module matches gems to game data and checks which supports apply to which
+//! skills, like PoB's skills tab does.
+
+pub mod rules;
+
+pub use rules::{
+    ActiveSkillView, ProcessedGem, SkillData, can_support, find_skill_gem, gem_stat_requirement,
+    process_gem, type_expression_matches,
+};
 
 /// Item slots a socket group can be in, by PoB's slot names. The empty string means the group
 /// isn't in an item.

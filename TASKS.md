@@ -273,8 +273,11 @@ results as a fixture (`pob-export export --only <name>`) and replays them.
     - Not ported: PoB's migration of cluster node ids from old saves, account-import id matching, and Putrid Seed subgraphs. Drawing subgraphs in the GUI is M10.
 - [ ] **T4.9** Timeless jewels: export PoB's lookup tables, conquered node replacement (`ReplaceNode` and the timeless jewel mod functions).
   - Done when: conquered nodes for sampled seeds of every timeless jewel match PoB.
-- [ ] **T4.10** `pob-skills`: socket groups, gem instances (level, quality, enabled), granted effects, support compatibility (PoB's `CalcTools` support checks).
+- [x] **T4.10** `pob-skills`: socket groups, gem instances (level, quality, enabled), granted effects, support compatibility (PoB's `CalcTools` support checks). ✅ 2026-11-24
   - Done when: a PoB fixture of active × support compatibility and socket group processing matches.
+  - Note: `pob_skills::rules`. `SkillData` adds PoB's load-time Vaal Alt gems and cleans names; `can_support` matches PoB on all 302 × 1230 support/active pairs; `process_gem` matches all 5,640 gem cases (by gem id at levels 1/20/21/40/0, by skill id, by name incl. abbreviations and errors).
+    - Quirks Q22 (`gemForSkill` keyed by table, so skill ids never find a gem) and Q23 (ambiguous-name message depends on hash order).
+    - Active skill building from socket groups (`CalcActiveSkill`) belongs to the calc work.
 
 ## M5 · Build I/O + CLI v0 *(break down when reached)*
 
