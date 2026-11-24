@@ -328,9 +328,20 @@ Broken down 2026-11-24. Basic load/save for the GUI was done in T9.7. These task
     - Also matched PoB's new-build defaults for files missing `<Items>`, `<Skills>` or `<Config>`, and bloodlines staying unset on trees without them.
     - Follow-up: 2.6 and 3.6–3.9 (5 versions, before game version 3.10) use an older layout that PoB converts while loading (classes keyed by number, older node fields); not ported yet, so a lone `<Spec>` (tree 3.6) still fails with `UnknownTreeVersion`.
 
-## M6 · Calc vertical slices 1–4 *(break down when reached)*
+## M6 · Calc vertical slices 1–4
 
-- [ ] **T6.1** Slice 1: skeleton env, attributes, life/mana/ES, base resists, Default Attack. Parity on "new build".
+Broken down 2026-11-24. The calc engine (`pob-calc`) ports PoB's `Calcs*.lua` modules (about
+23,500 lines) by hand, stage by stage. Each stage gets a PoB fixture of its own output (the mod
+database after setup, a skill's mod list, the output table), so a mistake shows where it is made
+instead of as a wrong final number.
+
+- [ ] **T6.1** Slice 1, a new build (Scion level 1, no items, Default Attack): parity of the whole output table.
+  - [ ] **T6.1a** Calc environment and base mods: `env` with player and enemy (`ModDb`, output, conditions, multipliers), PoB's `calcs.initModDB` base mods, class base attributes and level-based stats, enemy level and base stats, config mods from `pob_build::config_mods`. Done when: the player and enemy mod databases after setup match PoB's for the hand corpus (fixture).
+  - [ ] **T6.1b** Skill stats: a gem's stats at a level and quality (`calcLib.buildSkillInstanceStats`) turned into mods through the skill stat maps (`SkillStatMap`). Done when: every gem's skill mod list at levels 1 and 20 matches PoB (fixture).
+  - [ ] **T6.1c** Active skills: `CalcActiveSkill` (create the active skill from a socket group with its supports, skill flags and types, the skill's mod list and config). Done when: the active skills of the hand corpus match PoB (fixture).
+  - [ ] **T6.1d** `CalcPerform` basics: attributes, life, mana, energy shield, reservation-free regen, charges at 0. Done when: those output fields match PoB for the new build.
+  - [ ] **T6.1e** `CalcDefence` basics: resistances, armour, evasion, block, damage taken. Done when: those output fields match PoB for the new build.
+  - [ ] **T6.1f** `CalcOffence` for Default Attack: hit damage, speed, accuracy, crit. Done when: the whole output table of the new build matches PoB.
 - [ ] **T6.2** Slice 2: tree + items merge, weapon data, armour/evasion/ES, block.
 - [ ] **T6.3** Slice 3: simple hits (spell + attack), conversion, crit, speed, accuracy, supports.
 - [ ] **T6.4** Slice 4: buffs, auras, curses, charges, reservation.
