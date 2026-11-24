@@ -94,3 +94,9 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# Nearly every test loads the game data, which takes about a second per test binary
+# unoptimized. Optimizing the loader cuts the test suite by about a quarter; it only costs a
+# slower rebuild when pob-data itself changes.
+[profile.dev.package.pob-data]
+opt-level = 2
