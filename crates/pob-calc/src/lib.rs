@@ -6,16 +6,21 @@
 //!    skills.
 //! 2. Skill stats ([`skill_stats`]: a gem's stats at a level, and their mods) and active skills
 //!    (`CalcActiveSkill.lua`, [`active_skill`]).
-//! 3. Perform (`CalcPerform.lua`, [`perform`]): attributes, conditions, life and mana so far.
-//! 4. Defence and offence (`CalcDefence.lua`, `CalcOffence.lua`): not ported yet.
+//! 3. Perform (`CalcPerform.lua`, [`perform`]): attributes, conditions, life, mana, reservation
+//!    and charges so far; it ends by running the defence stage.
+//! 4. Defence (`CalcDefence.lua`, [`defence`]): resistances, block, armour, evasion, energy
+//!    shield, regeneration and avoidance; the damage estimates are not ported yet.
+//! 5. Offence (`CalcOffence.lua`): not ported yet.
 //!
 //! Each stage is checked against PoB with a fixture of its own output.
 
 pub mod active_skill;
+pub mod defence;
 pub mod env;
 pub mod perform;
 pub mod setup;
 pub mod skill_stats;
+mod tools;
 
 pub use env::{Actor, Env};
 pub use perform::perform;

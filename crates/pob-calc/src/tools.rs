@@ -1,0 +1,144 @@
+//! Helpers shared by the calc stages: a port of the parts of PoB's `CalcTools.lua`
+//! (`calcLib`) and `Common.lua` the calculations use, plus short forms of mod queries.
+
+use std::collections::BTreeMap;
+
+use pob_mods::{Mod, ModCfg, ModDb, ModQuery, ModStorage, ModValue};
+use pob_types::{ModFlags, ModName, ModType};
+use serde_json::Value;
+
+use crate::env::{Actor, CalcActor, Env};
+
+/// PoB's `round(x)`: half up.
+pub(crate) fn round(x: f64) -> f64 {
+    (x + 0.5).floor()
+}
+
+/// PoB's `round(x, dec)`: half up at `dec` decimal places.
+pub(crate) fn round_dec(x: f64, dec: i32) -> f64 {
+    let mult = 10f64.powi(dec);
+    (x * mult + 0.5).floor() / mult
+}
+
+/// PoB's `floor(x, dec)`: down at `dec` decimal places, with a small nudge against float error.
+pub(crate) fn floor_dec(x: f64, dec: i32) -> f64 {
+    let mult = 10f64.powi(dec);
+    (x * mult + 0.0001).floor() / mult
+}
+
+/// Mod names from strings.
+pub(crate) fn names(list: &[&str]) -> Vec<ModName> {
+    list.iter().map(|n| ModName::new(n)).collect()
+}
+
+/// Queries on one actor's mod database, with its enemy linked (PoB's `modDB:Sum(...)` etc.).
+pub(crate) struct Q<'e> {
+    pub(crate) actor: CalcActor<'e>,
+}
+
+impl<'e> Q<'e> {
+    /// An actor's queries, with its outputs (for stat tags) and its enemy.
+    pub(crate) fn new(actor: &'e Actor, enemy: &'e Actor) -> Q<'e> {
+        Q { actor: CalcActor::of(actor, enemy) }
+    }
+
+    /// Queries on bare mod databases, without outputs.
+    pub(crate) fn dbs(db: &'e ModDb, enemy: &'e ModDb) -> Q<'e> {
+        Q { actor: CalcActor::player(db, enemy) }
+    }
+
+    /// The player's queries.
+    pub(crate) fn player(env: &'e Env<'_>) -> Q<'e> {
+        Q::new(&env.player, &env.enemy)
+    }
+
+    /// The enemy's queries (its enemy is the player).
+    pub(crate) fn enemy(env: &'e Env<'_>) -> Q<'e> {
+        Q::new(&env.enemy, &env.player)
+    }
+
+    /// A full query, for configs and the less common query kinds.
+    pub(crate) fn q(&self) -> ModQuery<'_> {
+        ModQuery::new(self.actor.db).with_actor(&self.actor)
+    }
+
+    pub(crate) fn sum(&self, ty: ModType, list: &[&str]) -> f64 {
+        self.q().sum(ty, None, &names(list))
+    }
+
+    pub(crate) fn sum_cfg(&self, ty: ModType, cfg: &ModCfg, list: &[&str]) -> f64 {
+        self.q().sum(ty, Some(cfg), &names(list))
+    }
+
+    pub(crate) fn more(&self, name: &str) -> f64 {
+        self.q().more(None, &names(&[name]))
+    }
+
+    pub(crate) fn more_of(&self, list: &[&str]) -> f64 {
+        self.q().more(None, &names(list))
+    }
+
+    pub(crate) fn flag(&self, name: &str) -> bool {
+        self.q().flag(None, &names(&[name]))
+    }
+
+    /// PoB's `Flag(nil, a, b, ...)`: any of the names.
+    pub(crate) fn flag_any(&self, list: &[&str]) -> bool {
+        self.q().flag(None, &names(list))
+    }
+
+    pub(crate) fn override_number(&self, name: &str) -> Option<f64> {
+        self.q().override_number(None, &names(&[name]))
+    }
+
+    pub(crate) fn max(&self, name: &str) -> Option<f64> {
+        self.q().max(None, &names(&[name]))
+    }
+
+    /// PoB's `calcLib.val`: base × (1 + increased/100) × more, or 0 without a base.
+    pub(crate) fn val(&self, name: &str) -> f64 {
+        let base = self.sum(ModType::Base, &[name]);
+        if base == 0.0 {
+            0.0
+        } else {
+            base * (1.0 + self.sum(ModType::Inc, &[name]) / 100.0) * self.more(name)
+        }
+    }
+
+    /// PoB's `calcLib.mod(modDB, nil, ...)`: (1 + increased/100) × more over the names.
+    pub(crate) fn modv(&self, list: &[&str]) -> f64 {
+        (1.0 + self.sum(ModType::Inc, list) / 100.0) * self.more_of(list)
+    }
+}
+
+/// A constant from PoB's `data.misc`.
+pub(crate) fn misc(tables: &BTreeMap<String, Value>, key: &str) -> f64 {
+    tables.get("data_misc.json").and_then(|m| m.get(key)).and_then(Value::as_f64).unwrap_or(0.0)
+}
+
+/// PoB's `modDB:NewMod(name, type, value, source, flags)`.
+pub(crate) fn new_mod(
+    actor: &mut Actor,
+    name: &str,
+    ty: ModType,
+    value: f64,
+    source: &str,
+    flags: ModFlags,
+) {
+    let m = Mod::new(ModName::new(name), ty, ModValue::Number(value))
+        .with_source(source)
+        .with_flags(flags);
+    actor.mod_db.add_mod(m);
+}
+
+/// [`new_mod`] without flags.
+pub(crate) fn add(actor: &mut Actor, name: &str, ty: ModType, value: f64, source: &str) {
+    new_mod(actor, name, ty, value, source, ModFlags::empty());
+}
+
+/// PoB's `modDB:ReplaceMod`: replace the matching mod, or add it.
+pub(crate) fn replace_mod(actor: &mut Actor, m: Mod) {
+    if let Some(m) = actor.mod_db.replace_mod_internal(m) {
+        actor.mod_db.add_mod(m);
+    }
+}

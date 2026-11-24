@@ -151,15 +151,21 @@ fn calc_output_matches_pob() {
         let fields = player_fields.map(|f| ("player", &env.player, *f));
         let enemy_fields = CHARGE_FIELDS.iter().map(|f| ("enemy", &env.enemy, *f));
         for (side, actor, field) in fields.chain(enemy_fields) {
-            let ours = actor.output.get(field);
-            let theirs = pob[side][field].as_f64();
-            let same = match (ours, theirs) {
-                (Some(OutputValue::Num(a)), Some(b)) => same_number(*a, b),
-                (None, None) => true,
-                _ => false,
-            };
-            if !same {
-                failures.push(format!("{name}: {side} {field} ours {ours:?} pob {theirs:?}"));
+            if !actor.output.contains_key(field) {
+                failures.push(format!("{name}: {side} {field} missing"));
+            }
+        }
+        // Every output the port computes must equal PoB's.
+        for (side, actor) in [("player", &env.player), ("enemy", &env.enemy)] {
+            for (field, ours) in &actor.output {
+                let theirs = &pob[side][field];
+                let same = match ours {
+                    OutputValue::Num(a) => theirs.as_f64().is_some_and(|b| same_number(*a, b)),
+                    OutputValue::Bool(a) => theirs.as_bool() == Some(*a),
+                };
+                if !same {
+                    failures.push(format!("{name}: {side} {field} ours {ours:?} pob {theirs}"));
+                }
             }
         }
         let ours: BTreeSet<String> = env

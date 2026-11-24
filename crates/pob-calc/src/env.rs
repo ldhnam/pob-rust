@@ -82,13 +82,22 @@ pub struct Env<'a> {
 /// tags that look at the enemy (`ActorCondition`, `Multiplier` with `actor = "enemy"`).
 pub struct CalcActor<'e> {
     pub db: &'e ModDb,
+    /// The actor's outputs, for tags that read a stat (`PerStat`, `StatThreshold`).
+    pub output: Option<&'e Output>,
     pub enemy: Option<Box<CalcActor<'e>>>,
 }
 
 impl<'e> CalcActor<'e> {
-    /// The player, linked to the enemy.
+    /// An actor from its mod database only (no outputs yet), linked to its enemy's database.
     pub fn player(db: &'e ModDb, enemy_db: &'e ModDb) -> CalcActor<'e> {
-        CalcActor { db, enemy: Some(Box::new(CalcActor { db: enemy_db, enemy: None })) }
+        let enemy = CalcActor { db: enemy_db, output: None, enemy: None };
+        CalcActor { db, output: None, enemy: Some(Box::new(enemy)) }
+    }
+
+    /// An actor with its outputs, linked to its enemy.
+    pub fn of(actor: &'e Actor, enemy: &'e Actor) -> CalcActor<'e> {
+        let enemy = CalcActor { db: &enemy.mod_db, output: Some(&enemy.output), enemy: None };
+        CalcActor { db: &actor.mod_db, output: Some(&actor.output), enemy: Some(Box::new(enemy)) }
     }
 }
 
@@ -104,7 +113,11 @@ impl pob_mods::Actor for CalcActor<'_> {
         }
     }
 
-    fn output(&self, _stat: StatKey) -> Option<f64> {
-        None
+    fn output(&self, stat: StatKey) -> Option<f64> {
+        // PoB reads `actor.output[stat]` as a number; booleans don't occur there.
+        match self.output?.get(stat.as_str())? {
+            OutputValue::Num(n) => Some(*n),
+            OutputValue::Bool(_) => None,
+        }
     }
 }

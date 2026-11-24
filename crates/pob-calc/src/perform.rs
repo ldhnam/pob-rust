@@ -9,7 +9,8 @@
 //!   (with Omniscience) and the bonuses they give;
 //! - `doActorLifeMana`: maximum life and mana;
 //! - `doActorLifeManaReservation`: reserved and unreserved life and mana;
-//! - `doActorCharges`: charge limits and counts, for the player and the enemy.
+//! - `doActorCharges`: charge limits and counts, for the player and the enemy;
+//! - then the defence pass ([`crate::defence`]).
 //!
 //! Not ported yet, each marked with a TODO where it belongs:
 //! - keystone merging (needs the tree's keystones);
@@ -30,83 +31,8 @@ use pob_mods::{
 use pob_types::{KeywordFlags, ModFlags, ModName, ModType};
 use serde_json::Value;
 
-use crate::env::{Actor, CalcActor, Env};
-
-/// PoB's `round`: half up.
-fn round(x: f64) -> f64 {
-    (x + 0.5).floor()
-}
-
-fn names(list: &[&str]) -> Vec<ModName> {
-    list.iter().map(|n| ModName::new(n)).collect()
-}
-
-/// Queries on one actor's mod database, with its enemy linked (PoB's `modDB:Sum(...)` etc.).
-struct Q<'e> {
-    actor: CalcActor<'e>,
-}
-
-impl<'e> Q<'e> {
-    fn new(db: &'e ModDb, enemy: &'e ModDb) -> Q<'e> {
-        Q { actor: CalcActor::player(db, enemy) }
-    }
-
-    /// The player's queries.
-    fn player(env: &'e Env<'_>) -> Q<'e> {
-        Q::new(&env.player.mod_db, &env.enemy.mod_db)
-    }
-
-    fn q(&self) -> ModQuery<'_> {
-        ModQuery::new(self.actor.db).with_actor(&self.actor)
-    }
-
-    fn sum(&self, ty: ModType, list: &[&str]) -> f64 {
-        self.q().sum(ty, None, &names(list))
-    }
-
-    fn more(&self, name: &str) -> f64 {
-        self.q().more(None, &names(&[name]))
-    }
-
-    fn flag(&self, name: &str) -> bool {
-        self.q().flag(None, &names(&[name]))
-    }
-
-    fn override_number(&self, name: &str) -> Option<f64> {
-        self.q().override_number(None, &names(&[name]))
-    }
-
-    fn max(&self, name: &str) -> Option<f64> {
-        self.q().max(None, &names(&[name]))
-    }
-
-    /// PoB's `calcLib.val`: base × (1 + increased/100) × more, or 0 without a base.
-    fn val(&self, name: &str) -> f64 {
-        let base = self.sum(ModType::Base, &[name]);
-        if base == 0.0 {
-            0.0
-        } else {
-            base * (1.0 + self.sum(ModType::Inc, &[name]) / 100.0) * self.more(name)
-        }
-    }
-}
-
-/// A constant from PoB's `data.misc`.
-fn misc(tables: &BTreeMap<String, Value>, key: &str) -> f64 {
-    tables.get("data_misc.json").and_then(|m| m.get(key)).and_then(Value::as_f64).unwrap_or(0.0)
-}
-
-/// PoB's `modDB:NewMod(name, type, value, source, flags)`.
-fn new_mod(actor: &mut Actor, name: &str, ty: ModType, value: f64, source: &str, flags: ModFlags) {
-    let m = Mod::new(ModName::new(name), ty, ModValue::Number(value))
-        .with_source(source)
-        .with_flags(flags);
-    actor.mod_db.add_mod(m);
-}
-
-fn add(actor: &mut Actor, name: &str, ty: ModType, value: f64, source: &str) {
-    new_mod(actor, name, ty, value, source, ModFlags::empty());
-}
+use crate::env::{Actor, Env};
+use crate::tools::{Q, add, misc, names, new_mod, replace_mod, round};
 
 /// PoB's `calcs.perform`, as far as it is ported (see the file comment).
 ///
@@ -193,7 +119,7 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     // TODO: Mageblood, flasks and tinctures, and merging keystones again after them (T6.2).
 
     attributes_and_conditions(env, tables);
-    life_and_mana(&mut env.player, &env.enemy.mod_db, tables);
+    life_and_mana(&mut env.player, &env.enemy, tables);
     // TODO: minions' attributes (T7.2).
 
     // Life and mana reserved by skills.
@@ -203,22 +129,26 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         ..Reserved::default()
     };
     let grant_auras = !Q::player(env).flag("ManaIncreasedByOvercappedLightningRes");
-    life_mana_reservation(&mut env.player, &env.enemy.mod_db, &reserved, grant_auras, tables);
+    life_mana_reservation(&mut env.player, &env.enemy, &reserved, grant_auras, tables);
 
     // TODO: heralds and auras affecting the player (T6.4).
     // PoB counts charges early, so stats that depend on them work, and again after buffs.
-    charges(&mut env.player, &env.enemy.mod_db, true);
+    charges(&mut env.player, &env.enemy, true);
     // TODO: buffs, debuffs, curses, auras, `defenceForConditionals`, `doActorMisc`, ailments
     // (T6.4). PoB counts the player's charges again here.
 
     // The enemy's charges.
-    charges(&mut env.enemy, &env.player.mod_db, false);
+    charges(&mut env.enemy, &env.player, false);
+    // TODO: `doActorMisc` for the enemy, exposures, consecrated ground and allies' life (T6.4).
+
+    crate::defence::defence(env, tables);
+    // TODO: offence for the main skill (`calcs.offence`), minions, and the damage estimates.
 }
 
 /// PoB's `applyEnemyModifiers`: the nested mods of `db`'s `EnemyModifier` mods, to add to its
 /// enemy. Each gets the outer mod's source when it has none of its own.
 fn enemy_modifiers(db: &ModDb, enemy: &ModDb) -> Vec<Mod> {
-    let q = Q::new(db, enemy);
+    let q = Q::dbs(db, enemy);
     let rows = q.q().tabulate(None, None, &[ModName::new("EnemyModifier")]);
     rows.into_iter()
         .filter_map(|row| {
@@ -400,7 +330,7 @@ fn attributes_and_conditions(env: &mut Env<'_>, tables: &BTreeMap<String, Value>
     let devotion = Q::player(env).sum(ModType::Base, &["Devotion"]);
     env.player.set("Devotion", devotion);
     attribute_bonuses(env, tables, [s, d, i]);
-    life_and_mana(&mut env.player, &env.enemy.mod_db, tables);
+    life_and_mana(&mut env.player, &env.enemy, tables);
 }
 
 fn weapon_conditions(env: &mut Env<'_>) {
@@ -840,8 +770,8 @@ fn attribute_bonuses(env: &mut Env<'_>, tables: &BTreeMap<String, Value>, [s, d,
 }
 
 /// PoB's `doActorLifeMana`: maximum life and mana.
-pub fn life_and_mana(player: &mut Actor, enemy: &ModDb, tables: &BTreeMap<String, Value>) {
-    let q = Q::new(&player.mod_db, enemy);
+pub fn life_and_mana(player: &mut Actor, enemy: &Actor, tables: &BTreeMap<String, Value>) {
+    let q = Q::new(player, enemy);
     let low = q.sum(ModType::Base, &["LowLifePercentage"]);
     let full = q.sum(ModType::Base, &["FullLifePercentage"]);
     let ci = q.flag("ChaosInoculation");
@@ -863,8 +793,9 @@ pub fn life_and_mana(player: &mut Actor, enemy: &ModDb, tables: &BTreeMap<String
     let low = if low > 0.0 { low } else { misc(tables, "LowPoolThreshold") };
     player.set("LowLifePercentage", 100.0 * low);
     player.set("FullLifePercentage", 100.0 * if full > 0.0 { full } else { 1.0 });
-    player.set_bool("ChaosInoculation", ci);
+    // PoB's `Flag` gives nil rather than false, so the output is set only when true.
     if ci {
+        player.set_bool("ChaosInoculation", true);
         player.cond("FullLife", true);
     }
     player.set("Life", life);
@@ -889,7 +820,7 @@ pub struct Reserved {
 /// `LowMana` conditions, and with `grant_auras`, the auras granted from reserved life or mana.
 pub fn life_mana_reservation(
     actor: &mut Actor,
-    enemy: &ModDb,
+    enemy: &Actor,
     reserved: &Reserved,
     grant_auras: bool,
     tables: &BTreeMap<String, Value>,
@@ -901,7 +832,7 @@ pub fn life_mana_reservation(
     for (pool, base, percent, uncancellable) in pools {
         let max = actor.out(pool);
         let (low_perc, aura_mods) = {
-            let q = Q::new(&actor.mod_db, enemy);
+            let q = Q::new(actor, enemy);
             let auras = if grant_auras {
                 q.q().list(None, &[ModName::new(&format!("GrantReserved{pool}AsAura"))])
             } else {
@@ -945,16 +876,10 @@ pub fn life_mana_reservation(
 
 /// PoB's `doActorCharges`: charge limits, durations and counts, and the multipliers that count
 /// them. `is_player` gives the player its inspiration charges.
-pub fn charges(actor: &mut Actor, enemy: &ModDb, is_player: bool) {
+pub fn charges(actor: &mut Actor, enemy: &Actor, is_player: bool) {
     // `max(x, 0)` for a sum.
     fn at_least_zero(x: f64) -> f64 {
         x.max(0.0)
-    }
-    // PoB's `ReplaceMod`: replace a matching mod, or add it.
-    fn replace_mod(actor: &mut Actor, m: Mod) {
-        if let Some(m) = actor.mod_db.replace_mod_internal(m) {
-            actor.mod_db.add_mod(m);
-        }
     }
     // The source of the first mod with this name (PoB's `modDB.mods[name][1].source`).
     fn first_source(actor: &Actor, name: &str) -> ModSource {
@@ -964,12 +889,12 @@ pub fn charges(actor: &mut Actor, enemy: &ModDb, is_player: bool) {
     // Maximum frenzy and endurance charges can be set to another maximum, and PoB does that
     // part way through, so the queries are in steps around the replacements.
     let power_max = {
-        let q = Q::new(&actor.mod_db, enemy);
+        let q = Q::new(actor, enemy);
         let max = q.override_number("PowerChargesMax");
         max.unwrap_or_else(|| at_least_zero(q.sum(ModType::Base, &["PowerChargesMax"])))
     };
     let (frenzy_is_power, endurance_is_frenzy) = {
-        let q = Q::new(&actor.mod_db, enemy);
+        let q = Q::new(actor, enemy);
         (
             q.flag("MaximumFrenzyChargesIsMaximumPowerCharges"),
             q.flag("MaximumEnduranceChargesIsMaximumFrenzyCharges"),
@@ -981,7 +906,7 @@ pub fn charges(actor: &mut Actor, enemy: &ModDb, is_player: bool) {
         replace_mod(actor, m);
     }
     let frenzy_max = {
-        let q = Q::new(&actor.mod_db, enemy);
+        let q = Q::new(actor, enemy);
         q.override_number("FrenzyChargesMax").unwrap_or_else(|| {
             let base = q.sum(ModType::Base, &["FrenzyChargesMax"]);
             at_least_zero(if frenzy_is_power { power_max } else { base })
@@ -995,7 +920,7 @@ pub fn charges(actor: &mut Actor, enemy: &ModDb, is_player: bool) {
 
     let mut out: Vec<(&str, f64)> = Vec::new();
     {
-        let q = Q::new(&actor.mod_db, enemy);
+        let q = Q::new(actor, enemy);
         let sum = |n: &str| q.sum(ModType::Base, &[n]);
         let flag = |n: &str| q.flag(n);
         let ovr = |n: &str| q.override_number(n);
