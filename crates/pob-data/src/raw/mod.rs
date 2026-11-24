@@ -31,8 +31,8 @@ pub use stat_descriptions::{
 };
 pub use tables::{JSON_TABLES, parse_table};
 pub use tree::{
-    RawAscendancy, RawExpansionJewel, RawMasteryEffect, RawTree, RawTreeClass, RawTreeGroup,
-    RawTreeNode, RawTreePoints, TREE_VERSIONS, parse_tree, parse_tree_sprites,
+    OLD_TREES_FILE, RawAscendancy, RawExpansionJewel, RawMasteryEffect, RawTree, RawTreeClass,
+    RawTreeGroup, RawTreeNode, RawTreePoints, TREE_VERSIONS, parse_tree, parse_tree_sprites,
 };
 
 #[cfg(feature = "fs")]

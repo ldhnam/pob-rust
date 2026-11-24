@@ -15,6 +15,7 @@ mod serde_util;
 
 pub use game_data::{
     DataCounts, GameData, Manifest, ManifestFile, SUPPORTED_EXPORT_FORMAT, UpstreamPin,
+    old_tree_in, old_tree_versions_in,
 };
 
 /// Errors from loading or parsing game data.

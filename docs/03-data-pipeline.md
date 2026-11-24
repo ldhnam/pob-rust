@@ -88,7 +88,7 @@ names, and reject unknown fields, so a format change in PoB shows up on the next
 | Affixes | `Data/Mod*.lua` | `mods/<table>.json` | `RawAffix` | built |
 | Smaller tables | `ClusterJewels.lua`, `Essence.lua`, `Enchantment*.lua`, `Pantheons.lua`, `Costs.lua`, `Bosses.lua`, `Rares.lua`, `Misc.lua`, map mods, `ModScalability.lua`, the Foulborn map, rare-like uniques, crucible tag uniques | one JSON file each | plain JSON until the calc port needs them (`raw::JSON_TABLES`) | built (untyped) |
 | Stat descriptions | `Data/StatDescriptions/*` | `stat_descriptions/<scope>.json` (22 scopes) | `RawStatScope` | built. Planned: a port of `StatDescriber.lua` to format text |
-| Passive trees | `TreeData/<ver>/tree.lua` | `tree/<ver>/tree.json` for 3_28, 3_29, 3_30 | `RawTree` | built |
+| Passive trees | `TreeData/<ver>/tree.lua` | `tree/<ver>/tree.json` for 3_28, 3_29, 3_30; every other version in `tree/old_trees.jsonl.xz` (xz, one JSON object per line, art lists dropped; `trees_old` dataset) | `RawTree` (`GameData::old_tree`) | built (3.10+; 2.6 and 3.6–3.9 need PoB's old-layout conversion) |
 | Tree sprites | `TreeData/<ver>/sprites.lua` + images | `tree/<ver>/sprites.json` + `assets/tree/<ver>/` | read by the GUI | built |
 | ModCache | `Data/ModCache.lua` | test fixture `crates/pob-modparser/tests/fixtures/modcache.json` | `Mod` (in `pob-mods`) | built |
 | Timeless jewels | `Data/TimelessJewelData/*` (zipped binary tables) | — | — | planned |

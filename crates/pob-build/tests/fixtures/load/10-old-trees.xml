@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written: specs on older passive trees (from the old tree bundle), one by node list and
+     one by tree link. -->
+<PathOfBuilding>
+	<Build level="60" className="Witch" ascendClassName="None" targetVersion="3_0" mainSocketGroup="1"/>
+	<Tree activeSpec="1">
+		<Spec title="3.25" treeVersion="3_25" classId="3" ascendClassId="1" nodes="54447,57264,37569,36542,4397,31875,60398,7388,36634"/>
+		<Spec title="3.13" treeVersion="3_13" classId="3" ascendClassId="0" nodes="54447,57264,37569,36542,4397,31875,60398,7388,36634,99"/>
+		<Spec title="3.17 link" treeVersion="3_17">
+			<URL>https://www.pathofexile.com/passive-skill-tree/AAAABgMDCBEtHNx8g46-jxqSwd-w6-4AAA==</URL>
+		</Spec>
+	</Tree>
+</PathOfBuilding>

@@ -11,7 +11,7 @@
 //!   ([`Build::kept_sections`]).
 //! - Config placeholders that PoB's option `apply` functions compute (boss presets) aren't
 //!   computed yet.
-//! - `<TradeSearchWeights>` is always empty (trade weights aren't loaded yet).
+//! - `<TradeSearchWeights>` is written empty (trade weights aren't loaded yet).
 
 use pob_items::ParsedItem;
 use pob_items::item::RollRange;
@@ -53,6 +53,11 @@ fn num_or_nil(n: Option<f64>) -> String {
 
 fn bool_str(b: bool) -> String {
     b.to_string()
+}
+
+/// Lua's `tostring` on an optional boolean: `"nil"` when unset.
+fn opt_bool(b: Option<bool>) -> String {
+    b.map_or_else(|| "nil".into(), bool_str)
 }
 
 /// The build as PoB's XML tree.
@@ -99,7 +104,8 @@ fn active_spec(build: &Build) -> Option<&Spec> {
 fn save_build_section(build: &Build, ctx: &LoadContext<'_>) -> Element {
     let (class_name, ascend_name) = active_spec(build)
         .and_then(|s| {
-            let graph = ctx.trees.get(&s.tree_version)?;
+            let tree = ctx.tree(&s.tree_version)?;
+            let graph = &tree.graph;
             let class = s.spec.class_id as usize;
             let name = graph.class_names.get(class)?.clone();
             let ascend = (s.spec.ascend_id as usize)
@@ -178,8 +184,8 @@ fn save_tree(build: &Build, ctx: &LoadContext<'_>) -> Element {
             ],
         );
         let mut url = Element::new("URL");
-        if let Some(graph) = ctx.trees.get(&s.tree_version) {
-            text(&mut url, &format!("{TREE_URL}{}", s.spec.encode_url(graph)));
+        if let Some(tree) = ctx.tree(&s.tree_version) {
+            text(&mut url, &format!("{TREE_URL}{}", s.spec.encode_url(&tree.graph)));
         }
         push(&mut spec, url);
         let mut sockets = Element::new("Sockets");
@@ -233,7 +239,7 @@ fn save_items(build: &Build, ctx: &LoadContext<'_>) -> Element {
         "Items",
         vec![
             ("activeItemSet", Some(items.active_item_set.to_string())),
-            ("useSecondWeaponSet", Some(bool_str(active.is_some_and(|s| s.use_second_weapon_set)))),
+            ("useSecondWeaponSet", Some(opt_bool(active.and_then(|s| s.use_second_weapon_set)))),
             ("showStatDifferences", Some(bool_str(items.show_stat_differences))),
         ],
     );
@@ -244,7 +250,8 @@ fn save_items(build: &Build, ctx: &LoadContext<'_>) -> Element {
     // Jewel sockets of the base tree allocated in the active spec, in id order.
     let allocated_sockets: Vec<u32> = active_spec(build)
         .and_then(|s| {
-            let graph = ctx.trees.get(&ctx.latest_tree)?;
+            let tree = ctx.tree(&ctx.latest_tree)?;
+            let graph = &tree.graph;
             Some(
                 graph
                     .nodes
@@ -258,7 +265,9 @@ fn save_items(build: &Build, ctx: &LoadContext<'_>) -> Element {
     for set in &items.item_sets {
         push(&mut out, save_item_set(set, &allocated_sockets));
     }
-    push(&mut out, Element::new("TradeSearchWeights"));
+    if items.trade_search_weights.is_some() {
+        push(&mut out, Element::new("TradeSearchWeights"));
+    }
     out
 }
 
@@ -309,7 +318,7 @@ fn save_item_set(set: &ItemSetData, allocated_sockets: &[u32]) -> Element {
         vec![
             ("id", Some(set.id.to_string())),
             ("title", set.title.clone()),
-            ("useSecondWeaponSet", Some(bool_str(set.use_second_weapon_set))),
+            ("useSecondWeaponSet", Some(opt_bool(set.use_second_weapon_set))),
         ],
     );
     for name in item_slot_names() {
@@ -352,7 +361,10 @@ fn save_skills(build: &Build, ctx: &LoadContext<'_>) -> Element {
         vec![
             ("activeSkillSet", Some(s.active_skill_set.to_string())),
             ("defaultGemLevel", Some(s.default_gem_level.clone())),
-            ("defaultGemQuality", Some(s.default_gem_quality.to_string())),
+            (
+                "defaultGemQuality",
+                Some(s.default_gem_quality.map_or_else(|| "nil".into(), |q| q.to_string())),
+            ),
             ("sortGemsByDPS", Some(bool_str(s.sort_gems_by_dps))),
             ("showSupportGemTypes", Some(s.show_support_gem_types.clone())),
             ("sortGemsByDPSField", Some(s.sort_gems_by_dps_field.clone())),
@@ -453,8 +465,7 @@ fn save_config_set(
     active: Option<&ConfigSet>,
     ctx: &LoadContext<'_>,
 ) -> Element {
-    let mut e =
-        el("ConfigSet", vec![("id", Some(id.to_string())), ("title", Some(set.title.clone()))]);
+    let mut e = el("ConfigSet", vec![("id", Some(id.to_string())), ("title", set.title.clone())]);
     for (k, v) in &set.input {
         // PoB's `GetDefaultState`: the active set's placeholder, else the option's default,
         // else the empty value of the value's type. Values equal to it aren't saved.

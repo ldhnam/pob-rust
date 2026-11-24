@@ -146,7 +146,8 @@ fn summary(b: &Build, ctx: &LoadContext<'_>) -> String {
     let spec = b.tree.specs.get(b.tree.active_spec.saturating_sub(1));
     let class = spec
         .and_then(|sp| {
-            let g = ctx.trees.get(&sp.tree_version)?;
+            let tree = ctx.tree(&sp.tree_version)?;
+            let g = &tree.graph;
             let class = g.class_names.get(sp.spec.class_id as usize)?.clone();
             let ascend = (sp.spec.ascend_id as usize)
                 .checked_sub(1)

@@ -18,8 +18,10 @@
 //! skills granted by items).
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use pob_data::GameData;
+use pob_data::raw::RawTree;
 use pob_items::item::RollRange;
 use pob_items::{ItemData, ParsedItem, escape_ggg_string, parse_item_onto, sanitise_text};
 use pob_skills::{GemInstance, SkillData, process_gem};
@@ -34,13 +36,22 @@ pub struct LoadContext<'a> {
     pub game: &'a GameData,
     pub items: ItemData,
     pub skills: SkillData,
-    /// Passive tree graphs by tree version (`3_30`, ...).
-    pub trees: BTreeMap<String, TreeGraph>,
+    /// Passive trees by version (`3_30`, ...), built the first time a version is needed (see
+    /// [`LoadContext::tree`]). `Mutex` lets several threads share the context.
+    trees: Mutex<BTreeMap<String, Arc<TreeData>>>,
+    /// The old tree bundle, unpacked on first use.
+    old_trees: OnceLock<String>,
     pub clusters: ClusterJewels,
     /// The newest tree version (PoB's `latestTreeVersion`), used when a spec names none.
     pub latest_tree: String,
     /// The config tab's options, in PoB's order.
     pub config_options: Vec<ConfigOption>,
+}
+
+/// One passive tree version: the raw data and the graph built from it.
+pub struct TreeData {
+    pub raw: RawTree,
+    pub graph: TreeGraph,
 }
 
 /// One config tab option (from PoB's `ConfigOptions.lua`, without its functions).
@@ -101,9 +112,9 @@ impl LoadContext<'_> {
     /// A new config set with every option's default, like PoB's `NewConfigSet`. Options are
     /// applied in order, so a later option with the same name wins (and one without a default
     /// clears it).
-    pub fn new_config_set(&self, title: &str) -> ConfigSet {
+    pub fn new_config_set(&self, title: Option<&str>) -> ConfigSet {
         let mut set = ConfigSet {
-            title: title.to_string(),
+            title: title.map(String::from),
             custom_mods: vec![CustomModBlock {
                 title: "Default".into(),
                 enabled: true,
@@ -147,7 +158,8 @@ impl LoadContext<'_> {
     /// A new build's config tab: one set called "Default".
     pub fn default_config(&self) -> ConfigSection {
         ConfigSection {
-            sets: BTreeMap::from([(1, self.new_config_set("Default"))]),
+            // PoB's config tab makes its first set without a title.
+            sets: BTreeMap::from([(1, self.new_config_set(None))]),
             order: BTreeMap::from([(1, 1)]),
             active_config_set: 1,
         }
@@ -156,8 +168,6 @@ impl LoadContext<'_> {
 
 impl<'a> LoadContext<'a> {
     pub fn new(game: &'a GameData) -> LoadContext<'a> {
-        let trees: BTreeMap<String, TreeGraph> =
-            game.trees.iter().map(|(v, t)| (v.clone(), TreeGraph::from_raw(t))).collect();
         // Versions look like `3_30`; compare them as numbers so `3_9` sorts before `3_10`.
         let latest_tree = game
             .trees
@@ -169,11 +179,40 @@ impl<'a> LoadContext<'a> {
             game,
             items: ItemData::from_game_data(game),
             skills: SkillData::from_game_data(game),
-            trees,
+            trees: Mutex::new(BTreeMap::new()),
+            old_trees: OnceLock::new(),
             clusters: ClusterJewels::from_json(&game.tables["cluster_jewels.json"]),
             latest_tree,
             config_options: config_options(game.tables.get("config_options.json")),
         }
+    }
+
+    fn old_trees_text(&self) -> &str {
+        self.old_trees.get_or_init(|| self.game.old_trees_text())
+    }
+
+    /// Whether this tree version can be loaded (shipped as plain JSON or in the old tree
+    /// bundle).
+    pub fn has_tree(&self, version: &str) -> bool {
+        self.game.trees.contains_key(version)
+            || pob_data::old_tree_versions_in(self.old_trees_text()).iter().any(|v| v == version)
+    }
+
+    /// A tree version, built on first use. `None` if the version is unknown or its data can't
+    /// be read (the oldest versions, before game version 3.10, use a layout not supported yet).
+    pub fn tree(&self, version: &str) -> Option<Arc<TreeData>> {
+        // A poisoned lock (a panic while holding it) still holds a usable map.
+        let mut cache = self.trees.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(t) = cache.get(version) {
+            return Some(t.clone());
+        }
+        let raw = match self.game.trees.get(version) {
+            Some(raw) => raw.clone(),
+            None => pob_data::old_tree_in(self.old_trees_text(), version)?.ok()?,
+        };
+        let data = Arc::new(TreeData { graph: TreeGraph::from_raw(&raw), raw });
+        cache.insert(version.to_string(), data.clone());
+        Some(data)
     }
 }
 
@@ -360,6 +399,9 @@ pub struct ItemsSection {
     pub item_sets: Vec<ItemSetData>,
     pub active_item_set: u32,
     pub show_stat_differences: bool,
+    /// Trade search stat weights. `None` for a new build; a loaded `<Items>` section starts an
+    /// empty list (the weights themselves aren't read yet).
+    pub trade_search_weights: Option<Vec<String>>,
 }
 
 /// One item set.
@@ -367,7 +409,8 @@ pub struct ItemsSection {
 pub struct ItemSetData {
     pub id: u32,
     pub title: Option<String>,
-    pub use_second_weapon_set: bool,
+    /// `None` only for the set a new build starts with.
+    pub use_second_weapon_set: Option<bool>,
     /// Slots by name. Only PoB's known slot names are kept.
     pub slots: BTreeMap<String, SlotData>,
     /// Trade links saved for jewel sockets, by socket node id.
@@ -390,7 +433,8 @@ pub struct SkillsSection {
     pub active_skill_set: u32,
     /// `normalMaximum`, `corruptedMaximum`, `awakenedMaximum`, `characterLevel` or `levelOne`.
     pub default_gem_level: String,
-    pub default_gem_quality: u32,
+    /// `None` until a `<Skills>` section sets it (PoB starts from a user setting).
+    pub default_gem_quality: Option<u32>,
     pub sort_gems_by_dps: bool,
     pub sort_gems_by_dps_field: String,
     pub show_support_gem_types: String,
@@ -404,7 +448,7 @@ impl Default for SkillsSection {
             sets: vec![SkillSetData { id: 1, ..SkillSetData::default() }],
             active_skill_set: 1,
             default_gem_level: "normalMaximum".into(),
-            default_gem_quality: 0,
+            default_gem_quality: None,
             sort_gems_by_dps: true,
             sort_gems_by_dps_field: "CombinedDPS".into(),
             show_support_gem_types: "ALL".into(),
@@ -498,7 +542,8 @@ impl Default for ConfigSection {
 /// One config set.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ConfigSet {
-    pub title: String,
+    /// `None` only for the set a new build starts with.
+    pub title: Option<String>,
     /// Option values by option name.
     pub input: BTreeMap<String, ConfigValue>,
     /// Suggested values shown greyed out, by option name.
@@ -508,7 +553,7 @@ pub struct ConfigSet {
 
 impl ConfigSet {
     fn new(title: &str) -> ConfigSet {
-        ConfigSet { title: title.to_string(), ..ConfigSet::default() }
+        ConfigSet { title: Some(title.to_string()), ..ConfigSet::default() }
     }
 }
 
@@ -615,6 +660,13 @@ pub fn load_build(xml_text: &str, ctx: &LoadContext<'_>) -> Result<Build, BuildE
     check_limits(&root)?;
     let mut build = load_build_section(b, ctx);
     build.config = ctx.default_config();
+    // A new build's items tab: an empty item set 1.
+    build.items = ItemsSection {
+        item_sets: vec![ItemSetData { id: 1, ..ItemSetData::default() }],
+        active_item_set: 1,
+        show_stat_differences: true,
+        ..ItemsSection::default()
+    };
     let mut trees = Vec::new();
     for section in root.elements() {
         match section.name.as_str() {
@@ -688,7 +740,7 @@ fn load_build_section(b: &Element, ctx: &LoadContext<'_>) -> Build {
 
 /// A spec with only the class start allocated (PoB's `new("PassiveSpec")`).
 fn new_spec(version: &str, ctx: &LoadContext<'_>) -> Spec {
-    let spec = ctx.trees.get(version).map(|g| PassiveSpec::new(g, 0)).unwrap_or_default();
+    let spec = ctx.tree(version).map(|t| PassiveSpec::new(&t.graph, 0)).unwrap_or_default();
     Spec {
         tree_version: version.to_string(),
         spec,
@@ -706,7 +758,7 @@ fn load_tree(
     ctx: &LoadContext<'_>,
 ) -> Result<TreeSection, BuildError> {
     if section.name == "Spec" {
-        if !ctx.trees.contains_key(DEFAULT_TREE_VERSION) {
+        if !ctx.has_tree(DEFAULT_TREE_VERSION) {
             return Err(BuildError::UnknownTreeVersion(DEFAULT_TREE_VERSION.into()));
         }
         let spec = load_spec(section, DEFAULT_TREE_VERSION, items, ctx)?;
@@ -715,11 +767,11 @@ fn load_tree(
     let mut specs = Vec::new();
     for node in section.elements().filter(|e| e.name == "Spec") {
         let version = match node.attr("treeVersion") {
-            Some(v) if !ctx.trees.contains_key(v) => {
+            Some(v) if !ctx.has_tree(v) => {
                 return Err(BuildError::UnknownTreeVersion(v.to_string()));
             }
             Some(v) => v.to_string(),
-            None if ctx.trees.contains_key(DEFAULT_TREE_VERSION) => DEFAULT_TREE_VERSION.into(),
+            None if ctx.has_tree(DEFAULT_TREE_VERSION) => DEFAULT_TREE_VERSION.into(),
             None => return Err(BuildError::UnknownTreeVersion(DEFAULT_TREE_VERSION.into())),
         };
         specs.push(load_spec(node, &version, items, ctx)?);
@@ -786,7 +838,10 @@ fn load_spec(
 ) -> Result<Spec, BuildError> {
     let mut out = new_spec(version, ctx);
     out.title = node.attr("title").map(String::from);
-    let Some(graph) = ctx.trees.get(version) else { return Ok(out) };
+    let Some(tree) = ctx.tree(version) else {
+        return Err(BuildError::UnknownTreeVersion(version.to_string()));
+    };
+    let graph = &tree.graph;
     let mut url = None;
     for child in node.elements() {
         match child.name.as_str() {
@@ -871,16 +926,18 @@ fn load_spec(
             out.secondary_ascend_unset = false;
         }
     }
+    // Trees without bloodlines never set one (PoB's `SelectSecondaryAscendClass` returns early).
+    if tree.raw.alternate_ascendancies.is_empty() {
+        out.secondary_ascend_unset = true;
+    }
     // `PostLoad`: build the cluster jewel subgraphs and allocate their saved nodes.
     let clusters: BTreeMap<u32, ClusterJewelData> = out
         .jewels
         .iter()
         .filter_map(|(s, id)| Some((*s, cluster_jewel_data(items.items.get(id)?)?)))
         .collect();
-    if !clusters.is_empty()
-        && let Some(raw) = ctx.game.trees.get(version)
-    {
-        out.spec.build_cluster_graphs(graph, raw, &ctx.clusters, &clusters);
+    if !clusters.is_empty() {
+        out.spec.build_cluster_graphs(graph, &tree.raw, &ctx.clusters, &clusters);
     }
     Ok(out)
 }
@@ -902,7 +959,11 @@ fn find_tattoo(ctx: &LoadContext<'_>, dn: &str, o: &Element) -> Option<String> {
 /// `<Items>`: PoB's `ItemsTab:Load`.
 fn load_items(section: &Element, ctx: &LoadContext<'_>) -> ItemsSection {
     let slot_names = item_slot_names();
-    let mut out = ItemsSection { show_stat_differences: true, ..ItemsSection::default() };
+    let mut out = ItemsSection {
+        show_stat_differences: true,
+        trade_search_weights: Some(Vec::new()),
+        ..ItemsSection::default()
+    };
     // Old files list slots straight under `<Items>`. They fill the equipped slots, which end
     // up in set 1 only when the file has no item sets.
     let mut legacy_slots: BTreeMap<String, SlotData> = BTreeMap::new();
@@ -929,7 +990,7 @@ fn load_items(section: &Element, ctx: &LoadContext<'_>) -> ItemsSection {
                 let mut set = ItemSetData {
                     id: to_u32(node.attr("id")).unwrap_or_else(|| next_free_id(&out.item_sets)),
                     title: node.attr("title").map(String::from),
-                    use_second_weapon_set: node.attr("useSecondWeaponSet") == Some("true"),
+                    use_second_weapon_set: Some(node.attr("useSecondWeaponSet") == Some("true")),
                     ..ItemSetData::default()
                 };
                 for child in node.elements() {
@@ -966,7 +1027,7 @@ fn load_items(section: &Element, ctx: &LoadContext<'_>) -> ItemsSection {
     if out.item_sets.is_empty() {
         out.item_sets.push(ItemSetData {
             id: 1,
-            use_second_weapon_set: section.attr("useSecondWeaponSet") == Some("true"),
+            use_second_weapon_set: Some(section.attr("useSecondWeaponSet") == Some("true")),
             slots: legacy_slots,
             ..ItemSetData::default()
         });
@@ -1190,7 +1251,7 @@ fn load_skills(section: &Element, ctx: &LoadContext<'_>) -> SkillsSection {
         }
     }
     out.default_gem_quality =
-        tonumber(section.attr("defaultGemQuality")).unwrap_or(0.0).clamp(0.0, 23.0) as u32;
+        Some(tonumber(section.attr("defaultGemQuality")).unwrap_or(0.0).clamp(0.0, 23.0) as u32);
     if let Some(v) = section.attr("sortGemsByDPS") {
         out.sort_gems_by_dps = v == "true";
     }
@@ -1400,15 +1461,15 @@ fn load_config(section: &Element, ctx: &LoadContext<'_>) -> Result<ConfigSection
         })
         .collect();
     if children.is_empty() {
-        out.sets.insert(1, ctx.new_config_set("Default"));
+        out.sets.insert(1, ctx.new_config_set(Some("Default")));
     }
     for (i, child) in children.iter().enumerate() {
         let Node::Element(node) = child else {
-            out.sets.entry(1).or_insert_with(|| ctx.new_config_set("Default"));
+            out.sets.entry(1).or_insert_with(|| ctx.new_config_set(Some("Default")));
             continue;
         };
         if node.name != "ConfigSet" {
-            let set = out.sets.entry(1).or_insert_with(|| ctx.new_config_set("Default"));
+            let set = out.sets.entry(1).or_insert_with(|| ctx.new_config_set(Some("Default")));
             if node.name == "CustomModifierBlock" {
                 set.custom_mods.push(custom_block(node));
             } else {
@@ -1417,7 +1478,7 @@ fn load_config(section: &Element, ctx: &LoadContext<'_>) -> Result<ConfigSection
             continue;
         }
         let id = to_u32(node.attr("id")).unwrap_or(0);
-        let mut set = ctx.new_config_set(node.attr("title").unwrap_or("Default"));
+        let mut set = ctx.new_config_set(Some(node.attr("title").unwrap_or("Default")));
         // `ConfigTab:Load` empties the custom mod list of a `<ConfigSet>` before reading it.
         set.custom_mods.clear();
         for c in node.elements() {

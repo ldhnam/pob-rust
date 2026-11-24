@@ -271,7 +271,8 @@ results as a fixture (`pob-export export --only <name>`) and replays them.
     - `PassiveSpec::build_cluster_graphs` rebuilds them and re-allocates saved cluster nodes, as PoB does.
     - The new `tree_clusters` fixture builds real cluster jewel items in PoB from its own enchant lines: 34 scenarios covering Large/Medium/Small node, socket and notable counts, nested Large→Medium→Small, a keystone cluster, added mods and small passive effect. All of them match: every node's id, type, stats, orbit position, coordinates, links and mods, plus allocation through the rings and the tree link.
     - Not ported: PoB's migration of cluster node ids from old saves, account-import id matching, and Putrid Seed subgraphs. Drawing subgraphs in the GUI is M10.
-- [ ] **T4.9** Timeless jewels: export PoB's lookup tables, conquered node replacement (`ReplaceNode` and the timeless jewel mod functions).
+- [ ] **T4.9** Timeless jewels: PoB's lookup tables, conquered node replacement (`ReplaceNode` and the timeless jewel mod functions).
+  - Data (agreed with the user 2026-11-24): commit the five small tables (Lethal Pride, Brutal Restraint, Elegant Hubris, Heroic Tragedy, Militant Faith; about 10 MB). Glorious Vanity (22 MB) and the five Abyss jewels (138 MB) are downloaded on first use from PoB's GitHub at the pinned commit, checked against SHA-256 hashes kept in the repo, and cached; in development they are read from the local PoB checkout.
   - Done when: conquered nodes for sampled seeds of every timeless jewel match PoB.
 - [x] **T4.10** `pob-skills`: socket groups, gem instances (level, quality, enabled), granted effects, support compatibility (PoB's `CalcTools` support checks). ✅ 2026-11-24
   - Done when: a PoB fixture of active × support compatibility and socket group processing matches.
@@ -315,6 +316,12 @@ Broken down 2026-11-24. Basic load/save for the GUI was done in T9.7. These task
 - [x] **T5.6** `pob-cli`: `decode`, `encode`, `inspect` (with `--json`: the loaded build as JSON), `export-data`.
   - Done when: every corpus build round-trips through `decode`/`encode`, and `inspect` prints the loaded build. ✅ 2026-11-24
   - Note: binary `pob` (`crates/pob-cli`). `inspect` takes XML or a share code (file or standard input); `--json` prints `Build::to_json` (`pob_build::json`, PoB's field names, the same shape as the `build_load` fixture). `export-data` writes the MessagePack game data. Test `crates/pob-cli/tests/cli.rs` runs the binary on every committed build.
+
+- [x] **T5.7** Every passive tree version PoB supports (43), so old builds load. The newest stay plain JSON; older versions go into one xz bundle (`data/poe1/tree/old_trees.jsonl.xz`, about 1 MB, agreed with the user 2026-11-24), unpacked only when a build uses that version.
+  - Done when: a build file on an old tree (including a lone `<Spec>`, which uses tree 3.6) loads like PoB (fixture). ✅ 2026-11-24 (3.10 and later; see note)
+  - Note: `tree/old_trees.jsonl.xz` holds the 40 older versions in 606 KB (art lists dropped; xz via `xz2` in pob-export, read with the pure-Rust `lzma-rs` so the web build works). `GameData::old_trees` keeps it packed; `LoadContext::tree` builds a version's graph on first use and caches it. `tests/fixtures/load/10-old-trees.xml` (3.25, 3.13, 3.17 link) loads and saves like PoB.
+    - Also matched PoB's new-build defaults for files missing `<Items>`, `<Skills>` or `<Config>`, and bloodlines staying unset on trees without them.
+    - Follow-up: 2.6 and 3.6–3.9 (5 versions, before game version 3.10) use an older layout that PoB converts while loading (classes keyed by number, older node fields); not ported yet, so a lone `<Spec>` (tree 3.6) still fails with `UnknownTreeVersion`.
 
 ## M6 · Calc vertical slices 1–4 *(break down when reached)*
 

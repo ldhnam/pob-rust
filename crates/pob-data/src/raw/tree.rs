@@ -17,12 +17,20 @@ use crate::{DataError, parse_json};
 /// Tree versions exported to `data/poe1/tree/`.
 pub const TREE_VERSIONS: &[&str] = &["3_28", "3_29", "3_30"];
 
+/// Every other tree version PoB supports, xz-compressed, one `{"version", "tree"}` JSON
+/// object per line (see `GameData::old_tree`).
+pub const OLD_TREES_FILE: &str = "tree/old_trees.jsonl.xz";
+
 /// A passive tree version.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RawTree {
-    /// Tree name, e.g. "Default".
+    /// Tree name, e.g. "Default" (absent before game version 3.16).
+    #[serde(default)]
     pub tree: String,
+    /// A Ruthless-mode tree (some older versions say so).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ruthless: Option<bool>,
     pub classes: Vec<RawTreeClass>,
     /// Bloodline / alternate ascendancies (trees from game version 3.25 on).
     // `rename_all = "camelCase"` would expect `alternateAscendancies`, but this JSON key is
@@ -37,6 +45,8 @@ pub struct RawTree {
     pub nodes: BTreeMap<String, RawTreeNode>,
     /// Node ids of jewel sockets, in socket order.
     pub jewel_slots: Vec<u32>,
+    /// Passive and ascendancy point totals (absent before game version 3.17).
+    #[serde(default)]
     pub points: RawTreePoints,
     /// Bounding box of the whole tree, in tree coordinates.
     #[serde(rename = "min_x")]
@@ -76,7 +86,7 @@ pub struct RawAscendancy {
 }
 
 /// How many passive and ascendancy points a character can spend.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RawTreePoints {
     pub total_points: u32,

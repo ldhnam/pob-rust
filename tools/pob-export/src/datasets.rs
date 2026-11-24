@@ -47,6 +47,7 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "minions", export: export_minions },
     Dataset { name: "stat_descriptions", export: export_stat_descriptions },
     Dataset { name: "trees", export: export_trees },
+    Dataset { name: "trees_old", export: export_old_trees },
     Dataset { name: "modcache", export: export_modcache },
     Dataset { name: "tree_positions", export: export_tree_positions },
     Dataset { name: "tree_spec", export: export_tree_spec },
@@ -301,6 +302,25 @@ pub fn write_or_check(rel: &str, value: &Json, check: bool) -> Result<PathBuf> {
     // Paths under `crates/` are test fixtures, relative to the workspace root.
     let path =
         if rel.starts_with("crates/") { root.join(rel) } else { root.join(DATA_DIR).join(rel) };
+    // A `.jsonl.xz` file holds an array as one compact JSON value per line, xz-compressed.
+    if rel.ends_with(".jsonl.xz") {
+        let items = value.as_array().context("a .jsonl file needs an array")?;
+        let mut text = String::new();
+        for item in items {
+            text.push_str(&serde_json::to_string(item)?);
+            text.push('\n');
+        }
+        if check {
+            if unxz(&path).as_deref() != Some(text.as_str()) {
+                bail!("{} is out of date; run `cargo run -p pob-export -- export`", path.display());
+            }
+        } else {
+            std::fs::create_dir_all(path.parent().expect("has parent"))?;
+            std::fs::write(&path, xz(text.as_bytes())?)
+                .with_context(|| format!("writing {}", path.display()))?;
+        }
+        return Ok(path);
+    }
     let text = normalize::to_diffable_string(value);
     // Large fixtures are stored gzipped (`.json.gz`); `--check` compares the decompressed text.
     let gzipped = rel.ends_with(".gz");
@@ -335,6 +355,22 @@ fn gzip(data: &[u8]) -> Result<Vec<u8>> {
 }
 
 /// The text of a gzipped file, or `None` if it's missing or unreadable.
+/// xz at the highest setting (deterministic: same input, same bytes).
+fn xz(data: &[u8]) -> Result<Vec<u8>> {
+    use std::io::Write;
+    let mut enc = xz2::write::XzEncoder::new(Vec::new(), 9 | 0x8000_0000);
+    enc.write_all(data)?;
+    Ok(enc.finish()?)
+}
+
+fn unxz(path: &std::path::Path) -> Option<String> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).ok()?;
+    let mut text = String::new();
+    xz2::read::XzDecoder::new(file).read_to_string(&mut text).ok()?;
+    Some(text)
+}
+
 fn gunzip(path: &std::path::Path) -> Option<String> {
     use std::io::Read;
     let file = std::fs::File::open(path).ok()?;
@@ -796,6 +832,61 @@ fn shape_descriptor(d: Json) -> Result<Json> {
 fn export_trees(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let mut files = Vec::new();
     for ver in TREE_VERSIONS {
+        let tree = load_tree_json(vm, ver)?;
+        files.push((format!("tree/{ver}/tree.json"), tree));
+
+        let sprites: Table = vm.eval(
+            &format!("load TreeData/{ver}/sprites.lua"),
+            &format!(
+                r#"local f = assert(io.open("TreeData/{ver}/sprites.lua", "rb"))
+                local s = assert(loadstring(f:read("*a"), "@TreeData/{ver}/sprites.lua"))()
+                f:close()
+                return s"#
+            ),
+        )?;
+        files.push((format!("tree/{ver}/sprites.json"), json::table_to_json(&sprites)?));
+    }
+    Ok(files)
+}
+
+/// Every other tree version PoB supports (`treeVersionList`), in one xz-compressed file with one
+/// `{ "version", "tree" }` JSON object per line. About 1 MB for 40 versions, because versions
+/// differ little and xz finds the repeats across them.
+fn export_old_trees(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    let all: Vec<String> = vm.eval("treeVersionList", "return treeVersionList")?;
+    let mut entries = Vec::new();
+    for ver in all.iter().filter(|v| !TREE_VERSIONS.contains(&v.as_str())) {
+        let mut tree = load_tree_json(vm, ver)?;
+        // Keep what the tree loader reads; art lists (`assets`, `extraImages`, `skillSprites`,
+        // ...) aren't used for old versions.
+        if let Some(o) = tree.as_object_mut() {
+            o.retain(|k, _| OLD_TREE_KEYS.contains(&k.as_str()));
+        }
+        entries.push(serde_json::json!({ "version": ver, "tree": tree }));
+    }
+    Ok(vec![("tree/old_trees.jsonl.xz".into(), Json::Array(entries))])
+}
+
+/// Top-level tree keys kept for old versions (what `pob_data::raw::RawTree` reads).
+const OLD_TREE_KEYS: &[&str] = &[
+    "tree",
+    "ruthless",
+    "classes",
+    "alternate_ascendancies",
+    "constants",
+    "groups",
+    "nodes",
+    "jewelSlots",
+    "points",
+    "min_x",
+    "min_y",
+    "max_x",
+    "max_y",
+];
+
+/// One tree version's `tree.lua` as JSON, checked against PoB's own tree loader.
+fn load_tree_json(vm: &UpstreamVm, ver: &str) -> Result<Json> {
+    {
         // PoB reads tree.lua as plain data with io.open + loadstring (in PassiveTree.lua), so
         // we do the same. Node and group tables are keyed by integer id: stringify the keys so
         // they stay id-keyed maps in JSON even when the ids happen to be 1..n.
@@ -847,20 +938,8 @@ fn export_trees(vm: &UpstreamVm) -> Result<ExportedFiles> {
             "  tree {ver}: {raw_nodes} nodes in file, {nodes} nodes / {groups} groups after upstream's \
              load filters (matches upstream PassiveTree)"
         );
-        files.push((format!("tree/{ver}/tree.json"), tree));
-
-        let sprites: Table = vm.eval(
-            &format!("load TreeData/{ver}/sprites.lua"),
-            &format!(
-                r#"local f = assert(io.open("TreeData/{ver}/sprites.lua", "rb"))
-                local s = assert(loadstring(f:read("*a"), "@TreeData/{ver}/sprites.lua"))()
-                f:close()
-                return s"#
-            ),
-        )?;
-        files.push((format!("tree/{ver}/sprites.json"), json::table_to_json(&sprites)?));
+        Ok(tree)
     }
-    Ok(files)
 }
 
 /// Node and group counts PoB's passive tree ends up with after loading (PassiveTree.lua):

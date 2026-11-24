@@ -83,6 +83,63 @@ pub struct GameData {
     pub trees: BTreeMap<String, RawTree>,
     /// Smaller tables kept as JSON until typed (see [`crate::raw::JSON_TABLES`]), by file name.
     pub tables: BTreeMap<String, Json>,
+    /// Older passive tree versions, still xz-compressed (`tree/old_trees.jsonl.xz`, about
+    /// 1 MB). Read one with [`GameData::old_tree`]. Empty when the file is absent.
+    #[serde(default, with = "serde_bytes_vec")]
+    pub old_trees: Vec<u8>,
+}
+
+/// The tree versions in unpacked bundle text ([`GameData::old_trees_text`]).
+pub fn old_tree_versions_in(text: &str) -> Vec<String> {
+    text.lines().filter_map(|l| line_version(l).map(String::from)).collect()
+}
+
+/// One tree version from unpacked bundle text ([`GameData::old_trees_text`]).
+pub fn old_tree_in(text: &str, version: &str) -> Option<Result<RawTree, DataError>> {
+    #[derive(Deserialize)]
+    struct Line {
+        tree: RawTree,
+    }
+    let line = text.lines().find(|l| line_version(l) == Some(version))?;
+    Some(
+        serde_json::from_str::<Line>(line)
+            .map(|l| l.tree)
+            .map_err(|e| DataError::Format(format!("tree {version}: {e}"))),
+    )
+}
+
+/// The version of one bundle line, read from its end: lines are written with sorted keys, so
+/// they end in `"version":"3_6"}`.
+fn line_version(line: &str) -> Option<&str> {
+    let rest = line.rsplit_once("\"version\":\"")?.1;
+    rest.strip_suffix("\"}")
+}
+
+/// Stores the compressed bundle as MessagePack binary rather than a list of numbers.
+mod serde_bytes_vec {
+    use serde::{Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_bytes(v)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        /// A serde *visitor* says what to do with each kind of value the decoder finds.
+        struct Bytes;
+        impl<'de> serde::de::Visitor<'de> for Bytes {
+            type Value = Vec<u8>;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("bytes")
+            }
+            fn visit_bytes<E>(self, v: &[u8]) -> Result<Vec<u8>, E> {
+                Ok(v.to_vec())
+            }
+            fn visit_byte_buf<E>(self, v: Vec<u8>) -> Result<Vec<u8>, E> {
+                Ok(v)
+            }
+        }
+        d.deserialize_byte_buf(Bytes)
+    }
 }
 
 /// Entry counts per dataset, for sanity checks and diagnostics.
@@ -146,10 +203,31 @@ impl GameData {
             stat_descriptions: raw::load_stat_descriptions(data_dir)?,
             trees,
             tables,
+            old_trees: std::fs::read(data_dir.join(raw::OLD_TREES_FILE)).unwrap_or_default(),
             manifest,
         })
     }
 
+    /// The old tree bundle unpacked: one JSON object per line. Unpacking takes a moment
+    /// (about 70 MB of text), so callers that need several versions should keep the result.
+    pub fn old_trees_text(&self) -> String {
+        let mut out = Vec::new();
+        let mut reader = std::io::Cursor::new(&self.old_trees);
+        if lzma_rs::xz_decompress(&mut reader, &mut out).is_err() {
+            return String::new();
+        }
+        String::from_utf8(out).unwrap_or_default()
+    }
+
+    /// The tree versions in [`GameData::old_trees`], in file order.
+    pub fn old_tree_versions(&self) -> Vec<String> {
+        old_tree_versions_in(&self.old_trees_text())
+    }
+
+    /// One older passive tree version from [`GameData::old_trees`], if the bundle has it.
+    pub fn old_tree(&self, version: &str) -> Option<Result<RawTree, DataError>> {
+        old_tree_in(&self.old_trees_text(), version)
+    }
     /// Encodes all data as MessagePack, for a cache that loads faster than the JSON.
     ///
     /// MessagePack is a binary format that, like JSON, records each value's type. We need that
