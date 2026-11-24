@@ -885,6 +885,19 @@ pub fn builtin(name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
             let found = ipairs(&arg(args, 0))?.iter().any(|(_, v)| eq(v, &arg(args, 1)));
             Ok(vec![LV::Bool(found)])
         }
+        // PoB's `modLib.createMod`: the same as `mod`.
+        "modLib.createMod" => Ok(vec![make_mod(args)?]),
+        // PoB's `round(val, dec)`: half up, to `dec` decimals when given.
+        "round" => {
+            let v = to_number(&arg(args, 0)).unwrap_or(f64::NAN);
+            Ok(vec![LV::Num(match to_number(&arg(args, 1)) {
+                Some(dec) => {
+                    let p = 10f64.powf(dec);
+                    (v * p + 0.5).floor() / p
+                }
+                None => (v + 0.5).floor(),
+            })])
+        }
         "math.floor" | "m_floor" => {
             Ok(vec![LV::Num(to_number(&arg(args, 0)).unwrap_or(f64::NAN).floor())])
         }
@@ -990,6 +1003,19 @@ pub fn method(obj: &LV, name: &str, args: &[LV]) -> RtResult<Vec<LV>> {
         }
         LV::Table(t) if matches!(t.borrow().get(&s("__class")), LV::Str(c) if &*c == "ModList") => {
             mod_list_method(t, name, args)
+        }
+        // As in Lua: `obj:name(...)` calls the function stored in `obj.name`, passing `obj`
+        // first. Objects built in Rust (such as the config tab for config options) store
+        // closures this way.
+        LV::Table(t) => {
+            let f = t.borrow().get(&s(name));
+            if matches!(f, LV::Closure(_) | LV::Fn(_)) {
+                let mut all = vec![obj.clone()];
+                all.extend_from_slice(args);
+                call(&f, &all)
+            } else {
+                err(format!("method {name} on a table without it"))
+            }
         }
         other => err(format!("method {name} on {other:?}")),
     }

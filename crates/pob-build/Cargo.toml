@@ -15,6 +15,7 @@ flate2 = { workspace = true }
 pob-data = { workspace = true }
 pob-items = { workspace = true }
 pob-modparser = { path = "../pob-modparser" }
+pob-mods = { path = "../pob-mods" }
 pob-skills = { workspace = true }
 pob-tree = { workspace = true }
 quick-xml = { workspace = true }

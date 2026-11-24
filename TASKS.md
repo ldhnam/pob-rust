@@ -311,8 +311,13 @@ Broken down 2026-11-24. Basic load/save for the GUI was done in T9.7. These task
 - [x] **T5.5a** Config option definitions and defaults: export PoB's `ConfigOptions.lua` without its functions (`config_options.json`: name, type, defaults, list choices), fill every new config set with the defaults like `NewConfigSet`, and leave out saved inputs equal to `GetDefaultState`. ✅ 2026-11-24
   - Done when: `build_load` and `build_save` compare config inputs strictly.
   - Note: `LoadContext::config_options`, `new_config_set`, `config_default`. Still loose: the active set's placeholders and the `enemyDamageType` input, which option `apply` functions compute (T5.5b).
-- [ ] **T5.5b** Config option `apply` functions: port the 535 functions that turn option values into player and enemy mods (including the boss presets that set placeholders), and the custom modifier lines.
-  - Done when: a PoB fixture of the mods each option produces for sample values matches, and `build_load`/`build_save` compare placeholders and `enemyDamageType` strictly.
+- [x] **T5.5b** Config option `apply` functions: port the 535 functions that turn option values into player and enemy mods (including the boss presets that set placeholders), and the custom modifier lines.
+  - Done when: a PoB fixture of the mods each option produces for sample values matches, and `build_load`/`build_save` compare placeholders and `enemyDamageType` strictly. ✅ 2026-11-24
+  - Note: `pob-export codegen` transpiles 535 of 543 functions from `ConfigOptions.lua` into `pob_modparser::generated::config_apply` (same transpiler as ModParser; the runtime gained Lua-style `obj:method()` calls through stored closures, `modLib.createMod` and `round`). `pob_build::config_mods` builds PoB's `build.configTab` (inputs, placeholders, option controls with `SetPlaceholder`/`SelByValue`, `UpdateLevel`) and runs `BuildModList`, including custom modifier lines; `load_build` runs it on the active set like PoB.
+    - Fixture `config_apply`: 922 cases, all 790 for ported options match. `build_load` now also checks the config mod lists and enemy level, and load/save compare config values strictly.
+    - Also: tag `IgnoreCond` in `pob-mods`, `data_misc.json` (PoB's `data.misc`), quirk Q26.
+- [ ] **T5.5c** Map affix config options (8 options, `MapPrefix1`–`MapSuffix4`): their `apply` calls functions in `Data/ModMap.lua` (`data.mapMods.AffixData[...].apply`), which need transpiling too.
+  - Done when: the 132 `config_apply` cases for these options match.
 - [x] **T5.6** `pob-cli`: `decode`, `encode`, `inspect` (with `--json`: the loaded build as JSON), `export-data`.
   - Done when: every corpus build round-trips through `decode`/`encode`, and `inspect` prints the loaded build. ✅ 2026-11-24
   - Note: binary `pob` (`crates/pob-cli`). `inspect` takes XML or a share code (file or standard input); `--json` prints `Build::to_json` (`pob_build::json`, PoB's field names, the same shape as the `build_load` fixture). `export-data` writes the MessagePack game data. Test `crates/pob-cli/tests/cli.rs` runs the binary on every committed build.

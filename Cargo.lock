@@ -2860,6 +2860,7 @@ dependencies = [
  "pob-data",
  "pob-items",
  "pob-modparser",
+ "pob-mods",
  "pob-skills",
  "pob-tree",
  "quick-xml 0.42.0",

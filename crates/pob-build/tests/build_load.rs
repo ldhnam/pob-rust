@@ -6,8 +6,6 @@
 //! `cargo run -p pob-export -- export --only build_load`.
 //!
 //! Compared loosely:
-//! - Placeholders of the active config set, and the `enemyDamageType` input: option `apply`
-//!   functions (not ported yet) compute them.
 //! - Jewel sockets: PoB marks every empty socket of the active spec with item 0; those are
 //!   dropped before comparing.
 
@@ -95,23 +93,31 @@ fn builds_load_like_pob() {
                 continue;
             }
         };
-        let mut mine = norm(&build.to_json());
+        let mine = norm(&build.to_json());
         let mut theirs = norm(pob);
-        // PoB recomputes the active config set's placeholders, and the boss preset option
-        // writes `enemyDamageType`; both come from option `apply` functions (not ported yet).
-        for v in [&mut mine, &mut theirs] {
-            let active = v["config"]["activeConfigSet"].clone();
-            for set in v["config"]["sets"].as_array_mut().unwrap() {
-                if set["id"] == active {
-                    set["placeholder"] = json!({});
-                }
-                if let Some(input) = set["input"].as_object_mut() {
-                    input.remove("enemyDamageType");
-                }
-            }
-        }
         loosen(&mut theirs);
         theirs.as_object_mut().unwrap().remove("file");
+        // The config pass: player and enemy mods and the enemy level.
+        let pass = &build.config_mods.mods;
+        let config = theirs.as_object_mut().unwrap().remove("configMods").unwrap();
+        for (what, ours, key) in [
+            ("config mods", &pass.mods, "mods"),
+            ("config enemy mods", &pass.enemy_mods, "enemyMods"),
+        ] {
+            let pob_mods =
+                pob_modparser::mods_from_json(pob["configMods"][key].clone()).unwrap_or_default();
+            if !pob_modparser::conformance::same_mods(&Some(ours.clone()), &Some(pob_mods.clone()))
+            {
+                failures
+                    .push(format!("{name}: {what}\n      ours {ours:?}\n      pob  {pob_mods:?}"));
+            }
+        }
+        if (pass.enemy_level - config["enemyLevel"].as_f64().unwrap_or(0.0)).abs() > 1e-9 {
+            failures.push(format!(
+                "{name}: enemy level {} vs {}",
+                pass.enemy_level, config["enemyLevel"]
+            ));
+        }
         let mut d = Vec::new();
         diff("", &mine, &theirs, &mut d);
         if !d.is_empty() {

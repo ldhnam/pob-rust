@@ -71,6 +71,7 @@ pub const BUILTINS: &[&str] = &[
     "m_ceil",
     "m_min",
     "m_max",
+    "round",
     "firstToUpper",
     "explodeFunc",
     "grantedExtraSkill",
@@ -81,7 +82,7 @@ pub const BUILTINS: &[&str] = &[
 ];
 
 /// Library tables whose functions map to `rt::builtin("lib.fn", ...)`.
-const LIBS: &[&str] = &["math", "string", "table", "bit"];
+const LIBS: &[&str] = &["math", "string", "table", "bit", "modLib"];
 
 /// Generates one Rust function named `fn_name`. `Err` carries why the entry stays a stub.
 ///

@@ -425,6 +425,9 @@ pub enum Tag {
     },
     /// Disables an item slot (`CanNotUseItem`).
     DisablesItem { slot_name: String, exclude_item_type: Option<String> },
+    /// A marker: the calcs tab's breakdown skips the conditions that follow when it lists what
+    /// a mod depends on. `EvalMod` ignores it.
+    IgnoreCond {},
 }
 
 impl Tag {
@@ -457,6 +460,7 @@ impl Tag {
             Tag::SlotNumber { .. } => "SlotNumber",
             Tag::InSlot { .. } => "InSlot",
             Tag::DisablesItem { .. } => "DisablesItem",
+            Tag::IgnoreCond {} => "IgnoreCond",
         }
     }
 }

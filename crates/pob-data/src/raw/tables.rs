@@ -22,6 +22,7 @@ pub const JSON_TABLES: &[&str] = &[
     "crucible_tag_uniques.json",
     "tattoo_passives.json",
     "config_options.json",
+    "data_misc.json",
     "misc.json",
     "mods/map.json",
 ];

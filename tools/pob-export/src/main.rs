@@ -119,6 +119,16 @@ fn main() -> Result<()> {
             let functions = codegen::format_rust_pub(&functions)?;
             let path = codegen::write_or_check(transpile::FUNCTIONS_PATH, &functions, check)?;
             eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
+            let config_path = pob_upstream::workspace_root()
+                .join("upstream/PathOfBuilding/src/Modules/ConfigOptions.lua");
+            let config_src = std::fs::read_to_string(&config_path)
+                .with_context(|| format!("reading {}", config_path.display()))?;
+            let (config, summary) =
+                transpile::render_config(&vm, &config_src, &pin.tag, &pin.commit)?;
+            eprintln!("{summary}");
+            let config = codegen::format_rust_pub(&config)?;
+            let path = codegen::write_or_check(transpile::CONFIG_APPLY_PATH, &config, check)?;
+            eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
         }
     }
     Ok(())

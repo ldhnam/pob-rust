@@ -679,7 +679,8 @@ impl<'a> ModQuery<'a> {
                 | Tag::GlobalEffect { .. }
                 | Tag::SlotNumber { .. }
                 | Tag::InSlot { .. }
-                | Tag::DisablesItem { .. } => {}
+                | Tag::DisablesItem { .. }
+                | Tag::IgnoreCond {} => {}
             }
         }
 

@@ -57,6 +57,8 @@ pub struct TreeData {
 /// One config tab option (from PoB's `ConfigOptions.lua`, without its functions).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ConfigOption {
+    /// Position in PoB's option list (1-based, section headings included).
+    pub position: usize,
     pub var: String,
     /// `check`, `count`, `integer`, `countAllowZero`, `float`, `list` or `text`.
     pub kind: String,
@@ -86,8 +88,10 @@ fn config_options(json: Option<&Value>) -> Vec<ConfigOption> {
     let entries = json.and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
     entries
         .iter()
-        .filter_map(|e| {
+        .enumerate()
+        .filter_map(|(i, e)| {
             Some(ConfigOption {
+                position: i + 1,
                 var: e.get("var")?.as_str()?.to_string(),
                 kind: e.get("type").and_then(Value::as_str).unwrap_or_default().to_string(),
                 default_state: e.get("defaultState").and_then(ConfigValue::from_json),
@@ -242,6 +246,9 @@ pub struct Build {
     pub skills: SkillsSection,
     pub config: ConfigSection,
     pub notes: String,
+    /// What the active config set's options add (PoB's `configTab.modList` and
+    /// `enemyModList`), from the config pass run at the end of loading.
+    pub config_mods: crate::config_mods::ConfigPass,
     /// Sections kept as they were in the file because nothing here models them yet: `<Calcs>`,
     /// `<Import>`, `<Party>` and `<TreeView>` (GUI state, party members).
     pub kept_sections: Vec<Element>,
@@ -685,6 +692,14 @@ pub fn load_build(xml_text: &str, ctx: &LoadContext<'_>) -> Result<Build, BuildE
     }
     if build.tree.specs.is_empty() {
         build.tree = TreeSection { active_spec: 1, specs: vec![new_spec(&ctx.latest_tree, ctx)] };
+    }
+    // PoB's config tab builds its mod list when the active set is chosen; the options may
+    // change the set's placeholders and inputs (boss presets), which are kept.
+    if let Some(set) = build.config.sets.get_mut(&build.config.active_config_set) {
+        let pass = crate::config_mods::build_mod_list(set, build.level, ctx);
+        set.input = pass.input.clone();
+        set.placeholder = pass.placeholder.clone();
+        build.config_mods = pass;
     }
     Ok(build)
 }

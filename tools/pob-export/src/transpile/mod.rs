@@ -107,7 +107,7 @@ local function hasFunction(v, depth)
 end
 local function meta(f, depth)
     local info = debug.getinfo(f, "Su")
-    if info.what ~= "Lua" or info.source ~= "@Modules/ModParser.lua" then return nil end
+    if info.what ~= "Lua" or info.source ~= __pobexport_source then return nil end
     local m = { first = info.linedefined, last = info.lastlinedefined, nparams = info.nparams, upvalues = {} }
     local i = 1
     while true do
@@ -138,6 +138,12 @@ local function meta(f, depth)
     end
     return m
 end
+__pobexport_meta = meta
+"#;
+
+/// The ModParser table entries that are functions.
+const MODPARSER_ENTRIES_LUA: &str = r#"
+local meta = __pobexport_meta
 local out = {}
 for _, tname in ipairs({ "specialModList", "modTagList", "preFlagList" }) do
     for k, v in pairs(__pobexport_modparser[tname]) do
@@ -192,12 +198,28 @@ fn read_fn(t: &Table) -> Result<FnMeta> {
     })
 }
 
-/// Collects function entry metadata from the VM (after ModParser was loaded with its tables
-/// exposed in `__pobexport_modparser`).
-fn collect(vm: &UpstreamVm) -> Result<Vec<Entry>> {
+/// The config options' `apply` functions, keyed by option name; `kind` holds the option's
+/// position in PoB's list (1-based), since names can repeat.
+const CONFIG_ENTRIES_LUA: &str = r#"
+local meta = __pobexport_meta
+local out = {}
+for i, v in ipairs(require("Modules.ConfigOptions")) do
+    if type(v.apply) == "function" then
+        out[#out + 1] = { table = "config", key = v.var, kind = tostring(i), fn = meta(v.apply, 0) }
+    end
+end
+return out
+"#;
+
+/// Collects function entry metadata from the VM. `source` is the Lua chunk name of the file
+/// the functions must come from (e.g. `@Modules/ModParser.lua`), and `entries_lua` the script
+/// that lists them.
+fn collect(vm: &UpstreamVm, source: &str, entries_lua: &str) -> Result<Vec<Entry>> {
     let builtins = vm.lua().create_sequence_from(BUILTINS.iter().copied())?;
     vm.lua().globals().set("__pobexport_builtins", builtins)?;
-    let raw: Table = vm.eval("function entry metadata", COLLECT_LUA)?;
+    vm.lua().globals().set("__pobexport_source", source)?;
+    vm.eval::<mlua::Value>("function metadata helpers", COLLECT_LUA)?;
+    let raw: Table = vm.eval("function entry metadata", entries_lua)?;
     let mut entries = Vec::new();
     for e in raw.sequence_values::<Table>() {
         let e = e?;
@@ -279,7 +301,7 @@ fn constants(vm: &UpstreamVm) -> Result<Constants> {
 }
 
 /// `data.<name>` values ModParser reads that are plain data (no functions), as JSON text.
-fn data_values(vm: &UpstreamVm, src: &str) -> Result<DataValues> {
+fn data_values(vm: &UpstreamVm, src: &str, max_len: usize) -> Result<DataValues> {
     // Find every `data.<name>` in the source (but not `x.data.<name>`) and collect the names.
     let mut names: Vec<&str> = src
         .match_indices("data.")
@@ -324,7 +346,7 @@ fn data_values(vm: &UpstreamVm, src: &str) -> Result<DataValues> {
         };
         let text = serde_json::to_string(&json)?;
         // Keep small tables only (lists and lookups), not whole datasets.
-        if text.len() <= 4096 {
+        if text.len() <= max_len {
             out.insert(name.to_string(), text);
         }
     }
@@ -468,11 +490,11 @@ pub fn render(
     tag: &str,
     commit: &str,
 ) -> Result<(String, String)> {
-    let mut entries = collect(vm)?;
+    let mut entries = collect(vm, "@Modules/ModParser.lua", MODPARSER_ENTRIES_LUA)?;
     let mut g = Generator {
         lines: modparser_src.lines().collect(),
         consts: constants(vm)?,
-        data_values: data_values(vm, modparser_src)?,
+        data_values: data_values(vm, modparser_src, 4096)?,
         code: String::new(),
         memo: HashMap::new(),
     };
@@ -541,6 +563,86 @@ pub fn render(
     let mut top: Vec<_> = reasons.into_iter().collect();
     top.sort_by_key(|a| std::cmp::Reverse(a.1));
     for (r, n) in top.iter().take(12) {
+        summary.push_str(&format!("\n    {n:5} {r}"));
+    }
+    Ok((out, summary))
+}
+
+/// Where the transpiled config option functions go, relative to the workspace root.
+pub const CONFIG_APPLY_PATH: &str = "crates/pob-modparser/src/generated/config_apply.rs";
+
+/// Builds `config_apply.rs`: every config option's `apply` function from `ConfigOptions.lua`,
+/// transpiled like the ModParser entries, plus a summary for the console.
+pub fn render_config(
+    vm: &UpstreamVm,
+    src: &str,
+    tag: &str,
+    commit: &str,
+) -> Result<(String, String)> {
+    // `require` loads it as `./Modules/ConfigOptions.lua`.
+    let mut entries = collect(vm, "@./Modules/ConfigOptions.lua", CONFIG_ENTRIES_LUA)?;
+    let mut g = Generator {
+        lines: src.lines().collect(),
+        consts: constants(vm)?,
+        // Boss data and monster tables are larger than ModParser's lookups.
+        data_values: data_values(vm, src, 1 << 20)?,
+        code: String::new(),
+        memo: HashMap::new(),
+    };
+    entries.sort_by_key(|e| e.kind.parse::<usize>().unwrap_or(0));
+    for e in &entries {
+        let _ = g.ensure(&e.func);
+    }
+    let mut index = String::new();
+    let (mut generated, mut stubs) = (0usize, 0usize);
+    let mut reasons: BTreeMap<String, usize> = BTreeMap::new();
+    for e in &entries {
+        let ups = g.ups(&e.func);
+        let (func, reason) = match g.ensure(&e.func) {
+            Ok(f) => {
+                generated += 1;
+                (format!("Some({f})"), String::new())
+            }
+            Err(err) => {
+                stubs += 1;
+                let short: String = err.chars().take(120).collect();
+                *reasons
+                    .entry(short.split('`').take(2).collect::<Vec<_>>().join("`"))
+                    .or_default() += 1;
+                ("None".to_string(), short)
+            }
+        };
+        index.push_str(&format!(
+            "    ConfigApply {{ position: {}, var: {:?}, func: {func}, upvalues: {ups}, stub_reason: {reason:?} }},\n",
+            e.kind, e.key
+        ));
+    }
+    let mut out = format!(
+        "// @generated by `cargo run -p pob-export -- codegen`. DO NOT EDIT.\n\
+         // Source: Path of Building {tag} ({commit}), src/Modules/ConfigOptions.lua\n\
+         //\n\
+         // The config options' `apply` functions ({}) transpiled to Rust: {generated} generated, {stubs} stubs.\n\n\
+         #![allow(clippy::all, clippy::pedantic, unused_mut, unused_variables, unused_assignments)]\n\
+         #![allow(unreachable_code, unused_braces, unused_parens, non_snake_case)]\n\n\
+         use crate::lua_rt::{{self as rt, LV, RtResult, Up}};\n\n\
+         /// A transpiled `apply(val, modList, enemyModList, build)`.\n\
+         pub type Func = fn(&[LV], &[LV]) -> RtResult<Vec<LV>>;\n\n\
+         /// One option's `apply` function.\n\
+         pub struct ConfigApply {{\n    /// The option's position in PoB's option list (1-based).\n    pub position: usize,\n    pub var: &'static str,\n    /// `None` for a stub.\n    pub func: Option<Func>,\n    pub upvalues: &'static [Up],\n    /// Why the function is a stub.\n    pub stub_reason: &'static str,\n}}\n\n\
+         /// Every `apply` function, in PoB's option order.\n\
+         pub const CONFIG_APPLY: &[ConfigApply] = &[\n",
+        entries.len()
+    );
+    out.push_str(&index);
+    out.push_str("];\n\n");
+    out.push_str(&g.code);
+    let mut summary = format!(
+        "  transpiled {generated} of {} config apply functions, {stubs} stubs",
+        entries.len()
+    );
+    let mut top: Vec<_> = reasons.into_iter().collect();
+    top.sort_by_key(|a| std::cmp::Reverse(a.1));
+    for (r, n) in top.iter().take(15) {
         summary.push_str(&format!("\n    {n:5} {r}"));
     }
     Ok((out, summary))

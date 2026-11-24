@@ -5,8 +5,7 @@
 //! are saved). Regenerate it with `cargo run -p pob-export -- export --only build_save`.
 //!
 //! Left out on both sides until they are ported: the sections we keep as they were
-//! (`<Calcs>`, `<Import>`, `<Party>`, `<TreeView>`), config placeholders and the
-//! `enemyDamageType` input (PoB's option `apply` functions compute them).
+//! (`<Calcs>`, `<Import>`, `<Party>`, `<TreeView>`).
 
 use std::io::Read;
 use std::path::PathBuf;
@@ -36,10 +35,6 @@ fn filter_pob(text: &str) -> String {
             if !line.ends_with("/>") {
                 skipping = Some(format!("\t</{s}>"));
             }
-            continue;
-        }
-        let t = line.trim_start();
-        if t.starts_with("<Placeholder ") || t.starts_with("<Input name=\"enemyDamageType\"") {
             continue;
         }
         out.push(line);
