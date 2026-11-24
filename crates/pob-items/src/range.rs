@@ -194,49 +194,71 @@ fn replace_nth_hash(line: &str, value: &str, n: usize) -> String {
     })
 }
 
+/// How many choices of numbers [`find_scalable_line`] tests before giving up. PoB tries every
+/// subset of a line's numbers (2^n tries), so a crafted line with a few dozen numbers would take
+/// minutes. Real mod lines have at most a handful of numbers (under 100 tries; even 10 numbers
+/// need only 1,023), so the budget never changes their result (see docs/10-security.md).
+const SCALABLE_LINE_BUDGET: u32 = 2_000;
+
 /// PoB's `findScalableLine`: puts some of the numbers back into the `#` line until the result is
 /// in the scalability table, trying the most numbers first. Returns the line and the numbers
 /// that stay `#` (the scalable ones).
+///
+/// After [`SCALABLE_LINE_BUDGET`] tries without a match, only the line with every number left
+/// as `#` is tested, which is PoB's last try anyway.
 fn find_scalable_line(
     line: &str,
     values: &[String],
     table: &ModScalability,
 ) -> Option<(String, Vec<String>)> {
+    /// The search state that stays the same through the recursion.
+    struct Search<'a> {
+        line: &'a str,
+        values: &'a [String],
+        table: &'a ModScalability,
+        /// Tries left before giving up.
+        budget: u32,
+    }
     // Recursively picks `count` value indices in increasing order (lexicographic order, like
     // PoB's recursion), testing each complete choice.
     fn choose(
-        line: &str,
-        values: &[String],
-        table: &ModScalability,
+        s: &mut Search<'_>,
         start: usize,
         count: usize,
         picked: &mut Vec<usize>,
     ) -> Option<(String, Vec<String>)> {
         if picked.len() == count {
-            let mut modified = line.to_string();
+            s.budget = s.budget.saturating_sub(1);
+            let mut modified = s.line.to_string();
             for (substituted, &i) in picked.iter().enumerate() {
                 // Earlier substitutions removed `#`s, so the target's position moves left.
-                modified = replace_nth_hash(&modified, &values[i], i + 1 - substituted);
+                modified = replace_nth_hash(&modified, &s.values[i], i + 1 - substituted);
             }
-            if table.0.contains_key(&key(&modified)) {
-                let rest =
-                    values.iter().enumerate().filter(|(i, _)| !picked.contains(i)).map(|(_, v)| v);
-                return Some((modified, rest.cloned().collect()));
+            if s.table.0.contains_key(&key(&modified)) {
+                let rest = s.values.iter().enumerate().filter(|(i, _)| !picked.contains(i));
+                return Some((modified, rest.map(|(_, v)| v.clone()).collect()));
             }
             return None;
         }
-        for j in start..values.len() {
+        for j in start..s.values.len() {
+            if s.budget == 0 {
+                return None;
+            }
             picked.push(j);
-            if let Some(found) = choose(line, values, table, j + 1, count, picked) {
+            if let Some(found) = choose(s, j + 1, count, picked) {
                 return Some(found);
             }
             picked.pop();
         }
         None
     }
+    let mut search = Search { line, values, table, budget: SCALABLE_LINE_BUDGET };
     for count in (1..=values.len()).rev() {
-        if let Some(found) = choose(line, values, table, 0, count, &mut Vec::new()) {
+        if let Some(found) = choose(&mut search, 0, count, &mut Vec::new()) {
             return Some(found);
+        }
+        if search.budget == 0 {
+            break;
         }
     }
     table.0.contains_key(&key(line)).then(|| (line.to_string(), values.to_vec()))

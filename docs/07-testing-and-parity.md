@@ -23,7 +23,7 @@ Terms used below:
 | Data checks | Exported JSON, generated code and tree art are current; counts and hashes match | `pob-export ... --check`, `crates/pob-data/tests/` | **Built** |
 | Round trip | Build XML load → save → load, share codes, tree links | `crates/pob-build/tests/`, `crates/pob-tree/tests/` | **Built**. Item text: planned (M4) |
 | Performance | ModParser speed gate | `crates/pob-modparser/examples/throughput.rs` | **Built**. `criterion` benches for calcs: planned |
-| Fuzz | `cargo-fuzz` targets | `fuzz/` | **Built**: `lua_pattern`, `item_text`, `build_xml`, `share_code`, `tree_link` (run from `fuzz/` with `cargo +nightly fuzz run <target>`) |
+| Fuzz | `cargo-fuzz` targets | `fuzz/` | **Built**: `lua_pattern`, `item_text`, `build_xml`, `share_code`, `tree_link` (run from `fuzz/` with `cargo +nightly fuzz run <target>`; on macOS arm64 add `--sanitizer none`, as AddressSanitizer hangs there) |
 | **Build parity** | Corpus builds, all main stats compared with the oracle | `tools/parity` | Planned (needs the calc engine, M6) |
 | Cross round trip | Our saved XML loads in PoB with identical results | `tools/parity` | Planned |
 | Ported PoB specs | PoB's `spec/System/Test*_spec.lua` cases as Rust tests | crate tests | Planned |

@@ -6,6 +6,7 @@ edition = "2024"
 
 # Fuzz targets for the parsers that take untrusted input (docs/10-security.md §2.1).
 # Run with `cargo +nightly fuzz run <target>` from this directory (needs `cargo install cargo-fuzz`).
+# On macOS arm64, add `--sanitizer none`: AddressSanitizer hangs there.
 
 [package.metadata]
 cargo-fuzz = true

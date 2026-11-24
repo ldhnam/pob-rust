@@ -168,3 +168,25 @@ fn random_item_text_never_panics() {
         let _ = load_item_checked(&again, None, false, &data);
     }
 }
+
+/// Inputs the fuzzer found where a line holds many numbers. PoB tries every subset of them to
+/// find the scalable line (2^n tries), which took up to 50 seconds before the try budget.
+#[test]
+fn many_numbers_in_a_line_parse_quickly() {
+    let (data, _) = data();
+    let inputs = [
+        "@0\n(\n0\x008\x008\x00\x00\n(\n0\x008\x008\x00\x007\x00 7\x00 8H 88H 884\x008\x00\x007\x00 7\x00 8H  8H84\x007\x00 7 8H87",
+        "@0\n(\n0\x008\x008\x00\x00\x00\x1b 8\x008\x008\x00\x000\x000\x008\x008\x00\x00\x00\x1b 8\x008\x008\x00\x000\x00\x1b 8H\x1b 8H \n\n+1\n(\n\n4",
+        "@0\n(\n0\x008\x008\x00\x00\n(\n0\x008\x008\x00\x007\x00 7\x00 8H 88H 884\x008\x00\x007\x00 7\x00 8H  8H84\x00 8H87",
+    ];
+    let start = std::time::Instant::now();
+    for text in inputs {
+        for rarity in [None, Some("RARE"), Some("UNIQUE")] {
+            if let Ok(item) = load_item_checked(text, rarity, true, &data) {
+                let _ = load_item_checked(&item.build_raw(), None, false, &data);
+            }
+        }
+    }
+    // Generous for debug builds; each input took 10–50 s in release builds before the fix.
+    assert!(start.elapsed().as_secs() < 20, "took {:?}", start.elapsed());
+}
