@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A level 1 build whose Default Attack inflicts Decay and ignites, with burning ground from
+     the player and damage the player deals to themselves (taken partly as fire, against armour
+     and resistances). -->
+<PathOfBuilding>
+	<Build className="Scion" ascendClassName="None" level="1" targetVersion="3_0" mainSocketGroup="1"/>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default">
+			<CustomModifierBlock enabled="true" title="Default">Your Hits inflict Decay, dealing 700 Chaos Damage per second for 8 seconds
+Drops Burning Ground while moving, dealing 500 Fire Damage per second for 4 seconds
+Adds 10 to 30 Fire Damage to Attacks
+50% chance to Ignite
+Take 100 Fire Damage when you Ignite an Enemy
+Take 50 Physical Damage when you use a Skill
+Take 30 Physical Damage when you use a Skill
+20% of Physical Damage from Hits taken as Fire Damage
++1000 to Armour
++30% to Fire Resistance
+30% increased Damage over Time</CustomModifierBlock>
+		</ConfigSet>
+	</Config>
+</PathOfBuilding>

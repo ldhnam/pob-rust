@@ -6,9 +6,9 @@ two side by side. Everything here is checked against PoB by the `calc_output` te
 ([07](07-testing-and-parity.md)).
 
 The page covers what is ported so far: the start of `calcs.perform`, the defence pass, the
-damage estimates and offence up to the ailments (skill setup, durations, costs, hit chance,
-speed, crits, the damage passes, leech rates and ailments). Skill damage over time, self hits
-and combined DPS will be added as they are ported.
+damage estimates, offence (skill setup, durations, costs, hit chance, speed, crits, the
+damage passes, leech, ailments, damage over time, self hits and combined DPS), and the output
+step after it. For builds without passives, items or gems, the whole output table matches PoB.
 
 ## 0. Notation
 
@@ -635,7 +635,63 @@ hit and crit multipliers weighted by how often each inflicts the ailment (quirk 
 For attacks, chances and durations are the average of the hands; ailment damage is weighted by
 each hand's chance.
 
-## 8. Oddities
+## 8. Offence: damage over time, costs per second, self hits, combined DPS
+
+PoB: the end of `calcs.offence`. Rust: `offence/finish.rs`.
+
+### Damage over time
+
+```text
+DecayDPS      = decay × (1 + inc(Damage, ChaosDamage)/100) × more × (1 + DoT multi/100) × enemy mult
+burning ground (player) = DropsBurningGround × the player's fire damage over time mods × enemy mult
+<Type>Dot     = skillData.<Type>Dot × (1 + inc/100) × more × (1 + DoT multi/100)
+                × mod(AuraEffect) (auras) × enemy mult
+TotalDot      = TotalDotInstance × Speed × Duration × dpsMultiplier × quantity   (stacking DoT)
+              = 0, with the DoT shown as burning, caustic or corrupting ground instead
+              = TotalDotInstance                                                   (otherwise)
+```
+
+The damage over time config is the skill's flags plus `Dot`, without area, projectile, spell,
+attack and hit unless the skill data says its DoT counts as them. The enemy multiplier is
+`(1 − resistance/100) × (1 + taken inc/100) × taken more`, with damage taken over time.
+
+### Costs per second
+
+For skills that pay on use: `<Res>PerSecondCost += cost × uses per second`, where uses per
+second come from trap throwing, mine laying, totem placement or the skill's speed (or one over
+the cooldown), divided by repeats. Eldritch Battery moves mana to energy shield.
+
+### Self hits
+
+Heartbound Loop, Storm Secret, Eye of Innocence, Echoes of Creation, Scold's Bridle, Trauma and
+Enmity's Embrace deal damage to the player. Each goes through damage taken as other types,
+the player's resistances, armour (`round(armour / (armour + 5 × damage) × 100)`, for the share
+of armour that applies) and damage reduction (`applyDmgTakenConversion`), and adds to
+`SelfHitDamage` (quirk Q48: not Forbidden Rite).
+
+### Combined DPS
+
+```text
+base        = TotalDPS (or AverageDamage for skills shown as average damage)
+With<X>DPS  = base + poison, ignite, bleed, impale or skill DoT
+ImpaleDPS   = impaleStoredHitAvg × (ImpaleModifier − 1) × HitChance/100 × dpsMultiplier × speed
+TotalDotDPS = min(TotalDot + poison + caustic ground + ignite + burning ground + bleed
+                  + corrupting blood + decay, DotDpsCap)
+CombinedDPS = (base + ImpaleDPS + TotalDotDPS) × max(CullMultiplier, 1) × ReservationDpsMultiplier
+```
+
+`CullingDPS` and `ReservationDPS` are the parts the two multipliers add.
+
+### Also in perform and `buildOutput`
+
+- Flask and tincture effect and charge generation (outputs PoB builds for its breakdowns).
+- Attribute requirement strings (0 without items and gems), the enemy's curse limit.
+- The strongest chill, shock, scorch, brittle and sap on the enemy, capped at their maximum
+  (`Current<Ailment>`, `Maximum<Ailment>`; quirk Q47).
+- `calcs.buildOutput`: `FullDPS` (0 without socket groups), `ExtraPoints`, and the tree's
+  increased life, mana and defences (`Spec:*`).
+
+## 9. Oddities
 
 PoB's formulas have a few oddities we copy on purpose. They are listed in
 [upstream-quirks.md](upstream-quirks.md):
@@ -652,3 +708,5 @@ PoB's formulas have a few oddities we copy on purpose. They are listed in
 - Q44: enemy resistance against hits ignores the skill's config.
 - Q45: the older Perfect Agony drops the tags of non-attack mods.
 - Q46: breakdown code blends the ailment damage over time multipliers.
+- Q47: every non-damaging ailment is applied to the enemy in perform, even at 0.
+- Q48: Forbidden Rite's self damage never reaches `SelfHitDamage`.

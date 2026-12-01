@@ -81,25 +81,14 @@ pub(super) fn ailments(
     for ailment in AILMENTS {
         skill.flags.remove(&ailment.to_lowercase());
     }
-    let (ignite_can_stack, ignite_to_chaos, conversion, debuff_mult) = {
+    let debuff_mult = debuff_duration_mult(env, skill, tables);
+    let (ignite_can_stack, ignite_to_chaos, conversion) = {
         let q = SkillQ::new(env, &skill.mods);
         let scfg = Some(&skill.cfg);
-        // PoB works this out with the skill durations; nothing in between changes it.
-        let debuff_mult = if env.mode_effective {
-            let enemy = Q::enemy(env);
-            let enemy = enemy.q();
-            let list = names(&["BuffExpireFaster"]);
-            let expire =
-                (1.0 + enemy.sum(ModType::Inc, scfg, &list) / 100.0) * enemy.more(scfg, &list);
-            1.0 / expire.max(misc(tables, "BuffExpirationSlowCap"))
-        } else {
-            1.0
-        };
         (
             q.flag(scfg, "IgniteCanStack"),
             q.flag(scfg, "IgniteToChaos"),
             conversion_table(&q, &skill.cfg),
-            debuff_mult,
         )
     };
     for (flag, on) in [("igniteCanStack", ignite_can_stack), ("igniteToChaos", ignite_to_chaos)] {
@@ -133,8 +122,27 @@ pub(super) fn ailments(
     }
 }
 
+/// PoB's `debuffDurationMult`: how much longer debuffs last on the enemy (shorter when its
+/// debuffs expire faster). PoB works it out with the skill durations; nothing in between
+/// changes it.
+pub(super) fn debuff_duration_mult(
+    env: &Env<'_>,
+    skill: &ActiveSkill<'_>,
+    tables: &BTreeMap<String, Value>,
+) -> f64 {
+    if !env.mode_effective {
+        return 1.0;
+    }
+    let scfg = Some(&skill.cfg);
+    let enemy = Q::enemy(env);
+    let enemy = enemy.q();
+    let list = names(&["BuffExpireFaster"]);
+    let expire = (1.0 + enemy.sum(ModType::Inc, scfg, &list) / 100.0) * enemy.more(scfg, &list);
+    1.0 / expire.max(misc(tables, "BuffExpirationSlowCap"))
+}
+
 /// Sets or clears a skill flag (PoB's `skillFlags[name] = on`).
-fn set_flag(skill: &mut ActiveSkill<'_>, name: &str, on: bool) {
+pub(super) fn set_flag(skill: &mut ActiveSkill<'_>, name: &str, on: bool) {
     if on {
         skill.flags.insert(name.into());
     } else {

@@ -116,6 +116,7 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     // TODO: `ConvertArmourESToLife` reads the equipped armour's energy shield (T6.2).
     damage_to_aura_effect(env);
     minion_life_to_player(env);
+    flask_and_tincture_outputs(env);
     // TODO: Mageblood, flasks and tinctures, and merging keystones again after them (T6.2).
 
     attributes_and_conditions(env, tables);
@@ -146,16 +147,27 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     if env.mode_combat {
         shrines(env, ShrineStage::Rest);
     }
+    attribute_requirements(env);
 
     // TODO: heralds and auras affecting the player (T6.4).
     // PoB counts charges early, so stats that depend on them work, and again after buffs.
     charges(&mut env.player, &env.enemy, true);
     // TODO: buffs, debuffs, curses and auras (T6.4).
+    let curse_limit = {
+        let q = Q::player(env);
+        if q.flag("CurseLimitIsMaximumPowerCharges") {
+            env.player.out("PowerChargesMax")
+        } else {
+            q.sum(ModType::Base, &["EnemyCurseLimit"])
+        }
+    };
+    env.player.set("EnemyCurseLimit", curse_limit);
     let guard = env.player.mod_db.conditions.get(&Var::new("AffectedByGuardSkill")).copied();
     env.player.set_bool("GuardSkillActive", guard.unwrap_or(false));
     impale_stacks(env);
-    // TODO: `defenceForConditionals`, `doActorMisc`, ailments (T6.4). PoB counts the player's
-    // charges again here.
+    // TODO: `defenceForConditionals`, `doActorMisc` (T6.4). PoB counts the player's charges
+    // again here.
+    enemy_ailments(env);
 
     // The enemy's charges.
     charges(&mut env.enemy, &env.player, false);
@@ -166,6 +178,251 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     // TODO: triggers (`calcs.triggers`), the mirage calculations themselves, and minions.
     if !mirage_replaces_offence(env) {
         crate::offence::offence(env, tables);
+    }
+}
+
+/// The flask and tincture outputs PoB works out for its breakdowns (which it builds for the
+/// main output, so they are always there; see docs/upstream-quirks.md, Q46).
+fn flask_and_tincture_outputs(env: &mut Env<'_>) {
+    let q = Q::player(env);
+    // PoB reads flask and tincture effect for the player (`{ actor = "player" }`).
+    let player_cfg = ModCfg { actor: Some("player".into()), ..ModCfg::default() };
+    let inc = |name: &str| q.q().sum(ModType::Inc, Some(&player_cfg), &names(&[name]));
+    let base = |name: &str| q.sum(ModType::Base, &[name]);
+    // TODO: the flasks in use, once items are merged (T6.2); none so far.
+    let used_flasks = 0.0;
+    let per_empty_flask = base("FlaskChargesGeneratedPerEmptyFlask") * (5.0 - used_flasks);
+    let total = base("FlaskChargesGenerated") + per_empty_flask;
+    let values = [
+        ("FlaskEffect", inc("FlaskEffect")),
+        ("FlaskChargeGen", total),
+        ("LifeFlaskChargeGen", total + base("LifeFlaskChargesGenerated")),
+        ("ManaFlaskChargeGen", total + base("ManaFlaskChargesGenerated")),
+        ("UtilityFlaskChargeGen", total + base("UtilityFlaskChargesGenerated")),
+        ("FlaskChargeOnCritChance", base("FlaskChargeOnCritChance").min(100.0)),
+        ("TinctureEffect", inc("TinctureEffect")),
+        ("TinctureLimit", base("TinctureLimit")),
+    ];
+    for (k, v) in values {
+        env.player.set(k, v);
+    }
+}
+
+/// Attribute requirements: the highest requirement of each attribute among items and gems.
+fn attribute_requirements(env: &mut Env<'_>) {
+    let omniscience = Q::player(env).flag("OmniscienceRequirements");
+    let attributes: &[&str] =
+        if omniscience { &["Omni", "Str", "Dex", "Int"] } else { &["Str", "Dex", "Int"] };
+    // TODO: the requirements of items and gems (PoB's `env.requirementsTable`), once they are
+    // merged (T6.2, T6.3). With none, every requirement is 0 and only the strings are set.
+    for attr in attributes {
+        env.player.set(&format!("Req{attr}String"), 0.0);
+    }
+}
+
+/// A non-damaging ailment as applied to the enemy in `perform`: the enemy condition it sets,
+/// the decimals its value keeps, and its default maximum (PoB's `data.nonDamagingAilment`).
+struct EnemyAilment {
+    name: &'static str,
+    condition: &'static str,
+    precision: i32,
+    max: f64,
+}
+
+const ENEMY_AILMENTS: [EnemyAilment; 5] = [
+    EnemyAilment { name: "Chill", condition: "Chilled", precision: 0, max: 30.0 },
+    EnemyAilment { name: "Shock", condition: "Shocked", precision: 0, max: 50.0 },
+    EnemyAilment { name: "Scorch", condition: "Scorched", precision: 0, max: 30.0 },
+    EnemyAilment { name: "Brittle", condition: "Brittle", precision: 2, max: 6.0 },
+    EnemyAilment { name: "Sap", condition: "Sapped", precision: 0, max: 20.0 },
+];
+
+/// A `Condition` tag.
+fn condition_tag(var: &str) -> pob_mods::Tag {
+    pob_mods::Tag::Condition { actor: None, var: Some(Var::new(var)), var_list: None, neg: false }
+}
+
+/// The strongest chill, shock, scorch, brittle and sap on the enemy (from the config tab and
+/// guaranteed sources), capped at their maximum, and the enemy mods they give.
+///
+/// PoB checks `enemy value > 0 or modDB:Sum(...)`; a sum is a number, which Lua counts as true
+/// even when it is 0, so every ailment is applied unless the enemy is immune (see
+/// docs/upstream-quirks.md, Q47).
+fn enemy_ailments(env: &mut Env<'_>) {
+    for ailment in &ENEMY_AILMENTS {
+        let name = ailment.name;
+        let blocked = {
+            let enemy = Q::enemy(env);
+            let avoid =
+                [&format!("Avoid{name}") as &str, "AvoidAilments", "AvoidElementalAilments"];
+            enemy.flag(&format!("Condition:Already{}", ailment.condition))
+                || enemy.flag_any(&[&format!("{name}Immune"), "ElementalAilmentImmune"])
+                || enemy.sum(ModType::Base, &avoid) >= 100.0
+        };
+        if blocked {
+            continue;
+        }
+        let (base_name, override_name, minimum_name) =
+            (format!("{name}Base"), format!("{name}Override"), format!("{name}Minimum"));
+        let mut player_mods: Vec<Mod> = Vec::new();
+        let mut enemy_mods: Vec<Mod> = Vec::new();
+        let (current, maximum, stacked_current) = {
+            let player = Q::player(env);
+            let enemy = Q::enemy(env);
+            let skill = env.main_skill.as_ref();
+            let rows = player.q().tabulate(
+                Some(ModType::Base),
+                None,
+                &names(&[&base_name, &override_name, &minimum_name]),
+            );
+            let (mut strongest, mut minimum) = (0.0_f64, 0.0);
+            for row in rows {
+                let m = row.m;
+                let mut effect = m.value.as_number().unwrap_or(0.0);
+                let scales = m.name.as_str() == base_name || m.name.as_str() == minimum_name;
+                if m.name.as_str() == override_name {
+                    let mut flag = Mod::new(
+                        ModName::new(&format!("Condition:{}", ailment.condition)),
+                        ModType::Flag,
+                        true,
+                    );
+                    flag.source = m.source.clone();
+                    enemy_mods.push(flag);
+                }
+                let effect_name = format!("Enemy{name}Effect");
+                if scales {
+                    // The main skill's ailment effect counts when it inflicts the ailment
+                    // with hits and a node checks the highest damage; otherwise the general
+                    // one. Scorch, sap and brittle have no guaranteed sources from hits.
+                    let from_skill = skill.filter(|s| {
+                        !matches!(name, "Scorch" | "Sap" | "Brittle")
+                            && s.flags.contains("hit")
+                            && player.flag("ChecksHighestDamage")
+                            && !crate::offence::skill_flag(env, s, &format!("Cannot{name}"))
+                    });
+                    effect *= match from_skill {
+                        Some(s) => crate::offence::skill_modv(env, s, &effect_name),
+                        None => player.modv(&[&effect_name]),
+                    };
+                }
+                effect *= enemy.modv(&[&format!("Self{name}Effect")]);
+                if scales {
+                    let mut copy = Mod::new(ModName::new(&override_name), ModType::Base, effect)
+                        .with_flags(m.flags)
+                        .with_keyword_flags(m.keyword_flags);
+                    copy.source = m.source.clone();
+                    copy.tags = m.tags.clone();
+                    player_mods.push(copy);
+                    if m.name.as_str() == minimum_name {
+                        minimum += effect;
+                    }
+                }
+                strongest = strongest.max(effect).max(minimum);
+            }
+            let max_name = format!("{name}Max");
+            let maximum = player.override_number(&max_name).unwrap_or_else(|| {
+                // The highest maximum among the active skills (only the main skill so far).
+                skill.map_or(0.0, |s| {
+                    ailment.max + crate::offence::skill_base_sum(env, s, &max_name)
+                })
+            });
+            let scale = 10f64.powi(ailment.precision);
+            let value = strongest.max(enemy.sum(ModType::Base, &[&format!("{name}Val")]));
+            let current = (value.min(maximum) * scale).floor() / scale;
+            // Stacking shock and scorch.
+            let stacks_max = |n: &str| {
+                let max_name = format!("{n}StacksMax");
+                player
+                    .override_number(&max_name)
+                    .unwrap_or_else(|| player.sum(ModType::Base, &[&max_name]))
+            };
+            let stacked = match name {
+                "Shock" if player.flag("ShockCanStack") => Some(stacks_max("Shock")),
+                "Scorch" if player.flag("ScorchCanStack") => Some(stacks_max("Scorch")),
+                _ => None,
+            };
+            let stacked_current = stacked.map(|limit| {
+                let stacks = enemy.sum(ModType::Base, &[&format!("Multiplier:{name}Stacks")]);
+                current * stacks.min(limit)
+            });
+            enemy_mods.extend(enemy_ailment_mods(&player, name, current, stacked));
+            (current, maximum, stacked_current)
+        };
+        env.player.set(&format!("Maximum{name}"), maximum);
+        env.player.set(&format!("Current{name}"), stacked_current.unwrap_or(current));
+        for m in player_mods {
+            env.player.mod_db.add_mod(m);
+        }
+        for m in enemy_mods {
+            env.enemy.mod_db.add_mod(m);
+        }
+        // Keeps the ailment from applying twice (for minions).
+        let already = Mod::new(
+            ModName::new(&format!("Condition:Already{}", ailment.condition)),
+            ModType::Flag,
+            true,
+        )
+        .with_tag(condition_tag(ailment.condition));
+        env.enemy.mod_db.add_mod(already);
+    }
+    // The chill and shock effect multipliers follow the current values.
+    for name in ["Chill", "Shock"] {
+        let Some(current) = env.player.get(&format!("Current{name}")) else { continue };
+        let multiplier_name = format!("Multiplier:{name}Effect");
+        let multiplier = Q::enemy(env).sum(ModType::Base, &[&multiplier_name]);
+        if multiplier < current {
+            let m = Mod::new(ModName::new(&multiplier_name), ModType::Base, current - multiplier)
+                .with_source("");
+            env.enemy.mod_db.add_mod(m);
+        }
+    }
+}
+
+/// The enemy mods a non-damaging ailment gives at a value. `stack_limit` is set for stacking
+/// shock and scorch.
+fn enemy_ailment_mods(player: &Q<'_>, name: &str, num: f64, stack_limit: Option<f64>) -> Vec<Mod> {
+    let new = |stat: &str, ty: ModType, value: f64, source: &str, cond: &str| {
+        Mod::new(ModName::new(stat), ty, value).with_source(source).with_tag(condition_tag(cond))
+    };
+    // A `Multiplier` tag on the stack count, up to the limit.
+    let stacks_tag = |var: &str, limit: f64| -> pob_mods::Tag {
+        serde_json::from_value(
+            serde_json::json!({ "type": "Multiplier", "var": var, "limit": limit }),
+        )
+        .expect("a valid tag")
+    };
+    match name {
+        "Chill" => {
+            let mut mods = vec![new("ActionSpeed", ModType::Inc, -num, "Chill", "Chilled")];
+            if player.flag("ChillEffectIncDamageTaken") {
+                mods.push(new("DamageTaken", ModType::Inc, num, "Ahuana's Bite", "Chilled"));
+            } else if player.flag("ChillEffectIncColdDamageTaken") {
+                mods.push(new("ColdDamageTaken", ModType::Inc, num, "Chilled by Hits", "Chilled"));
+            } else if player.flag("ChillingAreaIncColdDamageTaken") {
+                mods.push(new("ColdDamageTaken", ModType::Inc, num, "Chilling Area", "Chilled"));
+            }
+            // TODO: Bonechill, which reads `HasBonechill` from the skill list (T6.4).
+            if player.flag("ChillEffectLessDamageDealt") {
+                mods.push(new("Damage", ModType::More, -num / 2.0, "Shaper of Winter", "Chilled"));
+            }
+            mods
+        }
+        "Shock" => {
+            let m = new("DamageTaken", ModType::Inc, num, "Shock", "Shocked");
+            vec![match stack_limit {
+                Some(limit) => m.with_tag(stacks_tag("ShockStacks", limit)),
+                None => m,
+            }]
+        }
+        "Scorch" => {
+            let m = new("ElementalResist", ModType::Base, -num, "Scorch", "Scorched");
+            vec![match stack_limit {
+                Some(limit) => m.with_tag(stacks_tag("ScorchStacks", limit)),
+                None => m,
+            }]
+        }
+        "Brittle" => vec![new("SelfCritChance", ModType::Base, num, "Brittle", "Brittle")],
+        _ => vec![new("Damage", ModType::More, -num, "Sap", "Sapped")],
     }
 }
 

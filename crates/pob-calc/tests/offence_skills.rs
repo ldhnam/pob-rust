@@ -263,6 +263,27 @@ fn hit_resistance_ignores_the_skill_config() {
     assert_eq!(hit(&[resist.with_flags(pob_types::ModFlags::Attack)]), plain);
 }
 
+/// PoB adds Forbidden Rite's self damage (`FRDamageTaken`, from its Lua skill function) to
+/// `SelfHitDamage` with `ipairs` over a table that only has a named key, so it is never added
+/// (see docs/upstream-quirks.md, Q48). The fixture is PoB's own result.
+#[test]
+fn forbidden_rite_self_damage_is_never_added() {
+    let file =
+        std::fs::File::open(root().join("crates/pob-calc/tests/fixtures/offence_skills.json.gz"))
+            .unwrap();
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(file).read_to_string(&mut text).unwrap();
+    let fixture: Value = serde_json::from_str(&text).unwrap();
+    let skill = fixture["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == "ForbiddenRite")
+        .expect("Forbidden Rite is in the fixture");
+    assert!(skill["output"]["FRDamageTaken"].as_f64().is_some_and(|d| d > 0.0));
+    assert!(skill["output"]["SelfHitDamage"].is_null());
+}
+
 /// The older Perfect Agony copies crit multiplier mods as damage over time multiplier for
 /// ailments. For a non-attack, PoB passes a nil hand condition before the mod's own tags, and
 /// the nil ends the tag list, so the copy keeps none of them: a crit multiplier for Fireball

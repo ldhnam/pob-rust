@@ -13,8 +13,10 @@
 //!    taken, pools, hits to die, effective health, maximum hit).
 //! 5. Offence (`CalcOffence.lua`, [`offence`]): the skill setup and skill type stats (area,
 //!    projectiles, melee range, totems, traps, mines, cooldowns), durations, costs, hit chance
-//!    and speed, then the damage passes (crits, hit damage, leech per hit, DPS), leech rates
-//!    and ailments so far.
+//!    and speed, the damage passes (crits, hit damage, leech per hit, DPS), leech rates,
+//!    ailments, skill damage over time, self hits and the combined DPS.
+//! 6. Output (`Calcs.lua` `calcs.buildOutput`, [`output`]): full DPS and the passive tree's
+//!    values, after `perform`.
 //!
 //! Each stage is checked against PoB with a fixture of its own output.
 
@@ -23,6 +25,7 @@ pub mod defence;
 pub mod env;
 pub mod estimates;
 pub mod offence;
+pub mod output;
 pub mod perform;
 mod pools;
 pub mod setup;
@@ -30,5 +33,6 @@ pub mod skill_stats;
 mod tools;
 
 pub use env::{Actor, Env};
+pub use output::build_output;
 pub use perform::perform;
 pub use setup::init_env;

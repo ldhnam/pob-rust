@@ -3443,11 +3443,33 @@ for _, k in ipairs({
 }) do
     KEYS[#KEYS + 1] = k
 end
--- Upfront costs. The per-second ones are left out: the end of offence adds upfront costs to
--- them. `ManaCostPayablePool` is left out until skills reserve mana (perform's reservation).
+-- Costs, upfront and per second. `ManaCostPayablePool` is left out until skills reserve mana
+-- (perform's reservation).
 for _, resource in ipairs({ "Mana", "Life", "ES", "Soul", "Rage", "ManaPercent", "LifePercent" }) do
     KEYS[#KEYS + 1] = resource .. "Cost"
     KEYS[#KEYS + 1] = resource .. "HasCost"
+    KEYS[#KEYS + 1] = resource .. "PerSecondCost"
+    KEYS[#KEYS + 1] = resource .. "PerSecondHasCost"
+end
+for _, resource in ipairs({ "ESPercent" }) do
+    KEYS[#KEYS + 1] = resource .. "PerSecondCost"
+    KEYS[#KEYS + 1] = resource .. "PerSecondHasCost"
+end
+-- The end of offence: decay, skill damage over time, ground effects, self hits, combined DPS.
+for _, t in ipairs({ "Physical", "Lightning", "Cold", "Fire", "Chaos" }) do
+    KEYS[#KEYS + 1] = t .. "Dot"
+    KEYS[#KEYS + 1] = t .. "DotEffMult"
+end
+for _, k in ipairs({
+    "DecayDPS", "DecayEffMult", "DecayDuration", "TotalDotInstance", "TotalDot",
+    "TotalDotCalcSection", "BurningGroundDPS", "BurningGroundFromIgnite", "CausticGroundDPS",
+    "CausticGroundFromPoison", "CorruptingBloodDPS", "SelfHitDamage", "CombinedDPS", "CombinedAvg",
+    "CombinedAvgToMonsterLife", "WithDotDPS", "WithPoisonDPS", "WithIgniteDPS", "WithBleedDPS",
+    "WithImpaleDPS", "ImpaleDPS", "TotalDotDPS", "showTotalDotDPS", "CullingDPS", "ReservationDPS",
+    -- Set by Forbidden Rite's Lua function; kept to pin that it never reaches SelfHitDamage.
+    "FRDamageTaken",
+}) do
+    KEYS[#KEYS + 1] = k
 end
 -- Skill functions written in Lua, which the port doesn't run yet.
 local FUNCS = { "initialFunc", "preSkillTypeFunc", "preDamageFunc", "postCritFunc", "explosiveArrowFunc" }

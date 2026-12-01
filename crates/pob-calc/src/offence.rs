@@ -15,12 +15,14 @@
 //! - in [`damage`] (`offence/damage.rs`): each pass's warcry and exert effects, crits, hit
 //!   damage per type, leech per hit, gain on hit, average damage and DPS;
 //! - in [`ailments`] (`offence/ailments.rs`): leech rates, then each pass's ailments (bleed,
-//!   poison, ignite, non-damaging ailments), knockback, stun and impale.
+//!   poison, ignite, non-damaging ailments), knockback, stun and impale;
+//! - in [`finish`] (`offence/finish.rs`): Decay, burning ground, the skill's damage over time,
+//!   per-second costs, self hits and the combined DPS.
 //!
 //! Not ported yet, marked with a TODO where it belongs: skill functions written in Lua
 //! (`initialFunc`, `preSkillTypeFunc`, ...), mods that need equipped items (Energy Blade,
-//! Battlemage, Spellblade) or minions, and everything after the ailments (decay, skill damage
-//! over time, per-second costs, self hits, combined DPS).
+//! Battlemage, Spellblade) or minions, warcries and Pacts from other skills, and the mirage's
+//! damage.
 
 use std::collections::BTreeMap;
 
@@ -37,10 +39,11 @@ use crate::active_skill::ActiveSkill;
 use crate::env::{CalcActor, Env};
 use crate::tools::{Q, converted_tags, misc, names, replace_mod, round_symmetric};
 
-// The damage passes live in `offence/damage.rs` and the ailments in `offence/ailments.rs`; as
-// child modules they can use this file's private helpers.
+// The damage passes live in `offence/damage.rs`, the ailments in `offence/ailments.rs` and the
+// rest in `offence/finish.rs`; as child modules they can use this file's private helpers.
 mod ailments;
 mod damage;
+mod finish;
 
 /// PoB's `dmgTypeList`, in conversion order.
 const DAMAGE_TYPES: [&str; 5] = ["Physical", "Lightning", "Cold", "Fire", "Chaos"];
@@ -96,6 +99,21 @@ impl<'e> SkillQ<'e> {
     fn tabulate(&self, ty: ModType, cfg: Option<&ModCfg>, name: &str) -> Vec<TabulateRow<'_>> {
         self.q().tabulate(Some(ty), cfg, &names(&[name]))
     }
+}
+
+/// `skillModList:Flag(nil, name)`, for code outside offence.
+pub(crate) fn skill_flag(env: &Env<'_>, skill: &ActiveSkill<'_>, name: &str) -> bool {
+    SkillQ::new(env, &skill.mods).flag(None, name)
+}
+
+/// `calcLib.mod(skillModList, nil, name)`, for code outside offence.
+pub(crate) fn skill_modv(env: &Env<'_>, skill: &ActiveSkill<'_>, name: &str) -> f64 {
+    SkillQ::new(env, &skill.mods).modv(None, &[name])
+}
+
+/// `skillModList:Sum("BASE", nil, name)`, for code outside offence.
+pub(crate) fn skill_base_sum(env: &Env<'_>, skill: &ActiveSkill<'_>, name: &str) -> f64 {
+    SkillQ::new(env, &skill.mods).sum(ModType::Base, None, &[name])
 }
 
 /// A skill data value as a number (PoB's `skillData[key]`, when it holds a number).
@@ -283,6 +301,7 @@ fn offence_for(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap
     hit_rate(env, skill, tables);
     let info = damage::damage(env, skill, tables);
     ailments::ailments(env, skill, &info, tables);
+    finish::finish(env, skill, &info, tables);
 }
 
 /// Rounds a duration up to whole server ticks.
