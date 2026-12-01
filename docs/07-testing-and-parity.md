@@ -54,7 +54,7 @@ Terms used below:
 | `config_apply` | `crates/pob-build/tests/fixtures/config_apply.json.gz` | every config option's `apply` function for sample values: mods, enemy mods, changed placeholders and inputs |
 | `skill_stats` | `crates/pob-calc/tests/fixtures/skill_stats.json.gz` | every skill's instance stats and merged skill mods at levels 1 and 20 (`buildSkillInstanceStats`, `mergeSkillInstanceMods`) |
 | `active_skills` | `crates/pob-calc/tests/fixtures/active_skills.json.gz` | every active skill built at level 20 without supports in a new build (`createActiveSkill`, `buildActiveSkillModList`) |
-| `calc_output` | `crates/pob-calc/tests/fixtures/calc_output.json.gz` | player and enemy output tables, player conditions and main skill after a full calculation of a new build and every committed build; the test checks that every output the port computes equals PoB's, on builds without passives, items or gems |
+| `calc_output` | `crates/pob-calc/tests/fixtures/calc_output.json.gz` | player and enemy output tables, player conditions and main skill after a full calculation of a new build, every committed build, and the calc test builds in `crates/pob-calc/tests/fixtures/builds/` (defences from config tab modifiers); the test checks that every output the port computes equals PoB's, on builds without passives, items or gems |
 | `skills_gems` | `crates/pob-skills/tests/fixtures/skills_gems.json.gz` | support × active skill compatibility, gem processing (`ProcessSocketGroup`) by gem id, skill id and name |
 
 Large fixtures are stored gzipped (`.json.gz`); the exporter writes them deterministically, and

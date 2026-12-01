@@ -9,7 +9,8 @@
 //! 3. Perform (`CalcPerform.lua`, [`perform`]): attributes, conditions, life, mana, reservation
 //!    and charges so far; it ends by running the defence stage.
 //! 4. Defence (`CalcDefence.lua`, [`defence`]): resistances, block, armour, evasion, energy
-//!    shield, regeneration and avoidance; the damage estimates are not ported yet.
+//!    shield, regeneration and avoidance; then the damage estimates ([`estimates`]: damage
+//!    taken, pools, hits to die, effective health, maximum hit).
 //! 5. Offence (`CalcOffence.lua`): not ported yet.
 //!
 //! Each stage is checked against PoB with a fixture of its own output.
@@ -17,7 +18,9 @@
 pub mod active_skill;
 pub mod defence;
 pub mod env;
+pub mod estimates;
 pub mod perform;
+mod pools;
 pub mod setup;
 pub mod skill_stats;
 mod tools;

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A level 1 build with defences from the config tab only: armour, energy shield, more life
+     and mana, Mind over Matter, resistances and flat physical damage reduction. -->
+<PathOfBuilding>
+	<Build className="Scion" ascendClassName="None" level="1" targetVersion="3_0" mainSocketGroup="1"/>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default">
+			<CustomModifierBlock enabled="true" title="Default">+1000 to Armour
++300 to maximum Energy Shield
++200 to maximum Life
++100 to maximum Mana
+30% of Damage is taken from Mana before Life
++20% to all Elemental Resistances
+10% additional Physical Damage Reduction</CustomModifierBlock>
+		</ConfigSet>
+	</Config>
+</PathOfBuilding>

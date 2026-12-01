@@ -2993,10 +2993,15 @@ fn export_build_load(vm: &UpstreamVm) -> Result<ExportedFiles> {
 
 /// The committed build files as a Lua list of `{ name, xml }`, set as the global `BUILD_FILES`.
 fn set_build_files(vm: &UpstreamVm) -> Result<()> {
+    set_build_files_from(vm, BUILD_LOAD_DIRS)
+}
+
+/// Like [`set_build_files`], with the build files of the given folders (in order, each sorted).
+fn set_build_files_from(vm: &UpstreamVm, dirs: &[&str]) -> Result<()> {
     let root = pob_upstream::workspace_root();
     let lua = vm.lua();
     let files = lua.create_table()?;
-    for dir in BUILD_LOAD_DIRS {
+    for dir in dirs {
         let mut paths: Vec<PathBuf> = std::fs::read_dir(root.join(dir))
             .with_context(|| format!("reading {dir}"))?
             .filter_map(|e| e.ok().map(|e| e.path()))
@@ -3318,7 +3323,11 @@ return { skills = skills }
 /// PoB's calculated output tables (player and enemy, `MAIN` mode) for every committed build
 /// file and a new build, plus the player's conditions. The parity target of the calc engine.
 fn export_calc_output(vm: &UpstreamVm) -> Result<ExportedFiles> {
-    set_build_files(vm)?;
+    // The committed builds, plus small builds made for the calc tests (their config tab's
+    // custom modifiers reach calc paths the empty builds don't).
+    let mut dirs = BUILD_LOAD_DIRS.to_vec();
+    dirs.push("crates/pob-calc/tests/fixtures/builds");
+    set_build_files_from(vm, &dirs)?;
     let raw: Table = vm.eval("calc output fixture", CALC_OUTPUT_LUA)?;
     let v = json::table_to_json(&raw)?;
     eprintln!("  calc output fixture: {} builds", v["builds"].as_array().map_or(0, Vec::len));

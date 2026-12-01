@@ -99,7 +99,8 @@ const CHARGE_FIELDS: &[&str] = &[
 
 /// Numbers equal at 14 significant digits, as PoB's outputs are compared everywhere.
 fn same_number(a: f64, b: f64) -> bool {
-    format!("{a:.13e}") == format!("{b:.13e}")
+    // `==` first, so -0 equals 0 (JSON writes Lua's -0 as 0).
+    a == b || format!("{a:.13e}") == format!("{b:.13e}")
 }
 
 fn root() -> PathBuf {
@@ -155,6 +156,15 @@ fn calc_output_matches_pob() {
                 failures.push(format!("{name}: {side} {field} missing"));
             }
         }
+        // How much of PoB's output the port covers so far (shown with `--nocapture`).
+        let count = |side: &str| pob[side].as_object().map_or(0, |o| o.len());
+        eprintln!(
+            "{name}: {} of {} player outputs, {} of {} enemy outputs",
+            env.player.output.len(),
+            count("player"),
+            env.enemy.output.len(),
+            count("enemy")
+        );
         // Every output the port computes must equal PoB's.
         for (side, actor) in [("player", &env.player), ("enemy", &env.enemy)] {
             for (field, ours) in &actor.output {

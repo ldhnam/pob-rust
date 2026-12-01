@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A level 1 build with evasion, ward, spell suppression and avoidance from the config tab, and
+     the enemy's damage type set to spells. -->
+<PathOfBuilding>
+	<Build className="Scion" ascendClassName="None" level="1" targetVersion="3_0" mainSocketGroup="1"/>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default">
+			<Input name="enemyDamageType" string="Spell"/>
+			<CustomModifierBlock enabled="true" title="Default">+1500 to Evasion Rating
++200 to Ward
++25% chance to Suppress Spell Damage
+10% chance to Avoid Fire Damage from Hits
++150 to maximum Life
++30% to Chaos Resistance</CustomModifierBlock>
+		</ConfigSet>
+	</Config>
+</PathOfBuilding>

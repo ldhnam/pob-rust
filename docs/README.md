@@ -8,8 +8,8 @@ We follow one PoB release, **v2.68.1**, pinned in `upstream.toml`. Its newest pa
 
 ## Status
 
-Day-to-day progress is tracked in [../TASKS.md](../TASKS.md). Milestones M0, M1, M2, M3, M9 and
-M9b are done. M4 onward is not started.
+Day-to-day progress is tracked in [../TASKS.md](../TASKS.md). Milestones M0–M5, M9 and M9b are
+done. M6 (the calc engine) is in progress.
 
 **Built:**
 
@@ -24,9 +24,13 @@ M9b are done. M4 onward is not started.
 - **GUI** (`pob-gui`, desktop and browser). Shows and edits the passive tree, skills, items and
   build files, laid out like PoB. Imports builds from pobb.in links.
 
-**Not built yet:** the calculation engine (`pob-calc`), so there are no DPS or defence numbers;
-the command-line tool (`pob-cli`); full item parsing; jewels and cluster jewels on the tree;
-config options.
+- **Build files** (`pob-build`, `pob-cli`). Loads and saves PoB's build XML and share codes like
+  PoB, with every config option.
+- **Calc engine, first part** (`pob-calc`). Setup, skills, attributes, life, mana, defences and
+  the damage estimates (effective health, maximum hit) match PoB for builds without passives,
+  items or gems. The formulas are in [11-calc-formulas.md](11-calc-formulas.md).
+
+**Not built yet:** offence (damage numbers), and passives, items and gems in the calculation.
 
 Each doc says which parts are built and which are still planned.
 
@@ -55,6 +59,7 @@ Each doc says which parts are built and which are still planned.
 | 8 | [08-roadmap.md](08-roadmap.md) | Milestones and exit criteria |
 | 9 | [09-decisions-and-risks.md](09-decisions-and-risks.md) | Decision log (ADRs), open questions, risks |
 | 10 | [10-security.md](10-security.md) | Threats, mitigations, and security rules per component |
+| 11 | [11-calc-formulas.md](11-calc-formulas.md) | The calc formulas, each with its PoB and Rust function |
 | — | [upstream-quirks.md](upstream-quirks.md) | Oddities in PoB that we reproduce on purpose |
 
 ## The plan in one page

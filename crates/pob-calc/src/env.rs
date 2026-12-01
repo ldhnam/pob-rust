@@ -39,6 +39,19 @@ impl Actor {
         }
     }
 
+    /// A number in the output table, or `None` when unset (PoB's `output[name]` being nil).
+    pub fn get(&self, name: &str) -> Option<f64> {
+        match self.output.get(name) {
+            Some(OutputValue::Num(n)) => Some(*n),
+            _ => None,
+        }
+    }
+
+    /// Whether an output is set and not `false`: Lua's truth test, where 0 counts as true.
+    pub fn truthy(&self, name: &str) -> bool {
+        !matches!(self.output.get(name), None | Some(OutputValue::Bool(false)))
+    }
+
     pub fn set(&mut self, name: &str, value: f64) {
         self.output.insert(name.to_string(), OutputValue::Num(value));
     }
@@ -74,6 +87,9 @@ pub struct Env<'a> {
     pub weapons: SkillActor,
     /// The active config set's inputs (PoB's `env.configInput`).
     pub config_input: BTreeMap<String, ConfigValue>,
+    /// The active config set's placeholders: the values shown when an input is empty (PoB's
+    /// `env.configPlaceholder`, e.g. the default enemy damage).
+    pub config_placeholder: BTreeMap<String, ConfigValue>,
     /// The main skill (PoB's `env.player.mainSkill`).
     pub main_skill: Option<ActiveSkill<'a>>,
 }

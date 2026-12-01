@@ -1,0 +1,365 @@
+# 11 — Calc formulas
+
+This page lists the formulas the calc engine (`pob-calc`) computes, in the order PoB runs them.
+Each section names PoB's Lua function and the Rust function that ports it, so you can read the
+two side by side. Everything here is checked against PoB by the `calc_output` test
+([07](07-testing-and-parity.md)).
+
+The page covers what is ported so far: the start of `calcs.perform`, the defence pass and the
+damage estimates. Offence (damage, speed, crit) comes next and will be added here.
+
+## 0. Notation
+
+PoB stores everything as mods and asks its mod database for totals. These short forms are used
+below:
+
+| Short form | Meaning | PoB | Rust |
+|---|---|---|---|
+| `base(X)` | sum of `BASE` mods named X | `modDB:Sum("BASE", nil, "X")` | `Q::sum(ModType::Base, &["X"])` |
+| `inc(X)` | sum of `INC` (increased/reduced) mods, in percent | `modDB:Sum("INC", nil, "X")` | `Q::sum(ModType::Inc, ..)` |
+| `more(X)` | product of `MORE` (more/less) mods: `Π (1 + v/100)` | `modDB:More(nil, "X")` | `Q::more` |
+| `flag(X)` | whether any `FLAG` mod X applies | `modDB:Flag(nil, "X")` | `Q::flag` |
+| `override(X)` | the first `OVERRIDE` mod X, if any | `modDB:Override(nil, "X")` | `Q::override_number` |
+| `max(X)` | the largest `MAX` mod above 0, if any | `modDB:Max(nil, "X")` | `Q::max` |
+| `mod(X, ..)` | `(1 + inc(X, ..)/100) × more(X, ..)` | `calcLib.mod` | `Q::modv` |
+| `val(X)` | `base(X) × mod(X)`, or 0 when `base(X)` is 0 | `calcLib.val` | `Q::val` |
+| `round(x)` | half up: `floor(x + 0.5)` | `round` | `tools::round` |
+| `round(x, d)` | half up at `d` decimals | `round(x, d)` | `tools::round_dec` |
+| `trunc(x)` | towards zero (Lua's `math.modf`) | `m_modf` | `f64::trunc` |
+
+Several names in one query are summed together, e.g. `inc(Armour, Defences)`. Constants such as
+`LowPoolThreshold` come from PoB's `data.misc` (`data/poe1/data_misc.json`).
+
+Outputs PoB never sets stay missing rather than 0 or false. PoB's `Flag` returns nil when no mod
+matches, so flag outputs (`ChaosInoculation`, the immunities) only appear when true.
+
+## 1. Perform: attributes, life and mana
+
+PoB: `calcs.perform` (`CalcPerform.lua`). Rust: `perform::perform`.
+
+### Warcry power and loot
+
+- `WarcryPower = override(WarcryPower) or base(WarcryPower)`, also set as the multiplier
+  `WarcryPower`. Cry Wolf raises it to at least 10; "infinite power" sets 999,999.
+- Bisco's Collar: `LootQuantityNormalEnemies = inc(LootQuantityNormalEnemies) + inc(LootQuantity)`
+  when the first is above 0, else 0 (rarity for magic enemies works the same way).
+
+### Attributes (`doActorAttribsConditions`, Rust `attributes_and_conditions`)
+
+For `S` in Str, Dex, Int:
+
+```text
+S = max(round(val(S)), 0)
+```
+
+PoB runs this twice, because conditions like "Strength higher than Dexterity" can add attributes.
+Then:
+
+- `LowestAttribute = min(Str, Dex, Int)`, `TotalAttr = Str + Dex + Int`.
+- Conditions such as `StrHighestAttribute` (`Str >= Dex and Str >= Int`) and
+  `TwoHighestAttributesEqual`.
+- **Omniscience:** attributes stay at the class's base values. Everything they would gain becomes
+  `Omni = max(round(val(Omni)), 0)`, minus mods to two or three attributes counted more than once.
+
+### Attribute bonuses
+
+| From | Bonus |
+|---|---|
+| Strength | `Life BASE += floor(Str / 2)`; melee `PhysicalDamage INC += floor((Str + DexIntToMeleeBonus) / 5)` (or `× StrDmgBonusRatioOverride`) |
+| Dexterity | `Accuracy BASE += Dex × AccuracyPerDexBase` (2); `Evasion INC += floor(Dex / 5)` |
+| Intelligence | `Mana BASE += floor(Int / 2)`; `EnergyShield INC += floor(Int / 10)` |
+
+Keystones like Iron Will switch individual bonuses off (`NoStrBonusToLife` and similar).
+
+### Life and mana (`doActorLifeMana`, Rust `life_and_mana`)
+
+```text
+Life = override(Life) or max(round(base(Life) × (1 + inc(Life)/100) × more(Life)
+                                   × (1 − base(LifeConvertToEnergyShield)/100)), 1)
+Mana = round(val(Mana) × (1 − base(ManaConvertToArmour)/100))
+```
+
+With Chaos Inoculation, `Life = 1`. `LowLifePercentage = 100 × (base(LowLifePercentage) or
+LowPoolThreshold)`, which is 50 by default.
+
+### Reservation (`doActorLifeManaReservation`, Rust `life_mana_reservation`)
+
+For each pool (life, mana), with `max` the pool size:
+
+```text
+reserved           = reservedBase + ceil(max × reservedPercent / 100)
+<Pool>Reserved     = min(reserved, max)
+<Pool>Unreserved   = max − reserved
+<Pool>UnreservedPercent = (max − reserved) / max × 100
+```
+
+`Low<Pool>` is set when the unreserved share is at or below the low threshold. Skills don't
+reserve anything yet; only `ExtraLifeReserved` counts.
+
+### Charges (`doActorCharges`, Rust `perform::charges`)
+
+```text
+<Charge>Max      = override or max(base(<Charge>Max), 0)
+<Charge>Min      = max(base(<Charge>Min), 0)
+<Charge>Duration = floor(base(ChargeDuration) × mod(<Charge>Duration, ChargeDuration))
+<Charge>s        = override or max   (when the config tab says to use them, else 0)
+                   then at least min(max, min)
+```
+
+Inspiration charges are always at maximum for the player. Every count is also set as a
+multiplier (`PowerCharge`, `FrenzyCharge`, ...) for mods that scale with charges.
+
+## 2. Defence
+
+PoB: `calcs.defence` and `calcs.resistances` (`CalcDefence.lua`). Rust: `defence::defence`.
+
+### Action speed
+
+```text
+ActionSpeedMod = max(1 + (max(inc(TemporalChainsActionSpeed), −TemporalChainsEffectCap)
+                         + inc(ActionSpeed)) / 100,
+                     max(MinimumActionSpeed)/100)
+```
+
+capped by `MaximumActionSpeedReduction` when present.
+
+### Resistances (`resistances`)
+
+For each of Fire, Cold, Lightning (elemental) and Chaos:
+
+```text
+max   = override(XResistMax) or min(base(XResistMax, ElementalResistMax), MaxResistCap)
+total = override(XResist)    or base(XResist, ElementalResist) × max(mod(XResist, ElementalResist), 0)
+XResist      = clamp(trunc(total), ResistFloor, trunc(max))     (ResistFloor is −200)
+XResistOverCap = max(0, total − max)
+```
+
+Damage over time uses the same formula with the `Dot` mod flag (`XResistOverTime`). Before
+this, resistance conversion mods move a share of one resistance (and its maximum) to another.
+
+### Block
+
+```text
+BlockChance = min(round((shieldBlock + base(BlockChance)) × (1 + inc(BlockChance)/100)
+                        × more(BlockChance)),
+                  BlockChanceMax)
+BlockChanceMax = min(base(BlockChanceMax), BlockChanceCap)   (cap 90)
+```
+
+Spell block works the same way with `SpellBlockChance`. Effective block subtracts the enemy's
+`reduceEnemyBlock`. Then luck applies: lucky rolls twice and keeps the better
+(`1 − (1 − p)²`), unlucky keeps the worse (`p²`), and Unexciting keeps the median
+(`3p² − 2p³`).
+
+### Armour, evasion, energy shield, ward
+
+Without gear (gear comes with items):
+
+```text
+EnergyShield = override or max(round(base(EnergyShield) × mod(EnergyShield, Defences)), 0)
+Armour       = override or max(round(base(Armour, ArmourAndEvasion)
+                                     × mod(Armour, ArmourAndEvasion, Defences)), 0)
+Evasion      = max(round(base(Evasion, ArmourAndEvasion)
+                         × mod(Evasion, ArmourAndEvasion, Defences)), 0)
+Ward         = max(floor(base(Ward) × mod(Ward, Defences)), 0)
+```
+
+Iron Reflexes turns evasion into armour. Mana, life and evasion "gained as" armour or energy
+shield add their share.
+
+### Evade chance
+
+PoB's `calcs.hitChance`, the chance for an attack with accuracy `A` to hit evasion `E`:
+
+```text
+hitChance(E, A) = clamp(round(A / (A + (E / 5)^0.9) × 125), 5, 100)
+EvadeChance     = 100 − (hitChance(Evasion, enemyAccuracy) − base(EvadeChance)) × mod_enemy(HitChance)
+```
+
+Melee and projectile evade chance use their own evasion and are capped at `EvadeChanceCap` (95).
+
+### Suppression and dodge
+
+- `SpellSuppressionChance = min(base, SuppressionChanceCap)`.
+- `SpellSuppressionEffect = max(40 + base(SpellSuppressionEffect), 0)`.
+- Dodge chances are capped at `DodgeChanceCap` (75), minus the enemy's `reduceEnemyDodge` for the
+  effective value.
+
+### Recovery
+
+```text
+<Pool>RecoveryRateMod = mod(<Pool>RecoveryRate)
+MaxLifeLeechRate      = Life × val(MaxLifeLeechRate) / 100
+<Pool>Regen           = round((base(<Pool>Regen) + pool × base(<Pool>RegenPercent)/100)
+                              × (1 + inc/100) × more × RecoveryRateMod, 1)
+<Pool>RegenRecovery   = Regen − Degen + Recovery
+EnergyShieldRecharge  = round(EnergyShield × EnergyShieldRechargeBase (1/3)
+                              × (1 + inc/100) × more × RecoveryRateMod)
+EnergyShieldRechargeDelay = 2 / (1 + inc(EnergyShieldRechargeFaster)/100)
+```
+
+Base mana regeneration is a mod from setup: `ManaRegen BASE = ManaRegenBase (1.8%) per point of
+Mana`. Recoup is `base(<Pool>Recoup) × RecoveryRateMod × mod(RecoupRecoveryAmount)`.
+
+### Damage reduction and avoidance
+
+- `Base<Type>DamageReduction = override or min(max(0, base(<Type>DamageReduction,
+  ElementalDamageReduction)), DamageReductionMax)`. The maximum is 90.
+- Avoid chances are capped at `AvoidChanceCap` (75).
+- Ailment avoidance is `floor(min(base(Avoid<Ailment>, AvoidAilments, ...), 100))`, or 100 when
+  immune.
+- Self ailment duration is `inc × more / (100 + DebuffExpirationRate + ...)`.
+
+## 3. Damage estimates
+
+PoB: `calcs.buildDefenceEstimations` (`CalcDefence.lua`). Rust: `estimates::defence_estimations`,
+with the pool code in `pools.rs`.
+
+### Chance not to be hit
+
+```text
+MeleeNotHitChance = 100 − (1 − MeleeEvade/100) × (1 − AttackDodge/100) × (1 − AvoidAllHits/100) × 100
+```
+
+The spell, projectile and untyped versions are built the same way. The configured one (by the
+config tab's enemy damage type, `Average` by default) feeds what follows.
+
+### Enemy damage
+
+For each type, with `D` from the config tab (or its placeholder) plus the enemy's min/max damage
+mods:
+
+```text
+EnemyCritEffect      = 1 + enemyCritChance/100 × enemyCritDamage/100 × (1 − CritExtraDamageReduction/100)
+<Type>EnemyDamage    = D × (1 − conversion/100) × mod_enemy(Damage, <Type>Damage) × EnemyCritEffect
+```
+
+The enemy's crit chance is scaled by its increased crit chance and the chance to evade. Physical
+damage the enemy converts is added to the converted type.
+
+### Damage taken as, and taken multipliers
+
+"Taken as" mods shift damage between types. A type keeps `max(100 − Σ shifted, 0)` percent of
+its own damage:
+
+```text
+<Type>TakenDamage = Σ over source types of EnemyDamage(source) × shift[source][Type] / 100
+<Type>TakenHitMult = max((1 + inc(DamageTaken, <Type>DamageTaken, ...WhenHit)/100) × more(...), 0)
+<Type>TakenDotMult = max((1 − resist/100) × (1 − reduction/100) × (1 + inc/100) × more, 0)
+```
+
+### A hit after mitigation
+
+PoB's `calcs.armourReduction`, the share of a hit of `raw` damage stopped by `armour`:
+
+```text
+armourReduction(armour, raw) = round(armour / (armour + 5 × raw) × 100)
+```
+
+For each type, with `D = <Type>TakenDamage`:
+
+```text
+resMult    = 1 − (resist − enemyPen) / 100
+armourDR   = min(armourReduction(appliedArmour, D × resMult), DamageReductionMax)
+reductMult = 1 − clamp(min(armourDR + flatDR, DRMax) − overwhelm, 0, DRMax) / 100
+<Type>TakenHit = max(D × resMult × reductMult + takenFlat, 0) × takenMult × suppressMult + impale
+```
+
+`appliedArmour = Armour × share of armour that applies to the type × (1 + ArmourDefense)`.
+Armour applies 100% to physical damage by default.
+
+### Stun
+
+```text
+StunThreshold  = Life × (1 + inc(StunThreshold)/100)
+SelfStunChance = (base > MinStunChanceNeeded ? base : 0) × notAvoid / 100
+  where base = min(StunBaseMult (200) × effectiveDamage / StunThreshold, 100)
+StunDuration   = ceil(0.35 × (1 + inc(StunDuration)/100) / (1 + inc(StunRecovery)/100) × tick) / tick
+```
+
+The two branches for the effective damage look swapped in PoB
+([quirk Q35](upstream-quirks.md)).
+
+### Pools
+
+- `LifeRecoverable = LifeUnreserved` (capped at low life when the config says so), at least 1.
+- **Life hit pool**, with part of life loss prevented (Petrified Blood):
+
+  ```text
+  LifeHitPool = max(life − Life/2, 0) / (1 − prevented/100)
+              + min(life, Life/2) / (1 − belowHalfPrevented/100) / (1 − prevented/100)
+  ```
+
+- **Mind over Matter**, with effect `m` (share taken from mana):
+
+  ```text
+  maxManaPool = lifePool / (1 − m) − lifePool
+  pool        = lifePool + floor(min(maxManaPool, ManaUnreserved))
+  ```
+
+  With Eldritch Battery, energy shield protects mana, up to its own limits.
+- **Total pool**: the Mind over Matter pool plus the energy shield the type doesn't bypass.
+  Chaos bypasses energy shield entirely unless a mod says otherwise.
+
+### Hits to die and effective health
+
+PoB's `numberOfHitsToDie` (Rust `number_of_hits_to_die`) drains the pools hit after hit with
+`reducePoolsByDamage`, in this order:
+
+1. allies that take damage first;
+2. aegis;
+3. guard skills;
+4. ward;
+5. energy shield;
+6. mana (Mind over Matter);
+7. life (with prevented loss taken over time instead).
+
+It stops when life reaches 0. It speeds itself up by running ahead with 8× hits (4× when
+Mind over Matter or life loss prevention could fold too many hits into one), then counts that
+many hits at once. Damage left over after life hits 0 is taken off the count.
+
+```text
+NumberOfDamagingHits          = hits to die from the hits as they are
+NumberOfMitigatedDamagingHits = the same with block, suppression and avoidance applied
+TotalNumberOfHits             = NumberOfMitigatedDamagingHits / (1 − ConfiguredNotHitChance/100)
+TotalEHP                      = TotalNumberOfHits × totalEnemyDamageIn
+EHPSurvivalTime               = TotalNumberOfHits × enemySkillTime
+```
+
+`enemySkillTime` is the config tab's enemy attack time (0.7 s by default), divided by the enemy's
+attack speed and action speed.
+
+### Maximum hit taken
+
+PoB works backwards from each type's pool (plus ward, aegis, guard and allies) to the biggest raw
+hit. With armour, the damage chain gives a quadratic in the raw hit `R`:
+
+```text
+a = 5 × (1 − flatDR + overwhelm) × takenMult × (resMult × share)²
+b = ((overwhelm − flatDR) × armour × takenMult − 5 × (pool − takenFlat × takenMult)) × resMult × share
+c = −armour × (pool − takenFlat × takenMult)
+R = (√(b² − 4ac) − b) / 2a
+```
+
+`R` is capped between the values with no reduction and with maximum reduction. When a hit
+converts into several types, PoB refines the estimate with up to 8 passes through the real pool
+code. `<Type>MaximumHitTaken = round(R / EnemyDamageMult)`.
+
+### Damage over time
+
+- `<Type>DotEHP = <Type>TotalPool / <Type>TakenDotMult`.
+- The build's own degeneration (`<Type>Degen` mods, shifted and multiplied the same way) gives
+  `TotalBuildDegen` and the net regeneration left.
+- Enemy ignite and poison add their degeneration when the enemy can apply them.
+
+## 4. Oddities
+
+PoB's formulas have a few oddities we copy on purpose. They are listed in
+[upstream-quirks.md](upstream-quirks.md):
+
+- Q33: Breach ring conversion needs the "improved" mod.
+- Q34: average evade chance divides by 4.
+- Q35: the stun damage branches look swapped.
+- Q36: the enemy overwhelm placeholder key never matches.
+- Q37: impale avoidance is subtracted as a fraction.
+- Q38: only the shared guard values count for the maximum hit.

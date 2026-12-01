@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A level 1 build where physical hits are partly taken as fire against armour (the maximum
+     hit then needs its smoothing passes), with life recoup and life gained on block. -->
+<PathOfBuilding>
+	<Build className="Scion" ascendClassName="None" level="1" targetVersion="3_0" mainSocketGroup="1"/>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default">
+			<CustomModifierBlock enabled="true" title="Default">30% of Physical Damage from Hits taken as Fire Damage
++2000 to Armour
++40% to Fire Resistance
++100 to maximum Life
+10% of Damage taken Recouped as Life
++15% chance to Block Attack Damage
++30 Life gained when you Block</CustomModifierBlock>
+		</ConfigSet>
+	</Config>
+</PathOfBuilding>

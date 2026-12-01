@@ -142,7 +142,8 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     // TODO: `doActorMisc` for the enemy, exposures, consecrated ground and allies' life (T6.4).
 
     crate::defence::defence(env, tables);
-    // TODO: offence for the main skill (`calcs.offence`), minions, and the damage estimates.
+    crate::estimates::defence_estimations(env, tables);
+    // TODO: offence for the main skill (`calcs.offence`), and minions.
 }
 
 /// PoB's `applyEnemyModifiers`: the nested mods of `db`'s `EnemyModifier` mods, to add to its

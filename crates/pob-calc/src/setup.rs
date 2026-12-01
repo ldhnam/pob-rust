@@ -330,12 +330,9 @@ pub fn init_env<'c>(build: &Build, ctx: &'c LoadContext<'_>) -> Env<'c> {
         f64::from(level).min(k.misc("MaxEnemyLevel"))
     };
     // `MAIN` mode uses the `EFFECTIVE` buff mode: all three on.
-    let inputs = build
-        .config
-        .sets
-        .get(&build.config.active_config_set)
-        .map(|s| s.input.clone())
-        .unwrap_or_default();
+    let active_set = build.config.sets.get(&build.config.active_config_set);
+    let inputs = active_set.map(|s| s.input.clone()).unwrap_or_default();
+    let placeholders = active_set.map(|s| s.placeholder.clone()).unwrap_or_default();
     let mut env = Env {
         player: Actor { mod_db: ModDb::new(), level, ..Actor::default() },
         enemy: Actor { mod_db: ModDb::new(), level: enemy_level as u32, ..Actor::default() },
@@ -344,6 +341,7 @@ pub fn init_env<'c>(build: &Build, ctx: &'c LoadContext<'_>) -> Env<'c> {
         mode_combat: true,
         mode_effective: true,
         config_input: inputs,
+        config_placeholder: placeholders,
         ..Env::default()
     };
     let mut db = ModDb::new();

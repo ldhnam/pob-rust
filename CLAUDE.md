@@ -11,8 +11,10 @@ The goal is the same numbers as PoB. Every behaviour is checked against the orig
 headless in an embedded LuaJIT and acts as the "oracle".
 
 Progress lives in `TASKS.md`:
-- Done: the data export, the GUI (desktop and wasm), the mod system and the ModParser.
-- Not started: the calc engine (M6+). There are no stats or DPS numbers yet.
+- Done: the data export, the GUI (desktop and wasm), the mod system, the ModParser, and build
+  load/save.
+- In progress: the calc engine (M6). Defences and effective health match PoB for builds without
+  passives, items or gems; there are no damage numbers yet. Formulas: `docs/11-calc-formulas.md`.
 
 ## Commands
 
@@ -129,7 +131,7 @@ reruns. So sort anything that comes from a hash order.
   - Radius jewels: `JewelFunc`/`jewel_func`.
 - `pob-tree` (passive tree, jewels, cluster subgraphs), `pob-items` (item text, mod lists),
   `pob-skills` (socket groups, support rules, gem processing), `pob-build` (build XML and share
-  codes), `pob-import` (build sites), `pob-gui` (egui, laid out like PoB's UI). `pob-cli` (the `pob` binary: decode, encode, inspect, export-data). `pob-calc` (the calc engine; base setup so far).
+  codes), `pob-import` (build sites), `pob-gui` (egui, laid out like PoB's UI). `pob-cli` (the `pob` binary: decode, encode, inspect, export-data). `pob-calc` (the calc engine: setup, skills, perform, defence and damage estimates so far).
 
 ### Parity rules
 

@@ -183,9 +183,12 @@ patterns in a table, cuts the match out of the line, and returns the captures. P
 
 ---
 
-## Part C — Calc pipeline (`pob-calc`, planned)
+## Part C — Calc pipeline (`pob-calc`, partly built)
 
-Nothing in this part is built yet. `pob-calc` is an empty placeholder.
+Built so far: setup, skill stats, active skills, the start of perform (attributes, life, mana,
+reservation, charges), defence, and the damage estimates. They match PoB for builds without
+passives, items or gems. Offence is next. The formulas themselves are in
+[11-calc-formulas.md](11-calc-formulas.md); this part describes the design.
 
 ### C.1 Module mapping (keep 1:1 until parity)
 

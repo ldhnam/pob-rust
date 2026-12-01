@@ -91,6 +91,7 @@ upstream/        local clone of PoB (gitignored, created by `cargo xtask fetch-u
 | [docs/08-roadmap.md](docs/08-roadmap.md) | Milestones |
 | [docs/09-decisions-and-risks.md](docs/09-decisions-and-risks.md) | Decisions (ADRs) and open questions |
 | [docs/10-security.md](docs/10-security.md) | Security |
+| [docs/11-calc-formulas.md](docs/11-calc-formulas.md) | The calc formulas, with their PoB and Rust functions |
 | [docs/upstream-quirks.md](docs/upstream-quirks.md) | PoB oddities we reproduce on purpose |
 
 ## Contributing
