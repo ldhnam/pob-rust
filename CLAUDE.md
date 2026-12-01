@@ -133,7 +133,7 @@ reruns. So sort anything that comes from a hash order.
   - Radius jewels: `JewelFunc`/`jewel_func`.
 - `pob-tree` (passive tree, jewels, cluster subgraphs), `pob-items` (item text, mod lists),
   `pob-skills` (socket groups, support rules, gem processing), `pob-build` (build XML and share
-  codes), `pob-import` (build sites), `pob-gui` (egui, laid out like PoB's UI). `pob-cli` (the `pob` binary: decode, encode, inspect, export-data). `pob-calc` (the calc engine: setup, skills, perform, defence and damage estimates so far).
+  codes), `pob-import` (build sites), `pob-gui` (egui, laid out like PoB's UI). `pob-cli` (the `pob` binary: decode, encode, inspect, export-data). `pob-calc` (the calc engine: setup, skills, perform, defence, damage estimates and the start of offence so far).
 
 ### Parity rules
 

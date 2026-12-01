@@ -165,6 +165,16 @@ fn calc_output_matches_pob() {
             env.enemy.output.len(),
             count("enemy")
         );
+        // `POB_CALC_MISSING=1` lists the outputs PoB has and the port doesn't compute yet.
+        if std::env::var_os("POB_CALC_MISSING").is_some() {
+            let missing: Vec<&String> = pob["player"]
+                .as_object()
+                .into_iter()
+                .flat_map(|o| o.keys())
+                .filter(|k| !env.player.output.contains_key(k.as_str()))
+                .collect();
+            eprintln!("{name}: missing {missing:?}");
+        }
         // Every output the port computes must equal PoB's.
         for (side, actor) in [("player", &env.player), ("enemy", &env.enemy)] {
             for (field, ours) in &actor.output {

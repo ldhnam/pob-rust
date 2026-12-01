@@ -5,8 +5,9 @@ Each section names PoB's Lua function and the Rust function that ports it, so yo
 two side by side. Everything here is checked against PoB by the `calc_output` test
 ([07](07-testing-and-parity.md)).
 
-The page covers what is ported so far: the start of `calcs.perform`, the defence pass and the
-damage estimates. Offence (damage, speed, crit) comes next and will be added here.
+The page covers what is ported so far: the start of `calcs.perform`, the defence pass, the
+damage estimates and the start of offence (skill setup). The rest of offence (speed, hit chance,
+damage, crits) will be added as it is ported.
 
 ## 0. Notation
 
@@ -352,7 +353,80 @@ code. `<Type>MaximumHitTaken = round(R / EnemyDamageMult)`.
   `TotalBuildDegen` and the net regeneration left.
 - Enemy ignite and poison add their degeneration when the enemy can apply them.
 
-## 4. Oddities
+## 4. Offence: skill setup
+
+PoB: `calcs.offence` (`CalcOffence.lua`), up to "Skill duration". Rust: `offence::offence`.
+Queries here go to the skill's own mod list, with the player's mods as its parent
+(`skillModList`), under the skill's config (`skillCfg`).
+
+### Conversions and repeats
+
+Many uniques and notables turn one stat into another before anything is calculated. They copy
+each matching mod under a new name, for example:
+- spell damage applying to attacks;
+- claw mods applying to unarmed attacks;
+- light radius applying to accuracy.
+
+Repeats:
+
+```text
+Repeats = 1 + base(RepeatCount)    (only for attacks and spells that can repeat)
+```
+
+With more than one repeat, the "final repeat" and "per repeat" damage and area mods become
+ordinary mods. In the default `AVERAGE` repeat mode they're averaged over the repeats.
+
+### Skill type stats
+
+- **Projectiles:**
+
+  ```text
+  ProjectileCount = clamp(floor(base(ProjectileCount) × more(ProjectileCount)),
+                          base(ProjectileCountMinimum), override(ProjectileCountMaximum) or ∞)
+  ```
+
+  Pierce, chain, fork and split counts are sums capped by their maximums.
+- **Melee range** (melee single-target skills):
+
+  ```text
+  weaponRange = weapon range + MeleeWeaponRange + 10 × MeleeWeaponRangeMetre
+                (unarmed: 6 + UnarmedRange + 10 × UnarmedRangeMetre)
+  WeaponRange = min(100, weapon ranges) + 2
+  ```
+
+- **Area of effect** (PoB's `calcAreaMod` and `calcRadius`):
+
+  ```text
+  areaPercent    = trunc(roundSym(inc × 100) × roundSym(max(more, 0) × 100) / 100)
+  AreaOfEffectMod = max(areaPercent, 0) / 100
+  radius          = floor(base × floor(floor(100 × √AreaOfEffectMod) × radiusMod) / 100)
+  ```
+
+  `inc` here is `1 + inc(AreaOfEffect)/100`. Secondary and tertiary radii work the same way.
+  Molten Strike's balls scale past a dead zone with projectile speed.
+- **Cooldown:** `(base + added) / mod(CooldownRecovery)`, rounded up to server ticks (1/30.3 s)
+  unless the skill stores several uses.
+- **Traps and mines:**
+
+  ```text
+  throwing speed = 1 / base time × mod(speed) × ActionSpeedMod    (capped at the tick rate)
+  ```
+
+  Each extra mine thrown at once adds 10% to the laying time.
+- **Totems:**
+
+  ```text
+  TotemLife = round(floor(monsterAllyLife[totemLevel] × totemLifeMult[totemId]) × mod(TotemLife))
+  ```
+
+- **Effect multipliers:** auras, curses, links, heralds and warcries use
+  `mod(<Effect>, BuffEffect, ...)`. A warcry's is scaled by its uptime,
+  `min(duration / cooldown, 1)`.
+
+The main skill's offence is skipped when a mirage skill (Saviour's Reflection, Tawhoa's Chosen,
+General's Cry) calculates the mirages instead.
+
+## 5. Oddities
 
 PoB's formulas have a few oddities we copy on purpose. They are listed in
 [upstream-quirks.md](upstream-quirks.md):

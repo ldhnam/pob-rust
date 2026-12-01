@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use pob_mods::{Mod, ModCfg, ModDb, ModQuery, ModStorage, ModValue};
+use pob_mods::{ActorRef, Mod, ModCfg, ModDb, ModQuery, ModStorage, ModValue, Tag};
 use pob_types::{ModFlags, ModName, ModType};
 use serde_json::Value;
 
@@ -12,6 +12,34 @@ use crate::env::{Actor, CalcActor, Env};
 /// PoB's `round(x)`: half up.
 pub(crate) fn round(x: f64) -> f64 {
     (x + 0.5).floor()
+}
+
+/// PoB's `roundSymmetric(x)`: half away from zero.
+pub(crate) fn round_symmetric(x: f64) -> f64 {
+    if x >= 0.0 { (x + 0.5).floor() } else { (x - 0.5).ceil() }
+}
+
+/// PoB's `calcLib.getConvertedModTags(mod, multiplier, minionMods)`: a mod's tags copied for a
+/// converted mod. A total limit (`limitTotal`) is scaled by `multiplier`, and with
+/// `minion_mods`, a `parent` actor condition becomes a plain condition.
+pub(crate) fn converted_tags(tags: &[Tag], multiplier: f64, minion_mods: bool) -> Vec<Tag> {
+    tags.iter()
+        .map(|t| match t {
+            Tag::ActorCondition { actor: Some(ActorRef::Parent), var, .. } if minion_mods => {
+                Tag::Condition { actor: None, var: *var, var_list: None, neg: false }
+            }
+            _ => {
+                let mut copy = t.clone();
+                if let Tag::Multiplier { limit_total: true, limit, .. }
+                | Tag::PerStat { limit_total: true, limit, .. } = &mut copy
+                {
+                    // Lua would fail on a missing limit here; keep it missing.
+                    *limit = limit.map(|l| l * multiplier);
+                }
+                copy
+            }
+        })
+        .collect()
 }
 
 /// PoB's `round(x, dec)`: half up at `dec` decimal places.

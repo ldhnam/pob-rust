@@ -25,14 +25,13 @@ use std::collections::BTreeMap;
 
 use pob_build::model::ConfigValue;
 use pob_mods::{
-    ActorRef, ListValue, Mod, ModCfg, ModDb, ModQuery, ModSource, ModStorage, ModValue, SkillGrant,
-    Tag,
+    ListValue, Mod, ModCfg, ModDb, ModQuery, ModSource, ModStorage, ModValue, SkillGrant,
 };
 use pob_types::{KeywordFlags, ModFlags, ModName, ModType};
 use serde_json::Value;
 
 use crate::env::{Actor, Env};
-use crate::tools::{Q, add, misc, names, new_mod, replace_mod, round};
+use crate::tools::{Q, add, converted_tags, misc, names, new_mod, replace_mod, round};
 
 /// PoB's `calcs.perform`, as far as it is ported (see the file comment).
 ///
@@ -160,7 +159,31 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
 
     crate::defence::defence(env, tables);
     crate::estimates::defence_estimations(env, tables);
-    // TODO: offence for the main skill (`calcs.offence`), and minions.
+    // TODO: triggers (`calcs.triggers`), the mirage calculations themselves, and minions.
+    if !mirage_replaces_offence(env) {
+        crate::offence::offence(env, tables);
+    }
+}
+
+/// Whether PoB's `calcs.mirages` takes over from the main skill's offence. Saviour's Reflection,
+/// Tawhoa's Chosen and General's Cry only calculate the mirages (`calcMainSkillOffence` unset);
+/// Mirage Archer and Sacred Wisps calculate both.
+fn mirage_replaces_offence(env: &Env<'_>) -> bool {
+    let Some(skill) = env.main_skill.as_ref() else { return false };
+    let used_by_mirage = skill.cfg.skill_cond.get(&"usedByMirage".into()).copied().unwrap_or(false);
+    if used_by_mirage || skill.flags.contains("disable") {
+        return false;
+    }
+    let data_true = |key: &str| {
+        !matches!(skill.skill_data.get(key), None | Some(pob_mods::DataValue::Bool(false)))
+    };
+    if data_true("triggeredByMirageArcher") {
+        return false;
+    }
+    let name = skill.effects[0].skill.name.as_str();
+    // TODO: General's Cry can return early to stop recursion; that comes with the mirage
+    // calculations.
+    name == "Reflection" || name == "Tawhoa's Chosen" || data_true("triggeredByGeneralsCry")
 }
 
 /// PoB's `applyEnemyModifiers`: the nested mods of `db`'s `EnemyModifier` mods, to add to its
@@ -233,30 +256,8 @@ fn converted_mod(from: &Mod, name: &str, value: f64, keyword: KeywordFlags, mult
         .with_flags(from.flags)
         .with_keyword_flags(keyword);
     m.source = from.source.clone();
-    m.tags = converted_tags(&from.tags, mult);
+    m.tags = converted_tags(&from.tags, mult, true);
     m
-}
-
-/// PoB's `calcLib.getConvertedModTags(mod, multiplier, true)`: tags copied, except that a
-/// `parent` actor condition becomes a plain condition and a total limit is scaled.
-fn converted_tags(tags: &[Tag], multiplier: f64) -> Vec<Tag> {
-    tags.iter()
-        .map(|t| match t {
-            Tag::ActorCondition { actor: Some(ActorRef::Parent), var, .. } => {
-                Tag::Condition { actor: None, var: *var, var_list: None, neg: false }
-            }
-            _ => {
-                let mut copy = t.clone();
-                if let Tag::Multiplier { limit_total: true, limit, .. }
-                | Tag::PerStat { limit_total: true, limit, .. } = &mut copy
-                {
-                    // Lua would fail on a missing limit here; keep it missing.
-                    *limit = limit.map(|l| l * multiplier);
-                }
-                copy
-            }
-        })
-        .collect()
 }
 
 /// Rigwald's Hunt: increased and reduced minion life also applies to the player.

@@ -11,7 +11,8 @@
 //! 4. Defence (`CalcDefence.lua`, [`defence`]): resistances, block, armour, evasion, energy
 //!    shield, regeneration and avoidance; then the damage estimates ([`estimates`]: damage
 //!    taken, pools, hits to die, effective health, maximum hit).
-//! 5. Offence (`CalcOffence.lua`): not ported yet.
+//! 5. Offence (`CalcOffence.lua`, [`offence`]): the skill setup and skill type stats so far
+//!    (area, projectiles, melee range, totems, traps, mines, cooldowns).
 //!
 //! Each stage is checked against PoB with a fixture of its own output.
 
@@ -19,6 +20,7 @@ pub mod active_skill;
 pub mod defence;
 pub mod env;
 pub mod estimates;
+pub mod offence;
 pub mod perform;
 mod pools;
 pub mod setup;

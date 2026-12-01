@@ -35,7 +35,7 @@ pob-rust/
 │   ├── pob-tree/           # partly built: layout, allocation, paths, tree links, masteries, node mods, jewel radius, cluster jewels. Planned: timeless jewels
 │   ├── pob-items/          # partly built: item header (rarity/name/base), slots, item sets. Planned: full item parsing
 │   ├── pob-skills/         # skill sets, socket groups, gems, support matching, gem processing
-│   ├── pob-calc/           # the calc engine: setup, skill stats, active skills, perform (attributes, life, mana, reservation, charges), defence and damage estimates so far
+│   ├── pob-calc/           # the calc engine: setup, skill stats, active skills, perform (attributes, life, mana, reservation, charges), defence, damage estimates and the start of offence so far
 │   ├── pob-build/          # built: build XML load/save (keeps unknown parts), share codes. Planned: config options
 │   ├── pob-import/         # built: pobb.in / poe.ninja build links (desktop only). Planned: PoE account import
 │   ├── pob-cli/            # planned: `pob` command-line tool (prints "not implemented yet")

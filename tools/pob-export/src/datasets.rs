@@ -68,6 +68,7 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "calc_setup", export: export_calc_setup },
     Dataset { name: "skill_stats", export: export_skill_stats },
     Dataset { name: "active_skills", export: export_active_skills },
+    Dataset { name: "offence_skills", export: export_offence_skills },
     Dataset { name: "calc_output", export: export_calc_output },
 ];
 
@@ -3319,6 +3320,75 @@ for _, id in ipairs(ids) do
             minion = skill.minion and { type = skill.minion.type, level = skill.minion.level } or nil }
     end)
     if not ok then skills[#skills + 1] = { id = id, error = tostring(err) } end
+end
+return { skills = skills }
+"##;
+
+/// Every active skill (level 20, no supports) as the main skill of a new build, calculated in
+/// full: the outputs of the offence code ported so far, so its skill-type paths (projectiles,
+/// area, totems, traps, mines, cooldowns) are checked across all skills.
+fn export_offence_skills(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    let raw: Table = vm.eval("offence skills fixture", OFFENCE_SKILLS_LUA)?;
+    let v = json::table_to_json(&raw)?;
+    eprintln!("  offence skills fixture: {} skills", v["skills"].as_array().map_or(0, Vec::len));
+    Ok(vec![("crates/pob-calc/tests/fixtures/offence_skills.json.gz".into(), v)])
+}
+
+const OFFENCE_SKILLS_LUA: &str = r##"
+newBuild()
+local calcs = build.calcsTab.calcs
+-- The outputs of the offence code ported so far (CalcOffence.lua up to "Skill duration").
+local KEYS = {
+    "ActiveTrapLimit", "ActiveMineLimit", "Repeats", "RepeatCount", "WeaponRange", "WeaponRangeMetre",
+    "StrikeTargets", "ChainMax", "Chain", "ChainRemaining", "ProjectileCount", "BounceCount",
+    "SplitCount", "ForkCountMax", "ForkedCount", "ForkRemaining", "PierceCount", "PiercedCount",
+    "ProjectileSpeedMod", "ActiveTotemLimit", "AreaOfEffectMod", "AreaOfEffectRadius",
+    "AreaOfEffectRadiusMetres", "AreaOfEffectModSecondary", "AreaOfEffectRadiusSecondary",
+    "AreaOfEffectRadiusSecondaryMetres", "AreaOfEffectModTertiary", "AreaOfEffectRadiusTertiary",
+    "AreaOfEffectRadiusTertiaryMetres", "SpeedModTertiary", "AuraEffectMod", "LifeReservedMod",
+    "ManaReservedMod", "CurseEffectMod", "WarcryEffectMod", "LinkEffectMod", "HeraldBuffEffectMod",
+    "TrapThrowingSpeed", "TrapThrowCount", "TrapThrowingTime", "TrapCooldown", "TrapTriggerRadius",
+    "TrapTriggerRadiusMetre", "Cooldown", "StoredUses", "MineLayingSpeed", "MineThrowCount",
+    "MineLayingTime", "MineDetonationRadius", "MineDetonationRadiusMetre", "MineAuraRadius",
+    "MineAuraRadiusMetre", "TotemPlacementSpeed", "TotemPlacementTime", "TotemsSummoned",
+    "TotemLife", "TotemLifeMod", "TotemEnergyShield", "TotemBlockChance", "TotemArmour",
+    "WarcryCastTime", "CorpseLevel", "BaseCorpseLife", "CorpseLifeInc", "CorpseLife",
+    "SealCooldown", "SealMax", "TimeMaxSeals",
+}
+-- Skill functions written in Lua, which the port doesn't run yet.
+local FUNCS = { "initialFunc", "preSkillTypeFunc", "preDamageFunc", "postCritFunc", "explosiveArrowFunc" }
+local gemFor = {}
+for gemId, gem in pairs(data.gems) do
+    if not gemFor[gem.grantedEffectId] or gemId < gemFor[gem.grantedEffectId] then gemFor[gem.grantedEffectId] = gemId end
+end
+local ids = {}
+for id, ge in pairs(data.skills) do
+    if not ge.support and next(ge.levels) then ids[#ids + 1] = id end
+end
+table.sort(ids)
+local skills = {}
+for _, id in ipairs(ids) do
+    local ge = data.skills[id]
+    local funcs = {}
+    for _, f in ipairs(FUNCS) do if ge[f] then funcs[#funcs + 1] = f end end
+    local ok, err = pcall(function()
+        local env = calcs.initEnv(build, "MAIN")
+        local gemData = gemFor[id] and data.gems[gemFor[id]]
+        local src = { level = 20, quality = 0, enabled = true }
+        local effect = { grantedEffect = ge, level = 20, quality = 0, srcInstance = src, gemData = gemData }
+        local skill = calcs.createActiveSkill(effect, {}, env.player)
+        calcs.buildActiveSkillModList(env, skill)
+        env.player.mainSkill = skill
+        env.player.activeSkillList = { skill }
+        calcs.perform(env)
+        local out = {}
+        for _, k in ipairs(KEYS) do
+            local v = env.player.output[k]
+            if type(v) == "number" then out[k] = v end
+        end
+        skills[#skills + 1] = { id = id, funcs = funcs, disabled = skill.skillFlags.disable or nil, output = out }
+    end)
+    if not ok then skills[#skills + 1] = { id = id, funcs = funcs, error = tostring(err) } end
 end
 return { skills = skills }
 "##;
