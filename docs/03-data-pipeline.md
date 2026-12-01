@@ -138,8 +138,10 @@ pub struct GameData {
 Built today:
 
 1. Change `tag` and `commit` in `upstream.toml`, then run `cargo xtask fetch-upstream`.
-2. Run `cargo run -p pob-export -- export`, then `codegen` and `assets`. Review the JSON diff
-   (new gems, changed numbers).
+   `scripts/update-pob.sh [TAG]` does both: it looks up the tag's commit (the newest release by
+   default), writes the pin and fetches. `--dry-run` only shows the change.
+2. Run `cargo run -p pob-export -- export`, then `codegen` and `assets` (or pass `--regen` to the
+   script). Review the JSON diff (new gems, changed numbers).
 3. Run the tests. They include ModCache conformance (does every ModCache line still parse to
    PoB's result?) and the other fixture tests.
 

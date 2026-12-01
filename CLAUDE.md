@@ -45,6 +45,8 @@ cargo test -p pob-mods --lib store::                              # unit tests i
 The tools that run PoB need a local clone of it:
 - `cargo xtask fetch-upstream` clones it into `upstream/PathOfBuilding/`. That folder is
   gitignored, and the clone is pinned in `upstream.toml`.
+- `scripts/update-pob.sh [TAG] [--regen] [--dry-run]` moves the pin to a release (the newest by
+  default) and fetches it; `--regen` also reruns `export`, `codegen` and `assets`.
 - Grep that clone to see how PoB does something.
 
 ### pob-export
