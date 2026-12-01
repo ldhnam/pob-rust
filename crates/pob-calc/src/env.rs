@@ -25,6 +25,9 @@ pub struct Actor {
     pub mod_db: ModDb,
     pub level: u32,
     pub output: Output,
+    /// Each hand's results for attacks (PoB's `output.MainHand` and `output.OffHand`), merged
+    /// into `output` afterwards.
+    pub hands: [Output; 2],
     /// Melee physical damage from Strength (PoB's `actor.strDmgBonus`).
     pub str_dmg_bonus: f64,
 }

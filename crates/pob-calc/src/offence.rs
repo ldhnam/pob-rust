@@ -8,11 +8,15 @@
 //!   claw mods to unarmed, light radius to accuracy, ...);
 //! - repeats (Echoes), seals, random physical conversion and Momentum;
 //! - skill type stats: chains, projectiles, melee weapon range, totems, area of effect, auras,
-//!   reservation, curses, warcries, traps, mines, cooldowns and corpses.
+//!   reservation, curses, warcries, traps, mines, cooldowns and corpses;
+//! - durations and uptime, costs, corpse and enemy explosions;
+//! - the damage passes (one per attacking hand, or one for the skill) and how often each hits:
+//!   accuracy, hit chance against evasion and block, speed, hit time; then the hands merged.
 //!
 //! Not ported yet, marked with a TODO where it belongs: skill functions written in Lua
 //! (`initialFunc`, `preSkillTypeFunc`, ...), mods that need equipped items (Energy Blade,
-//! Battlemage, Spellblade) or minions, and everything from "Skill duration" on.
+//! Battlemage, Spellblade) or minions, and everything from "Other Misc DPS multipliers" on
+//! (damage, crits, DPS, leech, ailments).
 
 use std::collections::BTreeMap;
 
@@ -260,7 +264,1044 @@ fn offence_for(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap
     momentum(env, skill);
     // TODO: the skill's `preSkillTypeFunc` (Lua code in PoB's skill data).
     skill_type_stats(env, skill, tables);
-    // TODO: everything from "Skill duration" on (T6.1h–T6.1k).
+    durations(env, skill, tables);
+    uptime(env, skill);
+    costs(env, skill, tables);
+    after_costs(env, skill);
+    // TODO: the skill's `preDamageFunc` (Lua code in PoB's skill data).
+    explosions(env, skill, tables);
+    hit_rate(env, skill, tables);
+    // TODO: hit damage, crits and DPS from "Other Misc DPS multipliers" on (T6.1i–T6.1k).
+}
+
+/// Rounds a duration up to whole server ticks.
+fn ceil_to_tick(seconds: f64, tables: &BTreeMap<String, Value>) -> f64 {
+    let tick = misc(tables, "ServerTickRate");
+    (seconds * tick).ceil() / tick
+}
+
+/// Skill durations (primary, secondary, tertiary, aura, reserve, soul gain prevention), totem
+/// duration and impale duration, rounded up to server ticks.
+fn durations(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<String, Value>) {
+    let mut out: Vec<(&str, f64)> = Vec::new();
+    {
+        let q = SkillQ::new(env, &skill.mods);
+        let cfg = Some(&skill.cfg);
+        let data = &skill.skill_data;
+        let debuff_mult = if env.mode_effective {
+            let enemy = Q::enemy(env);
+            let faster = (1.0
+                + enemy.q().sum(ModType::Inc, cfg, &names(&["BuffExpireFaster"])) / 100.0)
+                * enemy.q().more(cfg, &names(&["BuffExpireFaster"]));
+            1.0 / faster.max(misc(tables, "BuffExpirationSlowCap"))
+        } else {
+            1.0
+        };
+        let mine = data_true(data, "mineDurationAppliesToSkill");
+        let with_mine = |list: &[&'static str]| {
+            let mut l = list.to_vec();
+            if mine {
+                l.push("MineDuration");
+            }
+            l
+        };
+        let duration_mod = q.modv(cfg, &with_mine(&["Duration", "PrimaryDuration"])).max(0.0);
+        out.push(("DurationMod", duration_mod));
+        let base = data_num(data, "duration").unwrap_or(0.0)
+            + q.sum(ModType::Base, cfg, &["Duration", "PrimaryDuration"]);
+        // TODO: minions with permanent duration (`<type>PermanentDuration`) need minions (T7.2).
+        if base > 0.0 {
+            let mut d = base * duration_mod;
+            if data_true(data, "debuff") {
+                d *= debuff_mult;
+            }
+            out.push(("Duration", ceil_to_tick(d, tables)));
+        }
+        for (key, name, debuff, output) in [
+            ("durationSecondary", "SecondaryDuration", "debuffSecondary", "DurationSecondary"),
+            ("durationTertiary", "TertiaryDuration", "debuffTertiary", "DurationTertiary"),
+        ] {
+            let base =
+                data_num(data, key).unwrap_or(0.0) + q.sum(ModType::Base, cfg, &["Duration", name]);
+            if base > 0.0 {
+                let m = q.modv(cfg, &with_mine(&["Duration", name])).max(0.0);
+                let mut d = base * m;
+                if data_true(data, debuff) {
+                    d *= debuff_mult;
+                }
+                out.push((output, ceil_to_tick(d, tables)));
+            }
+        }
+        for (key, output) in
+            [("auraDuration", "AuraDuration"), ("reserveDuration", "ReserveDuration")]
+        {
+            let base = data_num(data, key).unwrap_or(0.0);
+            if base > 0.0 {
+                let m = q.modv(cfg, &["Duration"]).max(0.0);
+                out.push((output, ceil_to_tick(base * m, tables)));
+            }
+        }
+        let base = data_num(data, "soulPreventionDuration").unwrap_or(0.0);
+        if base > 0.0 {
+            let mut list = vec!["SoulGainPreventionDuration"];
+            if data_true(data, "skillEffectAppliesToSoulGainPrevention") {
+                list.push("Duration");
+            }
+            if mine {
+                list.push("MineDuration");
+            }
+            let m = q.modv(cfg, &list).max(0.0);
+            let tick = misc(tables, "ServerTickRate");
+            out.push(("SoulGainPreventionDuration", (base * m * tick).ceil().max(1.0) / tick));
+        }
+        let totem_mod = q.modv(cfg, &["TotemDuration"]).max(0.0);
+        let totem_base = q.sum(ModType::Base, cfg, &["TotemDuration"]);
+        out.push(("TotemDurationMod", totem_mod));
+        out.push(("TotemDuration", ceil_to_tick(totem_base * totem_mod, tables)));
+        let impale_mod = q.modv(cfg, &["ImpaleDuration"]).max(0.0);
+        let impale_base =
+            tables["misc.json"]["characterConstants"]["impaled_debuff_base_duration_ms"]
+                .as_f64()
+                .unwrap_or(0.0)
+                / 1000.0;
+        let tick = misc(tables, "ServerTickRate");
+        out.push(("ImpaleDurationMod", impale_mod));
+        out.push(("ImpaleDuration", (impale_base * impale_mod * tick * debuff_mult).ceil() / tick));
+    }
+    for (name, value) in out {
+        env.player.set(name, value);
+    }
+}
+
+/// The share of time a skill with a cooldown keeps its effect up.
+fn uptime(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>) {
+    // Vaal skills are left out: PoB doesn't model soul gain.
+    if skill.skill_types.contains("Vaal") {
+        return;
+    }
+    let no_recovery_in_duration =
+        SkillQ::new(env, &skill.mods).flag(Some(&skill.cfg), "NoCooldownRecoveryInDuration");
+    uptimes(env, no_recovery_in_duration);
+}
+
+/// Each duration's uptime against the cooldown.
+fn uptimes(env: &mut Env<'_>, no_recovery_in_duration: bool) {
+    let cooldown = env.player.get("Cooldown").unwrap_or(0.0);
+    // PoB lists `reserveDuration` (lower case), which no output is called, so the reserve
+    // duration never gets an uptime (see docs/upstream-quirks.md, Q41).
+    for name in
+        ["Duration", "DurationSecondary", "DurationTertiary", "AuraDuration", "reserveDuration"]
+    {
+        let duration = env.player.get(name).unwrap_or(0.0);
+        if duration != 0.0 && cooldown != 0.0 {
+            let uptime = if no_recovery_in_duration {
+                duration / (cooldown + duration)
+            } else {
+                duration / cooldown
+            };
+            env.player.set(&format!("{name}Uptime"), uptime.min(1.0) * 100.0);
+        }
+    }
+}
+
+/// One cost of a skill while it is worked out (PoB's `costs[resource]`).
+#[derive(Debug, Clone)]
+struct Cost {
+    /// The resource paying it: `Mana`, `Life`, `ES`, `Soul` or `Rage`.
+    ty: &'static str,
+    /// Paid on use (not per second).
+    upfront: bool,
+    percent: bool,
+    /// Generic cost mods (`Cost`, cost efficiency on souls) don't apply.
+    unaffected: bool,
+    base_cost: f64,
+    /// Only mana tracks the unrounded cost (PoB's `baseCostRaw`).
+    base_cost_raw: Option<f64>,
+    total_cost: f64,
+    base_cost_no_mult: f64,
+    final_base_cost: f64,
+}
+
+/// PoB's cost order.
+const COST_ORDER: [&str; 13] = [
+    "Mana",
+    "Life",
+    "ES",
+    "Soul",
+    "Rage",
+    "ManaPercent",
+    "LifePercent",
+    "ManaPerMinute",
+    "LifePerMinute",
+    "ManaPercentPerMinute",
+    "LifePercentPerMinute",
+    "ESPerMinute",
+    "ESPercentPerMinute",
+];
+
+fn new_cost(resource: &str) -> Cost {
+    let ty = if resource.starts_with("Mana") {
+        "Mana"
+    } else if resource.starts_with("Life") {
+        "Life"
+    } else if resource.starts_with("ES") {
+        "ES"
+    } else if resource == "Soul" {
+        "Soul"
+    } else {
+        "Rage"
+    };
+    Cost {
+        ty,
+        upfront: !resource.ends_with("PerMinute"),
+        percent: resource.contains("Percent"),
+        unaffected: resource == "Soul",
+        base_cost: 0.0,
+        base_cost_raw: (resource == "Mana").then_some(0.0),
+        total_cost: 0.0,
+        base_cost_no_mult: 0.0,
+        final_base_cost: 0.0,
+    }
+}
+
+/// The skill's costs per resource: base cost from the gem level, support multipliers, flat and
+/// increased costs, cost conversions (Blood Magic, Petrified Blood, Whispers of Infinity,
+/// Hateforge) and cost efficiency.
+fn costs(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<String, Value>) {
+    let mut out: Vec<(String, f64)> = Vec::new();
+    let mut bools: Vec<(String, bool)> = Vec::new();
+    {
+        let q = SkillQ::new(env, &skill.mods);
+        let cfg = Some(&skill.cfg);
+        if q.flag(cfg, "HasNoCost") {
+            return;
+        }
+        let sum = |list: &[&str]| q.sum(ModType::Base, cfg, list);
+        let flag = |name: &str| q.flag(cfg, name);
+        let mut mult = crate::tools::floor_dec(q.more(cfg, &["SupportManaMultiplier"]), 4);
+        let additional_life = sum(&["ManaCostAsLifeCost"]) / 100.0;
+        let additional_es = sum(&["ManaCostAsEnergyShieldCost"]) / 100.0;
+        let hybrid_life = sum(&["HybridManaAndLifeCost_Life"]) / 100.0;
+        let effect = &skill.effects[0];
+        // PoB's `grantedEffectLevel`: the level moved to one the skill has (`validateGemLevel`).
+        let level_number = pob_skills::rules::validate_level(effect.level, effect.skill, None);
+        let level = effect.skill.levels.iter().find(|l| l.level == level_number);
+        let divisor = |resource: &str| {
+            tables["costs.json"]
+                .as_array()
+                .and_then(|list| list.iter().find(|c| c["Resource"] == resource))
+                .and_then(|c| c["Divisor"].as_f64())
+        };
+        let mut costs: BTreeMap<&str, Cost> =
+            COST_ORDER.iter().map(|r| (*r, new_cost(r))).collect();
+        let mana = env.player.out("Mana");
+        for resource in COST_ORDER {
+            let skill_cost = q
+                .override_number(cfg, &format!("Base{resource}CostOverride"))
+                .or_else(|| level.and_then(|l| l.cost.get(resource).copied()));
+            // PoB divides by `data.costs[resource].Divisor`; every resource with a level cost has one.
+            let mut base_cost = crate::tools::round_dec(
+                skill_cost.map_or(0.0, |c| c / divisor(resource).unwrap_or(1.0)),
+                2,
+            );
+            let base_no_mult = sum(&[&format!("{resource}CostNoMult")]);
+            let mut divine_blessing = 0.0;
+            let val = costs[resource].clone();
+            let mut total_cost = val.total_cost;
+            if val.upfront {
+                base_cost += sum(&[&format!("{resource}CostBase")]);
+                total_cost = sum(&[&format!("{resource}Cost"), "Cost"]);
+                if resource == "Mana"
+                    && skill.skill_types.contains("ReservationBecomesCost")
+                    && !val.percent
+                    && !flag("CostESInsteadOfManaOrLife")
+                    && !flag("CostLifeInsteadOfMana")
+                {
+                    // Divine Blessing and totem auras: the reservation becomes a cost.
+                    let flat = data_num(&skill.skill_data, "manaReservationFlat")
+                        .or(level.and_then(|l| l.mana_reservation_flat))
+                        .unwrap_or(0.0);
+                    base_cost += flat;
+                    let percent = data_num(&skill.skill_data, "manaReservationPercent")
+                        .or(level.and_then(|l| l.mana_reservation_percent))
+                        .unwrap_or(0.0);
+                    base_cost += (mana * percent / 100.0).floor();
+                    let exact = mana * percent / 100.0 * mult;
+                    divine_blessing = crate::tools::round(exact) - exact.floor();
+                }
+            }
+            let c = costs.get_mut(resource).unwrap();
+            c.total_cost = total_cost;
+            c.base_cost += base_cost;
+            c.base_cost_no_mult += base_no_mult;
+            c.final_base_cost =
+                (c.base_cost * mult).floor() + c.base_cost_no_mult + divine_blessing;
+            if c.base_cost_raw.is_some() {
+                c.base_cost_raw = Some(c.base_cost * mult + c.base_cost_no_mult + divine_blessing);
+            }
+            let ty = c.ty;
+            let upfront = c.upfront;
+            match ty {
+                "Life" => {
+                    let mana_type = resource.replace("Life", "Mana");
+                    let mana_cost = costs[mana_type.as_str()].clone();
+                    if flag("CostLifeInsteadOfMana") {
+                        // Blood Magic and Lifetap: the mana cost is paid with life.
+                        let mut moved_total = 0.0;
+                        if upfront {
+                            moved_total = sum(&[&format!("{mana_type}Cost")]);
+                        }
+                        let c = costs.get_mut(resource).unwrap();
+                        c.total_cost += moved_total.max(0.0);
+                        c.base_cost += mana_cost.base_cost;
+                        c.base_cost_no_mult += mana_cost.base_cost_no_mult;
+                        c.final_base_cost += mana_cost.final_base_cost;
+                        let m = costs.get_mut(mana_type.as_str()).unwrap();
+                        m.total_cost -= moved_total;
+                        m.base_cost = 0.0;
+                        if m.base_cost_raw.is_some() {
+                            m.base_cost_raw = Some(0.0);
+                        }
+                        m.final_base_cost = 0.0;
+                        m.base_cost_no_mult = 0.0;
+                    } else if (additional_life > 0.0 || hybrid_life > 0.0)
+                        && !flag("CostESInsteadOfManaOrLife")
+                    {
+                        let converted = crate::tools::round(
+                            mana_cost.final_base_cost * (hybrid_life + additional_life),
+                        );
+                        let flat = if upfront && hybrid_life > 0.0 {
+                            // Only positive flat mana cost converts, rounded on its own.
+                            crate::tools::round(
+                                sum(&[&format!("{mana_type}Cost")]).max(0.0) * hybrid_life,
+                            )
+                        } else {
+                            0.0
+                        };
+                        let c = costs.get_mut(resource).unwrap();
+                        c.base_cost = mana_cost.base_cost;
+                        c.final_base_cost += converted;
+                        c.total_cost += flat;
+                    }
+                }
+                "ES" => {
+                    let mana_type = resource.replace("ES", "Mana");
+                    let life_type = resource.replace("ES", "Life");
+                    let mana_cost = costs[mana_type.as_str()].clone();
+                    let life_cost = costs[life_type.as_str()].clone();
+                    if flag("CostESInsteadOfManaOrLife") {
+                        // Whispers of Infinity: mana and life costs are paid with energy shield.
+                        let (mut mana_total, mut life_total) = (0.0, 0.0);
+                        if upfront {
+                            mana_total = sum(&[&format!("{mana_type}Cost")]);
+                            life_total = sum(&[&format!("{life_type}Cost")]);
+                        }
+                        let c = costs.get_mut(resource).unwrap();
+                        c.total_cost += mana_total.max(0.0) + life_total.max(0.0);
+                        c.base_cost += mana_cost.base_cost + life_cost.base_cost;
+                        c.base_cost_no_mult +=
+                            mana_cost.base_cost_no_mult + life_cost.base_cost_no_mult;
+                        c.final_base_cost += mana_cost.final_base_cost + life_cost.final_base_cost;
+                        for (other, moved) in
+                            [(mana_type.as_str(), mana_total), (life_type.as_str(), life_total)]
+                        {
+                            let o = costs.get_mut(other).unwrap();
+                            o.total_cost -= moved;
+                            o.base_cost = 0.0;
+                            if o.base_cost_raw.is_some() {
+                                o.base_cost_raw = Some(0.0);
+                            }
+                            o.final_base_cost = 0.0;
+                            o.base_cost_no_mult = 0.0;
+                        }
+                    } else if additional_es > 0.0 {
+                        let converted =
+                            crate::tools::round(mana_cost.final_base_cost * additional_es);
+                        let c = costs.get_mut(resource).unwrap();
+                        c.base_cost = mana_cost.base_cost;
+                        c.final_base_cost += converted;
+                    }
+                }
+                "Rage" if flag("CostRageInsteadOfSouls") => {
+                    // Hateforge: the soul cost is paid with rage, without support multipliers.
+                    let soul = costs["Soul"].clone();
+                    let c = costs.get_mut(resource).unwrap();
+                    c.base_cost = soul.base_cost;
+                    c.base_cost_no_mult += soul.base_cost_no_mult;
+                    c.final_base_cost = soul.base_cost;
+                    mult = 1.0;
+                    let s = costs.get_mut("Soul").unwrap();
+                    s.base_cost = 0.0;
+                    s.base_cost_no_mult = 0.0;
+                    s.final_base_cost = 0.0;
+                }
+                _ => {}
+            }
+        }
+        for resource in COST_ORDER {
+            let val = &costs[resource];
+            let name = if val.upfront {
+                resource.to_string()
+            } else {
+                resource.replace("Minute", "Second")
+            };
+            let has_cost = val.base_cost > 0.0
+                || val.total_cost > 0.0
+                || val.base_cost_no_mult > 0.0
+                || val.final_base_cost > 0.0;
+            bools.push((format!("{name}HasCost"), has_cost));
+            let ty = val.ty;
+            let efficiency = q.modv(cfg, &[&format!("{ty}CostEfficiency"), "CostEfficiency"]);
+            let more_type = q.more(cfg, &[&format!("{ty}Cost")]);
+            let (cost, raw) = if !val.unaffected {
+                let more_cost = q.more(cfg, &["Cost"]);
+                let inc = q.sum(ModType::Inc, cfg, &[&format!("{ty}Cost"), "Cost"]);
+                let mut raw = val.base_cost_raw.map(|r| {
+                    ((1.0 + inc / 100.0) * r * more_type * more_cost / efficiency).max(0.0).max(0.0)
+                        + val.total_cost
+                });
+                raw = raw.map(|r| r.max(0.0));
+                // Rounded towards the cheaper side at each step, like the game.
+                let step = |c: f64, m: f64| {
+                    if m < 1.0 { (m * c).ceil().max(0.0) } else { (m * c).floor().max(0.0) }
+                };
+                let mut c = val.final_base_cost;
+                c = if inc < 0.0 {
+                    ((1.0 + inc / 100.0) * c).ceil().max(0.0)
+                } else {
+                    ((1.0 + inc / 100.0) * c).floor().max(0.0)
+                };
+                c = step(c, more_type);
+                c = step(c, more_cost);
+                c = (c / efficiency).max(0.0);
+                if val.upfront && !val.percent {
+                    // The game stores upfront costs as whole numbers after efficiency.
+                    c = crate::tools::round(c);
+                }
+                c = (c + val.total_cost).max(0.0);
+                if ty == "Mana" && hybrid_life > 0.0 {
+                    c = ((1.0 - hybrid_life) * c).floor().max(0.0);
+                    raw = raw.map(|r| ((1.0 - hybrid_life) * r).max(0.0));
+                }
+                (c, raw)
+            } else {
+                let inc = q.sum(ModType::Inc, cfg, &[&format!("{ty}Cost")]);
+                let mut c = (val.base_cost + val.base_cost_no_mult).floor();
+                c = ((1.0 + inc / 100.0) * c).max(0.0);
+                c = (more_type * c).max(0.0);
+                c = (c / efficiency).max(0.0);
+                if val.upfront && !val.percent {
+                    c = crate::tools::round(c);
+                }
+                c = (c + val.total_cost).max(0.0);
+                let raw = val.base_cost_raw.map(|r| {
+                    ((1.0 + inc / 100.0) * (r + val.base_cost_no_mult) * more_type / efficiency)
+                        .max(0.0)
+                        + val.total_cost
+                });
+                (c, raw.map(|r| r.max(0.0)))
+            };
+            out.push((format!("{name}Cost"), cost));
+            if let Some(raw) = raw {
+                out.push((format!("{name}CostRaw"), raw));
+            }
+        }
+    }
+    for (name, value) in out {
+        env.player.set(&name, value);
+    }
+    for (name, value) in bools {
+        env.player.set_bool(&name, value);
+    }
+}
+
+/// The mana that can pay for costs, Sacrificial Zeal's added damage, and Sacrifice Support.
+fn after_costs(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>) {
+    // TODO: trigger-source probes stop here when the cost can't be paid (`env.triggerSourceCost`).
+    let es = if Q::player(env).flag("EnergyShieldProtectsMana") {
+        env.player.out("EnergyShield")
+    } else {
+        0.0
+    };
+    let pool = env.player.get("ManaUnreserved").unwrap_or(0.0) + es;
+    env.player.set("ManaCostPayablePool", pool);
+    let mut new: Vec<Mod> = Vec::new();
+    let zeal = SkillQ::new(env, &skill.mods).flag(None, "Condition:SacrificialZeal");
+    if zeal
+        && env.player.truthy("ManaHasCost")
+        && matches!(env.player.output.get("ManaHasCost"), Some(crate::env::OutputValue::Bool(true)))
+    {
+        let added = (env.player.out("ManaCost") * 0.25).floor();
+        for name in ["PhysicalMin", "PhysicalMax"] {
+            new.push(
+                Mod::new(ModName::new(name), ModType::Base, added)
+                    .with_source("Sacrificial Zeal")
+                    .with_flags(ModFlags::Spell),
+            );
+        }
+    }
+    if let Some(percent) = data_num(&skill.skill_data, "sacrificeLifePercent") {
+        let life = if skill.flags.contains("totem") {
+            env.player.out("TotemLife")
+        } else {
+            env.player.out("LifeUnreserved")
+        };
+        let as_chaos = data_num(&skill.skill_data, "sacrificeLifeAsChaos").unwrap_or(0.0);
+        let added = (life * percent / 100.0 * (as_chaos / 100.0)).floor();
+        for name in ["ChaosMin", "ChaosMax"] {
+            new.push(
+                Mod::new(ModName::new(name), ModType::Base, added).with_source("Sacrifice Support"),
+            );
+        }
+    }
+    skill.mods.add_list(new);
+}
+
+/// Corpse and enemy explosions: their damage from the monster's life.
+fn explosions(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<String, Value>) {
+    // TODO: brands' info message needs the attached brand count from `perform` (T6.4).
+    let data = &skill.skill_data;
+    let level = env.enemy_level as usize;
+    let monster_life = data_num(data, "corpseLife").unwrap_or_else(|| {
+        tables["misc.json"]["monsterLifeTable"][level.saturating_sub(1)].as_f64().unwrap_or(100.0)
+    });
+    let mut set: Vec<(String, f64)> = Vec::new();
+    if data_true(data, "explodeCorpse") {
+        let damage = match data.get("corpseExplosionDamageType") {
+            Some(DataValue::Str(s)) => s.clone(),
+            _ => "Fire".to_string(),
+        };
+        let mult = data_num(data, "corpseExplosionLifeMultiplier")
+            .or_else(|| data_num(data, "selfFireExplosionLifeMultiplier"))
+            .unwrap_or(0.0);
+        set.push((format!("{damage}BonusMin"), monster_life * mult));
+        set.push((format!("{damage}BonusMax"), monster_life * mult));
+    }
+    if skill.flags.contains("monsterExplode") {
+        for damage in DAMAGE_TYPES {
+            let percent =
+                data_num(data, &format!("{damage}EffectiveExplodePercentage")).unwrap_or(0.0);
+            let base = percent * monster_life / 100.0;
+            set.push((format!("{damage}Min"), base));
+            set.push((format!("{damage}Max"), base));
+        }
+    }
+    for (key, value) in set {
+        skill.skill_data.insert(key, DataValue::Number(value));
+    }
+}
+
+/// Where a damage pass writes its results.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PassTarget {
+    /// Spells and other non-attacks write straight into the output table.
+    Main,
+    /// Attacks write per hand (`output.MainHand`, `output.OffHand`).
+    Hand(usize),
+}
+
+/// One damage pass (PoB's `passList` entry): the weapon or skill data it uses, its config, and
+/// where its results go.
+struct Pass {
+    label: &'static str,
+    source: BTreeMap<String, f64>,
+    cfg: ModCfg,
+    target: PassTarget,
+}
+
+/// The damage passes: one per attacking hand for attacks, one for anything else.
+fn damage_passes(env: &Env<'_>, skill: &ActiveSkill<'_>) -> Vec<Pass> {
+    let numbers = |data: &BTreeMap<String, DataValue>| -> BTreeMap<String, f64> {
+        data.iter()
+            .filter_map(|(k, v)| match v {
+                DataValue::Number(n) => Some((k.clone(), *n)),
+                _ => None,
+            })
+            .collect()
+    };
+    if !skill.flags.contains("attack") {
+        return vec![Pass {
+            label: "Skill",
+            source: numbers(&skill.skill_data),
+            cfg: skill.cfg.clone(),
+            target: PassTarget::Main,
+        }];
+    }
+    let q = SkillQ::new(env, &skill.mods);
+    let crit_override = q.override_number(Some(&skill.cfg), "WeaponBaseCritChance");
+    let data = &skill.skill_data;
+    let mut passes = Vec::new();
+    for (index, weapon, main_hand) in
+        [(0, &env.weapons.weapon_data1, true), (1, &env.weapons.weapon_data2, false)]
+    {
+        let Some(cfg) = weapon_cfg(skill, main_hand) else { continue };
+        let mut source = weapon.values.clone();
+        if let Some(crit) = crit_override
+            && weapon.ty.as_deref().is_some_and(|t| t != "None")
+        {
+            source.insert("CritChance".into(), crit);
+        }
+        if !main_hand {
+            if let Some(crit) = data_num(data, "CritChance") {
+                source.insert("CritChance".into(), crit);
+            }
+            for element in ["Physical", "Fire", "Cold"] {
+                let (min, max) =
+                    (format!("setOffHand{element}Min"), format!("setOffHand{element}Max"));
+                if let (Some(lo), Some(hi)) = (data_num(data, &min), data_num(data, &max)) {
+                    source.insert(format!("{element}Min"), lo);
+                    source.insert(format!("{element}Max"), hi);
+                }
+            }
+            if let Some(time) = data_num(data, "attackTime") {
+                source.insert("AttackRate".into(), 1000.0 / time);
+            }
+        }
+        passes.push(Pass {
+            label: if main_hand { "Main Hand" } else { "Off Hand" },
+            source,
+            cfg,
+            target: PassTarget::Hand(index),
+        });
+    }
+    passes
+}
+
+/// How often the skill hits: accuracy and hit chance against the enemy (evasion and block),
+/// attack or cast speed, and hit time, per pass; then the hands merged for attacks.
+fn hit_rate(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<String, Value>) {
+    // TODO: `PreciseTechnique` comes from merged keystones (`env.keystonesAdded`).
+    let is_attack = skill.flags.contains("attack");
+    let passes = damage_passes(env, skill);
+    let tick = misc(tables, "ServerTickRate");
+    let mut stored_accuracy: Option<(f64, f64)> = None;
+    for pass in passes {
+        let mut out: Vec<(&str, f64)> = Vec::new();
+        let mut new: Vec<Mod> = Vec::new();
+        let condition: Option<(String, bool)>;
+        let mut not_average = false;
+        let mut spell_block = false;
+        {
+            let q = SkillQ::new(env, &skill.mods);
+            let enemy = Q::enemy(env);
+            let cfg = Some(&pass.cfg);
+            let data = &skill.skill_data;
+            let global = |name: &str| env.player.get(name);
+            // The values this pass has set so far. A pass's output is the hand's table for
+            // attacks, and the output table itself for anything else.
+            let mut own: BTreeMap<String, f64> = BTreeMap::new();
+            let set = |own: &mut BTreeMap<String, f64>,
+                       out: &mut Vec<(&'static str, f64)>,
+                       k: &'static str,
+                       v: f64| {
+                own.insert(k.to_string(), v);
+                out.push((k, v));
+            };
+            let pass_value = |own: &BTreeMap<String, f64>, k: &str| {
+                own.get(k).copied().or_else(|| match pass.target {
+                    PassTarget::Main => global(k),
+                    PassTarget::Hand(i) => match env.player.hands[i].get(k) {
+                        Some(crate::env::OutputValue::Num(n)) => Some(*n),
+                        _ => None,
+                    },
+                })
+            };
+            if let Some(hits) = data_num(data, "averageBurstHits") {
+                set(&mut own, &mut out, "AverageBurstHits", hits);
+            } else if let Some(r) = pass_value(&own, "Repeats").filter(|r| *r > 1.0) {
+                set(&mut own, &mut out, "AverageBurstHits", r);
+            }
+            // Accuracy and the chance to hit.
+            let base = q.sum(ModType::Base, cfg, &["Accuracy"]);
+            let base_vs = q.sum(ModType::Base, cfg, &["Accuracy", "AccuracyVsEnemy"]);
+            let inc = q.sum(ModType::Inc, cfg, &["Accuracy"]);
+            let inc_vs = q.sum(ModType::Inc, cfg, &["Accuracy", "AccuracyVsEnemy"]);
+            // PoB calls `More("MORE", cfg, ...)`, so the string "MORE" is the config and the
+            // real config is ignored (see docs/upstream-quirks.md, Q42).
+            let empty = ModCfg::default();
+            let more = q.more(Some(&empty), &["Accuracy"]);
+            let more_vs = q.more(Some(&empty), &["Accuracy", "AccuracyVsEnemy"]);
+            let mut accuracy = (base * (1.0 + inc / 100.0) * more).floor().max(0.0);
+            let mut accuracy_vs = (base_vs * (1.0 + inc_vs / 100.0) * more_vs).floor().max(0.0);
+            let off_hand_is_main = q.flag(None, "Condition:OffHandAccuracyIsMainHandAccuracy");
+            if off_hand_is_main && pass.label == "Main Hand" {
+                stored_accuracy = Some((accuracy, accuracy_vs));
+            } else if off_hand_is_main
+                && pass.label == "Off Hand"
+                && let Some((a, b)) = stored_accuracy
+            {
+                accuracy = a;
+                accuracy_vs = b;
+            }
+            set(&mut own, &mut out, "Accuracy", accuracy);
+            let cannot_be_evaded = !is_attack
+                || q.flag(cfg, "CannotBeEvaded")
+                || data_true(data, "cannotBeEvaded")
+                || (env.mode_effective && enemy.flag("CannotEvade"));
+            let accuracy_hit = if cannot_be_evaded {
+                100.0
+            } else {
+                let evasion = crate::tools::round(enemy.val("Evasion")).max(0.0);
+                crate::defence::hit_chance(evasion, accuracy_vs) * q.modv(cfg, &["HitChance"])
+            };
+            set(&mut own, &mut out, "AccuracyHitChance", accuracy_hit);
+            let mut block =
+                (enemy.q().sum(ModType::Base, cfg, &names(&["BlockChance"])).min(100.0)
+                    - q.sum(ModType::Base, cfg, &["reduceEnemyBlock"]))
+                .max(0.0);
+            if enemy.flag("CannotBlockAttacks") && is_attack {
+                block = 0.0;
+            }
+            set(&mut own, &mut out, "enemyBlockChance", block);
+            let hit_chance = accuracy_hit * (1.0 - block / 100.0);
+            set(&mut own, &mut out, "HitChance", hit_chance);
+            if block > 0.0 && !is_attack {
+                spell_block = true;
+            }
+            // Precise Technique's condition, per pass.
+            let cond = format!("{}AccRatingHigherThanMaxLife", pass.label.replace(' ', ""));
+            condition = Some((cond, accuracy > env.player.out("Life")));
+
+            // Attack or cast speed.
+            let granted = skill.effects[0].skill;
+            let cast_time = granted.cast_time;
+            let triggered = data_true(data, "triggered");
+            let cooldown_global = global("TrapCooldown").or_else(|| global("Cooldown"));
+            if cast_time == Some(0.0) && !data.contains_key("castTimeOverride") && !triggered {
+                set(&mut own, &mut out, "Time", 0.0);
+                set(&mut own, &mut out, "Speed", 0.0);
+            } else if let Some(time) = data_num(data, "timeOverride") {
+                let time = match cooldown_global {
+                    Some(c) => time.max(c),
+                    None => time,
+                };
+                set(&mut own, &mut out, "Time", time);
+                set(&mut own, &mut out, "Speed", 1.0 / time);
+            } else if data_true(data, "fixedCastTime") {
+                let time = cast_time.unwrap_or(0.0);
+                set(&mut own, &mut out, "Time", time);
+                set(&mut own, &mut out, "Speed", 1.0 / time);
+            } else if let (Some(trigger_time), true) = (data_num(data, "triggerTime"), triggered) {
+                let linked = q.sum(ModType::Base, cfg, &["ActiveSkillsLinkedToTrigger"]);
+                let recovery = 1.0 + q.sum(ModType::Inc, cfg, &["CooldownRecovery"]) / 100.0;
+                let time = if linked > 0.0 {
+                    trigger_time / recovery * linked
+                } else {
+                    trigger_time / recovery
+                };
+                set(&mut own, &mut out, "Time", time);
+                set(&mut own, &mut out, "TriggerTime", time);
+                set(&mut own, &mut out, "Speed", 1.0 / time);
+            } else if let (Some(rate), true) = (data_num(data, "triggerRate"), triggered) {
+                set(&mut own, &mut out, "Time", 1.0 / rate);
+                set(&mut own, &mut out, "TriggerTime", 1.0 / rate);
+                set(&mut own, &mut out, "Speed", rate);
+                not_average = true;
+            } else {
+                let mut source = pass.source.clone();
+                let base_time = if is_attack {
+                    if let (Some(mult), Some(rate)) =
+                        (data_num(data, "attackSpeedMultiplier"), source.get("AttackRate").copied())
+                    {
+                        source.insert("AttackRate".into(), rate * (1.0 + mult / 100.0));
+                    }
+                    let rate = source.get("AttackRate").copied().unwrap_or(1.0);
+                    if data_true(data, "castTimeOverridesAttackTime") {
+                        cast_time.unwrap_or(0.0)
+                            / (1.0 + source.get("AttackSpeedInc").copied().unwrap_or(0.0) / 100.0)
+                    } else {
+                        let skill_time = q.modv(Some(&skill.cfg), &["SkillAttackTime"]);
+                        let base = 1.0 / rate + q.sum(ModType::Base, cfg, &["Speed"]);
+                        if skill_time > 0.0 { base * skill_time } else { base }
+                    }
+                } else {
+                    data_num(data, "castTimeOverride").or(cast_time).unwrap_or(1.0)
+                };
+                let more = q.more(cfg, &["Speed"]);
+                let repeats = global("Repeats").unwrap_or(1.0);
+                if pass.target != PassTarget::Main {
+                    set(&mut own, &mut out, "Repeats", repeats);
+                }
+                if q.flag(None, "HasTrauma") {
+                    let trauma = sustainable_trauma(
+                        &q,
+                        skill,
+                        &pass.cfg,
+                        base_time,
+                        more,
+                        repeats,
+                        hit_chance,
+                        env.player.out("ActionSpeedMod"),
+                        tick,
+                    );
+                    let trauma = if skill.flags.contains("bothWeaponAttack") {
+                        trauma / 2.0
+                    } else {
+                        trauma
+                    };
+                    new.push(
+                        Mod::new(
+                            ModName::new("Multiplier:SustainableTraumaStacks"),
+                            ModType::Base,
+                            trauma,
+                        )
+                        .with_source("Maximum Sustainable Trauma Stacks"),
+                    );
+                }
+                // The stacks from the trauma mod just made count here; it is added below, so
+                // its value is folded in by hand.
+                let pending: f64 = new
+                    .iter()
+                    .filter(|m| m.name.as_str() == "Multiplier:SustainableTraumaStacks")
+                    .filter_map(|m| m.value.as_number())
+                    .sum();
+                if q.sum(ModType::Base, Some(&skill.cfg), &["Multiplier:TraumaStacks"]) == 0.0 {
+                    let sustainable = q.sum(
+                        ModType::Base,
+                        Some(&skill.cfg),
+                        &["Multiplier:SustainableTraumaStacks"],
+                    ) + pending;
+                    new.push(
+                        Mod::new(
+                            ModName::new("Multiplier:TraumaStacks"),
+                            ModType::Base,
+                            sustainable,
+                        )
+                        .with_source("Maximum Sustainable Trauma Stacks"),
+                    );
+                }
+                let inc = q.sum(ModType::Inc, cfg, &["Speed"]);
+                let mut speed = if skill.flags.contains("warcry") {
+                    1.0 / env.player.out("WarcryCastTime")
+                } else {
+                    1.0 / (base_time / crate::tools::round_dec((1.0 + inc / 100.0) * more, 2)
+                        + q.sum(ModType::Base, cfg, &["TotalAttackTime"])
+                        + q.sum(ModType::Base, cfg, &["TotalCastTime"]))
+                };
+                if skill.flags.contains("selfCast") {
+                    speed *= env.player.out("ActionSpeedMod");
+                }
+                set(&mut own, &mut out, "CastRate", speed);
+                if skill.flags.contains("totem") {
+                    let totem_action =
+                        1.0 + Q::player(env).sum(ModType::Inc, &["TotemActionSpeed"]) / 100.0;
+                    set(&mut own, &mut out, "TotemActionSpeed", totem_action);
+                    speed *= totem_action;
+                    set(&mut own, &mut out, "CastRate", speed);
+                    if data_true(data, "totemFireOnce") {
+                        let hit_time = 1.0 / speed + env.player.out("TotemPlacementTime");
+                        set(&mut own, &mut out, "HitTime", hit_time);
+                        set(&mut own, &mut out, "HitSpeed", 1.0 / hit_time);
+                    }
+                }
+                let mut pass_cooldown = pass_value(&own, "Cooldown");
+                if let Some(c) = global("Cooldown") {
+                    set(&mut own, &mut out, "Cooldown", c);
+                    pass_cooldown = Some(c);
+                    speed = speed.min(1.0 / c * repeats);
+                }
+                if pass_cooldown.is_some() && skill.flags.contains("selfCast") {
+                    not_average = true;
+                }
+                if !skill.skill_types.contains("Channel") {
+                    speed = speed.min(tick * repeats);
+                }
+                set(&mut own, &mut out, "Speed", speed);
+                set(&mut own, &mut out, "Time", if speed == 0.0 { 0.0 } else { 1.0 / speed });
+            }
+            let on_death = data_true(data, "triggeredOnDeath");
+            if let (Some(hit_time), false) = (data_num(data, "hitTimeOverride"), on_death) {
+                set(&mut own, &mut out, "HitTime", hit_time);
+                set(&mut own, &mut out, "HitSpeed", 1.0 / hit_time);
+                if skill.skill_types.contains("Brand") && !q.flag(None, "UnlimitedBrandDuration") {
+                    let ticks = (global("Duration").unwrap_or(0.0) / hit_time).floor();
+                    set(&mut own, &mut out, "BrandTicks", ticks);
+                }
+            } else if let (Some(mult), Some(time), false) =
+                (data_num(data, "hitTimeMultiplier"), pass_value(&own, "Time"), on_death)
+            {
+                let hit_time = time * mult;
+                set(&mut own, &mut out, "HitTime", hit_time);
+                let cooldown = pass_value(&own, "Cooldown");
+                let hit_speed = match cooldown {
+                    Some(c) if triggered => 1.0 / hit_time.max(c),
+                    Some(c) => 1.0 / (hit_time + c),
+                    None => 1.0 / hit_time,
+                };
+                set(&mut own, &mut out, "HitSpeed", hit_speed);
+            }
+        }
+        skill.mods.add_list(new);
+        if let Some((name, value)) = condition {
+            skill.mods.conditions.insert(Var::new(&name), value);
+        }
+        if not_average {
+            skill.flags.insert("notAverage".into());
+            skill.flags.remove("showAverage");
+            skill.skill_data.insert("showAverage".into(), DataValue::Bool(false));
+        }
+        if spell_block {
+            env.player.set_bool("enemyHasSpellBlock", true);
+        }
+        for (name, value) in out {
+            match pass.target {
+                PassTarget::Main => env.player.set(name, value),
+                PassTarget::Hand(i) => {
+                    env.player.hands[i]
+                        .insert(name.to_string(), crate::env::OutputValue::Num(value));
+                }
+            }
+        }
+    }
+    after_hit_rate(env, skill, tables);
+}
+
+/// PoB's sustainable trauma stacks: the trauma kept up by attacking, where each stack also adds
+/// attack speed, capped by attacking once per server tick.
+#[allow(clippy::too_many_arguments, reason = "mirrors PoB's local variables")]
+fn sustainable_trauma(
+    q: &SkillQ<'_>,
+    skill: &ActiveSkill<'_>,
+    cfg: &ModCfg,
+    base_time: f64,
+    more: f64,
+    repeats: f64,
+    hit_chance: f64,
+    action_speed: f64,
+    tick: f64,
+) -> f64 {
+    let skill_cfg = Some(&skill.cfg);
+    let rate_cap = tick * repeats;
+    let duration =
+        q.sum(ModType::Base, Some(cfg), &["TraumaDuration"]) * q.modv(skill_cfg, &["Duration"]);
+    let per_attack = 1.0 + q.sum(ModType::Base, Some(cfg), &["ExtraTrauma"]).min(100.0) / 100.0;
+    let speed_per_trauma = q.sum(ModType::Inc, skill_cfg, &["SpeedPerTrauma"]);
+    // Leave out the attack speed the config's trauma stacks already add.
+    let config_trauma = q.sum(ModType::Base, skill_cfg, &["Multiplier:TraumaStacks"]);
+    let inc = q.sum(ModType::Inc, Some(cfg), &["Speed"]) - speed_per_trauma * config_trauma;
+    let speed_before_inc = 1.0 / base_time * action_speed * more;
+    let cap = (rate_cap - speed_before_inc * (1.0 + inc / 100.0)) / speed_before_inc * 100.0;
+    let rate_before_inc = per_attack * (hit_chance / 100.0) * speed_before_inc / repeats;
+    let trauma = rate_before_inc * (1.0 + inc / 100.0)
+        / (1.0 / duration - rate_before_inc * speed_per_trauma / 100.0);
+    if trauma < 0.0 || speed_per_trauma * trauma > cap {
+        // Past the attack rate cap: trauma at one attack per tick.
+        per_attack * (hit_chance / 100.0) * rate_cap / repeats * duration
+    } else {
+        trauma
+    }
+}
+
+/// After the passes: the DPS multiplier, trauma outputs, buff counts, and for attacks the two
+/// hands merged into the output table.
+fn after_hit_rate(
+    env: &mut Env<'_>,
+    skill: &mut ActiveSkill<'_>,
+    tables: &BTreeMap<String, Value>,
+) {
+    let (dps_more, dps_inc, only_final, snipe, has_trauma, sustainable, trauma_stacks, voltaxic) = {
+        let q = SkillQ::new(env, &skill.mods);
+        let cfg = Some(&skill.cfg);
+        (
+            q.more(cfg, &["DPS"]),
+            q.sum(ModType::Inc, cfg, &["DPS"]),
+            q.flag(None, "OnlyFinalRepeat"),
+            q.flag(None, "TriggeredBySnipe"),
+            q.flag(None, "HasTrauma"),
+            q.sum(ModType::Base, cfg, &["Multiplier:SustainableTraumaStacks"]),
+            // PoB reads these with an undefined `cfg` there, so no config.
+            q.sum(ModType::Base, None, &["Multiplier:TraumaStacks"]),
+            q.sum(ModType::Base, None, &["Multiplier:VoltaxicWaitingStages"]),
+        )
+    };
+    let mut dps_mult = data_num(&skill.skill_data, "dpsMultiplier").unwrap_or(1.0)
+        * (1.0 + dps_inc / 100.0)
+        * dps_more;
+    // TODO: brands multiply by the attached brand count from `perform` (T6.4).
+    if config_str(env, "repeatMode") == Some("FINAL") || only_final {
+        dps_mult /= env.player.get("Repeats").unwrap_or(1.0);
+    }
+    skill.skill_data.insert("dpsMultiplier".into(), DataValue::Number(dps_mult));
+    if snipe {
+        skill.flags.insert("channelRelease".into());
+    }
+    // PoB's `HasTrauma and Sum(...)`: `Flag` gives nil, not false, so it stays unset without
+    // trauma.
+    if has_trauma {
+        env.player.set("SustainableTrauma", sustainable);
+    }
+    // Mantra of Flames counts trauma and Voltaxic waiting stages as buffs.
+    let buffs = env.player.mod_db.multipliers.entry(Var::new("BuffOnSelf")).or_insert(0.0);
+    *buffs += trauma_stacks + voltaxic;
+
+    if !skill.flags.contains("attack") {
+        return;
+    }
+    let both = skill.flags.contains("bothWeaponAttack");
+    let hand = |env: &Env<'_>, i: usize, k: &str| match env.player.hands[i].get(k) {
+        Some(crate::env::OutputValue::Num(n)) => Some(*n),
+        _ => None,
+    };
+    // PoB's `combineStat` for the modes used here.
+    let combine = |env: &mut Env<'_>, stat: &str, mode: &str| {
+        let (main, off) = (hand(env, 0, stat), hand(env, 1, stat));
+        let value = if mode == "OR" || !both {
+            main.or(off)
+        } else if mode == "AVERAGE" {
+            Some((main.unwrap_or(0.0) + off.unwrap_or(0.0)) / 2.0)
+        } else {
+            // Harmonic mean.
+            let (m, o) = (main.unwrap_or(0.0), off.unwrap_or(0.0));
+            Some(if m == 0.0 || o == 0.0 { 0.0 } else { 2.0 / (1.0 / m + 1.0 / o) })
+        };
+        match value {
+            Some(v) => env.player.set(stat, v),
+            None => {
+                env.player.output.remove(stat);
+            }
+        }
+    };
+    combine(env, "AccuracyHitChance", "AVERAGE");
+    combine(env, "HitChance", "AVERAGE");
+    combine(env, "Speed", "HARMONICMEAN");
+    combine(env, "HitSpeed", "OR");
+    combine(env, "HitTime", "OR");
+    let speed = env.player.out("Speed");
+    env.player.set("Time", if speed == 0.0 { 0.0 } else { 1.0 / speed });
+    if env.player.out("Time") > 1.0 {
+        env.player.mod_db.add_mod(Mod::new(
+            ModName::new("Condition:OneSecondAttackTime"),
+            ModType::Flag,
+            ModValue::Bool(true),
+        ));
+    }
+    let use_off_hand = SkillQ::new(env, &skill.mods).flag(None, "UseOffhandAttackSpeed");
+    if use_off_hand && !skill.flags.contains("forceMainHand") {
+        let (s, t) = (hand(env, 1, "Speed"), hand(env, 1, "Time"));
+        if let Some(s) = s {
+            env.player.set("Speed", s);
+        }
+        if let Some(t) = t {
+            env.player.set("Time", t);
+        }
+    }
+    let data = &skill.skill_data;
+    let on_death = data_true(data, "triggeredOnDeath");
+    if let (Some(hit_time), false) = (data_num(data, "hitTimeOverride"), on_death) {
+        env.player.set("HitTime", hit_time);
+        env.player.set("HitSpeed", 1.0 / hit_time);
+    } else if let (Some(mult), Some(time), false) =
+        (data_num(data, "hitTimeMultiplier"), env.player.get("Time"), on_death)
+    {
+        let hit_time = time * mult;
+        env.player.set("HitTime", hit_time);
+        let hit_speed = match env.player.get("Cooldown") {
+            Some(c) if data_true(data, "triggered") => 1.0 / hit_time.max(c),
+            Some(c) => 1.0 / (hit_time + c),
+            None => (1.0 / hit_time).min(misc(tables, "ServerTickRate")),
+        };
+        env.player.set("HitSpeed", hit_speed);
+    }
 }
 
 /// `SkillData` mods set skill data values (or raise them, with `merge = "MAX"`).
@@ -1554,5 +2595,18 @@ mod tests {
         assert_eq!(radius(20.0, 1.5, 1.0), 24.0);
         // Reduced area below zero is clamped.
         assert_eq!(area_mod(-0.5, 1.0), 0.0);
+    }
+
+    /// PoB's uptime loop names `reserveDuration` instead of `ReserveDuration`, so the reserve
+    /// duration gets no uptime (see docs/upstream-quirks.md, Q41).
+    #[test]
+    fn reserve_duration_has_no_uptime() {
+        let mut env = Env::default();
+        env.player.set("Cooldown", 4.0);
+        env.player.set("Duration", 2.0);
+        env.player.set("ReserveDuration", 2.0);
+        uptimes(&mut env, false);
+        assert_eq!(env.player.get("DurationUptime"), Some(50.0));
+        assert_eq!(env.player.get("ReserveDurationUptime"), None);
     }
 }

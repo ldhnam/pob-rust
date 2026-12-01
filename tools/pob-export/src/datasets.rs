@@ -3354,7 +3354,21 @@ local KEYS = {
     "TotemLife", "TotemLifeMod", "TotemEnergyShield", "TotemBlockChance", "TotemArmour",
     "WarcryCastTime", "CorpseLevel", "BaseCorpseLife", "CorpseLifeInc", "CorpseLife",
     "SealCooldown", "SealMax", "TimeMaxSeals",
+    -- From "Skill duration" to the hands merged after the hit rate.
+    "DurationMod", "Duration", "DurationSecondary", "DurationTertiary", "AuraDuration",
+    "ReserveDuration", "SoulGainPreventionDuration", "TotemDurationMod", "TotemDuration",
+    "ImpaleDurationMod", "ImpaleDuration", "DurationUptime", "DurationSecondaryUptime",
+    "DurationTertiaryUptime", "AuraDurationUptime", "ManaCostRaw",
+    "Accuracy", "AccuracyHitChance", "enemyBlockChance", "HitChance", "Time", "Speed",
+    "TriggerTime", "CastRate", "TotemActionSpeed", "HitTime", "HitSpeed", "BrandTicks",
+    "SustainableTrauma", "enemyHasSpellBlock",
 }
+-- Upfront costs. The per-second ones are left out: the end of offence adds upfront costs to
+-- them. `ManaCostPayablePool` is left out until skills reserve mana (perform's reservation).
+for _, resource in ipairs({ "Mana", "Life", "ES", "Soul", "Rage", "ManaPercent", "LifePercent" }) do
+    KEYS[#KEYS + 1] = resource .. "Cost"
+    KEYS[#KEYS + 1] = resource .. "HasCost"
+end
 -- Skill functions written in Lua, which the port doesn't run yet.
 local FUNCS = { "initialFunc", "preSkillTypeFunc", "preDamageFunc", "postCritFunc", "explosiveArrowFunc" }
 local gemFor = {}
@@ -3380,13 +3394,22 @@ for _, id in ipairs(ids) do
         calcs.buildActiveSkillModList(env, skill)
         env.player.mainSkill = skill
         env.player.activeSkillList = { skill }
+        -- What `calcs.triggers` (run inside `perform`, not ported yet) may change.
+        local TRIGGER_DATA = { "triggered", "triggerRate", "triggerTime", "hitTimeOverride", "hitTimeMultiplier" }
+        local before = {}
+        for _, k in ipairs(TRIGGER_DATA) do before[k] = skill.skillData[k] end
         calcs.perform(env)
+        local triggers = false
+        for _, k in ipairs(TRIGGER_DATA) do
+            if skill.skillData[k] ~= before[k] then triggers = true end
+        end
         local out = {}
         for _, k in ipairs(KEYS) do
             local v = env.player.output[k]
-            if type(v) == "number" then out[k] = v end
+            if type(v) == "number" or type(v) == "boolean" then out[k] = v end
         end
-        skills[#skills + 1] = { id = id, funcs = funcs, disabled = skill.skillFlags.disable or nil, output = out }
+        skills[#skills + 1] = { id = id, funcs = funcs, disabled = skill.skillFlags.disable or nil,
+            buffs = skill.buffList[1] ~= nil, triggers = triggers, output = out }
     end)
     if not ok then skills[#skills + 1] = { id = id, funcs = funcs, error = tostring(err) } end
 end

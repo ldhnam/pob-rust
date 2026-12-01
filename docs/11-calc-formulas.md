@@ -6,8 +6,8 @@ two side by side. Everything here is checked against PoB by the `calc_output` te
 ([07](07-testing-and-parity.md)).
 
 The page covers what is ported so far: the start of `calcs.perform`, the defence pass, the
-damage estimates and the start of offence (skill setup). The rest of offence (speed, hit chance,
-damage, crits) will be added as it is ported.
+damage estimates and the start of offence (skill setup, durations, costs, hit chance and speed).
+The rest of offence (damage, crits, DPS) will be added as it is ported.
 
 ## 0. Notation
 
@@ -426,7 +426,64 @@ ordinary mods. In the default `AVERAGE` repeat mode they're averaged over the re
 The main skill's offence is skipped when a mirage skill (Saviour's Reflection, Tawhoa's Chosen,
 General's Cry) calculates the mirages instead.
 
-## 5. Oddities
+## 5. Offence: durations, costs and how often the skill hits
+
+PoB: `calcs.offence` from "Skill duration" to the hands merged after the hit rate.
+
+### Durations
+
+```text
+DurationMod = max(mod(Duration, PrimaryDuration), 0)
+Duration    = ceilTick((skillData.duration + base(Duration, PrimaryDuration)) × DurationMod)
+```
+
+`ceilTick` rounds up to whole server ticks: `ceil(x × 30.3) / 30.3`. Debuffs are scaled by the
+enemy's faster or slower debuff expiry, at most 4 times longer. Secondary and tertiary durations,
+aura, reserve, totem and impale durations work the same way. Uptime is
+`min(duration / cooldown, 1)` (quirk Q41: the reserve duration gets none).
+
+### Costs
+
+For each resource (mana, life, energy shield, souls, rage, percent and per-second costs):
+
+```text
+base       = round(level cost / divisor, 2) + base(<Res>CostBase)
+final base = floor(base × floor(more(SupportManaMultiplier), 4)) + base(<Res>CostNoMult)
+cost       = final base, then × (1 + inc/100), × more(<Type>Cost), × more(Cost),
+             each rounded towards the cheaper side, then / cost efficiency,
+             rounded for upfront costs, + base(<Res>Cost, Cost)
+```
+
+Blood Magic and Lifetap move mana costs to life, Whispers of Infinity to energy shield, and
+Hateforge souls to rage. Petrified Blood and the life/mana mastery add a share of the mana cost
+as life.
+
+### Accuracy and hit chance
+
+```text
+Accuracy          = floor(base(Accuracy) × (1 + inc(Accuracy)/100) × more(Accuracy))
+AccuracyHitChance = hitChance(enemy evasion, accuracy vs enemy) × mod(HitChance)   (attacks)
+HitChance         = AccuracyHitChance × (1 − enemy block / 100)
+```
+
+Spells always hit, apart from block. More accuracy ignores the skill's config (quirk Q42).
+
+### Speed
+
+```text
+base time = 1 / weapon attack rate + base(Speed)     (attacks)
+          = cast time                                 (spells)
+Speed     = 1 / (base time / round((1 + inc(Speed)/100) × more(Speed), 2)
+                 + TotalAttackTime + TotalCastTime)
+```
+
+- Self-cast skills multiply by `ActionSpeedMod`; totems by their action speed.
+- Speed is capped by the cooldown, and at one use per server tick (times repeats).
+- Fixed cast times, time overrides (traps, mines) and trigger rates replace the formula.
+- For attacks, each hand is calculated on its own. Then hit chance is the average of the two
+  hands and speed their harmonic mean, `2 / (1/main + 1/off)`, when both hands attack.
+
+## 6. Oddities
 
 PoB's formulas have a few oddities we copy on purpose. They are listed in
 [upstream-quirks.md](upstream-quirks.md):
@@ -437,3 +494,5 @@ PoB's formulas have a few oddities we copy on purpose. They are listed in
 - Q36: the enemy overwhelm placeholder key never matches.
 - Q37: impale avoidance is subtracted as a fraction.
 - Q38: only the shared guard values count for the maximum hit.
+- Q41: the reserve duration gets no uptime.
+- Q42: more accuracy ignores the skill's config.
