@@ -33,7 +33,7 @@
       "Maximum Chance to Dodge Spell Hits is 75%",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_acrobatics":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10768}},
+    "stats": {"keystone_acrobatics":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10769}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -54,7 +54,7 @@
       "+1 to maximum number of Summoned Totems",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_ancestral_bond":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10762}},
+    "stats": {"keystone_ancestral_bond":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10763}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -97,7 +97,7 @@
       "25% less Evasion Rating against Melee Attacks",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_projectile_evasion":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10773}},
+    "stats": {"keystone_projectile_evasion":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10774}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -114,7 +114,7 @@
     "not": false,
     "overrideType": "KeystoneTattoo",
     "sd": ["Damaging Retaliation Skills become Usable every sixth Hit from Enemies instead","Limited to 1 Keystone Tattoo"],
-    "stats": {"keystone_retaliation_hits":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10855}},
+    "stats": {"keystone_retaliation_hits":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10856}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -135,7 +135,7 @@
       "Deal no Non-Fire Damage",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_avatar_of_fire":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10760}},
+    "stats": {"keystone_avatar_of_fire":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10761}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -157,7 +157,7 @@
       "Cannot deal non-Cold Damage",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_cold_purist":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10825}},
+    "stats": {"keystone_cold_purist":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10826}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -180,7 +180,7 @@
       "Skills Reserve Life instead of Mana",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_blood_magic":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10774}},
+    "stats": {"keystone_blood_magic":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10775}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -201,7 +201,7 @@
       "Effects that interact with Mana Burn interact with Weeping Wounds instead",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_tinctures_drain_life":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10867}},
+    "stats": {"keystone_tinctures_drain_life":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10868}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -218,7 +218,7 @@
     "not": false,
     "overrideType": "KeystoneTattoo",
     "sd": ["Your Warcries do not grant Buffs or Charges to You","100% more Warcry Duration","Limited to 1 Keystone Tattoo"],
-    "stats": {"keystone_call_to_arms":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10824}},
+    "stats": {"keystone_call_to_arms":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10825}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -235,7 +235,7 @@
     "not": false,
     "overrideType": "KeystoneTattoo",
     "sd": ["Maximum Life becomes 1, Immune to Chaos Damage","Limited to 1 Keystone Tattoo"],
-    "stats": {"keystone_chaos_inoculation":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10777}},
+    "stats": {"keystone_chaos_inoculation":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10778}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -252,7 +252,7 @@
     "not": false,
     "overrideType": "KeystoneTattoo",
     "sd": ["Share Endurance, Frenzy and Power Charges with nearby party members","Limited to 1 Keystone Tattoo"],
-    "stats": {"keystone_conduit":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10772}},
+    "stats": {"keystone_conduit":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10773}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -274,7 +274,7 @@
       "50% less Damage with Bleeding",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_crimson_dance":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10808}},
+    "stats": {"keystone_crimson_dance":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10809}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -295,7 +295,7 @@
       "3% of Physical Damage prevented from Hits Recently is Regenerated as Energy Shield per second",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_divine_shield":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10829}},
+    "stats": {"keystone_divine_shield":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10830}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -317,7 +317,7 @@
       "50% less Energy Shield Recharge Rate",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_eldritch_battery":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10761}},
+    "stats": {"keystone_eldritch_battery":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10762}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -338,7 +338,7 @@
       "Exposure inflicted this way applies -25% to Resistances",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_elemental_equilibrium":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10776}},
+    "stats": {"keystone_elemental_equilibrium":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10777}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -360,7 +360,7 @@
       "Ailments never count as being from Critical Strikes",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_elemental_overload":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10830}},
+    "stats": {"keystone_elemental_overload":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10831}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -382,7 +382,7 @@
       "Energy Shield Recharge instead applies to Life",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_eternal_youth":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10832}},
+    "stats": {"keystone_eternal_youth":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10833}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -404,7 +404,7 @@
       "When Hit, lose a Ghost Shroud to Recover Energy Shield equal to 3% of your Evasion Rating",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_ghost_dance":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10835}},
+    "stats": {"keystone_ghost_dance":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10836}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -426,7 +426,7 @@
       "Cannot Recharge Energy Shield",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_ghost_reaver":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10836}},
+    "stats": {"keystone_ghost_reaver":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10837}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -448,7 +448,7 @@
       "You take 65% of Damage from Blocked Hits",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_glancing_blows":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10837}},
+    "stats": {"keystone_glancing_blows":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10838}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -465,7 +465,7 @@
     "not": false,
     "overrideType": "KeystoneTattoo",
     "sd": ["Your Hexes have infinite Duration","20% less Effect of your Curses","Limited to 1 Keystone Tattoo"],
-    "stats": {"keystone_hex_master":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10839}},
+    "stats": {"keystone_hex_master":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10840}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -820,7 +820,7 @@
       "Maximum Damage Reduction for any Damage Type is 50%",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_sacred_bastion":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10857}},
+    "stats": {"keystone_sacred_bastion":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10858}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -840,7 +840,7 @@
       "Strength's Damage bonus applies to Projectile Attack Damage as well as Melee Damage",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_strong_bowman":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10770}},
+    "stats": {"keystone_strong_bowman":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10771}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -860,7 +860,7 @@
       "Converts all Evasion Rating to Armour. Dexterity provides no bonus to Evasion Rating",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_iron_reflexes":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10759}},
+    "stats": {"keystone_iron_reflexes":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10760}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -877,7 +877,7 @@
     "not": false,
     "overrideType": "KeystoneTattoo",
     "sd": ["Strength's Damage bonus applies to all Spell Damage as well","Limited to 1 Keystone Tattoo"],
-    "stats": {"strong_casting":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10879}},
+    "stats": {"strong_casting":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10880}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -952,7 +952,7 @@
       "100% more Duration of Ailments on you",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_lethe_shade":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10841}},
+    "stats": {"keystone_lethe_shade":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10842}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -1219,7 +1219,7 @@
       "+1% Chance to Suppress Spell Damage per 15 Dexterity",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_magebane":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10843}},
+    "stats": {"keystone_magebane":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10844}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -1236,7 +1236,7 @@
     "not": false,
     "overrideType": "KeystoneTattoo",
     "sd": ["40% of Damage is taken from Mana before Life","Limited to 1 Keystone Tattoo"],
-    "stats": {"keystone_mana_shield":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10784}},
+    "stats": {"keystone_mana_shield":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10785}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -1256,7 +1256,7 @@
       "Minions Explode when reduced to Low Life, dealing 33% of their Life as Fire Damage to surrounding Enemies",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_minion_instability":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10775}},
+    "stats": {"keystone_minion_instability":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10776}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -1290,7 +1290,7 @@
     "not": false,
     "overrideType": "KeystoneTattoo",
     "sd": ["30% more Spell Damage when on Low Life","Limited to 1 Keystone Tattoo"],
-    "stats": {"keystone_pain_attunement":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10769}},
+    "stats": {"keystone_pain_attunement":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10770}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -1312,7 +1312,7 @@
       "Non-Critical Strikes cannot inflict Ailments",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_ailment_crit":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10821}},
+    "stats": {"keystone_ailment_crit":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10822}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -1332,7 +1332,7 @@
       "Projectile Attack Hits deal up to 30% more Damage to targets at the start of their movement, dealing less Damage to targets as the projectile travels farther",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_point_blank":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10771}},
+    "stats": {"keystone_point_blank":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10772}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -1353,7 +1353,7 @@
       "Never deal Critical Strikes",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_precise_technique":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10850}},
+    "stats": {"keystone_precise_technique":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10851}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -1370,7 +1370,7 @@
     "not": false,
     "overrideType": "KeystoneTattoo",
     "sd": ["Your hits can't be Evaded","Never deal Critical Strikes","Limited to 1 Keystone Tattoo"],
-    "stats": {"resolute_technique":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10785}},
+    "stats": {"resolute_technique":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10786}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -1392,7 +1392,7 @@
       "Cannot deal non-Lightning Damage",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_lightning_purist":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10842}},
+    "stats": {"keystone_lightning_purist":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10843}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -1413,7 +1413,7 @@
       "You can have an additional Brand Attached to an Enemy",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_runebinder":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10856}},
+    "stats": {"keystone_runebinder":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10857}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -2109,7 +2109,7 @@
       "2% reduced Duration of Elemental Ailments on you per 15 Intelligence",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_solipsism":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10861}},
+    "stats": {"keystone_solipsism":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10862}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -2131,7 +2131,7 @@
       "40% more Mana Reservation of Aura Skills",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_supreme_ego":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10864}},
+    "stats": {"keystone_supreme_ego":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10865}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -3242,7 +3242,7 @@
       "While not on Full Life, Sacrifice 20% of Mana per Second to Recover that much Life",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_miracle_of_thaumaturgy":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10847}},
+    "stats": {"keystone_miracle_of_thaumaturgy":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10848}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -3264,7 +3264,7 @@
       "For 5 seconds after you Impale Enemies, they cannot be Impaled again, and Impales cannot be Called from them",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_impale":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10840}},
+    "stats": {"keystone_impale":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10841}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -3281,7 +3281,7 @@
     "not": false,
     "overrideType": "KeystoneTattoo",
     "sd": ["Cannot Evade enemy Attacks","Cannot be Stunned","Limited to 1 Keystone Tattoo"],
-    "stats": {"keystone_unwavering_stance":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10786}},
+    "stats": {"keystone_unwavering_stance":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10787}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -3302,7 +3302,7 @@
       "Cannot Recover Life other than from Leech",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_vaal_pact":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10778}},
+    "stats": {"keystone_vaal_pact":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10779}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -3324,7 +3324,7 @@
       "+2% Chance to Block Spell Damage for each 1% Overcapped Chance to Block Attack Damage",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_versatile_combatant":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10870}},
+    "stats": {"keystone_versatile_combatant":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10871}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -3347,7 +3347,7 @@
       "Cannot deal non-Fire Damage",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_fire_purist":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10833}},
+    "stats": {"keystone_fire_purist":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10834}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -3368,7 +3368,7 @@
       "40% less Energy Shield Recharge Rate",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_wicked_ward":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10873}},
+    "stats": {"keystone_wicked_ward":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10874}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -3390,7 +3390,7 @@
       "20% more Attack Damage taken if you have been Hit by an Attack Recently",
       "Limited to 1 Keystone Tattoo"
     ],
-    "stats": {"keystone_wind_dancer":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10874}},
+    "stats": {"keystone_wind_dancer":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10875}},
     "targetType": "Keystone",
     "targetValue": ""
   },
@@ -3407,7 +3407,7 @@
     "not": false,
     "overrideType": "KeystoneTattoo",
     "sd": ["Life Regeneration is applied to Energy Shield instead","Limited to 1 Keystone Tattoo"],
-    "stats": {"regenerate_energy_shield_instead_of_life":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10779}},
+    "stats": {"regenerate_energy_shield_instead_of_life":{"fmt":"d","index":1,"max":1,"min":1,"statOrder":10780}},
     "targetType": "Keystone",
     "targetValue": ""
   }

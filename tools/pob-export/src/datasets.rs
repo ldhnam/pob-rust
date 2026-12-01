@@ -434,7 +434,9 @@ const SKILL_FILES: &[&str] = &[
 fn export_skills(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let skill_type_names = global_id_names(vm, "SkillType")?;
     let mut files = Vec::new();
-    let mut total = 0;
+    // Unique ids: a few skills are defined in two files (`minion` and `spectre`), and PoB keeps
+    // the later one (see docs/upstream-quirks.md, Q40).
+    let mut ids = std::collections::BTreeSet::new();
     for file in SKILL_FILES {
         // `{{` and `}}` are escaped braces in `format!`; the Lua code gets `{}`.
         let code = format!(
@@ -450,9 +452,10 @@ fn export_skills(vm: &UpstreamVm) -> Result<ExportedFiles> {
             normalize_skill(skill, &skill_type_names)
                 .with_context(|| format!("{file}: skill `{id}`"))?;
         }
-        total += obj.len();
+        ids.extend(obj.keys().cloned());
         files.push((format!("skills/{file}.json"), skills));
     }
+    let total = ids.len();
 
     // PoB's runtime `data.skills` holds exactly the skills from these files.
     let runtime: usize = vm.eval(

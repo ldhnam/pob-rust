@@ -21357,8 +21357,16 @@
     ]
   },
   "100% increased Cost Efficiency of Retaliation Skills": {
-    "extra": "  of Retaliation Skills ",
-    "mods": [{"flags":0,"keywordFlags":0,"name":"CostEfficiency","type":"INC","value":100}]
+    "mods": [
+      {
+        "flags": 0,
+        "keywordFlags": 0,
+        "name": "CostEfficiency",
+        "tags": [{"skillType":121,"type":"SkillType"}],
+        "type": "INC",
+        "value": 100
+      }
+    ]
   },
   "100% increased Critical Strike Chance": {"mods":[{"flags":0,"keywordFlags":0,"name":"CritChance","type":"INC","value":100}]},
   "100% increased Critical Strike Chance against Enemies that are on Full Life": {
@@ -91195,10 +91203,7 @@
   "Gain a Void Charge every second 5 Maximum Void Charges": {"extra":"a Void Charge every second 5 Maximum Void Charges "},
   "Gain a random Blood Shrine buff every 10 seconds": {"mods":[{"flags":0,"keywordFlags":0,"name":"Condition:CanHaveBloodShrines","type":"FLAG","value":true}]},
   "Gain a random Shrine Buff for 15 seconds when you Blind a": {"extra":"a random Shrine Buff  when you Blind a "},
-  "Gain a random Shrine Buff for 15 seconds when you Blind a non-Blinded Rare or Unique Enemy": {
-    "extra": "a random Shrine Buff  when you Blind a non- Rare or Unique Enemy ",
-    "mods": [{"flags":0,"keywordFlags":0,"name":"Condition:Blinded","type":"FLAG","value":true}]
-  },
+  "Gain a random Shrine Buff for 15 seconds when you Blind a non-Blinded Rare or Unique Enemy": {"mods":[{"flags":0,"keywordFlags":0,"name":"Condition:CanHaveRegularShrines","type":"FLAG","value":true}]},
   "Gain a random Shrine Buff for 2.5 seconds when you Kill a Rare or Unique Enemy": {"extra":"a random Shrine Buff for 2.5 seconds when you Kill a Rare or Unique Enemy "},
   "Gain a random Shrine Buff for 30 seconds when you Kill a Rare or Unique Enemy": {"mods":[{"flags":0,"keywordFlags":0,"name":"Condition:CanHaveRegularShrines","type":"FLAG","value":true}]},
   "Gain a random Shrine Buff for 4 seconds when you Kill a Rare or Unique Enemy": {"mods":[{"flags":0,"keywordFlags":0,"name":"Condition:CanHaveRegularShrines","type":"FLAG","value":true}]},
@@ -98426,7 +98431,9 @@
   "Killing Blows Consume corpses to Recover 100 Life": {"extra":"Killing Blows Consume corpses to Recover 100 Life "},
   "Killing Blows Consume corpses to Recover 120 Life and 60 Mana": {"extra":"Killing Blows Consume corpses to Recover 120 Life and 60 Mana "},
   "Killing Blows Consume corpses to Recover 25 Mana": {"extra":"Killing Blows Consume corpses to Recover 25 Mana "},
+  "Killing Blows Consume corpses to Recover 4% of Life": {"extra":"Killing Blows Consume corpses to Recover 4% of Life "},
   "Killing Blows Consume corpses to Recover 4% of Mana": {"extra":"Killing Blows Consume corpses to Recover 4% of Mana "},
+  "Killing Blows Consume corpses to Recover 4% of Mana Killing Blows Consume corpses to Recover 4% of Life": {"extra":"Killing Blows Consume corpses to Recover 4% of Mana Killing Blows Consume corpses to Recover 4% of Life "},
   "Killing Blows Consume corpses to Recover 50 Life": {"extra":"Killing Blows Consume corpses to Recover 50 Life "},
   "Killing Blows Consume corpses to Recover 50 Mana": {"extra":"Killing Blows Consume corpses to Recover 50 Mana "},
   "Killing Blows Consume corpses to Recover 60 Life and 30 Mana": {"extra":"Killing Blows Consume corpses to Recover 60 Life and 30 Mana "},
@@ -141515,8 +141522,6 @@
   "more than once every 0.3 seconds Lose all Defiance when you reach 10 Defiance Gain 3% of Missing Unreserved Life before being Hit by an Enemy Per Defiance": {
     "extra": "more than once every 0.3 seconds Lose all Defiance when you reach 10 Defiance Gain 3% of Missing Unreserved Life before being Hit by an Enemy Per Defiance "
   },
-  "non-Blinded Rare or Unique Enemy": {"extra":"non-Blinded Rare or Unique Enemy "},
-  "non-Blinded Rare or Unique Enemy Damage with Hits is Lucky while your Offhand is Magic": {"extra":"non-Blinded Rare or Unique Enemy Damage with Hits is Lucky while your Offhand is Magic "},
   "of your Traps are Triggered by an Enemy": {"extra":"of your Traps are Triggered by an Enemy "},
   "of your Traps are Triggered by an Enemy Skills which throw Traps Cost Life instead of Mana": {"extra":"of your Traps are Triggered by an Enemy Skills which throw Traps Cost Life instead of Mana "},
   "on any Equipped Item": {"extra":"on any Equipped Item "},

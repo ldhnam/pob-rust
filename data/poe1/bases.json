@@ -14450,6 +14450,7 @@
     "type": "Jewel"
   },
   "Mycelium Core": {
+    "baseId": "Metadata/Items/Jewels/JewelBlighted",
     "implicitModTypes": [],
     "req": [],
     "subType": "Blightcore",

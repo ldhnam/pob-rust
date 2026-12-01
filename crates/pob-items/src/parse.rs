@@ -1296,7 +1296,8 @@ impl Parser<'_> {
                 });
             }
         }
-        it.corruptible = Some(base.item_type != "Flask");
+        // Flasks and viscera (the Wickerman's body parts) can't be corrupted.
+        it.corruptible = Some(base.item_type != "Flask" && base.item_type != "Viscera");
         it.is_cluster_jewel = data.cluster_jewels.contains_key(base_name);
         it.can_be_influenced = Some(!base.influence_tags.is_empty());
         let req = &base.req;

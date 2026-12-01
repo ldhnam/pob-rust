@@ -411,6 +411,10 @@ pub struct ItemsSection {
     pub trade_search_weights: Option<Vec<String>>,
 }
 
+/// The title PoB gives an item set that has none (a new build's set, or a saved set without a
+/// `title`).
+pub const DEFAULT_ITEM_SET_TITLE: &str = "Default";
+
 /// One item set.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ItemSetData {
@@ -667,9 +671,13 @@ pub fn load_build(xml_text: &str, ctx: &LoadContext<'_>) -> Result<Build, BuildE
     check_limits(&root)?;
     let mut build = load_build_section(b, ctx);
     build.config = ctx.default_config();
-    // A new build's items tab: an empty item set 1.
+    // A new build's items tab: an empty item set 1 named "Default".
     build.items = ItemsSection {
-        item_sets: vec![ItemSetData { id: 1, ..ItemSetData::default() }],
+        item_sets: vec![ItemSetData {
+            id: 1,
+            title: Some(DEFAULT_ITEM_SET_TITLE.into()),
+            ..ItemSetData::default()
+        }],
         active_item_set: 1,
         show_stat_differences: true,
         ..ItemsSection::default()
@@ -1004,7 +1012,7 @@ fn load_items(section: &Element, ctx: &LoadContext<'_>) -> ItemsSection {
             "ItemSet" => {
                 let mut set = ItemSetData {
                     id: to_u32(node.attr("id")).unwrap_or_else(|| next_free_id(&out.item_sets)),
-                    title: node.attr("title").map(String::from),
+                    title: Some(node.attr("title").unwrap_or(DEFAULT_ITEM_SET_TITLE).into()),
                     use_second_weapon_set: Some(node.attr("useSecondWeaponSet") == Some("true")),
                     ..ItemSetData::default()
                 };
@@ -1042,6 +1050,7 @@ fn load_items(section: &Element, ctx: &LoadContext<'_>) -> ItemsSection {
     if out.item_sets.is_empty() {
         out.item_sets.push(ItemSetData {
             id: 1,
+            title: Some(DEFAULT_ITEM_SET_TITLE.into()),
             use_second_weapon_set: Some(section.attr("useSecondWeaponSet") == Some("true")),
             slots: legacy_slots,
             ..ItemSetData::default()

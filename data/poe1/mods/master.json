@@ -3484,7 +3484,7 @@
     "level": 30,
     "lines": ["(24-30)% reduced Effect of Chill and Shock on you"],
     "modTags": ["ailment"],
-    "statOrder": [9863],
+    "statOrder": [9864],
     "type": "Suffix",
     "types": {"Boots":true,"Gloves":true}
   },
@@ -3494,7 +3494,7 @@
     "level": 60,
     "lines": ["(31-40)% reduced Effect of Chill and Shock on you"],
     "modTags": ["ailment"],
-    "statOrder": [9863],
+    "statOrder": [9864],
     "type": "Suffix",
     "types": {"Boots":true,"Gloves":true}
   },
@@ -4083,7 +4083,7 @@
     "level": 1,
     "lines": ["Warcries cannot Exert Travel Skills"],
     "modTags": [],
-    "statOrder": [10280],
+    "statOrder": [10281],
     "type": "Suffix",
     "types": {"Amulet":true,"Belt":true,"Ring":true}
   },
@@ -4183,7 +4183,7 @@
     "level": 30,
     "lines": ["(41-50)% reduced Effect of Shock on you"],
     "modTags": ["elemental","lightning","ailment"],
-    "statOrder": [9864],
+    "statOrder": [9865],
     "type": "Suffix",
     "types": {"Ring":true}
   },
@@ -4193,7 +4193,7 @@
     "level": 60,
     "lines": ["(51-60)% reduced Effect of Shock on you"],
     "modTags": ["elemental","lightning","ailment"],
-    "statOrder": [9864],
+    "statOrder": [9865],
     "type": "Suffix",
     "types": {"Ring":true}
   },
@@ -4350,7 +4350,7 @@
     "level": 60,
     "lines": ["(81-85)% increased Physical Damage","(13-15)% chance to Impale Enemies on Hit with Attacks"],
     "modTags": ["physical_damage","unveiled_mod","damage","physical","attack"],
-    "statOrder": [903,7638],
+    "statOrder": [903,7639],
     "type": "Prefix",
     "types": {
       "Bow": true,
@@ -4374,7 +4374,7 @@
     "level": 72,
     "lines": ["(86-94)% increased Physical Damage","(16-17)% chance to Impale Enemies on Hit with Attacks"],
     "modTags": ["physical_damage","unveiled_mod","damage","physical","attack"],
-    "statOrder": [903,7638],
+    "statOrder": [903,7639],
     "type": "Prefix",
     "types": {
       "Bow": true,
@@ -4398,7 +4398,7 @@
     "level": 81,
     "lines": ["(95-105)% increased Physical Damage","(18-20)% chance to Impale Enemies on Hit with Attacks"],
     "modTags": ["physical_damage","unveiled_mod","damage","physical","attack"],
-    "statOrder": [903,7638],
+    "statOrder": [903,7639],
     "type": "Prefix",
     "types": {
       "Bow": true,
@@ -4566,7 +4566,7 @@
     "level": 60,
     "lines": ["(81-85)% increased Physical Damage","(13-15)% chance to Poison on Hit"],
     "modTags": ["physical_damage","chaos_damage","bleed","poison","unveiled_mod","damage","physical","chaos","attack","ailment"],
-    "statOrder": [903,7792],
+    "statOrder": [903,7793],
     "type": "Prefix",
     "types": {
       "Bow": true,
@@ -4590,7 +4590,7 @@
     "level": 72,
     "lines": ["(86-94)% increased Physical Damage","(16-17)% chance to Poison on Hit"],
     "modTags": ["physical_damage","chaos_damage","bleed","poison","unveiled_mod","damage","physical","chaos","attack","ailment"],
-    "statOrder": [903,7792],
+    "statOrder": [903,7793],
     "type": "Prefix",
     "types": {
       "Bow": true,
@@ -4614,7 +4614,7 @@
     "level": 81,
     "lines": ["(95-105)% increased Physical Damage","(18-20)% chance to Poison on Hit"],
     "modTags": ["physical_damage","chaos_damage","bleed","poison","unveiled_mod","damage","physical","chaos","attack","ailment"],
-    "statOrder": [903,7792],
+    "statOrder": [903,7793],
     "type": "Prefix",
     "types": {
       "Bow": true,
@@ -5073,7 +5073,7 @@
     "level": 60,
     "lines": ["(60-69)% increased Spell Damage","Gain (3-4)% of Non-Chaos Damage as extra Chaos Damage"],
     "modTags": ["caster_damage","chaos_damage","unveiled_mod","damage","chaos","caster"],
-    "statOrder": [894,9314],
+    "statOrder": [894,9315],
     "type": "Prefix",
     "types": {"Staff":true,"Two Handed Axe":true,"Two Handed Mace":true,"Two Handed Sword":true}
   },
@@ -5083,7 +5083,7 @@
     "level": 72,
     "lines": ["(70-79)% increased Spell Damage","Gain (5-6)% of Non-Chaos Damage as extra Chaos Damage"],
     "modTags": ["caster_damage","chaos_damage","unveiled_mod","damage","chaos","caster"],
-    "statOrder": [894,9314],
+    "statOrder": [894,9315],
     "type": "Prefix",
     "types": {"Staff":true,"Two Handed Axe":true,"Two Handed Mace":true,"Two Handed Sword":true}
   },
@@ -5093,7 +5093,7 @@
     "level": 81,
     "lines": ["(80-89)% increased Spell Damage","Gain (7-8)% of Non-Chaos Damage as extra Chaos Damage"],
     "modTags": ["caster_damage","chaos_damage","unveiled_mod","damage","chaos","caster"],
-    "statOrder": [894,9314],
+    "statOrder": [894,9315],
     "type": "Prefix",
     "types": {"Staff":true,"Two Handed Axe":true,"Two Handed Mace":true,"Two Handed Sword":true}
   },
@@ -5103,7 +5103,7 @@
     "level": 60,
     "lines": ["(38-40)% increased Spell Damage","Gain 2% of Non-Chaos Damage as extra Chaos Damage"],
     "modTags": ["caster_damage","chaos_damage","unveiled_mod","damage","chaos","caster"],
-    "statOrder": [894,9314],
+    "statOrder": [894,9315],
     "type": "Prefix",
     "types": {
       "Claw": true,
@@ -5122,7 +5122,7 @@
     "level": 72,
     "lines": ["(41-45)% increased Spell Damage","Gain 3% of Non-Chaos Damage as extra Chaos Damage"],
     "modTags": ["caster_damage","chaos_damage","unveiled_mod","damage","chaos","caster"],
-    "statOrder": [894,9314],
+    "statOrder": [894,9315],
     "type": "Prefix",
     "types": {
       "Claw": true,
@@ -5141,7 +5141,7 @@
     "level": 81,
     "lines": ["(46-50)% increased Spell Damage","Gain 4% of Non-Chaos Damage as extra Chaos Damage"],
     "modTags": ["caster_damage","chaos_damage","unveiled_mod","damage","chaos","caster"],
-    "statOrder": [894,9314],
+    "statOrder": [894,9315],
     "type": "Prefix",
     "types": {
       "Claw": true,
@@ -5766,7 +5766,7 @@
     "level": 60,
     "lines": ["Attacks with this Weapon Penetrate (6-7)% Chaos Resistance"],
     "modTags": ["chaos_damage","unveiled_mod","damage","chaos","attack"],
-    "statOrder": [7655],
+    "statOrder": [7656],
     "type": "Prefix",
     "types": {
       "Bow": true,
@@ -5790,7 +5790,7 @@
     "level": 72,
     "lines": ["Attacks with this Weapon Penetrate (8-10)% Chaos Resistance"],
     "modTags": ["chaos_damage","unveiled_mod","damage","chaos","attack"],
-    "statOrder": [7655],
+    "statOrder": [7656],
     "type": "Prefix",
     "types": {
       "Bow": true,
@@ -5814,7 +5814,7 @@
     "level": 81,
     "lines": ["Attacks with this Weapon Penetrate (11-13)% Chaos Resistance"],
     "modTags": ["chaos_damage","unveiled_mod","damage","chaos","attack"],
-    "statOrder": [7655],
+    "statOrder": [7656],
     "type": "Prefix",
     "types": {
       "Bow": true,
@@ -7205,7 +7205,7 @@
     "level": 60,
     "lines": ["(16-22)% increased Effect of Non-Damaging Ailments"],
     "modTags": ["unveiled_mod","ailment"],
-    "statOrder": [9325],
+    "statOrder": [9326],
     "type": "Suffix",
     "types": {"Amulet":true,"Boots":true}
   },
@@ -7215,7 +7215,7 @@
     "level": 75,
     "lines": ["(23-30)% increased Effect of Non-Damaging Ailments"],
     "modTags": ["unveiled_mod","ailment"],
-    "statOrder": [9325],
+    "statOrder": [9326],
     "type": "Suffix",
     "types": {"Amulet":true,"Boots":true}
   },
@@ -7265,7 +7265,7 @@
     "level": 60,
     "lines": ["+(1000-1600) to Armour during Soul Gain Prevention"],
     "modTags": ["unveiled_mod","physical"],
-    "statOrder": [9489],
+    "statOrder": [9490],
     "type": "Prefix",
     "types": {"Body Armour":true,"Shield":true}
   },
@@ -7275,7 +7275,7 @@
     "level": 72,
     "lines": ["+(1601-2200) to Armour during Soul Gain Prevention"],
     "modTags": ["unveiled_mod","physical"],
-    "statOrder": [9489],
+    "statOrder": [9490],
     "type": "Prefix",
     "types": {"Body Armour":true,"Shield":true}
   },
@@ -7285,7 +7285,7 @@
     "level": 81,
     "lines": ["+(2201-3000) to Armour during Soul Gain Prevention"],
     "modTags": ["unveiled_mod","physical"],
-    "statOrder": [9489],
+    "statOrder": [9490],
     "type": "Prefix",
     "types": {"Body Armour":true,"Shield":true}
   },
@@ -7641,7 +7641,7 @@
       "Adds (10-11) to (14-16) Chaos Damage if you've dealt a Critical Strike Recently"
     ],
     "modTags": ["chaos_damage","unveiled_mod","damage","chaos","critical"],
-    "statOrder": [1130,9043],
+    "statOrder": [1130,9044],
     "type": "Suffix",
     "types": {"Gloves":true,"Quiver":true}
   },
@@ -7654,7 +7654,7 @@
       "Adds (12-13) to (17-20) Chaos Damage if you've dealt a Critical Strike Recently"
     ],
     "modTags": ["chaos_damage","unveiled_mod","damage","chaos","critical"],
-    "statOrder": [1130,9043],
+    "statOrder": [1130,9044],
     "type": "Suffix",
     "types": {"Gloves":true,"Quiver":true}
   },
@@ -7667,7 +7667,7 @@
       "Adds (14-16) to (21-24) Chaos Damage if you've dealt a Critical Strike Recently"
     ],
     "modTags": ["chaos_damage","unveiled_mod","damage","chaos","critical"],
-    "statOrder": [1130,9043],
+    "statOrder": [1130,9044],
     "type": "Suffix",
     "types": {"Gloves":true,"Quiver":true}
   },
@@ -7927,7 +7927,7 @@
     "level": 60,
     "lines": ["Shock Enemies within 3 metres for 2 Seconds when you Focus"],
     "modTags": ["unveiled_mod","elemental","lightning","ailment"],
-    "statOrder": [9858],
+    "statOrder": [9859],
     "type": "Suffix",
     "types": {"Ring":true}
   },
@@ -7937,7 +7937,7 @@
     "level": 72,
     "lines": ["Shock Enemies within 3 metres for 3 Seconds when you Focus"],
     "modTags": ["unveiled_mod","elemental","lightning","ailment"],
-    "statOrder": [9858],
+    "statOrder": [9859],
     "type": "Suffix",
     "types": {"Ring":true}
   },
@@ -7947,7 +7947,7 @@
     "level": 81,
     "lines": ["Shock Enemies within 3 metres for 4 Seconds when you Focus"],
     "modTags": ["unveiled_mod","elemental","lightning","ailment"],
-    "statOrder": [9858],
+    "statOrder": [9859],
     "type": "Suffix",
     "types": {"Ring":true}
   },
@@ -7967,7 +7967,7 @@
     "level": 60,
     "lines": ["Recover (23-25)% of Mana and Energy Shield when you Focus"],
     "modTags": ["resource","unveiled_mod","mana","defences","energy_shield"],
-    "statOrder": [9769],
+    "statOrder": [9770],
     "type": "Suffix",
     "types": {"Body Armour":true}
   },
@@ -7977,7 +7977,7 @@
     "level": 72,
     "lines": ["Recover (26-28)% of Mana and Energy Shield when you Focus"],
     "modTags": ["resource","unveiled_mod","mana","defences","energy_shield"],
-    "statOrder": [9769],
+    "statOrder": [9770],
     "type": "Suffix",
     "types": {"Body Armour":true}
   },
@@ -7987,7 +7987,7 @@
     "level": 81,
     "lines": ["Recover (29-31)% of Mana and Energy Shield when you Focus"],
     "modTags": ["resource","unveiled_mod","mana","defences","energy_shield"],
-    "statOrder": [9769],
+    "statOrder": [9770],
     "type": "Suffix",
     "types": {"Body Armour":true}
   },
@@ -8117,7 +8117,7 @@
     "level": 60,
     "lines": ["(16-20)% increased Duration of Ailments you inflict while Focused"],
     "modTags": ["unveiled_mod","ailment"],
-    "statOrder": [10075],
+    "statOrder": [10076],
     "type": "Suffix",
     "types": {"Helmet":true}
   },
@@ -8127,7 +8127,7 @@
     "level": 72,
     "lines": ["(21-25)% increased Duration of Ailments you inflict while Focused"],
     "modTags": ["unveiled_mod","ailment"],
-    "statOrder": [10075],
+    "statOrder": [10076],
     "type": "Suffix",
     "types": {"Helmet":true}
   },
@@ -8137,7 +8137,7 @@
     "level": 81,
     "lines": ["(26-30)% increased Duration of Ailments you inflict while Focused"],
     "modTags": ["unveiled_mod","ailment"],
-    "statOrder": [10075],
+    "statOrder": [10076],
     "type": "Suffix",
     "types": {"Helmet":true}
   },
@@ -8157,7 +8157,7 @@
     "level": 60,
     "lines": ["You have Vaal Pact while Focused","10% of Damage Leeched as Life while Focused"],
     "modTags": ["resource","unveiled_mod","life"],
-    "statOrder": [6584,7131],
+    "statOrder": [6584,7132],
     "type": "Suffix",
     "types": {"Amulet":true}
   },
@@ -8167,7 +8167,7 @@
     "level": 60,
     "lines": ["+5 to maximum Fortification while Focused"],
     "modTags": ["unveiled_mod"],
-    "statOrder": [8924],
+    "statOrder": [8925],
     "type": "Suffix",
     "types": {"Body Armour":true}
   },
@@ -8177,7 +8177,7 @@
     "level": 72,
     "lines": ["+6 to maximum Fortification while Focused"],
     "modTags": ["unveiled_mod"],
-    "statOrder": [8924],
+    "statOrder": [8925],
     "type": "Suffix",
     "types": {"Body Armour":true}
   },
@@ -8187,7 +8187,7 @@
     "level": 81,
     "lines": ["+7 to maximum Fortification while Focused"],
     "modTags": ["unveiled_mod"],
-    "statOrder": [8924],
+    "statOrder": [8925],
     "type": "Suffix",
     "types": {"Body Armour":true}
   },
@@ -8217,7 +8217,7 @@
     "level": 60,
     "lines": ["Minions Recover 100% of their Life when you Focus"],
     "modTags": ["resource","unveiled_mod","life","minion"],
-    "statOrder": [9189],
+    "statOrder": [9190],
     "type": "Suffix",
     "types": {"Gloves":true}
   },
@@ -8297,7 +8297,7 @@
     "level": 60,
     "lines": ["Channelling Skills have -1 to Total Mana Cost"],
     "modTags": ["resource","unveiled_mod","mana"],
-    "statOrder": [9907],
+    "statOrder": [9908],
     "type": "Prefix",
     "types": {"Amulet":true,"Ring":true}
   },
@@ -8307,7 +8307,7 @@
     "level": 72,
     "lines": ["Channelling Skills have -2 to Total Mana Cost"],
     "modTags": ["resource","unveiled_mod","mana"],
-    "statOrder": [9907],
+    "statOrder": [9908],
     "type": "Prefix",
     "types": {"Amulet":true,"Ring":true}
   },
@@ -8317,7 +8317,7 @@
     "level": 81,
     "lines": ["Channelling Skills have -3 to Total Mana Cost"],
     "modTags": ["resource","unveiled_mod","mana"],
-    "statOrder": [9907],
+    "statOrder": [9908],
     "type": "Prefix",
     "types": {"Amulet":true,"Ring":true}
   },
@@ -8327,7 +8327,7 @@
     "level": 60,
     "lines": ["Non-Channelling Skills have -4 to Total Mana Cost"],
     "modTags": ["resource","unveiled_mod","mana"],
-    "statOrder": [9909],
+    "statOrder": [9910],
     "type": "Prefix",
     "types": {"Amulet":true,"Ring":true}
   },
@@ -8337,7 +8337,7 @@
     "level": 72,
     "lines": ["Non-Channelling Skills have -5 to Total Mana Cost"],
     "modTags": ["resource","unveiled_mod","mana"],
-    "statOrder": [9909],
+    "statOrder": [9910],
     "type": "Prefix",
     "types": {"Amulet":true,"Ring":true}
   },
@@ -8347,7 +8347,7 @@
     "level": 81,
     "lines": ["Non-Channelling Skills have -(7-6) to Total Mana Cost"],
     "modTags": ["resource","unveiled_mod","mana"],
-    "statOrder": [9909],
+    "statOrder": [9910],
     "type": "Prefix",
     "types": {"Amulet":true,"Ring":true}
   },
@@ -8527,7 +8527,7 @@
     "level": 72,
     "lines": ["+(36-40)% to Item Rarity from Slain Rare or Unique Enemies"],
     "modTags": ["unveiled_mod","drop"],
-    "statOrder": [9674],
+    "statOrder": [9675],
     "type": "Suffix",
     "types": {"Helmet":true}
   },
@@ -8537,7 +8537,7 @@
     "level": 81,
     "lines": ["+(41-45)% to Item Rarity from Slain Rare or Unique Enemies"],
     "modTags": ["unveiled_mod","drop"],
-    "statOrder": [9674],
+    "statOrder": [9675],
     "type": "Suffix",
     "types": {"Helmet":true}
   },
@@ -8837,7 +8837,7 @@
     "level": 72,
     "lines": ["(10-14)% increased Warcry Buff Effect"],
     "modTags": ["unveiled_mod"],
-    "statOrder": [10431],
+    "statOrder": [10432],
     "type": "Prefix",
     "types": {"Helmet":true}
   },
@@ -8847,7 +8847,7 @@
     "level": 81,
     "lines": ["(15-18)% increased Warcry Buff Effect"],
     "modTags": ["unveiled_mod"],
-    "statOrder": [10431],
+    "statOrder": [10432],
     "type": "Prefix",
     "types": {"Helmet":true}
   },
@@ -9328,7 +9328,7 @@
     "level": 60,
     "lines": ["+(9-10)% to Lightning and Chaos Resistances"],
     "modTags": ["unveiled_mod","elemental","lightning","chaos","resistance"],
-    "statOrder": [7208],
+    "statOrder": [7209],
     "type": "Suffix",
     "types": {
       "Amulet": true,
@@ -9348,7 +9348,7 @@
     "level": 72,
     "lines": ["+(11-12)% to Lightning and Chaos Resistances"],
     "modTags": ["unveiled_mod","elemental","lightning","chaos","resistance"],
-    "statOrder": [7208],
+    "statOrder": [7209],
     "type": "Suffix",
     "types": {
       "Amulet": true,
@@ -9368,7 +9368,7 @@
     "level": 81,
     "lines": ["+(13-15)% to Lightning and Chaos Resistances"],
     "modTags": ["unveiled_mod","elemental","lightning","chaos","resistance"],
-    "statOrder": [7208],
+    "statOrder": [7209],
     "type": "Suffix",
     "types": {
       "Amulet": true,
@@ -9598,7 +9598,7 @@
     "level": 60,
     "lines": ["(11-13)% increased Brand Attachment range"],
     "modTags": ["unveiled_mod","caster"],
-    "statOrder": [9889],
+    "statOrder": [9890],
     "type": "Suffix",
     "types": {"Amulet":true,"Gloves":true}
   },
@@ -9608,7 +9608,7 @@
     "level": 72,
     "lines": ["(14-16)% increased Brand Attachment range"],
     "modTags": ["unveiled_mod","caster"],
-    "statOrder": [9889],
+    "statOrder": [9890],
     "type": "Suffix",
     "types": {"Amulet":true,"Gloves":true}
   },
@@ -9618,7 +9618,7 @@
     "level": 81,
     "lines": ["(17-20)% increased Brand Attachment range"],
     "modTags": ["unveiled_mod","caster"],
-    "statOrder": [9889],
+    "statOrder": [9890],
     "type": "Suffix",
     "types": {"Amulet":true,"Gloves":true}
   },

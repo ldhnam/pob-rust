@@ -29,6 +29,8 @@ pub struct RawMonster {
     pub accuracy: Option<f64>,
     pub attack_time: Option<f64>,
     pub attack_range: Option<f64>,
+    /// Movement speed in tenths of a metre per second (PoB shows `/ 10` m/s in minion tooltips).
+    pub base_movement_speed: Option<f64>,
     pub fire_resist: Option<f64>,
     pub cold_resist: Option<f64>,
     pub lightning_resist: Option<f64>,
@@ -46,6 +48,25 @@ pub struct RawMonster {
     pub skill_list: Vec<String>,
     #[serde(default)]
     pub mod_list: Vec<RawModOrGroup>,
+    /// Monster family for PoB's spectre list: `Beast`, `Humanoid`, `Eldritch`, `Construct`,
+    /// `Demon` or `Undead`.
+    pub monster_category: Option<String>,
+    /// Areas where the monster appears.
+    #[serde(default)]
+    pub spawn_location: Vec<String>,
+    /// The monster's corpse exists as an item (Necropolis).
+    pub itemised_corpse: Option<bool>,
+    /// Extra markers for PoB's spectre list.
+    pub extra_flags: Option<MonsterExtraFlags>,
+}
+
+/// Extra monster markers (PoB's `extraFlags`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MonsterExtraFlags {
+    /// PoB marks the spectre as recommended in its list.
+    #[serde(default)]
+    pub recommended_spectre: bool,
 }
 
 /// Parses the text of `minions.json` or `spectres.json`; `file` names it in errors.

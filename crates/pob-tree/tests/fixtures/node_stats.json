@@ -13481,7 +13481,22 @@
           "sd": ["10% reduced Damage over Time Taken while you have at least 20 Fortification"],
           "unknown": false
         },
-        "23557": {"extra":true,"mods":[],"sd":["100% increased Cost Efficiency of Retaliation Skills"],"unknown":false},
+        "23557": {
+          "extra": false,
+          "mods": [
+            {
+              "1": {"skillType":121,"type":"SkillType"},
+              "flags": 0,
+              "keywordFlags": 0,
+              "name": "CostEfficiency",
+              "source": "Tree:23557",
+              "type": "INC",
+              "value": 100
+            }
+          ],
+          "sd": ["100% increased Cost Efficiency of Retaliation Skills"],
+          "unknown": false
+        },
         "23621": {
           "extra": false,
           "mods": [

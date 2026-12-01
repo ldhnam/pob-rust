@@ -14,24 +14,24 @@ fn data_dir() -> PathBuf {
 #[test]
 fn loads_everything_with_expected_counts() {
     let data = GameData::load(&data_dir()).unwrap();
-    // Counts from Path of Building v2.68.1; `pob-export` checks each against PoB's loaded data.
+    // Counts from Path of Building v2.69.0; `pob-export` checks each against PoB's loaded data.
     assert_eq!(
         data.counts(),
         DataCounts {
-            gems: 824,
-            skills: 1532,
+            gems: 836,
+            skills: 1679,
             skill_stat_map: 714,
             bases: 1271,
             uniques: 1344,
-            affixes: 24_702,
+            affixes: 24_268,
             master_mods: 748,
-            monsters: 332,
-            stat_descriptors: 14_859,
+            monsters: 1907,
+            stat_descriptors: 14_860,
             tree_nodes: vec![("3_28".into(), 3345), ("3_29".into(), 3397), ("3_30".into(), 3469)],
         }
     );
     assert_eq!(data.manifest.game, "poe1");
-    assert_eq!(data.manifest.upstream.tag, "v2.68.1");
+    assert_eq!(data.manifest.upstream.tag, "v2.69.0");
     // Every gem points at a skill that exists.
     for (id, gem) in &data.gems {
         assert!(

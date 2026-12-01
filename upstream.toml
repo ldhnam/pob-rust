@@ -8,5 +8,5 @@
 
 [upstream]
 repo = "https://github.com/PathOfBuildingCommunity/PathOfBuilding.git"
-tag = "v2.68.1"
-commit = "a41fec6c20f822a658ae5df1273e8c69d5969bac"
+tag = "v2.69.0"
+commit = "5606cc64fa9f15694e69001a52b90aa968d01a86"

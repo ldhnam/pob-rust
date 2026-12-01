@@ -5,11 +5,12 @@ oddities found in PoB's code and data while porting. We **reproduce them on purp
 PoB exactly comes first (see ADR-002 in [09](09-decisions-and-risks.md)). They are recorded here
 so nobody mistakes them for porting bugs, and so they can be reported to PoB.
 
-Each entry says where the oddity is in PoB (file paths relative to PoB's `src/`, at v2.68.1),
-what is odd, and how our code handles it. Code names in the last column are Rust types, functions
-and tests you can search for.
+Each entry says where the oddity is in PoB (file paths relative to PoB's `src/`; line numbers are
+from the release pinned when the entry was written, v2.68.1 for Q1–Q39), what is odd, and how our
+code handles it. Every entry still holds at the current pin (v2.69.0). Code names in the last
+column are Rust types, functions and tests you can search for.
 
-| # | Where (PoB v2.68.1) | What's odd | How we handle it |
+| # | Where (PoB) | What's odd | How we handle it |
 |---|---------------------|------------|------------------|
 | Q1 | `Data/SkillStatMap.lua:509` (`cannot_be_stunned_while_leeching`), `Data/Skills/sup_str.lua` (`SupportBloodsoakedBanner` baseMods) | A tag table is passed as the `flags` argument of `mod()`, e.g. `mod("AvoidStun", "BASE", 100, { type = "Condition", var = "Leeching" })`. So the condition is not a tag | `RawFlags::Misplaced` in `pob-data` keeps the value. In `pob-mods` such a mod gets every flag bit set, so it matches no query (PoB raises an error when it's queried) |
 | Q2 | `Data/Skills/sup_str.lua:1448` and nearby (`SupportCorruptingCry` statMap, 2 mods) | Arguments are shifted by one: `mod("CorruptingCryStagesFromExerted", nil, 0, KeywordFlag.Attack)`. The mod type is `nil` and the keyword flag lands in `flags` | `RawMod::mod_type` (`pob-data`) and `Mod::ty` (`pob-mods`) are `Option`s. Same rule as Q1: reproduce PoB's behaviour |
@@ -50,6 +51,7 @@ and tests you can search for.
 | Q37 | `Modules/CalcDefence.lua` `buildDefenceEstimations` (incoming hits) | The enemy's impale chance is multiplied by `(1 - output.ImpaleAvoidChance)`, but the avoid chance is a percentage (0–100). Any avoid chance above 1% makes the factor negative, which removes impale damage instead of scaling it | `estimates::incoming_hits` copies it. Pinned by `impale_avoid_is_subtracted_as_a_fraction` |
 | Q38 | `Modules/CalcDefence.lua` `buildDefenceEstimations` (maximum hit taken) | `local GuardAbsorbRate = output["sharedGuardAbsorbRate"] or 0 + output[type.."GuardAbsorbRate"] or 0` parses as `shared or (0 + typed) or 0`. The shared rate is always set, so typed guard rates (and their absorb values) never add to the maximum hit | `estimates::maximum_hit_taken` uses the shared values only. Pinned by `maximum_hit_uses_only_the_shared_guard` |
 | Q39 | `runtime/lua/xml.lua` `decodeContent`, `parseAttribs` | PoB's XML reader replaces every `&name;` with one of the five standard entities, or with nothing: numeric references like `&#10;` and unknown names disappear without an error. Attribute values are taken raw, so line breaks in them are kept (standard XML would turn them into spaces), and PoB's writer leaves them raw too | `pob_build::xml` decodes with a port of `decodeContent` and writes attribute line breaks raw. Pinned by `entities_decode_like_pob` and `attribute_line_breaks_stay_raw` (checked against PoB's parser) |
+| Q40 | `Data/Skills/minion.lua`, `Data/Skills/spectre.lua` (v2.69.0) | Two skills, `MeleeAtAnimationSpeedUnique` and `MeleePartialChaos`, are defined in both files. `Data.lua` loads the files in order into one table, so the later `spectre` definition replaces the `minion` one | The exporter writes both files as they are and counts unique ids; `pob_data::raw::load_skills` merges in PoB's order, so the later file wins. Pinned by `skills_defined_twice_keep_the_later_file` |
 
 When adding an entry, also add a test or an assertion that pins the quirk. Then a future fix in
 PoB shows up as a visible change.

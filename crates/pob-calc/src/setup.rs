@@ -209,12 +209,7 @@ pub fn init_mod_db(env: &Env, db: &mut ModDb, k: &Constants<'_>) {
     add("Damage", "MORE", num(-10.0), &[cond("Debilitated"), debuff("Debilitated")]);
     add("MovementSpeed", "MORE", num(-20.0), &[cond("Debilitated"), debuff("Debilitated")]);
     add("Damage", "MORE", num(-10.0), &[cond("MalignantMadness"), debuff("Malignant Madness")]);
-    add(
-        "ActionSpeed",
-        "MORE",
-        num(-10.0),
-        &[cond("MalignantMadness"), debuff("Malignant Madness")],
-    );
+    add("ActionSpeed", "INC", num(-10.0), &[cond("MalignantMadness"), debuff("Malignant Madness")]);
     add("Condition:Burning", "FLAG", yes(), &[json!({ "type": "IgnoreCond" }), cond("Ignited")]);
     add(
         "Condition:Poisoned",

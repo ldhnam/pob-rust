@@ -390,6 +390,8 @@
     "type": "list",
     "var": "plagueBearerState"
   },
+  {"hasApply":false,"label":"Pact of Ghorr:"},
+  {"hasApply":true,"label":"# of Fleshrend stacks on enemy:","type":"count","var":"fleshrendStacks"},
   {"hasApply":false,"label":"Perforate:"},
   {"hasApply":true,"label":"# of Overlapping Spikes:","type":"count","var":"perforateSpikeOverlap"},
   {"hasApply":false,"label":"Physical Aegis:"},
@@ -1014,6 +1016,8 @@
   {"hasApply":true,"label":"# of Frenzy Charges (if not maximum):","type":"count","var":"overrideFrenzyCharges"},
   {"hasApply":true,"label":"Do you use Endurance Charges?","type":"check","var":"useEnduranceCharges"},
   {"hasApply":true,"label":"# of Endurance Charges (if not maximum):","type":"count","var":"overrideEnduranceCharges"},
+  {"hasApply":true,"label":"Do you use Brine Charges?","type":"check","var":"useBrineCharges"},
+  {"hasApply":true,"label":"# of Brine Charges (if not maximum):","type":"count","var":"overrideBrineCharges"},
   {"hasApply":true,"label":"Do you use Siphoning Charges?","type":"check","var":"useSiphoningCharges"},
   {"hasApply":true,"label":"# of Siphoning Charges (if not maximum):","type":"count","var":"overrideSiphoningCharges"},
   {"hasApply":true,"label":"Do you use Challenger Charges?","type":"check","var":"useChallengerCharges"},
@@ -1381,6 +1385,12 @@
     "var": "conditionTakenFireDamageFromEnemyHitRecently"
   },
   {"hasApply":true,"label":"Have you Blocked Recently?","type":"check","var":"conditionBlockedRecently"},
+  {
+    "hasApply": true,
+    "label": "Have you used a Retaliation Skill Recently?",
+    "type": "check",
+    "var": "conditionUsedRetaliationRecently"
+  },
   {"hasApply":true,"label":"Have you Blocked an Attack Recently?","type":"check","var":"conditionBlockedAttackRecently"},
   {"hasApply":true,"label":"Have you Blocked a Spell Recently?","type":"check","var":"conditionBlockedSpellRecently"},
   {

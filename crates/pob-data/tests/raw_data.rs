@@ -1,7 +1,7 @@
 //! Loads the committed exports in `data/poe1` and spot-checks them.
 //!
 //! Each test loads one raw dataset and compares entry counts and a few known entries with
-//! Path of Building v2.68.1, the release the data was exported from.
+//! Path of Building v2.69.0, the release the data was exported from.
 
 use std::path::PathBuf;
 
@@ -14,9 +14,9 @@ fn data_dir() -> PathBuf {
 #[test]
 fn gems() {
     let gems = raw::load_gems(&data_dir()).unwrap();
-    // Count from PoB v2.68.1's gem table. `pob-export` also checks it against PoB's loaded
+    // Count from PoB v2.69.0's gem table. `pob-export` also checks it against PoB's loaded
     // data at export time.
-    assert_eq!(gems.len(), 824);
+    assert_eq!(gems.len(), 836);
     let fireball = &gems["Metadata/Items/Gems/SkillGemFireball"];
     assert_eq!(fireball.name, "Fireball");
     assert_eq!(fireball.granted_effect_id, "Fireball");
@@ -25,10 +25,26 @@ fn gems() {
     assert!(gems.values().all(|g| g.tags.values().all(|&v| v)), "tags are a set (all true)");
 }
 
+/// Two skills are defined in both `minion` and `spectre`; like PoB, the later file (`spectre`)
+/// wins (see docs/upstream-quirks.md, Q40).
+#[test]
+fn skills_defined_twice_keep_the_later_file() {
+    let merged = raw::load_skills(&data_dir()).unwrap();
+    let read = |file: &str| {
+        let text = std::fs::read_to_string(data_dir().join(format!("skills/{file}.json"))).unwrap();
+        raw::parse_skills(file, &text).unwrap()
+    };
+    let (minion, spectre) = (read("minion"), read("spectre"));
+    for id in ["MeleeAtAnimationSpeedUnique", "MeleePartialChaos"] {
+        assert!(minion.contains_key(id) && spectre.contains_key(id), "{id} in both files");
+        assert_eq!(merged[id], spectre[id], "{id} comes from spectre");
+    }
+}
+
 #[test]
 fn skills() {
     let skills = raw::load_skills(&data_dir()).unwrap();
-    assert_eq!(skills.len(), 1532, "upstream v2.68.1 data.skills count");
+    assert_eq!(skills.len(), 1679, "upstream v2.69.0 data.skills count");
 
     let arc = &skills["Arc"];
     assert_eq!(arc.name, "Arc");
@@ -62,7 +78,7 @@ fn skills() {
 #[test]
 fn skill_stat_map() {
     let map = raw::load_skill_stat_map(&data_dir()).unwrap();
-    assert_eq!(map.len(), 714, "upstream v2.68.1 data.skillStatMap count");
+    assert_eq!(map.len(), 714, "upstream v2.69.0 data.skillStatMap count");
     assert!(!map["base_skill_effect_duration"].mods.is_empty());
 }
 
@@ -100,7 +116,7 @@ fn upstream_quirks_q1_q2() {
 #[test]
 fn bases() {
     let bases = raw::load_bases(&data_dir()).unwrap();
-    assert_eq!(bases.len(), 1271, "upstream v2.68.1 data.itemBases count");
+    assert_eq!(bases.len(), 1271, "upstream v2.69.0 data.itemBases count");
     let sword = &bases["Rusted Sword"];
     assert_eq!(sword.item_type, "One Handed Sword");
     let w = sword.weapon.as_ref().unwrap();
@@ -115,7 +131,7 @@ fn bases() {
 fn uniques() {
     let uniques = raw::load_uniques(&data_dir()).unwrap();
     let total: usize = uniques.values().map(Vec::len).sum();
-    assert_eq!(total, 1344, "upstream v2.68.1 data.uniques item count");
+    assert_eq!(total, 1344, "upstream v2.69.0 data.uniques item count");
     assert!(uniques["generated"].iter().any(|u| u.contains("Forbidden Shako")));
     assert!(uniques["sword"].iter().any(|u| u.contains("Ahn's Might")));
 }
@@ -124,7 +140,7 @@ fn uniques() {
 fn affixes() {
     let tables = raw::load_affixes(&data_dir()).unwrap();
     let counts: Vec<(&str, usize)> = tables.iter().map(|(k, v)| (k.as_str(), v.len())).collect();
-    // Counts from PoB v2.68.1 (`pob-export` checks them against PoB's loaded tables).
+    // Counts from PoB v2.69.0 (`pob-export` checks them against PoB's loaded tables).
     let expected = [
         ("corrupted", 372),
         ("delve", 275),
@@ -133,7 +149,7 @@ fn affixes() {
         ("flask", 246),
         ("foulborn", 365),
         ("graft", 485),
-        ("item_exclusive", 9510),
+        ("item_exclusive", 9076),
         ("jewel", 425),
         ("jewel_abyss", 721),
         ("jewel_charm", 242),
@@ -167,7 +183,7 @@ fn json_tables() {
 #[test]
 fn monsters() {
     let (minions, spectres) = raw::load_monsters(&data_dir()).unwrap();
-    assert_eq!(minions.len() + spectres.len(), 332, "upstream v2.68.1 data.minions count");
+    assert_eq!(minions.len() + spectres.len(), 1907, "upstream v2.69.0 data.minions count");
     let zombie = &minions["RaisedZombie"];
     assert_eq!(zombie.name, "Raised Zombie");
     assert_eq!(zombie.limit.as_deref(), Some("ActiveZombieLimit"));
@@ -179,7 +195,7 @@ fn stat_descriptions() {
     let scopes = raw::load_stat_descriptions(&data_dir()).unwrap();
     assert_eq!(scopes.len(), 22);
     let total: usize = scopes.values().map(|s| s.descriptions.len()).sum();
-    assert_eq!(total, 14859);
+    assert_eq!(total, 14860);
     let skill = &scopes["skill_stat_descriptions"];
     assert!(skill.parent.is_some());
     // Index entries are 1-based pointers into `descriptions` (incl. the stat literally named "0").
@@ -198,7 +214,7 @@ fn stat_descriptions() {
 #[test]
 fn trees() {
     // (version, nodes in file, nodes after PoB's load filters, groups after filters).
-    // Counts from PoB v2.68.1; `pob-export` checks them against PoB's loaded tree.
+    // Counts from PoB v2.69.0; `pob-export` checks them against PoB's loaded tree.
     for (ver, file_nodes, nodes, groups) in
         [("3_28", 3345, 3300, 777), ("3_29", 3397, 3352, 798), ("3_30", 3469, 3424, 870)]
     {

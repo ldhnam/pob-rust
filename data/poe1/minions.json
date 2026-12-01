@@ -3,16 +3,18 @@
     "accuracy": 1,
     "attackRange": 9,
     "attackTime": 1.17,
+    "baseMovementSpeed": 40,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 2.8,
     "damageSpread": 0.2,
-    "energyShield": 0.2,
+    "energyShield": 0.5,
     "fireResist": 40,
     "life": 4,
     "lightningResist": 40,
     "limit": "ActiveSentinelOfAbsolutionLimit",
     "modList": [],
+    "monsterCategory": "Humanoid",
     "monsterTags": [
       "bludgeoning_weapon",
       "caster",
@@ -30,17 +32,19 @@
     ],
     "name": "Sentinel of Absolution",
     "skillList": ["Melee","AbsolutionMinion","AbsolutionMinionEmpowered"],
+    "spawnLocation": [],
     "weaponType1": "One Handed Mace"
   },
   "AbsolutionTemplarJudgeVaal": {
     "accuracy": 1,
     "attackRange": 9,
     "attackTime": 1.17,
+    "baseMovementSpeed": 40,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 2.8,
     "damageSpread": 0.2,
-    "energyShield": 0.2,
+    "energyShield": 0.5,
     "fireResist": 40,
     "life": 4,
     "lightningResist": 40,
@@ -49,6 +53,7 @@
       {"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE","value":300},
       {"flags":0,"keywordFlags":0,"name":"DamageTaken","type":"MORE","value":-70}
     ],
+    "monsterCategory": "Humanoid",
     "monsterTags": [
       "bludgeoning_weapon",
       "caster",
@@ -73,12 +78,14 @@
       "GTVaalAbsolutionLarge",
       "VaalAbsolutionDelayedBlast",
       "GSVaalAbsolutionEmerge"
-    ]
+    ],
+    "spawnLocation": []
   },
   "AbyssCurseBot": {
     "accuracy": 1,
     "attackRange": 6,
     "attackTime": 1,
+    "baseMovementSpeed": 53,
     "chaosResist": 0,
     "coldResist": 0,
     "damage": 1,
@@ -95,14 +102,17 @@
       {"flags":0,"keywordFlags":0,"name":"FrenzyChargesMax","type":"OVERRIDE","value":0},
       {"flags":0,"keywordFlags":0,"name":"PowerChargesMax","type":"OVERRIDE","value":0}
     ],
+    "monsterCategory": "Construct",
     "monsterTags": ["construct","extra_extra_small_height","is_unarmed","non_attacking","stone_armour","very_fast_movement"],
     "name": "Bone Feeder",
-    "skillList": ["SkitterbotWait","AbyssalFiendEnfeebleAura","AbyssalFiendTemporalChainsAura","AbyssalFiendPunishmentAura"]
+    "skillList": ["SkitterbotWait","AbyssalFiendEnfeebleAura","AbyssalFiendTemporalChainsAura","AbyssalFiendPunishmentAura"],
+    "spawnLocation": []
   },
   "AbyssDebuffBot": {
     "accuracy": 1,
     "attackRange": 6,
     "attackTime": 1,
+    "baseMovementSpeed": 53,
     "chaosResist": 0,
     "coldResist": 0,
     "damage": 1,
@@ -119,15 +129,18 @@
       {"flags":0,"keywordFlags":0,"name":"FrenzyChargesMax","type":"OVERRIDE","value":0},
       {"flags":0,"keywordFlags":0,"name":"PowerChargesMax","type":"OVERRIDE","value":0}
     ],
+    "monsterCategory": "Construct",
     "monsterTags": ["construct","extra_extra_small_height","is_unarmed","non_attacking","stone_armour","very_fast_movement"],
     "name": "Bone Feeder",
-    "skillList": ["SkitterbotWait"]
+    "skillList": ["SkitterbotWait"],
+    "spawnLocation": []
   },
   "AncestralAhuanaMinion": {
     "accuracy": 1,
     "attackRange": 70,
     "attackTime": 1,
     "baseDamageIgnoresAttackSpeed": true,
+    "baseMovementSpeed": 32,
     "chaosResist": 0,
     "coldResist": 0,
     "damage": 1.3,
@@ -140,9 +153,11 @@
       {"flags":0,"keywordFlags":0,"name":"Condition:CannotBeDamaged","type":"FLAG","value":1},
       {"flags":0,"keywordFlags":0,"name":"Life","type":"OVERRIDE","value":1}
     ],
+    "monsterCategory": "Humanoid",
     "monsterTags": ["human","humanoid","medium_movement","not_int","not_str","red_blood"],
     "name": "Spirit of Ahuana",
     "skillList": ["MPWAhuanaIceShot","MonsterSnipeAhuana","MPWAhuanaFakeArrow"],
+    "spawnLocation": [],
     "weaponType1": "Bow"
   },
   "AncestralAkoyaMinion": {
@@ -151,6 +166,7 @@
     "attackRange": 20,
     "attackTime": 1,
     "baseDamageIgnoresAttackSpeed": true,
+    "baseMovementSpeed": 32,
     "chaosResist": 0,
     "coldResist": 0,
     "damage": 1.2,
@@ -163,9 +179,11 @@
       {"flags":0,"keywordFlags":0,"name":"Condition:CannotBeDamaged","type":"FLAG","value":1},
       {"flags":0,"keywordFlags":0,"name":"Life","type":"OVERRIDE","value":1}
     ],
+    "monsterCategory": "Humanoid",
     "monsterTags": ["human","humanoid","medium_movement","not_int","red_blood"],
     "name": "Spirit of Akoya",
     "skillList": ["MeleeAtAnimationSpeedUnique","MPSAkoyaJadeSpray","GSAkoyaRockExplosion"],
+    "spawnLocation": [],
     "weaponType1": "Two Handed Axe"
   },
   "AncestralIkiahoMinion": {
@@ -173,11 +191,12 @@
     "attackRange": 10,
     "attackTime": 1,
     "baseDamageIgnoresAttackSpeed": true,
+    "baseMovementSpeed": 37,
     "chaosResist": 0,
     "coldResist": 0,
     "damage": 1.2,
     "damageSpread": 0.2,
-    "energyShield": 4,
+    "energyShield": 10,
     "fireResist": 0,
     "life": 1,
     "lightningResist": 0,
@@ -185,9 +204,11 @@
       {"flags":0,"keywordFlags":0,"name":"Condition:CannotBeDamaged","type":"FLAG","value":1},
       {"flags":0,"keywordFlags":0,"name":"Life","type":"OVERRIDE","value":1}
     ],
+    "monsterCategory": "Humanoid",
     "monsterTags": ["human","humanoid","medium_movement","not_dex","not_str","red_blood"],
     "name": "Spirit of Ikiaho",
-    "skillList": ["AncestralIkiahoArcticBreath","AncestralIkiahoIceStorm","EASIkiahoIceStorm"]
+    "skillList": ["AncestralIkiahoArcticBreath","AncestralIkiahoIceStorm","EASIkiahoIceStorm"],
+    "spawnLocation": []
   },
   "AncestralKahuturoaMinion": {
     "accuracy": 1,
@@ -195,6 +216,7 @@
     "attackRange": 24,
     "attackTime": 1,
     "baseDamageIgnoresAttackSpeed": true,
+    "baseMovementSpeed": 46,
     "chaosResist": 0,
     "coldResist": 0,
     "damage": 1.6,
@@ -206,6 +228,7 @@
       {"flags":0,"keywordFlags":0,"name":"Condition:CannotBeDamaged","type":"FLAG","value":1},
       {"flags":0,"keywordFlags":0,"name":"Life","type":"OVERRIDE","value":1}
     ],
+    "monsterCategory": "Humanoid",
     "monsterTags": ["fast_movement","human","humanoid","not_dex","not_int","red_blood"],
     "name": "Spirit of Kahuturoa",
     "skillList": [
@@ -214,7 +237,8 @@
       "GAKahuturoaLeapSlamImpact",
       "GAKahuturoaForwardMelee",
       "GAKahuturoaLeapSlamWeaponSwing"
-    ]
+    ],
+    "spawnLocation": []
   },
   "AncestralKaomMinion": {
     "accuracy": 1,
@@ -222,6 +246,7 @@
     "attackRange": 20,
     "attackTime": 1,
     "baseDamageIgnoresAttackSpeed": true,
+    "baseMovementSpeed": 28,
     "chaosResist": 0,
     "coldResist": 0,
     "damage": 1.3,
@@ -234,6 +259,7 @@
       {"flags":0,"keywordFlags":0,"name":"Condition:CannotBeDamaged","type":"FLAG","value":1},
       {"flags":0,"keywordFlags":0,"name":"Life","type":"OVERRIDE","value":1}
     ],
+    "monsterCategory": "Humanoid",
     "monsterTags": ["human","humanoid","not_int","red_blood","slow_movement"],
     "name": "Spirit of Kaom",
     "skillList": [
@@ -243,6 +269,7 @@
       "GAKaomFistBlastFinal",
       "AncestralKaomUnarmedCombo"
     ],
+    "spawnLocation": [],
     "weaponType1": "Two Handed Axe"
   },
   "AncestralKiloavaMinion": {
@@ -251,6 +278,7 @@
     "attackRange": 19,
     "attackTime": 1,
     "baseDamageIgnoresAttackSpeed": true,
+    "baseMovementSpeed": 46,
     "chaosResist": 0,
     "coldResist": 0,
     "damage": 1,
@@ -263,20 +291,23 @@
       {"flags":0,"keywordFlags":0,"name":"Condition:CannotBeDamaged","type":"FLAG","value":1},
       {"flags":0,"keywordFlags":0,"name":"Life","type":"OVERRIDE","value":1}
     ],
+    "monsterCategory": "Humanoid",
     "monsterTags": ["fast_movement","human","humanoid","not_int","red_blood"],
     "name": "Spirit of Kiloava",
-    "skillList": ["MeleeAtAnimationSpeedUnique","MPWKiloavaSpearThrow","GSKiloavaLightningBolt"]
+    "skillList": ["MeleeAtAnimationSpeedUnique","MPWKiloavaSpearThrow","GSKiloavaLightningBolt"],
+    "spawnLocation": []
   },
   "AncestralMaataMinion": {
     "accuracy": 1,
     "attackRange": 20,
     "attackTime": 1,
     "baseDamageIgnoresAttackSpeed": true,
+    "baseMovementSpeed": 32,
     "chaosResist": 0,
     "coldResist": 0,
     "damage": 1,
     "damageSpread": 0.2,
-    "energyShield": 1.6,
+    "energyShield": 4,
     "evasion": 0.4,
     "fireResist": 0,
     "life": 0.9,
@@ -285,9 +316,11 @@
       {"flags":0,"keywordFlags":0,"name":"Condition:CannotBeDamaged","type":"FLAG","value":1},
       {"flags":0,"keywordFlags":0,"name":"Life","type":"OVERRIDE","value":1}
     ],
+    "monsterCategory": "Humanoid",
     "monsterTags": ["human","humanoid","medium_movement","not_str","red_blood"],
     "name": "Spirit of Maata",
     "skillList": ["MeleeAtAnimationSpeedUnique","DonutCircleMaata","SSMMaataVine","GSMaataVineCascade","GTMaataVineCascade"],
+    "spawnLocation": [],
     "weaponType1": "One Handed Mace"
   },
   "AncestralRakiataMinion": {
@@ -296,6 +329,7 @@
     "attackRange": 20,
     "attackTime": 1,
     "baseDamageIgnoresAttackSpeed": true,
+    "baseMovementSpeed": 46,
     "chaosResist": 0,
     "coldResist": 0,
     "damage": 1.3,
@@ -308,9 +342,11 @@
       {"flags":0,"keywordFlags":0,"name":"Condition:CannotBeDamaged","type":"FLAG","value":1},
       {"flags":0,"keywordFlags":0,"name":"Life","type":"OVERRIDE","value":1}
     ],
+    "monsterCategory": "Humanoid",
     "monsterTags": ["fast_movement","human","humanoid","not_int","red_blood"],
     "name": "Spirit of Rakiata",
     "skillList": ["GARakiataSlam","RakiataSweep","RakiataSlam","RakiataLacerate","GTRakiataSlam"],
+    "spawnLocation": [],
     "weaponType1": "Two Handed Sword"
   },
   "AncestralTawhanukuMinion": {
@@ -318,11 +354,12 @@
     "attackRange": 10,
     "attackTime": 1,
     "baseDamageIgnoresAttackSpeed": true,
+    "baseMovementSpeed": 37,
     "chaosResist": 0,
     "coldResist": 0,
     "damage": 1.2,
     "damageSpread": 0.2,
-    "energyShield": 0.4,
+    "energyShield": 1,
     "fireResist": 0,
     "life": 2,
     "lightningResist": 0,
@@ -330,9 +367,11 @@
       {"flags":0,"keywordFlags":0,"name":"Condition:CannotBeDamaged","type":"FLAG","value":1},
       {"flags":0,"keywordFlags":0,"name":"Life","type":"OVERRIDE","value":1}
     ],
+    "monsterCategory": "Humanoid",
     "monsterTags": ["human","humanoid","medium_movement","not_dex","not_str","red_blood"],
     "name": "Spirit of Tawhanuku",
-    "skillList": ["GSAncestralTawhanukuWave","AncestralTawhanukuSoulRend","GTTawhanukuMultiSoulrend"]
+    "skillList": ["GSAncestralTawhanukuWave","AncestralTawhanukuSoulRend","GTTawhanukuMultiSoulrend"],
+    "spawnLocation": []
   },
   "AncestralUtulaMinion": {
     "accuracy": 1,
@@ -340,6 +379,7 @@
     "attackRange": 19,
     "attackTime": 1,
     "baseDamageIgnoresAttackSpeed": true,
+    "baseMovementSpeed": 46,
     "chaosResist": 0,
     "coldResist": 0,
     "damage": 1.2,
@@ -352,9 +392,11 @@
       {"flags":0,"keywordFlags":0,"name":"Condition:CannotBeDamaged","type":"FLAG","value":1},
       {"flags":0,"keywordFlags":0,"name":"Life","type":"OVERRIDE","value":1}
     ],
+    "monsterCategory": "Humanoid",
     "monsterTags": ["fast_movement","human","humanoid","not_int","red_blood"],
     "name": "Spirit of Utula",
     "skillList": ["MeleeAtAnimationSpeedUnique","UtulaFireSwing","MPSUtulaFireball"],
+    "spawnLocation": [],
     "weaponType1": "One Handed Axe",
     "weaponType2": "One Handed Axe"
   },
@@ -363,6 +405,7 @@
     "armour": 0.5,
     "attackRange": 6,
     "attackTime": 1,
+    "baseMovementSpeed": 32,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 0,
@@ -390,6 +433,7 @@
       {"flags":8192,"keywordFlags":65536,"name":"PhysicalMin","type":"BASE","value":2},
       {"flags":8192,"keywordFlags":65536,"name":"PhysicalMax","type":"BASE","value":6}
     ],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "construct",
       "extra_extra_small_height",
@@ -402,12 +446,14 @@
       "physical_affinity"
     ],
     "name": "Animated Guardian",
-    "skillList": ["Melee","AnimateGuardianSmite"]
+    "skillList": ["Melee","AnimateGuardianSmite"],
+    "spawnLocation": []
   },
   "AnimatedWeapon": {
     "accuracy": 3.4,
     "attackRange": 6,
     "attackTime": 1,
+    "baseMovementSpeed": 45,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 0,
@@ -417,14 +463,17 @@
     "lightningResist": 40,
     "limit": "ActiveAnimatedWeaponLimit",
     "modList": [],
+    "monsterCategory": "Construct",
     "monsterTags": ["construct","fast_movement","ghost_armour","is_unarmed","medium_height","melee","physical_affinity"],
     "name": "Animated Weapon",
-    "skillList": ["Melee"]
+    "skillList": ["Melee"],
+    "spawnLocation": []
   },
   "ArrowClone": {
     "accuracy": 3.4,
     "attackRange": 6,
     "attackTime": 0.83,
+    "baseMovementSpeed": 40,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 1,
@@ -437,6 +486,7 @@
       {"flags":0,"keywordFlags":0,"name":"EnergyShieldRecharge","type":"OVERRIDE","value":0},
       {"flags":0,"keywordFlags":0,"name":"DamageTaken","type":"MORE","value":-80}
     ],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "construct",
       "fast_movement",
@@ -449,12 +499,14 @@
       "slashing_weapon"
     ],
     "name": "Clone",
-    "skillList": ["BlinkMirrorArrowMelee"]
+    "skillList": ["BlinkMirrorArrowMelee"],
+    "spawnLocation": []
   },
   "ArrowCloneEle": {
     "accuracy": 3.4,
     "attackRange": 6,
     "attackTime": 0.83,
+    "baseMovementSpeed": 40,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 1,
@@ -467,6 +519,7 @@
       {"flags":0,"keywordFlags":0,"name":"EnergyShieldRecharge","type":"OVERRIDE","value":0},
       {"flags":0,"keywordFlags":0,"name":"DamageTaken","type":"MORE","value":-80}
     ],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "construct",
       "fast_movement",
@@ -479,12 +532,14 @@
       "slashing_weapon"
     ],
     "name": "Clone",
-    "skillList": ["ElementalHitCloneShot"]
+    "skillList": ["ElementalHitCloneShot"],
+    "spawnLocation": []
   },
   "ArrowCloneRoA": {
     "accuracy": 3.4,
     "attackRange": 6,
     "attackTime": 0.83,
+    "baseMovementSpeed": 40,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 1,
@@ -497,6 +552,7 @@
       {"flags":0,"keywordFlags":0,"name":"EnergyShieldRecharge","type":"OVERRIDE","value":0},
       {"flags":0,"keywordFlags":0,"name":"DamageTaken","type":"MORE","value":-80}
     ],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "construct",
       "fast_movement",
@@ -509,13 +565,15 @@
       "slashing_weapon"
     ],
     "name": "Clone",
-    "skillList": ["RainOfArrowsCloneShot"]
+    "skillList": ["RainOfArrowsCloneShot"],
+    "spawnLocation": []
   },
   "AxisEliteSoldierDominatingBlow": {
     "accuracy": 3.4,
     "armour": 1,
     "attackRange": 11,
     "attackTime": 0.83,
+    "baseMovementSpeed": 38,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 2.8,
@@ -528,6 +586,7 @@
       {"flags":0,"keywordFlags":0,"name":"BlockChance","type":"BASE","value":40},
       {"flags":0,"keywordFlags":0,"name":"BlockEffect","type":"BASE","value":20}
     ],
+    "monsterCategory": "Humanoid",
     "monsterTags": [
       "bludgeoning_weapon",
       "fast_movement",
@@ -544,6 +603,7 @@
     ],
     "name": "Sentinel of Dominance",
     "skillList": ["Melee","DominatingBlowMinionCharge","SentinelHolySlam"],
+    "spawnLocation": [],
     "weaponType1": "One Handed Mace",
     "weaponType2": "Shield"
   },
@@ -552,6 +612,7 @@
     "armour": 1,
     "attackRange": 28,
     "attackTime": 0.83,
+    "baseMovementSpeed": 18,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 2.8,
@@ -564,6 +625,7 @@
       {"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE","value":300},
       {"flags":0,"keywordFlags":0,"name":"DamageTaken","type":"MORE","value":-70}
     ],
+    "monsterCategory": "Humanoid",
     "monsterTags": [
       "bludgeoning_weapon",
       "has_one_hand_mace",
@@ -586,13 +648,15 @@
       "VaalDominationSunder",
       "GAVaalDominationLargeSlam",
       "VaalDominationMelee"
-    ]
+    ],
+    "spawnLocation": []
   },
   "AxisEliteSoldierHeraldOfLight": {
     "accuracy": 3.4,
     "armour": 1,
     "attackRange": 12,
     "attackTime": 0.83,
+    "baseMovementSpeed": 38,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 3.04,
@@ -602,6 +666,7 @@
     "lightningResist": 40,
     "limit": "ActiveSentinelOfPurityLimit",
     "modList": [],
+    "monsterCategory": "Humanoid",
     "monsterTags": [
       "bludgeoning_weapon",
       "fast_movement",
@@ -619,12 +684,14 @@
     ],
     "name": "Sentinel of Purity",
     "skillList": ["Melee","HeraldOfLightMinionSlam","ChampionTeleport","SentinelHolySlam"],
+    "spawnLocation": [],
     "weaponType1": "Staff"
   },
   "Clone": {
     "accuracy": 3.4,
     "attackRange": 6,
     "attackTime": 0.83,
+    "baseMovementSpeed": 40,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 1,
@@ -637,6 +704,7 @@
       {"flags":0,"keywordFlags":0,"name":"EnergyShieldRecharge","type":"OVERRIDE","value":0},
       {"flags":0,"keywordFlags":0,"name":"DamageTaken","type":"MORE","value":-80}
     ],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "construct",
       "fast_movement",
@@ -649,13 +717,15 @@
       "slashing_weapon"
     ],
     "name": "Clone",
-    "skillList": ["Melee"]
+    "skillList": ["Melee"],
+    "spawnLocation": []
   },
   "DropBearUniqueSummoned": {
     "accuracy": 3.4,
     "attackRange": 10,
     "attackTime": 1.1,
     "baseDamageIgnoresAttackSpeed": true,
+    "baseMovementSpeed": 40,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 3.53,
@@ -666,6 +736,7 @@
     "lightningResist": 40,
     "limit": "ActiveBeastMinionLimit",
     "modList": [{"flags":0,"keywordFlags":0,"name":"DamageTaken","type":"MORE","value":-100}],
+    "monsterCategory": "Beast",
     "monsterTags": [
       "animal_claw_weapon",
       "beast",
@@ -683,6 +754,7 @@
     ],
     "name": "Summoned Ursa",
     "skillList": ["Melee","DropBearSummonedGroundSlam","DropBearSummonedRallyingCry"],
+    "spawnLocation": [],
     "weaponType1": "One Handed Mace"
   },
   "GuardianRelicAll": {
@@ -705,15 +777,17 @@
     "accuracy": 1,
     "attackRange": 6,
     "attackTime": 1,
+    "baseMovementSpeed": 37,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 1,
     "damageSpread": 0,
-    "energyShield": 0.6,
+    "energyShield": 1.5,
     "fireResist": 40,
     "life": 4,
     "lightningResist": 40,
     "modList": [],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "cannot_be_monolith",
       "caster",
@@ -728,21 +802,24 @@
       "unusable_corpse"
     ],
     "name": "Cold Relic",
-    "skillList": ["RelicTeleport","Hatred"]
+    "skillList": ["RelicTeleport","Hatred"],
+    "spawnLocation": []
   },
   "GuardianRelicFire": {
     "accuracy": 1,
     "attackRange": 6,
     "attackTime": 1,
+    "baseMovementSpeed": 37,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 1,
     "damageSpread": 0,
-    "energyShield": 0.6,
+    "energyShield": 1.5,
     "fireResist": 40,
     "life": 4,
     "lightningResist": 40,
     "modList": [],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "cannot_be_monolith",
       "caster",
@@ -757,21 +834,24 @@
       "unusable_corpse"
     ],
     "name": "Fire Relic",
-    "skillList": ["RelicTeleport","Anger"]
+    "skillList": ["RelicTeleport","Anger"],
+    "spawnLocation": []
   },
   "GuardianRelicLightning": {
     "accuracy": 1,
     "attackRange": 6,
     "attackTime": 1,
+    "baseMovementSpeed": 37,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 1,
     "damageSpread": 0,
-    "energyShield": 0.6,
+    "energyShield": 1.5,
     "fireResist": 40,
     "life": 4,
     "lightningResist": 40,
     "modList": [],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "cannot_be_monolith",
       "caster",
@@ -786,13 +866,15 @@
       "unusable_corpse"
     ],
     "name": "Lightning Relic",
-    "skillList": ["RelicTeleport","Wrath"]
+    "skillList": ["RelicTeleport","Wrath"],
+    "spawnLocation": []
   },
   "GuardianSentinel": {
     "accuracy": 3.4,
     "armour": 1,
     "attackRange": 17,
     "attackTime": 0.83,
+    "baseMovementSpeed": 15,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 20,
@@ -801,6 +883,7 @@
     "life": 12,
     "lightningResist": 40,
     "modList": [],
+    "monsterCategory": "Humanoid",
     "monsterTags": [
       "bludgeoning_weapon",
       "has_one_hand_mace",
@@ -816,12 +899,14 @@
       "very_slow_movement"
     ],
     "name": "Sentinel of Radiance",
-    "skillList": ["TeleportVaalDomination","VaalDominationMelee"]
+    "skillList": ["TeleportVaalDomination","VaalDominationMelee"],
+    "spawnLocation": []
   },
   "HeraldOfAgonySpiderPlated": {
     "accuracy": 3.4,
     "attackRange": 12,
     "attackTime": 1.3,
+    "baseMovementSpeed": 50,
     "chaosResist": 0,
     "coldResist": 0,
     "damage": 1.5,
@@ -835,6 +920,7 @@
       {"flags":0,"keywordFlags":0,"name":"Life","type":"OVERRIDE","value":1},
       {"flags":0,"keywordFlags":0,"name":"Condition:FullLife","type":"FLAG","value":true}
     ],
+    "monsterCategory": "Beast",
     "monsterTags": [
       "animal_claw_weapon",
       "beast",
@@ -850,12 +936,14 @@
     ],
     "name": "Agony Crawler",
     "skillList": ["HeraldOfAgonyMinionMortar","HeraldOfAgonyMinionTailSpike","HeraldOfAgonyMinionCleave","Melee"],
+    "spawnLocation": [],
     "weaponType1": "One Handed Sword"
   },
   "Hiveborn": {
     "accuracy": 1,
     "attackRange": 11,
     "attackTime": 1.07,
+    "baseMovementSpeed": 41,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 3,
@@ -866,24 +954,28 @@
     "lightningResist": 40,
     "limit": "ActiveHivebornLimit",
     "modList": [],
+    "monsterCategory": "Demon",
     "monsterTags": ["demon","fast_movement","insect","melee","not_int","not_str","red_blood"],
     "name": "It That Crawls",
-    "skillList": ["MeleeComboCold"]
+    "skillList": ["MeleeComboCold"],
+    "spawnLocation": ["Hive Colony","Hive Fortress"]
   },
   "HolyLivingRelic": {
     "accuracy": 1,
     "attackRange": 6,
     "attackTime": 1,
+    "baseMovementSpeed": 37,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 1,
     "damageSpread": 0,
-    "energyShield": 0.6,
+    "energyShield": 1.5,
     "fireResist": 40,
     "life": 6,
     "lightningResist": 40,
     "limit": "ActiveHolyRelicLimit",
     "modList": [],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "cannot_be_monolith",
       "caster",
@@ -898,13 +990,15 @@
       "unusable_corpse"
     ],
     "name": "Holy Relic",
-    "skillList": ["RelicTriggeredNova","RelicTeleport"]
+    "skillList": ["RelicTriggeredNova","RelicTeleport"],
+    "spawnLocation": []
   },
   "HolyStrikeMinion": {
     "accuracy": 1,
     "attackRange": 12,
     "attackTime": 0,
     "baseDamageIgnoresAttackSpeed": true,
+    "baseMovementSpeed": 39,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 0,
@@ -917,14 +1011,17 @@
       {"flags":0,"keywordFlags":0,"name":"DamageTaken","type":"MORE","value":-100},
       {"flags":0,"keywordFlags":0,"name":"Life","type":"OVERRIDE","value":1}
     ],
+    "monsterCategory": "Construct",
     "monsterTags": ["construct","fast_movement","ghost_armour","is_unarmed","medium_height","melee","physical_affinity"],
     "name": "Holy Armament",
-    "skillList": ["HolyStrikeMinionAttack"]
+    "skillList": ["HolyStrikeMinionAttack"],
+    "spawnLocation": []
   },
   "IcyRagingSpirit": {
     "accuracy": 3.4,
     "attackRange": 8,
     "attackTime": 0.57,
+    "baseMovementSpeed": 45,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 2.5,
@@ -936,6 +1033,7 @@
       {"flags":0,"keywordFlags":0,"name":"PhysicalDamageConvertToCold","type":"BASE","value":50},
       {"flags":1,"keywordFlags":0,"name":"Speed","type":"MORE","value":40}
     ],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "bone_armour",
       "cleaving_weapon",
@@ -949,18 +1047,20 @@
       "undead"
     ],
     "name": "Grave Spirit",
-    "skillList": ["RagingSpiritMeleeAttack"]
+    "skillList": ["RagingSpiritMeleeAttack"],
+    "spawnLocation": []
   },
   "LivingLightningMinion": {
     "accuracy": 1,
     "attackRange": 20,
     "attackTime": 1.17,
     "baseDamageIgnoresAttackSpeed": true,
+    "baseMovementSpeed": 97,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 1.4,
     "damageSpread": 0.8,
-    "energyShield": 0.2,
+    "energyShield": 0.5,
     "fireResist": 40,
     "life": 1.4,
     "lightningResist": 40,
@@ -972,12 +1072,14 @@
     ],
     "monsterTags": ["elemental","lightning","not_dex","not_str","small_height","very_fast_movement"],
     "name": "Living Lightning",
-    "skillList": ["SummonedLivingLightningZap"]
+    "skillList": ["SummonedLivingLightningZap"],
+    "spawnLocation": []
   },
   "PenanceMarkPhantasm": {
     "accuracy": 1,
     "attackRange": 6,
     "attackTime": 1.755,
+    "baseMovementSpeed": 37,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 0.9,
@@ -990,6 +1092,7 @@
       {"flags":0,"keywordFlags":0,"name":"KnockbackImmune","type":"FLAG","value":1},
       {"flags":0,"keywordFlags":0,"name":"CurseImmune","type":"FLAG","value":1}
     ],
+    "monsterCategory": "Undead",
     "monsterTags": [
       "caster",
       "fire_affinity",
@@ -1002,12 +1105,14 @@
       "undead"
     ],
     "name": "Shackled Phantasm",
-    "skillList": ["MPSPhantasmBasicBlood"]
+    "skillList": ["MPSPhantasmBasicBlood"],
+    "spawnLocation": []
   },
   "RaisedSkeleton": {
     "accuracy": 3.4,
     "attackRange": 8,
     "attackTime": 0.8,
+    "baseMovementSpeed": 28,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 2.45,
@@ -1020,6 +1125,7 @@
       {"flags":0,"keywordFlags":0,"name":"BlockChance","type":"BASE","value":30},
       {"flags":0,"keywordFlags":0,"name":"BlockEffect","type":"BASE","value":15}
     ],
+    "monsterCategory": "Undead",
     "monsterTags": [
       "bone_armour",
       "bones",
@@ -1036,6 +1142,7 @@
     ],
     "name": "Summoned Skeleton",
     "skillList": ["Melee","MonsterQuickDodgeRunUnarmed"],
+    "spawnLocation": [],
     "weaponType1": "One Handed Sword",
     "weaponType2": "Shield"
   },
@@ -1043,6 +1150,7 @@
     "accuracy": 3.4,
     "attackRange": 60,
     "attackTime": 1.33,
+    "baseMovementSpeed": 9,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 2.25,
@@ -1053,6 +1161,7 @@
     "lightningResist": 40,
     "limit": "ActiveSkeletonLimit",
     "modList": [],
+    "monsterCategory": "Undead",
     "monsterTags": [
       "bone_armour",
       "bones",
@@ -1069,12 +1178,14 @@
     ],
     "name": "Summoned Skeleton Archer",
     "skillList": ["Melee"],
+    "spawnLocation": [],
     "weaponType1": "Bow"
   },
   "RaisedSkeletonArcherVaal": {
     "accuracy": 3.4,
     "attackRange": 40,
     "attackTime": 1.33,
+    "baseMovementSpeed": 18,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 0.98,
@@ -1085,6 +1196,7 @@
     "lightningResist": 40,
     "limit": "ActiveSkeletonLimit",
     "modList": [],
+    "monsterCategory": "Undead",
     "monsterTags": [
       "bone_armour",
       "bones",
@@ -1102,22 +1214,25 @@
     ],
     "name": "Summoned Skeleton Archer",
     "skillList": ["Melee"],
+    "spawnLocation": [],
     "weaponType1": "Bow"
   },
   "RaisedSkeletonCaster": {
     "accuracy": 3.4,
     "attackRange": 46,
     "attackTime": 1.07,
+    "baseMovementSpeed": 14,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 0.98,
     "damageSpread": 0.3,
-    "energyShield": 0.4,
+    "energyShield": 1,
     "fireResist": 40,
     "life": 1.05,
     "lightningResist": 40,
     "limit": "ActiveSkeletonLimit",
     "modList": [],
+    "monsterCategory": "Undead",
     "monsterTags": [
       "bone_armour",
       "bones",
@@ -1135,13 +1250,15 @@
       "very_slow_movement"
     ],
     "name": "Summoned Skeleton Caster",
-    "skillList": ["SkeletonMinionProjectileCold","SkeletonMinionProjectileFire","SkeletonMinionProjectileLightning"]
+    "skillList": ["SkeletonMinionProjectileCold","SkeletonMinionProjectileFire","SkeletonMinionProjectileLightning"],
+    "spawnLocation": []
   },
   "RaisedSkeletonMeleeVaal": {
     "accuracy": 3.4,
     "armour": 0.25,
     "attackRange": 8,
     "attackTime": 0.8,
+    "baseMovementSpeed": 22,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 1.37,
@@ -1154,6 +1271,7 @@
       {"flags":0,"keywordFlags":0,"name":"BlockChance","type":"BASE","value":30},
       {"flags":0,"keywordFlags":0,"name":"BlockEffect","type":"BASE","value":15}
     ],
+    "monsterCategory": "Undead",
     "monsterTags": [
       "bone_armour",
       "bones",
@@ -1172,6 +1290,7 @@
     ],
     "name": "Summoned Skeleton Soldier",
     "skillList": ["Melee"],
+    "spawnLocation": [],
     "weaponType1": "One Handed Sword",
     "weaponType2": "Shield"
   },
@@ -1179,6 +1298,7 @@
     "accuracy": 3.4,
     "attackRange": 11,
     "attackTime": 1.17,
+    "baseMovementSpeed": 39,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 1.65,
@@ -1191,6 +1311,7 @@
       {"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":40},
       {"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"INC","value":30}
     ],
+    "monsterCategory": "Undead",
     "monsterTags": [
       "animal_claw_weapon",
       "fast_movement",
@@ -1204,13 +1325,15 @@
       "zombie"
     ],
     "name": "Raised Zombie",
-    "skillList": ["Melee","ZombieSlam","GAZombieCorpseGroundImpact"]
+    "skillList": ["Melee","ZombieSlam","GAZombieCorpseGroundImpact"],
+    "spawnLocation": []
   },
   "RhoaUniqueSummoned": {
     "accuracy": 3.4,
     "armour": 0.25,
     "attackRange": 14,
     "attackTime": 0.93,
+    "baseMovementSpeed": 40,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 4.28,
@@ -1220,6 +1343,7 @@
     "lightningResist": 40,
     "limit": "ActiveBeastMinionLimit",
     "modList": [{"flags":0,"keywordFlags":0,"name":"DamageTaken","type":"MORE","value":-100}],
+    "monsterCategory": "Beast",
     "monsterTags": [
       "animal_claw_weapon",
       "avian_beast",
@@ -1238,12 +1362,14 @@
       "red_blood"
     ],
     "name": "Summoned Rhoa",
-    "skillList": ["SummonedRhoaShieldCharge","Melee"]
+    "skillList": ["SummonedRhoaShieldCharge","Melee"],
+    "spawnLocation": []
   },
   "ShamblingUndead": {
     "accuracy": 3.4,
     "attackRange": 11,
     "attackTime": 1.25,
+    "baseMovementSpeed": 7,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 2.1,
@@ -1256,6 +1382,7 @@
       {"flags":0,"keywordFlags":0,"name":"Armour","type":"INC","value":40},
       {"flags":0,"keywordFlags":0,"name":"StunThreshold","type":"INC","value":30}
     ],
+    "monsterCategory": "Undead",
     "monsterTags": [
       "animal_claw_weapon",
       "flesh_armour",
@@ -1267,12 +1394,14 @@
       "very_slow_movement"
     ],
     "name": "Ceaseless Flesh",
-    "skillList": ["MeleePartialChaos"]
+    "skillList": ["MeleePartialChaos"],
+    "spawnLocation": []
   },
   "SkitterbotCold": {
     "accuracy": 1,
     "attackRange": 6,
     "attackTime": 1,
+    "baseMovementSpeed": 69,
     "chaosResist": 0,
     "coldResist": 0,
     "damage": 1,
@@ -1289,14 +1418,17 @@
       {"flags":0,"keywordFlags":0,"name":"FrenzyChargesMax","type":"OVERRIDE","value":0},
       {"flags":0,"keywordFlags":0,"name":"PowerChargesMax","type":"OVERRIDE","value":0}
     ],
+    "monsterCategory": "Construct",
     "monsterTags": ["construct","extra_extra_small_height","is_unarmed","non_attacking","stone_armour","very_fast_movement"],
     "name": "Chilling Skitterbot",
-    "skillList": ["SkitterbotDetonateMines","SkitterbotWait"]
+    "skillList": ["SkitterbotDetonateMines","SkitterbotWait"],
+    "spawnLocation": []
   },
   "SkitterbotFire": {
     "accuracy": 1,
     "attackRange": 6,
     "attackTime": 1,
+    "baseMovementSpeed": 69,
     "chaosResist": 0,
     "coldResist": 0,
     "damage": 1,
@@ -1313,14 +1445,17 @@
       {"flags":0,"keywordFlags":0,"name":"FrenzyChargesMax","type":"OVERRIDE","value":0},
       {"flags":0,"keywordFlags":0,"name":"PowerChargesMax","type":"OVERRIDE","value":0}
     ],
+    "monsterCategory": "Construct",
     "monsterTags": ["construct","extra_extra_small_height","is_unarmed","non_attacking","stone_armour","very_fast_movement"],
     "name": "Scorching Skitterbot",
-    "skillList": ["SkitterbotDetonateMines","SkitterbotWait"]
+    "skillList": ["SkitterbotDetonateMines","SkitterbotWait"],
+    "spawnLocation": []
   },
   "SkitterbotLightning": {
     "accuracy": 1,
     "attackRange": 6,
     "attackTime": 1,
+    "baseMovementSpeed": 69,
     "chaosResist": 0,
     "coldResist": 0,
     "damage": 1,
@@ -1337,15 +1472,18 @@
       {"flags":0,"keywordFlags":0,"name":"FrenzyChargesMax","type":"OVERRIDE","value":0},
       {"flags":0,"keywordFlags":0,"name":"PowerChargesMax","type":"OVERRIDE","value":0}
     ],
+    "monsterCategory": "Construct",
     "monsterTags": ["construct","extra_extra_small_height","is_unarmed","non_attacking","stone_armour","very_fast_movement"],
     "name": "Shocking Skitterbot",
-    "skillList": ["SkitterbotDetonateMines","SkitterbotWait"]
+    "skillList": ["SkitterbotDetonateMines","SkitterbotWait"],
+    "spawnLocation": []
   },
   "SnakeSpitUniqueSummoned": {
     "accuracy": 3.4,
     "attackRange": 9,
     "attackTime": 1.1,
     "baseDamageIgnoresAttackSpeed": true,
+    "baseMovementSpeed": 40,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 3.23,
@@ -1359,6 +1497,7 @@
       {"flags":0,"keywordFlags":0,"name":"PhysicalDamageConvertToChaos","type":"BASE","value":30},
       {"flags":0,"keywordFlags":0,"name":"DamageTaken","type":"MORE","value":-100}
     ],
+    "monsterCategory": "Beast",
     "monsterTags": [
       "beast",
       "fast_movement",
@@ -1374,12 +1513,14 @@
       "reptile_beast"
     ],
     "name": "Summoned Cobra",
-    "skillList": ["SummonedSnakeProjectile"]
+    "skillList": ["SummonedSnakeProjectile"],
+    "spawnLocation": []
   },
   "SpiderMinion": {
     "accuracy": 3.4,
     "attackRange": 7,
     "attackTime": 0.96,
+    "baseMovementSpeed": 52,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 1.76,
@@ -1392,6 +1533,7 @@
       {"flags":0,"keywordFlags":0,"name":"DamageTaken","type":"MORE","value":-100},
       {"flags":0,"keywordFlags":0,"name":"Life","type":"OVERRIDE","value":1}
     ],
+    "monsterCategory": "Beast",
     "monsterTags": [
       "animal_claw_weapon",
       "beast",
@@ -1405,6 +1547,7 @@
     ],
     "name": "Spider Minion",
     "skillList": ["SummonedSpiderViperStrike"],
+    "spawnLocation": [],
     "weaponType1": "One Handed Sword"
   },
   "SummonedArbalists": {
@@ -1412,6 +1555,7 @@
     "armour": 0.5,
     "attackRange": 60,
     "attackTime": 1,
+    "baseMovementSpeed": 41,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 4.29,
@@ -1425,6 +1569,7 @@
       {"flags":0,"keywordFlags":0,"name":"Condition:CannotBeDamaged","type":"FLAG","value":1},
       {"flags":0,"keywordFlags":0,"name":"Life","type":"OVERRIDE","value":1}
     ],
+    "monsterCategory": "Undead",
     "monsterTags": [
       "bone_armour",
       "bones",
@@ -1437,22 +1582,25 @@
       "undead"
     ],
     "name": "Summoned Arbalist",
-    "skillList": ["MPWExpeditionSummonedArbalestProjectile"]
+    "skillList": ["MPWExpeditionSummonedArbalestProjectile"],
+    "spawnLocation": []
   },
   "SummonedCarrionGolem": {
     "accuracy": 3.4,
     "attackRange": 13,
     "attackTime": 0.9,
+    "baseMovementSpeed": 42,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 0.6,
     "damageSpread": 0.2,
-    "energyShield": 0.4,
+    "energyShield": 1,
     "fireResist": 40,
     "life": 5.82,
     "lightningResist": 40,
     "limit": "ActiveGolemLimit",
     "modList": [{"flags":0,"keywordFlags":0,"name":"LifeRegenPercent","type":"BASE","value":1}],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "bludgeoning_weapon",
       "construct",
@@ -1473,23 +1621,26 @@
       "BoneGolemLeapSlam",
       "EGBoneGolemConsumeCorpse",
       "BoneGolemCascadeEmpowered"
-    ]
+    ],
+    "spawnLocation": []
   },
   "SummonedChaosGolem": {
     "accuracy": 3.4,
     "armour": 0.5,
     "attackRange": 8,
     "attackTime": 1,
+    "baseMovementSpeed": 40,
     "chaosResist": 60,
     "coldResist": 40,
     "damage": 2.9,
     "damageSpread": 0.2,
-    "energyShield": 0.2,
+    "energyShield": 0.5,
     "fireResist": 40,
     "life": 6.9,
     "lightningResist": 40,
     "limit": "ActiveGolemLimit",
     "modList": [{"flags":0,"keywordFlags":0,"name":"LifeRegenPercent","type":"BASE","value":1}],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "bludgeoning_weapon",
       "caster",
@@ -1511,12 +1662,14 @@
       "SandstormChaosElementalSummoned",
       "ChaosElementalCascadeSummoned",
       "SandstormChaosElementalSummonedEmpowered"
-    ]
+    ],
+    "spawnLocation": []
   },
   "SummonedEssenceSpirit": {
     "accuracy": 3.4,
     "attackRange": 8,
     "attackTime": 0.57,
+    "baseMovementSpeed": 45,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 1.28,
@@ -1530,6 +1683,7 @@
       {"flags":0,"keywordFlags":0,"name":"DamageTaken","type":"MORE","value":-100},
       {"flags":0,"keywordFlags":0,"name":"Condition:FullLife","type":"FLAG","value":true}
     ],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "bone_armour",
       "construct",
@@ -1543,23 +1697,26 @@
       "undead"
     ],
     "name": "Essence Spirit",
-    "skillList": ["RagingSpiritMeleeAttack","SpectralSkullShieldCharge"]
+    "skillList": ["RagingSpiritMeleeAttack","SpectralSkullShieldCharge"],
+    "spawnLocation": []
   },
   "SummonedFlameGolem": {
     "accuracy": 3.4,
     "attackRange": 6,
     "attackTime": 1,
+    "baseMovementSpeed": 42,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 1.5,
     "damageFixup": 0.22,
     "damageSpread": 0.2,
-    "energyShield": 0.4,
+    "energyShield": 1,
     "fireResist": 70,
     "life": 5.82,
     "lightningResist": 40,
     "limit": "ActiveGolemLimit",
     "modList": [{"flags":0,"keywordFlags":0,"name":"LifeRegenPercent","type":"BASE","value":1}],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "bludgeoning_weapon",
       "caster",
@@ -1580,22 +1737,25 @@
       "FireElementalConeSummoned",
       "FireElementalMortarSummoned",
       "FireElementalMeteorSummoned"
-    ]
+    ],
+    "spawnLocation": []
   },
   "SummonedIceGolem": {
     "accuracy": 3.4,
     "attackRange": 6,
     "attackTime": 0.85,
+    "baseMovementSpeed": 40,
     "chaosResist": 20,
     "coldResist": 70,
     "damage": 3.06,
     "damageSpread": 0.2,
-    "energyShield": 0.4,
+    "energyShield": 1,
     "fireResist": 40,
     "life": 5.82,
     "lightningResist": 40,
     "limit": "ActiveGolemLimit",
     "modList": [{"flags":0,"keywordFlags":0,"name":"LifeRegenPercent","type":"BASE","value":1}],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "caster",
       "cold_affinity",
@@ -1619,23 +1779,26 @@
       "IceElementalSpearSummoned",
       "IceElementalSpearSummonedDeathNova",
       "DeathExplodeIceElementalSummoned"
-    ]
+    ],
+    "spawnLocation": []
   },
   "SummonedLightningGolem": {
     "accuracy": 3.4,
     "attackRange": 8,
     "attackTime": 1.17,
+    "baseMovementSpeed": 40,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 1.5,
     "damageFixup": 0.22,
     "damageSpread": 0.2,
-    "energyShield": 0.2,
+    "energyShield": 0.5,
     "fireResist": 40,
     "life": 5.82,
     "lightningResist": 70,
     "limit": "ActiveGolemLimit",
     "modList": [{"flags":0,"keywordFlags":0,"name":"LifeRegenPercent","type":"BASE","value":1}],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "aura_bearer",
       "bludgeoning_weapon",
@@ -1653,22 +1816,25 @@
       "stone_armour"
     ],
     "name": "Lightning Golem",
-    "skillList": ["LightningGolemArcSummoned","LightningGolemWrath","MonsterProjectileSpellLightningGolemSummoned"]
+    "skillList": ["LightningGolemArcSummoned","LightningGolemWrath","MonsterProjectileSpellLightningGolemSummoned"],
+    "spawnLocation": []
   },
   "SummonedPhantasm": {
     "accuracy": 1,
     "attackRange": 6,
     "attackTime": 1.17,
+    "baseMovementSpeed": 37,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 1.1,
     "damageSpread": 0.2,
-    "energyShield": 0.2,
+    "energyShield": 0.5,
     "fireResist": 40,
     "life": 1.58,
     "lightningResist": 40,
     "limit": "ActivePhantasmLimit",
     "modList": [],
+    "monsterCategory": "Undead",
     "monsterTags": [
       "caster",
       "flesh_armour",
@@ -1686,12 +1852,14 @@
       "undead"
     ],
     "name": "Summoned Phantasm",
-    "skillList": ["Melee","SummonPhantasmFadingProjectile","SummonPhantasmFadingProjectile2"]
+    "skillList": ["Melee","SummonPhantasmFadingProjectile","SummonPhantasmFadingProjectile2"],
+    "spawnLocation": []
   },
   "SummonedRagingSpirit": {
     "accuracy": 3.4,
     "attackRange": 8,
     "attackTime": 0.57,
+    "baseMovementSpeed": 45,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 1.02,
@@ -1706,6 +1874,7 @@
       {"flags":0,"keywordFlags":65536,"name":"PhysicalMax","type":"BASE","value":5},
       {"flags":1,"keywordFlags":0,"name":"Speed","type":"MORE","value":40}
     ],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "bone_armour",
       "construct",
@@ -1718,13 +1887,15 @@
       "undead"
     ],
     "name": "Raging Spirit",
-    "skillList": ["SumonRagingSpiritMelee"]
+    "skillList": ["SumonRagingSpiritMelee"],
+    "spawnLocation": []
   },
   "SummonedReaper": {
     "accuracy": 3.4,
     "armour": 0.5,
     "attackRange": 13,
     "attackTime": 1.67,
+    "baseMovementSpeed": 42,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 2.4,
@@ -1735,6 +1906,7 @@
     "lightningResist": 40,
     "limit": "ActiveReaperLimit",
     "modList": [],
+    "monsterCategory": "Undead",
     "monsterTags": [
       "bone_armour",
       "bones",
@@ -1765,6 +1937,7 @@
       "GASummonReaperDashImpactSlash",
       "GASummonReaperDash"
     ],
+    "spawnLocation": [],
     "weaponType1": "One Handed Sword",
     "weaponType2": "One Handed Sword"
   },
@@ -1772,6 +1945,7 @@
     "accuracy": 3.4,
     "attackRange": 11,
     "attackTime": 0.8,
+    "baseMovementSpeed": 40,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 26.25,
@@ -1781,6 +1955,7 @@
     "lightningResist": 40,
     "limit": "ActiveTigerLimit",
     "modList": [{"flags":1,"keywordFlags":0,"name":"PhysicalDamageLifeLeech","type":"BASE","value":100}],
+    "monsterCategory": "Undead",
     "monsterTags": [
       "animal_claw_weapon",
       "beast",
@@ -1798,12 +1973,14 @@
     ],
     "name": "Spectral Tiger Companion",
     "skillList": ["Melee"],
+    "spawnLocation": [],
     "weaponType1": "Dagger"
   },
   "SummonedSpectralWolf": {
     "accuracy": 3.4,
     "attackRange": 11,
     "attackTime": 1.5,
+    "baseMovementSpeed": 40,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 6.2,
@@ -1813,6 +1990,7 @@
     "lightningResist": 40,
     "limit": "ActiveWolfLimit",
     "modList": [{"flags":1,"keywordFlags":0,"name":"PhysicalDamageLifeLeech","type":"BASE","value":100}],
+    "monsterCategory": "Undead",
     "monsterTags": [
       "animal_claw_weapon",
       "beast",
@@ -1830,6 +2008,7 @@
     ],
     "name": "Spectral Wolf Companion",
     "skillList": ["Melee"],
+    "spawnLocation": [],
     "weaponType1": "Dagger"
   },
   "SummonedStoneGolem": {
@@ -1837,6 +2016,7 @@
     "armour": 1,
     "attackRange": 10,
     "attackTime": 1,
+    "baseMovementSpeed": 42,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 2.7,
@@ -1847,6 +2027,7 @@
     "lightningResist": 40,
     "limit": "ActiveGolemLimit",
     "modList": [{"flags":0,"keywordFlags":0,"name":"LifeRegenPercent","type":"BASE","value":2}],
+    "monsterCategory": "Construct",
     "monsterTags": [
       "bludgeoning_weapon",
       "construct",
@@ -1862,12 +2043,14 @@
     ],
     "name": "Stone Golem",
     "skillList": ["Melee","RockGolemSlam","RockGolemMinionWhirlingBlades"],
+    "spawnLocation": [],
     "weaponType1": "One Handed Sword"
   },
   "UniqueAnimatedWeapon": {
     "accuracy": 3.4,
     "attackRange": 105,
     "attackTime": 1,
+    "baseMovementSpeed": 44,
     "chaosResist": 20,
     "coldResist": 40,
     "damage": 0,
@@ -1883,24 +2066,28 @@
       {"flags":1,"keywordFlags":0,"name":"Speed","type":"MORE","value":33},
       {"flags":1,"keywordFlags":0,"name":"Damage","type":"MORE","value":-33}
     ],
+    "monsterCategory": "Construct",
     "monsterTags": ["construct","fast_movement","ghost_armour","is_unarmed","medium_height","physical_affinity"],
     "name": "Dancing Dervish",
-    "skillList": ["Melee","DancingDervishCycloneChannelled"]
+    "skillList": ["Melee","DancingDervishCycloneChannelled"],
+    "spawnLocation": []
   },
   "VoidSpawn": {
     "accuracy": 1,
     "attackRange": 9,
     "attackTime": 1,
+    "baseMovementSpeed": 30,
     "chaosResist": 20,
     "coldResist": 30,
     "damage": 1.5,
     "damageSpread": 0.2,
-    "energyShield": 1,
+    "energyShield": 2.5,
     "fireResist": 30,
     "life": 6,
     "lightningResist": 30,
     "limit": "ActiveVoidSpawnLimit",
     "modList": [],
+    "monsterCategory": "Eldritch",
     "monsterTags": [
       "caster",
       "construct",
@@ -1918,6 +2105,7 @@
       "red_blood"
     ],
     "name": "Void Spawn",
-    "skillList": ["ElderTentacleMinionProjectileDeepcaller"]
+    "skillList": ["ElderTentacleMinionProjectileDeepcaller"],
+    "spawnLocation": []
   }
 }

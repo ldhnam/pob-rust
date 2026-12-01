@@ -197,3 +197,31 @@ fn active_skills_match_pob() {
     }
     assert!(failures.is_empty(), "{} of {} skills differ", failures.len(), skills.len());
 }
+
+/// Constriction, the result of a failed imbue, stops every other support from applying
+/// (PoB 2.69.0's `calcs.createActiveSkill`).
+#[test]
+fn constriction_blocks_other_supports() {
+    let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
+    let skill_data = pob_skills::SkillData::from_game_data(&game);
+    let effect = |id: &str| SkillEffect {
+        skill_id: id.to_string(),
+        skill: &skill_data.skills[id],
+        level: 1,
+        quality: 0.0,
+        has_gem: true,
+        src_level: Some(1),
+        src_quality: Some(0.0),
+        skill_part: None,
+        skill_minion: None,
+    };
+    let ids = |skill: &pob_calc::active_skill::ActiveSkill<'_>| -> Vec<String> {
+        skill.effects.iter().map(|e| e.skill_id.clone()).collect()
+    };
+    let melee_physical = effect("SupportMeleePhysicalDamage");
+    let plain = create_active_skill(effect("Melee"), std::slice::from_ref(&melee_physical));
+    assert_eq!(ids(&plain), ["Melee", "SupportMeleePhysicalDamage"]);
+    let constricted =
+        create_active_skill(effect("Melee"), &[melee_physical, effect("SupportConstriction")]);
+    assert_eq!(ids(&constricted), ["Melee", "SupportConstriction"]);
+}

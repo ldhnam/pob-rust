@@ -27,6 +27,9 @@ pub struct WeaponData {
     pub ty: Option<String>,
     /// The weapon counts as every one-handed melee weapon type (Varunastra).
     pub counts_as_all_1h: bool,
+    /// Weapon types the skill check uses instead of the weapon's own (PoB's `asThoughUsing`,
+    /// from Hide of the Vendigo): type name → whether it applies.
+    pub as_though_using: Option<BTreeMap<String, bool>>,
     /// Numbers such as `AttackRate`, `CritChance`, `PhysicalMin`, `PhysicalMax`.
     pub values: BTreeMap<String, f64>,
 }
@@ -42,6 +45,7 @@ impl WeaponData {
         WeaponData {
             ty: Some("None".into()),
             counts_as_all_1h: false,
+            as_though_using: None,
             values: BTreeMap::from([
                 ("AttackRate".into(), 1.2),
                 ("CritChance".into(), 0.0),
@@ -213,6 +217,12 @@ pub fn create_active_skill<'a>(
         };
         s.skill.support == Some(true) && pob_skills::can_support(s.skill, &view, false)
     };
+    // Constriction (a failed imbue) stops every other support from applying.
+    let supports =
+        match supports.iter().find(|s| s.skill_id == "SupportConstriction" && can(&out, s)) {
+            Some(constriction) => std::slice::from_ref(constriction),
+            None => supports,
+        };
     // Pass 1: types from compatible supports, retrying the rejected ones until none is added.
     let mut rejected: Vec<usize> = Vec::new();
     for (i, s) in supports.iter().enumerate() {
@@ -261,6 +271,14 @@ fn weapon_flags(
     let Some((one_hand, melee, flag)) = weapon_type_info(ty) else { return (None, None) };
     let info = Some((one_hand, melee));
     for types in weapon_types {
+        // Hide of the Vendigo replaces the weapon type when checking which skills can be used
+        // (PoB's `checkAsThoughWeaponTypes`).
+        if let Some(using) = &weapon.as_though_using {
+            if !using.iter().any(|(t, applies)| *applies && types.contains_key(t)) {
+                return (None, info);
+            }
+            continue;
+        }
         let all_1h = ["Claw", "Dagger", "One Handed Axe", "One Handed Mace", "One Handed Sword"]
             .iter()
             .any(|t| types.contains_key(*t));
@@ -397,7 +415,17 @@ pub fn build_active_skill_mod_list(
             skill.disable_reason = Some("Main Hand weapon is not usable with this skill".into());
         }
         if !flags.contains("forceMainHand") {
-            let (w2, w2_info) = weapon_flags(&actor.weapon_data2, &weapon_types);
+            let (mut w2, mut w2_info) = weapon_flags(&actor.weapon_data2, &weapon_types);
+            // With Hide of the Vendigo the main hand alone decides which skills can be used: an
+            // unarmed off hand (Hollow Palm Technique) attacks with any skill the main hand can.
+            if w2.is_none()
+                && w1.is_some()
+                && actor.weapon_data1.as_though_using.is_some()
+                && actor.weapon_data2.ty.as_deref() == Some("None")
+                && !has("DualWieldOnly")
+            {
+                (w2, w2_info) = weapon_flags(&actor.weapon_data2, &[]);
+            }
             if let Some(w) = w2 {
                 let same_type = actor.weapon_data1.ty == actor.weapon_data2.ty;
                 if has("DualWieldRequiresDifferentTypes")
@@ -779,4 +807,24 @@ pub fn build_active_skill_mod_list(
         }
     }
     skill.mods.mods = kept;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Hide of the Vendigo: the skill check uses the "as though using" types instead of the
+    /// weapon's own type (PoB 2.69.0's `getWeaponFlags`).
+    #[test]
+    fn as_though_using_replaces_the_weapon_type() {
+        let mut claw = WeaponData { ty: Some("Claw".into()), ..WeaponData::default() };
+        let claw_skill = BTreeMap::from([("Claw".to_string(), true)]);
+        let staff_skill = BTreeMap::from([("Staff".to_string(), true)]);
+        assert!(weapon_flags(&claw, &[&claw_skill]).0.is_some());
+        assert!(weapon_flags(&claw, &[&staff_skill]).0.is_none());
+        claw.as_though_using = Some(BTreeMap::from([("Staff".to_string(), true)]));
+        assert!(weapon_flags(&claw, &[&staff_skill]).0.is_some());
+        // The claw's own type no longer counts.
+        assert!(weapon_flags(&claw, &[&claw_skill]).0.is_none());
+    }
 }

@@ -2128,7 +2128,7 @@
     "levels": [{"baseMultiplier":1,"damageEffectiveness":1,"level":1,"levelRequirement":1}],
     "name": "On Kill Monster Explosion",
     "parts": [{"name":"This Source Only"},{"name":"This Source Only, Ignoring Chance"},{"name":"Average Of All Sources"}],
-    "preDamageFunc": "<function Data/Skills/other.lua:6367-6415>",
+    "preDamageFunc": "<function Data/Skills/other.lua:6610-6658>",
     "skillTypes": ["Damage","Area"],
     "stats": [
       "is_area_damage",
@@ -3156,7 +3156,7 @@
   },
   "GrimBonfire": {
     "baseEffectiveness": 1.0499999523163,
-    "baseFlags": {"area":true,"projectile":true,"spell":true},
+    "baseFlags": {"area":true,"projectile":true,"spell":true,"totem":true},
     "castTime": 1.5,
     "color": 4,
     "constantStats": [
@@ -4061,7 +4061,7 @@
       "secondary_minimum_base_chaos_damage",
       "secondary_maximum_base_chaos_damage"
     ],
-    "preDamageFunc": "<function Data/Skills/other.lua:2259-2261>",
+    "preDamageFunc": "<function Data/Skills/other.lua:2496-2498>",
     "skillTypes": [
       "Spell",
       "Buff",
@@ -4624,7 +4624,7 @@
     ],
     "name": "Lightning Bolt",
     "notMinionStat": ["spell_minimum_base_lightning_damage","spell_maximum_base_lightning_damage"],
-    "preDamageFunc": "<function Data/Skills/other.lua:2628-2630>",
+    "preDamageFunc": "<function Data/Skills/other.lua:2865-2867>",
     "skillTypes": ["Spell","Damage","Area","Lightning","Triggerable","Triggered","InbuiltTrigger","AreaSpell"],
     "statDescriptionScope": "skill_stat_descriptions",
     "stats": [
@@ -7872,6 +7872,19 @@
     "stats": ["support_cast_on_mana_spent"],
     "support": true
   },
+  "SupportConstriction": {
+    "addSkillTypes": [],
+    "color": 4,
+    "description": "Supports any skill gem.\nCannot support skills that don't come from gems.",
+    "excludeSkillTypes": ["SkillGrantedBySupport"],
+    "imbuedOnly": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Constriction",
+    "requireSkillTypes": [],
+    "statDescriptionScope": "gem_stat_descriptions",
+    "stats": ["display_constriction_other_supports_do_not_apply"],
+    "support": true
+  },
   "SupportCrabTotem": {
     "addFlags": {"totem":true},
     "addSkillTypes": ["Trappable","Mineable","SummonsTotem","ReservationBecomesCost","SupportedByCrabTotem"],
@@ -7935,6 +7948,48 @@
     "requireSkillTypes": ["AppliesCurse","Hex","AND"],
     "statDescriptionScope": "gem_stat_descriptions",
     "stats": ["skill_has_trigger_from_unique_item"],
+    "support": true
+  },
+  "SupportDestitution": {
+    "addSkillTypes": [],
+    "color": 4,
+    "constantStats": [["base_killed_monster_dropped_item_rarity_+%",-50]],
+    "description": "Supports any skill that can kill enemies.",
+    "excludeSkillTypes": [],
+    "imbuedOnly": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Destitution",
+    "requireSkillTypes": ["Damage","Attack","DamageOverTime","KillNoDamageModifiers"],
+    "statDescriptionScope": "gem_stat_descriptions",
+    "stats": [],
+    "support": true
+  },
+  "SupportDiminishment": {
+    "addSkillTypes": [],
+    "color": 4,
+    "constantStats": [["supported_active_skill_gem_quality_%",-20]],
+    "description": "Supports any skill gem.\nCannot support skills that don't come from gems.",
+    "excludeSkillTypes": ["SkillGrantedBySupport"],
+    "imbuedOnly": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Diminishment",
+    "requireSkillTypes": [],
+    "statDescriptionScope": "gem_stat_descriptions",
+    "stats": [],
+    "support": true
+  },
+  "SupportDisempower": {
+    "addSkillTypes": [],
+    "color": 4,
+    "constantStats": [["supported_active_skill_gem_level_+",-1]],
+    "description": "Supports any skill gem.\nCannot support skills that don't come from gems.",
+    "excludeSkillTypes": ["SkillGrantedBySupport"],
+    "imbuedOnly": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Disempower",
+    "requireSkillTypes": [],
+    "statDescriptionScope": "gem_stat_descriptions",
+    "stats": [],
     "support": true
   },
   "SupportDivineBlessing": {
@@ -8169,6 +8224,139 @@
     "requireSkillTypes": ["Damage","Attack"],
     "statDescriptionScope": "gem_stat_descriptions",
     "stats": ["reduce_enemy_elemental_resistance_%"],
+    "support": true
+  },
+  "SupportEncumbrance": {
+    "addSkillTypes": [],
+    "color": 4,
+    "description": "Supports any skill gem.\nCannot support skills that don't come from gems.",
+    "excludeSkillTypes": ["SkillGrantedBySupport"],
+    "imbuedOnly": true,
+    "levels": [{"level":1,"levelRequirement":1,"manaMultiplier":100}],
+    "name": "Encumbrance",
+    "requireSkillTypes": [],
+    "statDescriptionScope": "gem_stat_descriptions",
+    "stats": [],
+    "support": true
+  },
+  "SupportImpotence": {
+    "addSkillTypes": [],
+    "color": 4,
+    "constantStats": [["support_impotence_damage_+%_final",-50]],
+    "description": "Supports any skill that can damage enemies.",
+    "excludeSkillTypes": [],
+    "imbuedOnly": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Impotence",
+    "requireSkillTypes": ["Damage","Attack","DamageOverTime"],
+    "statDescriptionScope": "gem_stat_descriptions",
+    "statMap": {"support_impotence_damage_+%_final":{"mods":[{"flags":0,"keywordFlags":0,"name":"Damage","type":"MORE"}]}},
+    "stats": [],
+    "support": true
+  },
+  "SupportLethargy": {
+    "addSkillTypes": [],
+    "color": 4,
+    "description": "Supports any skill.",
+    "excludeSkillTypes": [],
+    "imbuedOnly": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Lethargy",
+    "requireSkillTypes": [],
+    "statDescriptionScope": "gem_stat_descriptions",
+    "statMap": {
+      "gain_malignant_madness_on_skill_use": {
+        "mods": [
+          {
+            "flags": 0,
+            "keywordFlags": 0,
+            "name": "Condition:MalignantMadness",
+            "tags": [{"effectName":"Malignant Madness","effectType":"Buff","type":"GlobalEffect"}],
+            "type": "FLAG",
+            "value": true
+          }
+        ]
+      }
+    },
+    "stats": ["gain_malignant_madness_on_skill_use"],
+    "support": true
+  },
+  "SupportMediocrity": {
+    "addSkillTypes": [],
+    "color": 4,
+    "description": "Supports any skill that hits enemies.",
+    "excludeSkillTypes": [],
+    "imbuedOnly": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Mediocrity",
+    "requireSkillTypes": ["Damage","Attack"],
+    "statDescriptionScope": "gem_stat_descriptions",
+    "statMap": {
+      "global_cannot_crit": {
+        "mods": [
+          {"flags":0,"keywordFlags":0,"name":"NeverCrit","type":"FLAG","value":true},
+          {"flags":0,"keywordFlags":0,"name":"Condition:NeverCrit","type":"FLAG","value":true}
+        ]
+      }
+    },
+    "stats": ["global_cannot_crit"],
+    "support": true
+  },
+  "SupportNullification": {
+    "addSkillTypes": [],
+    "color": 4,
+    "description": "Supports any skill that hits enemies or inflicts elemental ailments.",
+    "excludeSkillTypes": [],
+    "imbuedOnly": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Nullification",
+    "requireSkillTypes": ["Damage","Attack","NonHitChill"],
+    "statDescriptionScope": "gem_stat_descriptions",
+    "stats": ["cannot_inflict_status_ailments"],
+    "support": true
+  },
+  "SupportPenance": {
+    "addSkillTypes": [],
+    "color": 4,
+    "description": "Supports any skill.",
+    "excludeSkillTypes": [],
+    "imbuedOnly": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Penance",
+    "requireSkillTypes": [],
+    "statDescriptionScope": "gem_stat_descriptions",
+    "stats": ["skills_sacrifice_all_but_one_life_and_energy_shield_on_use"],
+    "support": true
+  },
+  "SupportPoverty": {
+    "addSkillTypes": [],
+    "color": 4,
+    "constantStats": [["base_killed_monster_dropped_item_quantity_+%",-50]],
+    "description": "Supports any skill that can kill enemies.",
+    "excludeSkillTypes": [],
+    "imbuedOnly": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Poverty",
+    "requireSkillTypes": ["Damage","Attack","DamageOverTime","KillNoDamageModifiers"],
+    "statDescriptionScope": "gem_stat_descriptions",
+    "stats": [],
+    "support": true
+  },
+  "SupportTaxation": {
+    "addSkillTypes": [],
+    "color": 4,
+    "constantStats": [["from_support_skill_gem_attribute_requirements_+%_final",100]],
+    "description": "Supports any skill gem.\nCannot support skills that don't come from gems.",
+    "excludeSkillTypes": ["SkillGrantedBySupport"],
+    "imbuedOnly": true,
+    "levels": [{"level":1,"levelRequirement":1}],
+    "name": "Taxation",
+    "requireSkillTypes": [],
+    "statDescriptionScope": "gem_stat_descriptions",
+    "statMap": {
+      "from_support_skill_gem_attribute_requirements_+%_final": {"mods":[{"flags":0,"keywordFlags":0,"name":"GlobalAttributeRequirements","type":"MORE"}]}
+    },
+    "stats": [],
     "support": true
   },
   "SupportTriggerBowSkillOnBowAttack": {
@@ -9402,6 +9590,27 @@
       "AreaSpell"
     ],
     "statDescriptionScope": "debuff_skill_stat_descriptions",
+    "statMap": {
+      "bloodrend_debuff_damage_over_time_taken_+%_per_stack": {
+        "mods": [
+          {
+            "flags": 0,
+            "keywordFlags": 0,
+            "name": "DamageTakenOverTime",
+            "tags": [
+              {
+                "effectName": "Fleshrend",
+                "effectStackLimit": 3,
+                "effectStackVar": "FleshrendCount",
+                "effectType": "Debuff",
+                "type": "GlobalEffect"
+              }
+            ],
+            "type": "INC"
+          }
+        ]
+      }
+    },
     "stats": [
       "base_physical_damage_to_deal_per_minute",
       "spell_damage_modifiers_apply_to_skill_dot",

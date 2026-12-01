@@ -26,7 +26,7 @@ pub use skill_types::SkillTypes;
 mod tests {
     use super::*;
 
-    // Spot checks against the flag values in PoB v2.68.1. If PoB renumbers them, the
+    // Spot checks against the flag values in PoB v2.69.0. If PoB renumbers them, the
     // regenerated code changes and these tests flag it for review.
     #[test]
     fn mod_flags_match_upstream() {

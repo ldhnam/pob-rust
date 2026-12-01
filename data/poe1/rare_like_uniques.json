@@ -257,7 +257,7 @@
         "affix": "of the Order",
         "lines": ["(25-28)% increased Brand Attachment range"],
         "modTags": ["unveiled_mod","caster"],
-        "statOrder": [9889],
+        "statOrder": [9890],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","amulet","gloves","default"],
         "weightVal": [0,0,1000,1000,0]
@@ -374,7 +374,7 @@
         "affix": "Chosen",
         "lines": ["Attacks with this Weapon Penetrate (14-16)% Chaos Resistance"],
         "modTags": ["chaos_damage","unveiled_mod","damage","chaos","attack"],
-        "statOrder": [7655],
+        "statOrder": [7656],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","wand","dagger","weapon","default"],
         "weightVal": [0,0,500,500,1000,0]
@@ -459,7 +459,7 @@
         "affix": "Catarina's",
         "lines": ["Corpses you Spawn have 20% increased Maximum Life"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [8969],
+        "statOrder": [8970],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","body_armour","quiver","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -471,7 +471,7 @@
           "Adds (22-25) to (28-32) Chaos Damage if you've dealt a Critical Strike Recently"
         ],
         "modTags": ["chaos_damage","unveiled_mod","damage","chaos","critical"],
-        "statOrder": [1130,9043],
+        "statOrder": [1130,9044],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","gloves","quiver","default"],
         "weightVal": [0,0,1500,1500,0]
@@ -640,7 +640,7 @@
         "affix": "of the Order",
         "lines": ["+(31-35) to Dexterity","+(15-18)% to Quality"],
         "modTags": ["unveiled_mod","attribute"],
-        "statOrder": [849,7733],
+        "statOrder": [849,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","shield","default"],
         "weightVal": [0,0,0,0,0]
@@ -676,7 +676,7 @@
         "affix": "of the Order",
         "lines": ["(33-40)% increased Effect of Non-Damaging Ailments"],
         "modTags": ["unveiled_mod","ailment"],
-        "statOrder": [9325],
+        "statOrder": [9326],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","boots","amulet","default"],
         "weightVal": [0,0,1500,1500,0]
@@ -833,7 +833,7 @@
         "affix": "of the Order",
         "lines": ["+10 to maximum Fortification while Focused"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [8924],
+        "statOrder": [8925],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","default"],
         "weightVal": [0,0,1000,0]
@@ -905,7 +905,7 @@
         "affix": "of the Order",
         "lines": ["+(31-35) to Intelligence","+(15-18)% to Quality"],
         "modTags": ["unveiled_mod","attribute"],
-        "statOrder": [850,7733],
+        "statOrder": [850,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","shield","default"],
         "weightVal": [0,0,0,0,0]
@@ -913,7 +913,7 @@
       "JunMasterVeiledJewelAOEPerRepeat": {
         "affix": "Catarina's",
         "lines": ["Final Repeat of Spells has (10-15)% increased Area of Effect"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [6290],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -922,7 +922,7 @@
       "JunMasterVeiledJewelArmourBootsGloves": {
         "affix": "Catarina's",
         "lines": ["(20-30)% increased Armour from Equipped Boots and Gloves"],
-        "modTags": ["defences"],
+        "modTags": ["unveiled_mod","defences"],
         "statOrder": [4473],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -931,7 +931,7 @@
       "JunMasterVeiledJewelCruelty": {
         "affix": "Catarina's",
         "lines": ["(6-10)% increased Effect of Cruelty"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [5697],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -940,7 +940,7 @@
       "JunMasterVeiledJewelDoubleDamageAttackTime": {
         "affix": "Catarina's",
         "lines": ["(3-4)% chance to deal Double Damage with Attacks if Attack Time is longer than 1 second"],
-        "modTags": ["attack"],
+        "modTags": ["unveiled_mod","attack"],
         "statOrder": [5358],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -949,7 +949,7 @@
       "JunMasterVeiledJewelEvasionBody": {
         "affix": "Catarina's",
         "lines": ["(15-20)% increased Evasion Rating from Equipped Body Armour"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [4999],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -958,7 +958,7 @@
       "JunMasterVeiledJewelFireConversion": {
         "affix": "Catarina's",
         "lines": ["(3-5)% of Physical Damage Converted to Fire Damage"],
-        "modTags": ["physical","elemental","fire"],
+        "modTags": ["unveiled_mod","physical","elemental","fire"],
         "statOrder": [1629],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -967,7 +967,7 @@
       "JunMasterVeiledJewelLifeCost": {
         "affix": "Catarina's",
         "lines": ["Skills Cost Life instead of (3-5)% of Mana Cost"],
-        "modTags": ["resource","life"],
+        "modTags": ["resource","unveiled_mod","life"],
         "statOrder": [4791],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -976,8 +976,8 @@
       "JunMasterVeiledJewelLinkSkills": {
         "affix": "Catarina's",
         "lines": ["Your Linked targets deal (12-16)% increased Damage"],
-        "modTags": [],
-        "statOrder": [7276],
+        "modTags": ["unveiled_mod"],
+        "statOrder": [7277],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
         "weightVal": [300,0]
@@ -985,8 +985,8 @@
       "JunMasterVeiledJewelMirageArcher": {
         "affix": "Catarina's",
         "lines": ["(25-35)% increased Mirage Archer Duration"],
-        "modTags": [],
-        "statOrder": [9200],
+        "modTags": ["unveiled_mod"],
+        "statOrder": [9201],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
         "weightVal": [600,0]
@@ -994,8 +994,8 @@
       "JunMasterVeiledJewelMoveSpeedIfNotHit": {
         "affix": "Catarina's",
         "lines": ["(2-4)% increased Movement Speed if you haven't taken Damage Recently"],
-        "modTags": ["speed"],
-        "statOrder": [9246],
+        "modTags": ["unveiled_mod","speed"],
+        "statOrder": [9247],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
         "weightVal": [300,0]
@@ -1003,7 +1003,7 @@
       "JunMasterVeiledJewelMultiTotems": {
         "affix": "Catarina's",
         "lines": ["Skills that Summon a Totem have (4-6)% chance to Summon two Totems instead of one"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [5427],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -1012,8 +1012,8 @@
       "JunMasterVeiledJewelProjDamagePerChain": {
         "affix": "Catarina's",
         "lines": ["Projectiles deal (5-8)% increased Damage with Hits and Ailments for each time they have Chained"],
-        "modTags": [],
-        "statOrder": [9574],
+        "modTags": ["unveiled_mod"],
+        "statOrder": [9575],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
         "weightVal": [300,0]
@@ -1021,7 +1021,7 @@
       "JunMasterVeiledJewelSelfCritMulti": {
         "affix": "Catarina's",
         "lines": ["You take (8-12)% reduced Extra Damage from Critical Strikes"],
-        "modTags": ["critical"],
+        "modTags": ["unveiled_mod","critical"],
         "statOrder": [1183],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -1030,7 +1030,7 @@
       "JunMasterVeiledJewelStrikeRange": {
         "affix": "Catarina's",
         "lines": ["+0.1 metres to Melee Strike Range"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [2214],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -1039,7 +1039,7 @@
       "JunMasterVeiledJewelTinctureStacks": {
         "affix": "Catarina's",
         "lines": ["The first (1-2) Mana Burn applied to you has no effect"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [6340],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -1049,7 +1049,7 @@
         "affix": "of the Order",
         "lines": ["You have Vaal Pact while Focused","15% of Damage Leeched as Life while Focused"],
         "modTags": ["resource","unveiled_mod","life"],
-        "statOrder": [6584,7131],
+        "statOrder": [6584,7132],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","amulet","default"],
         "weightVal": [0,0,3000,0]
@@ -1058,7 +1058,7 @@
         "affix": "of the Order",
         "lines": ["You have Vaal Pact while Focused","15% of Damage Leeched by Enemy as Life while Focused"],
         "modTags": ["resource","unveiled_mod","life"],
-        "statOrder": [6584,7132],
+        "statOrder": [6584,7133],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -1085,7 +1085,7 @@
         "affix": "of the Order",
         "lines": ["Regenerate 3% of Life per second during any Flask Effect"],
         "modTags": ["flask","resource","unveiled_mod","life"],
-        "statOrder": [7197],
+        "statOrder": [7198],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","belt","default"],
         "weightVal": [0,0,0,0]
@@ -1094,7 +1094,7 @@
         "affix": "Catarina's",
         "lines": ["Regenerate 2% of Life per second if you've Consumed a corpse Recently"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [7184],
+        "statOrder": [7185],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","helmet","quiver","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -1103,7 +1103,7 @@
         "affix": "of the Order",
         "lines": ["+(16-20)% to Lightning and Chaos Resistances"],
         "modTags": ["unveiled_mod","elemental","lightning","chaos","resistance"],
-        "statOrder": [7208],
+        "statOrder": [7209],
         "type": "Suffix",
         "weightKey": [
           "abyss_jewel",
@@ -1143,7 +1143,7 @@
         "affix": "of the Order",
         "lines": ["+(311-350) to Accuracy Rating","+(16-18)% to Quality"],
         "modTags": ["unveiled_mod","attack"],
-        "statOrder": [1698,7733],
+        "statOrder": [1698,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -1179,7 +1179,7 @@
         "affix": "of the Order",
         "lines": ["(18-22)% increased Attack Speed","+(13-18)% to Quality"],
         "modTags": ["unveiled_mod","attack","speed"],
-        "statOrder": [1085,7733],
+        "statOrder": [1085,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -1188,7 +1188,7 @@
         "affix": "of the Order",
         "lines": ["(12-15)% increased Attack Speed","+(13-18)% to Quality"],
         "modTags": ["unveiled_mod","attack","speed"],
-        "statOrder": [1085,7733],
+        "statOrder": [1085,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -1215,7 +1215,7 @@
         "affix": "of the Order",
         "lines": ["(28-32)% increased Critical Strike Chance","+(13-18)% to Quality"],
         "modTags": ["unveiled_mod","attack","critical"],
-        "statOrder": [1135,7733],
+        "statOrder": [1135,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -1575,7 +1575,7 @@
         "affix": "Chosen",
         "lines": ["(120-139)% increased Physical Damage","(21-25)% chance to Impale Enemies on Hit with Attacks"],
         "modTags": ["physical_damage","unveiled_mod","damage","physical","attack"],
-        "statOrder": [903,7638],
+        "statOrder": [903,7639],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","wand","sceptre","dagger","weapon","default"],
         "weightVal": [0,0,500,500,500,1000,0]
@@ -1595,7 +1595,7 @@
           "attack",
           "ailment"
         ],
-        "statOrder": [903,7792],
+        "statOrder": [903,7793],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","wand","sceptre","dagger","weapon","default"],
         "weightVal": [0,0,500,500,500,1000,0]
@@ -1640,7 +1640,7 @@
         "affix": "Catarina's",
         "lines": ["Regenerate 2% of Mana per second if you've Consumed a corpse Recently"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [7987],
+        "statOrder": [7988],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","helmet","quiver","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -1824,7 +1824,7 @@
         "affix": "Catarina's",
         "lines": ["Minions are Aggressive"],
         "modTags": ["unveiled_mod","minion"],
-        "statOrder": [10634],
+        "statOrder": [10635],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","body_armour","helmet","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -1842,7 +1842,7 @@
         "affix": "of the Order",
         "lines": ["Focus has (5-8)% increased Cooldown Recovery Rate","Minions Recover 100% of their Life when you Focus"],
         "modTags": ["resource","unveiled_mod","life","minion"],
-        "statOrder": [6399,9189],
+        "statOrder": [6399,9190],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","gloves","default"],
         "weightVal": [0,0,2000,0]
@@ -1878,7 +1878,7 @@
         "affix": "Catarina's",
         "lines": ["Offering Skills have 20% increased Duration"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9380],
+        "statOrder": [9381],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","helmet","quiver","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -1977,7 +1977,7 @@
         "affix": "Chosen",
         "lines": ["+(3201-4000) to Armour during Soul Gain Prevention"],
         "modTags": ["unveiled_mod","physical"],
-        "statOrder": [9489],
+        "statOrder": [9490],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","shield","body_armour","default"],
         "weightVal": [0,0,1000,1000,0]
@@ -2004,7 +2004,7 @@
         "affix": "of the Order",
         "lines": ["Recover (37-40)% of Mana and Energy Shield when you Focus"],
         "modTags": ["resource","unveiled_mod","mana","defences","energy_shield"],
-        "statOrder": [9769],
+        "statOrder": [9770],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","default"],
         "weightVal": [0,0,1000,0]
@@ -2016,7 +2016,7 @@
           "Shock Enemies within 3 metres for 4 Seconds when you Focus"
         ],
         "modTags": ["unveiled_mod","elemental","lightning","ailment"],
-        "statOrder": [6399,9858],
+        "statOrder": [6399,9859],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","ring","default"],
         "weightVal": [0,0,1000,0]
@@ -2025,7 +2025,7 @@
         "affix": "of the Order",
         "lines": ["Focus has (5-8)% reduced Cooldown Recovery Rate","Shock yourself for 4 Seconds when you Focus"],
         "modTags": ["unveiled_mod","elemental","lightning","ailment"],
-        "statOrder": [6399,9857],
+        "statOrder": [6399,9858],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -2043,7 +2043,7 @@
         "affix": "of the Order",
         "lines": ["Focus has (5-8)% increased Cooldown Recovery Rate","Non-Aura Skills Cost no Mana or Life while Focused"],
         "modTags": ["resource","unveiled_mod","mana"],
-        "statOrder": [6399,9913],
+        "statOrder": [6399,9914],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","amulet","default"],
         "weightVal": [0,0,0,0]
@@ -2052,7 +2052,7 @@
         "affix": "Catarina's",
         "lines": ["Raised Spectres have +(3-5)% to Critical Strike Chance"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9963],
+        "statOrder": [9964],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","weapon","helmet","quiver","flask","body_armour","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -2061,7 +2061,7 @@
         "affix": "Catarina's",
         "lines": ["Raised Spectres fire 2 additional Projectiles"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9971],
+        "statOrder": [9972],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","weapon","helmet","quiver","flask","body_armour","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -2070,7 +2070,7 @@
         "affix": "Catarina's",
         "lines": ["Raised Spectres have (30-50)% increased Area of Effect"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9966],
+        "statOrder": [9967],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","weapon","helmet","quiver","flask","body_armour","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -2079,7 +2079,7 @@
         "affix": "Catarina's",
         "lines": ["Raised Spectres have +(5-10)% to all maximum Resistances"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9965],
+        "statOrder": [9966],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","weapon","helmet","quiver","flask","body_armour","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -2115,7 +2115,7 @@
         "affix": "Chosen",
         "lines": ["(60-69)% increased Spell Damage","Gain 5% of Non-Chaos Damage as extra Chaos Damage"],
         "modTags": ["caster_damage","chaos_damage","unveiled_mod","damage","chaos","caster"],
-        "statOrder": [894,9314],
+        "statOrder": [894,9315],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","two_hand_weapon","wand","dagger","sceptre","weapon","default"],
         "weightVal": [0,0,0,1000,1000,1000,100,0]
@@ -2124,7 +2124,7 @@
         "affix": "Chosen",
         "lines": ["(105-120)% increased Spell Damage","Gain (9-10)% of Non-Chaos Damage as extra Chaos Damage"],
         "modTags": ["caster_damage","chaos_damage","unveiled_mod","damage","chaos","caster"],
-        "statOrder": [894,9314],
+        "statOrder": [894,9315],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","bow","staff","two_hand_weapon","default"],
         "weightVal": [0,0,0,1000,100,0]
@@ -2142,7 +2142,7 @@
         "affix": "of the Order",
         "lines": ["(36-40)% increased Duration of Ailments you inflict while Focused"],
         "modTags": ["unveiled_mod","ailment"],
-        "statOrder": [10075],
+        "statOrder": [10076],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","helmet","default"],
         "weightVal": [0,0,1000,0]
@@ -2204,7 +2204,7 @@
         "affix": "of the Order",
         "lines": ["+(31-35) to Strength","+(15-18)% to Quality"],
         "modTags": ["unveiled_mod","attribute"],
-        "statOrder": [848,7733],
+        "statOrder": [848,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","shield","default"],
         "weightVal": [0,0,0,0,0]
@@ -2249,7 +2249,7 @@
         "affix": "Catarina's",
         "lines": ["Take no Extra Damage from Critical Strikes if Energy Shield Recharge started Recently"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9824],
+        "statOrder": [9825],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","body_armour","quiver","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -2542,7 +2542,7 @@
         "affix": "of the Order",
         "lines": ["(25-28)% increased Brand Attachment range"],
         "modTags": ["unveiled_mod","caster"],
-        "statOrder": [9889],
+        "statOrder": [9890],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","amulet","gloves","default"],
         "weightVal": [0,0,1000,1000,0]
@@ -2650,7 +2650,7 @@
         "affix": "Chosen",
         "lines": ["Attacks with this Weapon Penetrate (14-16)% Chaos Resistance"],
         "modTags": ["chaos_damage","unveiled_mod","damage","chaos","attack"],
-        "statOrder": [7655],
+        "statOrder": [7656],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","wand","dagger","weapon","default"],
         "weightVal": [0,0,500,500,1000,0]
@@ -2738,7 +2738,7 @@
           "Adds (22-25) to (28-32) Chaos Damage if you've dealt a Critical Strike Recently"
         ],
         "modTags": ["chaos_damage","unveiled_mod","damage","chaos","critical"],
-        "statOrder": [1130,9043],
+        "statOrder": [1130,9044],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","gloves","quiver","default"],
         "weightVal": [0,0,1500,1500,0]
@@ -2898,7 +2898,7 @@
         "affix": "of the Order",
         "lines": ["+(31-35) to Dexterity","+(15-18)% to Quality"],
         "modTags": ["unveiled_mod","attribute"],
-        "statOrder": [849,7733],
+        "statOrder": [849,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","shield","default"],
         "weightVal": [0,0,0,0,0]
@@ -2934,7 +2934,7 @@
         "affix": "of the Order",
         "lines": ["(33-40)% increased Effect of Non-Damaging Ailments"],
         "modTags": ["unveiled_mod","ailment"],
-        "statOrder": [9325],
+        "statOrder": [9326],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","boots","amulet","default"],
         "weightVal": [0,0,1500,1500,0]
@@ -3082,7 +3082,7 @@
         "affix": "of the Order",
         "lines": ["+10 to maximum Fortification while Focused"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [8924],
+        "statOrder": [8925],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","default"],
         "weightVal": [0,0,1000,0]
@@ -3154,7 +3154,7 @@
         "affix": "of the Order",
         "lines": ["+(31-35) to Intelligence","+(15-18)% to Quality"],
         "modTags": ["unveiled_mod","attribute"],
-        "statOrder": [850,7733],
+        "statOrder": [850,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","shield","default"],
         "weightVal": [0,0,0,0,0]
@@ -3163,7 +3163,7 @@
         "affix": "of the Order",
         "lines": ["You have Vaal Pact while Focused","15% of Damage Leeched as Life while Focused"],
         "modTags": ["resource","unveiled_mod","life"],
-        "statOrder": [6584,7131],
+        "statOrder": [6584,7132],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","amulet","default"],
         "weightVal": [0,0,3000,0]
@@ -3172,7 +3172,7 @@
         "affix": "of the Order",
         "lines": ["You have Vaal Pact while Focused","15% of Damage Leeched by Enemy as Life while Focused"],
         "modTags": ["resource","unveiled_mod","life"],
-        "statOrder": [6584,7132],
+        "statOrder": [6584,7133],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -3199,7 +3199,7 @@
         "affix": "of the Order",
         "lines": ["Regenerate 3% of Life per second during any Flask Effect"],
         "modTags": ["flask","resource","unveiled_mod","life"],
-        "statOrder": [7197],
+        "statOrder": [7198],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","belt","default"],
         "weightVal": [0,0,0,0]
@@ -3208,7 +3208,7 @@
         "affix": "of the Order",
         "lines": ["+(16-20)% to Lightning and Chaos Resistances"],
         "modTags": ["unveiled_mod","elemental","lightning","chaos","resistance"],
-        "statOrder": [7208],
+        "statOrder": [7209],
         "type": "Suffix",
         "weightKey": [
           "abyss_jewel",
@@ -3248,7 +3248,7 @@
         "affix": "of the Order",
         "lines": ["+(311-350) to Accuracy Rating","+(16-18)% to Quality"],
         "modTags": ["unveiled_mod","attack"],
-        "statOrder": [1698,7733],
+        "statOrder": [1698,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -3284,7 +3284,7 @@
         "affix": "of the Order",
         "lines": ["(18-22)% increased Attack Speed","+(13-18)% to Quality"],
         "modTags": ["unveiled_mod","attack","speed"],
-        "statOrder": [1085,7733],
+        "statOrder": [1085,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -3293,7 +3293,7 @@
         "affix": "of the Order",
         "lines": ["(12-15)% increased Attack Speed","+(13-18)% to Quality"],
         "modTags": ["unveiled_mod","attack","speed"],
-        "statOrder": [1085,7733],
+        "statOrder": [1085,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -3320,7 +3320,7 @@
         "affix": "of the Order",
         "lines": ["(28-32)% increased Critical Strike Chance","+(13-18)% to Quality"],
         "modTags": ["unveiled_mod","attack","critical"],
-        "statOrder": [1135,7733],
+        "statOrder": [1135,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -3617,7 +3617,7 @@
         "affix": "Chosen",
         "lines": ["(120-139)% increased Physical Damage","(21-25)% chance to Impale Enemies on Hit with Attacks"],
         "modTags": ["physical_damage","unveiled_mod","damage","physical","attack"],
-        "statOrder": [903,7638],
+        "statOrder": [903,7639],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","wand","sceptre","dagger","weapon","default"],
         "weightVal": [0,0,500,500,500,1000,0]
@@ -3637,7 +3637,7 @@
           "attack",
           "ailment"
         ],
-        "statOrder": [903,7792],
+        "statOrder": [903,7793],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","wand","sceptre","dagger","weapon","default"],
         "weightVal": [0,0,500,500,500,1000,0]
@@ -3821,7 +3821,7 @@
         "affix": "of the Order",
         "lines": ["Focus has (5-8)% increased Cooldown Recovery Rate","Minions Recover 100% of their Life when you Focus"],
         "modTags": ["resource","unveiled_mod","life","minion"],
-        "statOrder": [6399,9189],
+        "statOrder": [6399,9190],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","gloves","default"],
         "weightVal": [0,0,2000,0]
@@ -3938,7 +3938,7 @@
         "affix": "Chosen",
         "lines": ["+(3201-4000) to Armour during Soul Gain Prevention"],
         "modTags": ["unveiled_mod","physical"],
-        "statOrder": [9489],
+        "statOrder": [9490],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","shield","body_armour","default"],
         "weightVal": [0,0,1000,1000,0]
@@ -3965,7 +3965,7 @@
         "affix": "of the Order",
         "lines": ["Recover (37-40)% of Mana and Energy Shield when you Focus"],
         "modTags": ["resource","unveiled_mod","mana","defences","energy_shield"],
-        "statOrder": [9769],
+        "statOrder": [9770],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","default"],
         "weightVal": [0,0,1000,0]
@@ -3977,7 +3977,7 @@
           "Shock Enemies within 3 metres for 4 Seconds when you Focus"
         ],
         "modTags": ["unveiled_mod","elemental","lightning","ailment"],
-        "statOrder": [6399,9858],
+        "statOrder": [6399,9859],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","ring","default"],
         "weightVal": [0,0,1000,0]
@@ -3986,7 +3986,7 @@
         "affix": "of the Order",
         "lines": ["Focus has (5-8)% reduced Cooldown Recovery Rate","Shock yourself for 4 Seconds when you Focus"],
         "modTags": ["unveiled_mod","elemental","lightning","ailment"],
-        "statOrder": [6399,9857],
+        "statOrder": [6399,9858],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -4004,7 +4004,7 @@
         "affix": "of the Order",
         "lines": ["Focus has (5-8)% increased Cooldown Recovery Rate","Non-Aura Skills Cost no Mana or Life while Focused"],
         "modTags": ["resource","unveiled_mod","mana"],
-        "statOrder": [6399,9913],
+        "statOrder": [6399,9914],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","amulet","default"],
         "weightVal": [0,0,0,0]
@@ -4040,7 +4040,7 @@
         "affix": "Chosen",
         "lines": ["(60-69)% increased Spell Damage","Gain 5% of Non-Chaos Damage as extra Chaos Damage"],
         "modTags": ["caster_damage","chaos_damage","unveiled_mod","damage","chaos","caster"],
-        "statOrder": [894,9314],
+        "statOrder": [894,9315],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","two_hand_weapon","wand","dagger","sceptre","weapon","default"],
         "weightVal": [0,0,0,1000,1000,1000,100,0]
@@ -4049,7 +4049,7 @@
         "affix": "Chosen",
         "lines": ["(105-120)% increased Spell Damage","Gain (9-10)% of Non-Chaos Damage as extra Chaos Damage"],
         "modTags": ["caster_damage","chaos_damage","unveiled_mod","damage","chaos","caster"],
-        "statOrder": [894,9314],
+        "statOrder": [894,9315],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","bow","staff","two_hand_weapon","default"],
         "weightVal": [0,0,0,1000,100,0]
@@ -4067,7 +4067,7 @@
         "affix": "of the Order",
         "lines": ["(36-40)% increased Duration of Ailments you inflict while Focused"],
         "modTags": ["unveiled_mod","ailment"],
-        "statOrder": [10075],
+        "statOrder": [10076],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","helmet","default"],
         "weightVal": [0,0,1000,0]
@@ -4129,7 +4129,7 @@
         "affix": "of the Order",
         "lines": ["+(31-35) to Strength","+(15-18)% to Quality"],
         "modTags": ["unveiled_mod","attribute"],
-        "statOrder": [848,7733],
+        "statOrder": [848,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","shield","default"],
         "weightVal": [0,0,0,0,0]
@@ -4196,7 +4196,7 @@
       "JunMasterVeiledAbyssBowPoisonOnCrit": {
         "affix": "of Zorath",
         "lines": ["Critical Strikes with Bows have a 20% chance to Poison the Enemy"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [1124],
         "type": "Suffix",
         "weightKey": ["abyss_jewel_ranged","default"],
@@ -4205,7 +4205,7 @@
       "JunMasterVeiledAbyssGhastlyMinionConvertCold": {
         "affix": "Zorath's",
         "lines": ["Minions convert (4-8)% of Physical Damage to Cold Damage"],
-        "modTags": ["elemental","cold","minion"],
+        "modTags": ["unveiled_mod","elemental","cold","minion"],
         "statOrder": [1632],
         "type": "Prefix",
         "weightKey": ["abyss_jewel_summoner","default"],
@@ -4214,7 +4214,7 @@
       "JunMasterVeiledAbyssGhastlyMinionConvertFire": {
         "affix": "Zorath's",
         "lines": ["Minions convert (4-8)% of Physical Damage to Fire Damage"],
-        "modTags": ["elemental","fire","minion"],
+        "modTags": ["unveiled_mod","elemental","fire","minion"],
         "statOrder": [1630],
         "type": "Prefix",
         "weightKey": ["abyss_jewel_summoner","default"],
@@ -4223,7 +4223,7 @@
       "JunMasterVeiledAbyssGhastlyMinionConvertLightning": {
         "affix": "Zorath's",
         "lines": ["Minions convert (4-8)% of Physical Damage to Lightning Damage"],
-        "modTags": ["elemental","lightning","minion"],
+        "modTags": ["unveiled_mod","elemental","lightning","minion"],
         "statOrder": [1634],
         "type": "Prefix",
         "weightKey": ["abyss_jewel_summoner","default"],
@@ -4235,7 +4235,7 @@
           "Gain Added Spell Damage equal to 20% of Damage of Equipped Dagger",
           "If two Daggers are Equipped, each contributes 60% as much Added Damage"
         ],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [6443,6443.1],
         "type": "Prefix",
         "weightKey": ["abyss_jewel_caster","default"],
@@ -4247,7 +4247,7 @@
           "Gain Added Spell Damage equal to 20% of Damage of Equipped Wand",
           "If two Wands are Equipped, each contributes half as much Added Damage"
         ],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [6444,6444.1],
         "type": "Prefix",
         "weightKey": ["abyss_jewel_caster","default"],
@@ -4256,7 +4256,7 @@
       "JunMasterVeiledAbyssMurderousImpaleEffect": {
         "affix": "Zorath's",
         "lines": ["(6-8)% increased Impale Effect"],
-        "modTags": ["physical"],
+        "modTags": ["unveiled_mod","physical"],
         "statOrder": [7008],
         "type": "Prefix",
         "weightKey": ["abyss_jewel_melee","abyss_jewel_ranged","default"],
@@ -4265,7 +4265,7 @@
       "JunMasterVeiledAbyssMurderousRageAxeSword": {
         "affix": "Zorath's",
         "lines": ["Attacks with Axes or Swords grant 1 Rage on Hit"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [6598],
         "type": "Prefix",
         "weightKey": ["abyss_jewel_melee","default"],
@@ -4274,7 +4274,7 @@
       "JunMasterVeiledAbyssMurderousUnarmedAttackSpeed": {
         "affix": "of Zorath",
         "lines": ["(10-12)% increased Unarmed Attack Speed with Melee Skills"],
-        "modTags": ["attack","speed"],
+        "modTags": ["unveiled_mod","attack","speed"],
         "statOrder": [1101],
         "type": "Suffix",
         "weightKey": ["abyss_jewel_melee","default"],
@@ -4283,7 +4283,7 @@
       "JunMasterVeiledAbyssSearchingClawDamageLowLife": {
         "affix": "Zorath's",
         "lines": ["(30-40)% increased Damage with Claws against Enemies that are on Low Life"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [5497],
         "type": "Prefix",
         "weightKey": ["abyss_jewel_ranged","default"],
@@ -4292,7 +4292,7 @@
       "JunMasterVeiledAbyssSearchingImpaleEffect": {
         "affix": "Zorath's",
         "lines": ["(6-8)% increased Impale Effect"],
-        "modTags": ["physical"],
+        "modTags": ["unveiled_mod","physical"],
         "statOrder": [7008],
         "type": "Prefix",
         "weightKey": ["abyss_jewel_melee","abyss_jewel_ranged","default"],
@@ -4301,7 +4301,7 @@
       "JunMasterVeiledAbyssSharedBlind": {
         "affix": "of Zorath",
         "lines": ["Enemies Blinded by you have (20-30)% reduced Critical Strike Chance"],
-        "modTags": ["critical"],
+        "modTags": ["unveiled_mod","critical"],
         "statOrder": [6143],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","default"],
@@ -4310,7 +4310,7 @@
       "JunMasterVeiledAbyssSharedCDR": {
         "affix": "Zorath's",
         "lines": ["3% increased Cooldown Recovery Rate"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [4733],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","default"],
@@ -4319,7 +4319,7 @@
       "JunMasterVeiledAbyssSharedCurseEffect": {
         "affix": "of Zorath",
         "lines": ["(15-25)% reduced Effect of Curses on you while on Consecrated Ground"],
-        "modTags": ["caster","curse"],
+        "modTags": ["unveiled_mod","caster","curse"],
         "statOrder": [5708],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","default"],
@@ -4328,7 +4328,7 @@
       "JunMasterVeiledAbyssSharedDamageRecoupedAsMana": {
         "affix": "Zorath's",
         "lines": ["(4-5)% of Damage taken Recouped as Mana"],
-        "modTags": ["resource","mana"],
+        "modTags": ["resource","unveiled_mod","mana"],
         "statOrder": [2134],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","default"],
@@ -4337,7 +4337,7 @@
       "JunMasterVeiledAbyssSharedElusiveAilmentAvoidance": {
         "affix": "Zorath's",
         "lines": ["(10-20)% chance to Avoid Elemental Ailments while you have Elusive"],
-        "modTags": ["elemental","fire","cold","lightning","ailment"],
+        "modTags": ["unveiled_mod","elemental","fire","cold","lightning","ailment"],
         "statOrder": [4661],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","default"],
@@ -4346,7 +4346,7 @@
       "JunMasterVeiledAbyssSharedHinder": {
         "affix": "of Zorath",
         "lines": ["Enemies Hindered by you have (25-35)% reduced Life Regeneration rate"],
-        "modTags": ["resource","life"],
+        "modTags": ["resource","unveiled_mod","life"],
         "statOrder": [6149],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","default"],
@@ -4355,7 +4355,7 @@
       "JunMasterVeiledAbyssSharedIntimidate": {
         "affix": "of Zorath",
         "lines": ["Enemies Intimidated by you have (10-15)% increased duration of stuns against them"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [6152],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","default"],
@@ -4364,7 +4364,7 @@
       "JunMasterVeiledAbyssSharedMaim": {
         "affix": "of Zorath",
         "lines": ["Enemies Maimed by you take (4-5)% increased Damage Over Time"],
-        "modTags": ["damage"],
+        "modTags": ["unveiled_mod","damage"],
         "statOrder": [6153],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","default"],
@@ -4373,7 +4373,7 @@
       "JunMasterVeiledAbyssSharedMaxColdRes": {
         "affix": "of Zorath",
         "lines": ["+1% to maximum Cold Resistance"],
-        "modTags": ["elemental","cold","resistance"],
+        "modTags": ["unveiled_mod","elemental","cold","resistance"],
         "statOrder": [1302],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","default"],
@@ -4382,7 +4382,7 @@
       "JunMasterVeiledAbyssSharedMaxFireRes": {
         "affix": "of Zorath",
         "lines": ["+1% to maximum Fire Resistance"],
-        "modTags": ["elemental","fire","resistance"],
+        "modTags": ["unveiled_mod","elemental","fire","resistance"],
         "statOrder": [1296],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","default"],
@@ -4391,7 +4391,7 @@
       "JunMasterVeiledAbyssSharedMaxLightningRes": {
         "affix": "of Zorath",
         "lines": ["+1% to maximum Lightning Resistance"],
-        "modTags": ["elemental","lightning","resistance"],
+        "modTags": ["unveiled_mod","elemental","lightning","resistance"],
         "statOrder": [1307],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","default"],
@@ -4400,7 +4400,7 @@
       "JunMasterVeiledAbyssSharedWither": {
         "affix": "of Zorath",
         "lines": ["Enemies Withered by you have -2% to all Resistances"],
-        "modTags": ["damage"],
+        "modTags": ["unveiled_mod","damage"],
         "statOrder": [6155],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","default"],
@@ -4707,7 +4707,7 @@
         "affix": "of the Order",
         "lines": ["(25-28)% increased Brand Attachment range"],
         "modTags": ["unveiled_mod","caster"],
-        "statOrder": [9889],
+        "statOrder": [9890],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","amulet","gloves","default"],
         "weightVal": [0,0,1000,1000,0]
@@ -4824,7 +4824,7 @@
         "affix": "Chosen",
         "lines": ["Attacks with this Weapon Penetrate (14-16)% Chaos Resistance"],
         "modTags": ["chaos_damage","unveiled_mod","damage","chaos","attack"],
-        "statOrder": [7655],
+        "statOrder": [7656],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","wand","dagger","weapon","default"],
         "weightVal": [0,0,500,500,1000,0]
@@ -4927,7 +4927,7 @@
         "affix": "Catarina's",
         "lines": ["Corpses you Spawn have 20% increased Maximum Life"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [8969],
+        "statOrder": [8970],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","body_armour","quiver","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -4939,7 +4939,7 @@
           "Adds (22-25) to (28-32) Chaos Damage if you've dealt a Critical Strike Recently"
         ],
         "modTags": ["chaos_damage","unveiled_mod","damage","chaos","critical"],
-        "statOrder": [1130,9043],
+        "statOrder": [1130,9044],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","gloves","quiver","default"],
         "weightVal": [0,0,1500,1500,0]
@@ -5138,7 +5138,7 @@
         "affix": "of the Order",
         "lines": ["+(31-35) to Dexterity","+(15-18)% to Quality"],
         "modTags": ["unveiled_mod","attribute"],
-        "statOrder": [849,7733],
+        "statOrder": [849,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","shield","default"],
         "weightVal": [0,0,0,0,0]
@@ -5174,7 +5174,7 @@
         "affix": "of the Order",
         "lines": ["(33-40)% increased Effect of Non-Damaging Ailments"],
         "modTags": ["unveiled_mod","ailment"],
-        "statOrder": [9325],
+        "statOrder": [9326],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","boots","amulet","default"],
         "weightVal": [0,0,1500,1500,0]
@@ -5349,7 +5349,7 @@
         "affix": "of the Order",
         "lines": ["+10 to maximum Fortification while Focused"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [8924],
+        "statOrder": [8925],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","default"],
         "weightVal": [0,0,1000,0]
@@ -5439,7 +5439,7 @@
         "affix": "of the Order",
         "lines": ["+(31-35) to Intelligence","+(15-18)% to Quality"],
         "modTags": ["unveiled_mod","attribute"],
-        "statOrder": [850,7733],
+        "statOrder": [850,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","shield","default"],
         "weightVal": [0,0,0,0,0]
@@ -5448,7 +5448,7 @@
         "affix": "of Janus",
         "lines": ["+(55-60)% to Item Rarity from Slain Rare or Unique Enemies"],
         "modTags": ["unveiled_mod","drop"],
-        "statOrder": [9674],
+        "statOrder": [9675],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","janus_veiled_suffix","default"],
         "weightVal": [0,0,2000,0]
@@ -5456,7 +5456,7 @@
       "JunMasterVeiledJewelAOEPerRepeat": {
         "affix": "Catarina's",
         "lines": ["Final Repeat of Spells has (10-15)% increased Area of Effect"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [6290],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -5465,7 +5465,7 @@
       "JunMasterVeiledJewelArmourBootsGloves": {
         "affix": "Catarina's",
         "lines": ["(20-30)% increased Armour from Equipped Boots and Gloves"],
-        "modTags": ["defences"],
+        "modTags": ["unveiled_mod","defences"],
         "statOrder": [4473],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -5474,7 +5474,7 @@
       "JunMasterVeiledJewelAttackSpeedCloseRange": {
         "affix": "of Catarina",
         "lines": ["(1-2)% increased Attack Speed per Enemy in Close Range"],
-        "modTags": ["attack"],
+        "modTags": ["unveiled_mod","attack"],
         "statOrder": [4606],
         "type": "Suffix",
         "weightKey": ["jewel","default"],
@@ -5483,7 +5483,7 @@
       "JunMasterVeiledJewelAttributes": {
         "affix": "of Catarina",
         "lines": ["(1-2)% increased Attributes"],
-        "modTags": ["attribute"],
+        "modTags": ["unveiled_mod","attribute"],
         "statOrder": [854],
         "type": "Suffix",
         "weightKey": ["jewel","default"],
@@ -5492,7 +5492,7 @@
       "JunMasterVeiledJewelBlindAvoid": {
         "affix": "of Catarina",
         "lines": ["(30-40)% chance to Avoid Blind"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [2256],
         "type": "Suffix",
         "weightKey": ["jewel","default"],
@@ -5501,8 +5501,8 @@
       "JunMasterVeiledJewelBrandRecall": {
         "affix": "of Catarina",
         "lines": ["Brand Recall has (15-20)% increased Cooldown Recovery Rate"],
-        "modTags": [],
-        "statOrder": [9885],
+        "modTags": ["unveiled_mod"],
+        "statOrder": [9886],
         "type": "Suffix",
         "weightKey": ["jewel","default"],
         "weightVal": [300,0]
@@ -5510,7 +5510,7 @@
       "JunMasterVeiledJewelChargeDuration": {
         "affix": "of Catarina",
         "lines": ["(10-20)% increased Charge Duration"],
-        "modTags": ["power_charge","frenzy_charge","endurance_charge"],
+        "modTags": ["power_charge","frenzy_charge","endurance_charge","unveiled_mod"],
         "statOrder": [4731],
         "type": "Suffix",
         "weightKey": ["jewel","default"],
@@ -5519,7 +5519,7 @@
       "JunMasterVeiledJewelConvocation": {
         "affix": "of Catarina",
         "lines": ["Convocation has (10-15)% increased Cooldown Recovery Rate"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [3573],
         "type": "Suffix",
         "weightKey": ["jewel","default"],
@@ -5528,7 +5528,7 @@
       "JunMasterVeiledJewelCritMultiIfNotCritRecently": {
         "affix": "of Catarina",
         "lines": ["+(15-20)% to Critical Strike Multiplier if you haven't dealt a Critical Strike Recently"],
-        "modTags": ["critical"],
+        "modTags": ["unveiled_mod","critical"],
         "statOrder": [5672],
         "type": "Suffix",
         "weightKey": ["jewel","default"],
@@ -5537,7 +5537,7 @@
       "JunMasterVeiledJewelCruelty": {
         "affix": "Catarina's",
         "lines": ["(6-10)% increased Effect of Cruelty"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [5697],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -5546,7 +5546,7 @@
       "JunMasterVeiledJewelDoubleDamageAttackTime": {
         "affix": "Catarina's",
         "lines": ["(3-4)% chance to deal Double Damage with Attacks if Attack Time is longer than 1 second"],
-        "modTags": ["attack"],
+        "modTags": ["unveiled_mod","attack"],
         "statOrder": [5358],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -5555,7 +5555,7 @@
       "JunMasterVeiledJewelElusiveEffect": {
         "affix": "of Catarina",
         "lines": ["(3-5)% increased Elusive Effect"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [6085],
         "type": "Suffix",
         "weightKey": ["jewel","default"],
@@ -5564,7 +5564,7 @@
       "JunMasterVeiledJewelEvasionBody": {
         "affix": "Catarina's",
         "lines": ["(15-20)% increased Evasion Rating from Equipped Body Armour"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [4999],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -5573,7 +5573,7 @@
       "JunMasterVeiledJewelFireConversion": {
         "affix": "Catarina's",
         "lines": ["(3-5)% of Physical Damage Converted to Fire Damage"],
-        "modTags": ["physical","elemental","fire"],
+        "modTags": ["unveiled_mod","physical","elemental","fire"],
         "statOrder": [1629],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -5582,7 +5582,7 @@
       "JunMasterVeiledJewelLifeCost": {
         "affix": "Catarina's",
         "lines": ["Skills Cost Life instead of (3-5)% of Mana Cost"],
-        "modTags": ["resource","life"],
+        "modTags": ["resource","unveiled_mod","life"],
         "statOrder": [4791],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -5591,7 +5591,7 @@
       "JunMasterVeiledJewelLifeOnBlock": {
         "affix": "of Catarina",
         "lines": ["Recover (8-12) Life when you Block"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [1434],
         "type": "Suffix",
         "weightKey": ["jewel","default"],
@@ -5600,7 +5600,7 @@
       "JunMasterVeiledJewelLifeReservation": {
         "affix": "of Catarina",
         "lines": ["(1-2)% increased Life Reservation Efficiency of Skills"],
-        "modTags": ["resource","life"],
+        "modTags": ["resource","unveiled_mod","life"],
         "statOrder": [1901],
         "type": "Suffix",
         "weightKey": ["jewel","default"],
@@ -5609,8 +5609,8 @@
       "JunMasterVeiledJewelLinkSkills": {
         "affix": "Catarina's",
         "lines": ["Your Linked targets deal (12-16)% increased Damage"],
-        "modTags": [],
-        "statOrder": [7276],
+        "modTags": ["unveiled_mod"],
+        "statOrder": [7277],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
         "weightVal": [300,0]
@@ -5618,8 +5618,8 @@
       "JunMasterVeiledJewelMineRegen": {
         "affix": "of Catarina",
         "lines": ["Regenerate (0.5-1)% of Life per Second if you've Detonated a Mine Recently"],
-        "modTags": ["resource","life"],
-        "statOrder": [7179],
+        "modTags": ["resource","unveiled_mod","life"],
+        "statOrder": [7180],
         "type": "Suffix",
         "weightKey": ["jewel","default"],
         "weightVal": [300,0]
@@ -5627,8 +5627,8 @@
       "JunMasterVeiledJewelMirageArcher": {
         "affix": "Catarina's",
         "lines": ["(25-35)% increased Mirage Archer Duration"],
-        "modTags": [],
-        "statOrder": [9200],
+        "modTags": ["unveiled_mod"],
+        "statOrder": [9201],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
         "weightVal": [600,0]
@@ -5636,8 +5636,8 @@
       "JunMasterVeiledJewelMoveSpeedIfNotHit": {
         "affix": "Catarina's",
         "lines": ["(2-4)% increased Movement Speed if you haven't taken Damage Recently"],
-        "modTags": ["speed"],
-        "statOrder": [9246],
+        "modTags": ["unveiled_mod","speed"],
+        "statOrder": [9247],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
         "weightVal": [300,0]
@@ -5645,7 +5645,7 @@
       "JunMasterVeiledJewelMultiTotems": {
         "affix": "Catarina's",
         "lines": ["Skills that Summon a Totem have (4-6)% chance to Summon two Totems instead of one"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [5427],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -5654,7 +5654,7 @@
       "JunMasterVeiledJewelOffhandCrit": {
         "affix": "of Catarina",
         "lines": ["+(0.3-0.5)% to Off Hand Critical Strike Chance while Dual Wielding"],
-        "modTags": ["critical"],
+        "modTags": ["unveiled_mod","critical"],
         "statOrder": [4277],
         "type": "Suffix",
         "weightKey": ["jewel","default"],
@@ -5663,8 +5663,8 @@
       "JunMasterVeiledJewelProjDamagePerChain": {
         "affix": "Catarina's",
         "lines": ["Projectiles deal (5-8)% increased Damage with Hits and Ailments for each time they have Chained"],
-        "modTags": [],
-        "statOrder": [9574],
+        "modTags": ["unveiled_mod"],
+        "statOrder": [9575],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
         "weightVal": [300,0]
@@ -5672,7 +5672,7 @@
       "JunMasterVeiledJewelReflectedDamage": {
         "affix": "of Catarina",
         "lines": ["Prevent +(10-20)% of Reflected Damage"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [5],
         "type": "Suffix",
         "weightKey": ["jewel","default"],
@@ -5681,7 +5681,7 @@
       "JunMasterVeiledJewelSelfCritMulti": {
         "affix": "Catarina's",
         "lines": ["You take (8-12)% reduced Extra Damage from Critical Strikes"],
-        "modTags": ["critical"],
+        "modTags": ["unveiled_mod","critical"],
         "statOrder": [1183],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -5690,7 +5690,7 @@
       "JunMasterVeiledJewelStrikeRange": {
         "affix": "Catarina's",
         "lines": ["+0.1 metres to Melee Strike Range"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [2214],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -5699,7 +5699,7 @@
       "JunMasterVeiledJewelStunAndBlock": {
         "affix": "of Catarina",
         "lines": ["(15-25)% increased Stun and Block Recovery"],
-        "modTags": ["block"],
+        "modTags": ["block","unveiled_mod"],
         "statOrder": [1576],
         "type": "Suffix",
         "weightKey": ["jewel","default"],
@@ -5708,7 +5708,7 @@
       "JunMasterVeiledJewelTinctureStacks": {
         "affix": "Catarina's",
         "lines": ["The first (1-2) Mana Burn applied to you has no effect"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [6340],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -5717,7 +5717,7 @@
       "JunMasterVeiledJewelTrapTriggerRadius": {
         "affix": "of Catarina",
         "lines": ["(10-20)% increased Trap Trigger Area of Effect"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [1599],
         "type": "Suffix",
         "weightKey": ["jewel","default"],
@@ -5727,7 +5727,7 @@
         "affix": "Gravicius'",
         "lines": ["Gain (12-14)% of Maximum Life as Extra Maximum Energy Shield"],
         "modTags": ["unveiled_mod","defences","energy_shield"],
-        "statOrder": [8967],
+        "statOrder": [8968],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","gravicius_veiled_prefix","default"],
         "weightVal": [0,0,0,0]
@@ -5736,7 +5736,7 @@
         "affix": "of the Order",
         "lines": ["You have Vaal Pact while Focused","15% of Damage Leeched as Life while Focused"],
         "modTags": ["resource","unveiled_mod","life"],
-        "statOrder": [6584,7131],
+        "statOrder": [6584,7132],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","amulet","default"],
         "weightVal": [0,0,3000,0]
@@ -5745,7 +5745,7 @@
         "affix": "of the Order",
         "lines": ["You have Vaal Pact while Focused","15% of Damage Leeched by Enemy as Life while Focused"],
         "modTags": ["resource","unveiled_mod","life"],
-        "statOrder": [6584,7132],
+        "statOrder": [6584,7133],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -5772,7 +5772,7 @@
         "affix": "of the Order",
         "lines": ["Regenerate 3% of Life per second during any Flask Effect"],
         "modTags": ["flask","resource","unveiled_mod","life"],
-        "statOrder": [7197],
+        "statOrder": [7198],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","belt","default"],
         "weightVal": [0,0,0,0]
@@ -5781,7 +5781,7 @@
         "affix": "Catarina's",
         "lines": ["Regenerate 2% of Life per second if you've Consumed a corpse Recently"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [7184],
+        "statOrder": [7185],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","helmet","quiver","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -5808,7 +5808,7 @@
         "affix": "of the Order",
         "lines": ["+(16-20)% to Lightning and Chaos Resistances"],
         "modTags": ["unveiled_mod","elemental","lightning","chaos","resistance"],
-        "statOrder": [7208],
+        "statOrder": [7209],
         "type": "Suffix",
         "weightKey": [
           "abyss_jewel",
@@ -5848,7 +5848,7 @@
         "affix": "of the Order",
         "lines": ["+(311-350) to Accuracy Rating","+(16-18)% to Quality"],
         "modTags": ["unveiled_mod","attack"],
-        "statOrder": [1698,7733],
+        "statOrder": [1698,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -5884,7 +5884,7 @@
         "affix": "of the Order",
         "lines": ["(18-22)% increased Attack Speed","+(13-18)% to Quality"],
         "modTags": ["unveiled_mod","attack","speed"],
-        "statOrder": [1085,7733],
+        "statOrder": [1085,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -5893,7 +5893,7 @@
         "affix": "of the Order",
         "lines": ["(12-15)% increased Attack Speed","+(13-18)% to Quality"],
         "modTags": ["unveiled_mod","attack","speed"],
-        "statOrder": [1085,7733],
+        "statOrder": [1085,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -5920,7 +5920,7 @@
         "affix": "of the Order",
         "lines": ["(28-32)% increased Critical Strike Chance","+(13-18)% to Quality"],
         "modTags": ["unveiled_mod","attack","critical"],
-        "statOrder": [1135,7733],
+        "statOrder": [1135,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -6280,7 +6280,7 @@
         "affix": "Chosen",
         "lines": ["(120-139)% increased Physical Damage","(21-25)% chance to Impale Enemies on Hit with Attacks"],
         "modTags": ["physical_damage","unveiled_mod","damage","physical","attack"],
-        "statOrder": [903,7638],
+        "statOrder": [903,7639],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","wand","sceptre","dagger","weapon","default"],
         "weightVal": [0,0,500,500,500,1000,0]
@@ -6300,7 +6300,7 @@
           "attack",
           "ailment"
         ],
-        "statOrder": [903,7792],
+        "statOrder": [903,7793],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","wand","sceptre","dagger","weapon","default"],
         "weightVal": [0,0,500,500,500,1000,0]
@@ -6345,7 +6345,7 @@
         "affix": "Catarina's",
         "lines": ["Regenerate 2% of Mana per second if you've Consumed a corpse Recently"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [7987],
+        "statOrder": [7988],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","helmet","quiver","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -6529,7 +6529,7 @@
         "affix": "Catarina's",
         "lines": ["Minions are Aggressive"],
         "modTags": ["unveiled_mod","minion"],
-        "statOrder": [10634],
+        "statOrder": [10635],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","body_armour","helmet","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -6547,7 +6547,7 @@
         "affix": "of the Order",
         "lines": ["Focus has (5-8)% increased Cooldown Recovery Rate","Minions Recover 100% of their Life when you Focus"],
         "modTags": ["resource","unveiled_mod","life","minion"],
-        "statOrder": [6399,9189],
+        "statOrder": [6399,9190],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","gloves","default"],
         "weightVal": [0,0,2000,0]
@@ -6583,7 +6583,7 @@
         "affix": "Catarina's",
         "lines": ["Offering Skills have 20% increased Duration"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9380],
+        "statOrder": [9381],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","helmet","quiver","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -6709,7 +6709,7 @@
         "affix": "Chosen",
         "lines": ["+(3201-4000) to Armour during Soul Gain Prevention"],
         "modTags": ["unveiled_mod","physical"],
-        "statOrder": [9489],
+        "statOrder": [9490],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","shield","body_armour","default"],
         "weightVal": [0,0,1000,1000,0]
@@ -6766,7 +6766,7 @@
         "affix": "Elreon's",
         "lines": ["Channelling Skills Cost -4 Mana"],
         "modTags": ["resource","unveiled_mod","mana"],
-        "statOrder": [9908],
+        "statOrder": [9909],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -6775,7 +6775,7 @@
         "affix": "Elreon's",
         "lines": ["Channelling Skills have -4 to Total Mana Cost"],
         "modTags": ["resource","unveiled_mod","mana"],
-        "statOrder": [9907],
+        "statOrder": [9908],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","elreon_veiled_prefix","default"],
         "weightVal": [0,0,2000,0]
@@ -6784,7 +6784,7 @@
         "affix": "Elreon's",
         "lines": ["Non-Channelling Skills have -(10-9) to Total Mana Cost"],
         "modTags": ["resource","unveiled_mod","mana"],
-        "statOrder": [9909],
+        "statOrder": [9910],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","elreon_veiled_prefix","default"],
         "weightVal": [0,0,2000,0]
@@ -6793,7 +6793,7 @@
         "affix": "Elreon's",
         "lines": ["Non-Channelling Skills Cost -(10-9) Mana"],
         "modTags": ["resource","unveiled_mod","mana"],
-        "statOrder": [9910],
+        "statOrder": [9911],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -6802,7 +6802,7 @@
         "affix": "of the Order",
         "lines": ["Recover (37-40)% of Mana and Energy Shield when you Focus"],
         "modTags": ["resource","unveiled_mod","mana","defences","energy_shield"],
-        "statOrder": [9769],
+        "statOrder": [9770],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","default"],
         "weightVal": [0,0,1000,0]
@@ -6814,7 +6814,7 @@
           "Shock Enemies within 3 metres for 4 Seconds when you Focus"
         ],
         "modTags": ["unveiled_mod","elemental","lightning","ailment"],
-        "statOrder": [6399,9858],
+        "statOrder": [6399,9859],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","ring","default"],
         "weightVal": [0,0,1000,0]
@@ -6823,7 +6823,7 @@
         "affix": "of the Order",
         "lines": ["Focus has (5-8)% reduced Cooldown Recovery Rate","Shock yourself for 4 Seconds when you Focus"],
         "modTags": ["unveiled_mod","elemental","lightning","ailment"],
-        "statOrder": [6399,9857],
+        "statOrder": [6399,9858],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -6841,7 +6841,7 @@
         "affix": "of the Order",
         "lines": ["Focus has (5-8)% increased Cooldown Recovery Rate","Non-Aura Skills Cost no Mana or Life while Focused"],
         "modTags": ["resource","unveiled_mod","mana"],
-        "statOrder": [6399,9913],
+        "statOrder": [6399,9914],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","amulet","default"],
         "weightVal": [0,0,0,0]
@@ -6859,7 +6859,7 @@
         "affix": "Catarina's",
         "lines": ["Raised Spectres have +(3-5)% to Critical Strike Chance"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9963],
+        "statOrder": [9964],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","weapon","helmet","quiver","flask","body_armour","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -6868,7 +6868,7 @@
         "affix": "Catarina's",
         "lines": ["Raised Spectres fire 2 additional Projectiles"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9971],
+        "statOrder": [9972],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","weapon","helmet","quiver","flask","body_armour","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -6877,7 +6877,7 @@
         "affix": "Catarina's",
         "lines": ["Raised Spectres have (30-50)% increased Area of Effect"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9966],
+        "statOrder": [9967],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","weapon","helmet","quiver","flask","body_armour","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -6886,7 +6886,7 @@
         "affix": "Catarina's",
         "lines": ["Raised Spectres have +(5-10)% to all maximum Resistances"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9965],
+        "statOrder": [9966],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","weapon","helmet","quiver","flask","body_armour","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -6922,7 +6922,7 @@
         "affix": "Chosen",
         "lines": ["(60-69)% increased Spell Damage","Gain 5% of Non-Chaos Damage as extra Chaos Damage"],
         "modTags": ["caster_damage","chaos_damage","unveiled_mod","damage","chaos","caster"],
-        "statOrder": [894,9314],
+        "statOrder": [894,9315],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","two_hand_weapon","wand","dagger","sceptre","weapon","default"],
         "weightVal": [0,0,0,1000,1000,1000,100,0]
@@ -6931,7 +6931,7 @@
         "affix": "Chosen",
         "lines": ["(105-120)% increased Spell Damage","Gain (9-10)% of Non-Chaos Damage as extra Chaos Damage"],
         "modTags": ["caster_damage","chaos_damage","unveiled_mod","damage","chaos","caster"],
-        "statOrder": [894,9314],
+        "statOrder": [894,9315],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","bow","staff","two_hand_weapon","default"],
         "weightVal": [0,0,0,1000,100,0]
@@ -6949,7 +6949,7 @@
         "affix": "of the Order",
         "lines": ["(36-40)% increased Duration of Ailments you inflict while Focused"],
         "modTags": ["unveiled_mod","ailment"],
-        "statOrder": [10075],
+        "statOrder": [10076],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","helmet","default"],
         "weightVal": [0,0,1000,0]
@@ -7011,7 +7011,7 @@
         "affix": "of the Order",
         "lines": ["+(31-35) to Strength","+(15-18)% to Quality"],
         "modTags": ["unveiled_mod","attribute"],
-        "statOrder": [848,7733],
+        "statOrder": [848,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","shield","default"],
         "weightVal": [0,0,0,0,0]
@@ -7056,7 +7056,7 @@
         "affix": "Catarina's",
         "lines": ["Take no Extra Damage from Critical Strikes if Energy Shield Recharge started Recently"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9824],
+        "statOrder": [9825],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","body_armour","quiver","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -7098,7 +7098,7 @@
         "affix": "Korell's",
         "lines": ["(20-25)% increased Warcry Buff Effect"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [10431],
+        "statOrder": [10432],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","keema_veiled_prefix","default"],
         "weightVal": [0,0,2000,0]
@@ -10071,7 +10071,7 @@
         "affix": "of Suggestion",
         "lines": ["Minions have +(95-125) to Accuracy Rating"],
         "modTags": ["attack","minion"],
-        "statOrder": [9082],
+        "statOrder": [9083],
         "type": "Suffix",
         "weightKey": ["abyss_jewel_summoner","default"],
         "weightVal": [0,0]
@@ -10080,7 +10080,7 @@
         "affix": "of Instruction",
         "lines": ["Minions have +(126-180) to Accuracy Rating"],
         "modTags": ["attack","minion"],
-        "statOrder": [9082],
+        "statOrder": [9083],
         "type": "Suffix",
         "weightKey": ["abyss_jewel_summoner","default"],
         "weightVal": [0,0]
@@ -10089,7 +10089,7 @@
         "affix": "of Command",
         "lines": ["Minions have +(181-250) to Accuracy Rating"],
         "modTags": ["attack","minion"],
-        "statOrder": [9082],
+        "statOrder": [9083],
         "type": "Suffix",
         "weightKey": ["abyss_jewel_summoner","default"],
         "weightVal": [0,0]
@@ -10098,7 +10098,7 @@
         "affix": "Fuelling",
         "lines": ["Minions Regenerate (22-30) Life per second"],
         "modTags": ["resource","life","minion"],
-        "statOrder": [9136],
+        "statOrder": [9137],
         "type": "Prefix",
         "weightKey": ["abyss_jewel_summoner","abyss_jewel_special","default"],
         "weightVal": [500,500,0]
@@ -10107,7 +10107,7 @@
         "affix": "Lively",
         "lines": ["Minions Regenerate (32-40) Life per second"],
         "modTags": ["resource","life","minion"],
-        "statOrder": [9136],
+        "statOrder": [9137],
         "type": "Prefix",
         "weightKey": ["abyss_jewel_summoner","abyss_jewel_special","default"],
         "weightVal": [500,500,0]
@@ -10116,7 +10116,7 @@
         "affix": "Exuberant",
         "lines": ["Minions Regenerate (42-60) Life per second"],
         "modTags": ["resource","life","minion"],
-        "statOrder": [9136],
+        "statOrder": [9137],
         "type": "Prefix",
         "weightKey": ["abyss_jewel_summoner","abyss_jewel_special","default"],
         "weightVal": [500,500,0]
@@ -10267,7 +10267,7 @@
         "affix": "of Shocking",
         "lines": ["(10-20)% increased Effect of Lightning Ailments"],
         "modTags": ["elemental","lightning","ailment"],
-        "statOrder": [7206],
+        "statOrder": [7207],
         "type": "Suffix",
         "weightKey": ["abyss_jewel_summoner","default"],
         "weightVal": [0,500]
@@ -10276,7 +10276,7 @@
         "affix": "of Vivaciousness",
         "lines": ["Regenerate (0.5-1)% of Life per second while moving"],
         "modTags": ["resource","life"],
-        "statOrder": [7195],
+        "statOrder": [7196],
         "type": "Suffix",
         "weightKey": [
           "abyss_jewel_melee",
@@ -10310,7 +10310,7 @@
         "affix": "of Praxis",
         "lines": ["(20-25)% increased Mana Regeneration Rate while moving"],
         "modTags": ["resource","mana"],
-        "statOrder": [8004],
+        "statOrder": [8005],
         "type": "Suffix",
         "weightKey": [
           "abyss_jewel_melee",
@@ -10596,7 +10596,7 @@
         "affix": "of Rallying",
         "lines": ["Minions have (6-8)% increased Attack and Cast Speed if you or your Minions have Killed Recently"],
         "modTags": ["attack","caster","speed","minion"],
-        "statOrder": [9090],
+        "statOrder": [9091],
         "type": "Suffix",
         "weightKey": ["abyss_jewel_summoner","default"],
         "weightVal": [0,0]
@@ -10623,7 +10623,7 @@
         "affix": "of Stifling",
         "lines": ["Minions have (3-4)% chance to Blind on Hit with Attacks"],
         "modTags": ["attack","minion"],
-        "statOrder": [9096],
+        "statOrder": [9097],
         "type": "Suffix",
         "weightKey": ["abyss_jewel_summoner","abyss_jewel_special","default"],
         "weightVal": [800,800,0]
@@ -10632,7 +10632,7 @@
         "affix": "of Stifling",
         "lines": ["Minions have (5-6)% chance to Blind on Hit with Attacks"],
         "modTags": ["attack","minion"],
-        "statOrder": [9096],
+        "statOrder": [9097],
         "type": "Suffix",
         "weightKey": ["abyss_jewel_summoner","abyss_jewel_special","default"],
         "weightVal": [400,400,0]
@@ -10677,7 +10677,7 @@
         "affix": "of Marshalling",
         "lines": ["Minions deal (30-40)% increased Damage with Hits and Ailments against Abyssal Monsters"],
         "modTags": ["damage","minion"],
-        "statOrder": [9117],
+        "statOrder": [9118],
         "type": "Suffix",
         "weightKey": ["abyss_jewel_summoner","default"],
         "weightVal": [0,0]
@@ -10695,7 +10695,7 @@
         "affix": "of Combustion",
         "lines": ["Minions have (10-15)% chance to Ignite"],
         "modTags": ["elemental","fire","minion","ailment"],
-        "statOrder": [9104],
+        "statOrder": [9105],
         "type": "Suffix",
         "weightKey": ["abyss_jewel_summoner","abyss_jewel_special","default"],
         "weightVal": [400,400,0]
@@ -10749,7 +10749,7 @@
         "affix": "of Delaying",
         "lines": ["Minions have (3-5)% chance to Hinder Enemies on Hit with Spells"],
         "modTags": ["caster","minion"],
-        "statOrder": [9157],
+        "statOrder": [9158],
         "type": "Suffix",
         "weightKey": ["abyss_jewel_summoner","abyss_jewel_special","default"],
         "weightVal": [800,800,0]
@@ -10758,7 +10758,7 @@
         "affix": "of Delaying",
         "lines": ["Minions have (6-8)% chance to Hinder Enemies on Hit with Spells"],
         "modTags": ["caster","minion"],
-        "statOrder": [9157],
+        "statOrder": [9158],
         "type": "Suffix",
         "weightKey": ["abyss_jewel_summoner","abyss_jewel_special","default"],
         "weightVal": [400,400,0]
@@ -10783,7 +10783,7 @@
         "affix": "of Momentum",
         "lines": ["(3-4)% increased Movement Speed if you haven't taken Damage Recently"],
         "modTags": ["speed"],
-        "statOrder": [9246],
+        "statOrder": [9247],
         "type": "Suffix",
         "weightKey": [
           "abyss_jewel_melee",
@@ -10799,7 +10799,7 @@
         "affix": "of the Inferno",
         "lines": ["Gain (2-4)% of Physical Damage as Extra Fire Damage if you've dealt a Critical Strike Recently"],
         "modTags": ["physical_damage","elemental_damage","damage","physical","elemental","fire"],
-        "statOrder": [9471],
+        "statOrder": [9472],
         "type": "Suffix",
         "weightKey": [
           "abyss_jewel_melee",
@@ -12779,7 +12779,7 @@
         "affix": "of Hindering",
         "lines": ["(3-5)% chance to Hinder Enemies on Hit with Spells"],
         "modTags": ["caster"],
-        "statOrder": [10039],
+        "statOrder": [10040],
         "type": "Suffix",
         "weightKey": ["abyss_jewel_caster","abyss_jewel_special","default"],
         "weightVal": [800,800,0]
@@ -12788,7 +12788,7 @@
         "affix": "of Hindering",
         "lines": ["(6-8)% chance to Hinder Enemies on Hit with Spells"],
         "modTags": ["caster"],
-        "statOrder": [10039],
+        "statOrder": [10040],
         "type": "Suffix",
         "weightKey": ["abyss_jewel_caster","abyss_jewel_special","default"],
         "weightVal": [400,400,0]
@@ -13117,7 +13117,7 @@
         "affix": "of the Underground",
         "lines": ["+(3-5) to maximum Fortification"],
         "modTags": [],
-        "statOrder": [8923],
+        "statOrder": [8924],
         "type": "Suffix",
         "weightKey": [
           "abyss_jewel",
@@ -13200,7 +13200,7 @@
         "affix": "of the Underground",
         "lines": ["+(10-20)% to Quality"],
         "modTags": [],
-        "statOrder": [7733],
+        "statOrder": [7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","shield","body_armour","default"],
         "weightVal": [0,0,2000,2000,0]
@@ -13364,7 +13364,7 @@
         "affix": "of the Underground",
         "lines": ["(50-70)% increased Mana Regeneration Rate while moving"],
         "modTags": ["resource","mana"],
-        "statOrder": [8004],
+        "statOrder": [8005],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","boots","default"],
         "weightVal": [0,0,2000,0]
@@ -13373,7 +13373,7 @@
         "affix": "of the Underground",
         "lines": ["(4-6)% increased Movement Speed if you've Hit an Enemy Recently"],
         "modTags": ["speed"],
-        "statOrder": [9243],
+        "statOrder": [9244],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","boots","default"],
         "weightVal": [0,0,2000,0]
@@ -13466,7 +13466,7 @@
         "affix": "Subterranean",
         "lines": ["Adds (7-11) to (12-18) Physical Damage against Poisoned Enemies"],
         "modTags": ["physical_damage","damage","physical"],
-        "statOrder": [9069],
+        "statOrder": [9070],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","gloves","default"],
         "weightVal": [0,0,1600,0]
@@ -13592,7 +13592,7 @@
         "affix": "of the Underground",
         "lines": ["Enemies within 6 metres have -9% to Chaos Resistance"],
         "modTags": ["chaos_damage","damage","chaos","resistance"],
-        "statOrder": [7693],
+        "statOrder": [7694],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","helmet","default"],
         "weightVal": [0,0,2000,0]
@@ -13601,7 +13601,7 @@
         "affix": "of the Underground",
         "lines": ["Enemies within 6 metres have -9% to Cold Resistance"],
         "modTags": ["elemental_damage","damage","elemental","cold","resistance"],
-        "statOrder": [7694],
+        "statOrder": [7695],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","helmet","default"],
         "weightVal": [0,0,2000,0]
@@ -13610,7 +13610,7 @@
         "affix": "of the Underground",
         "lines": ["Enemies within 6 metres have -9% to Fire Resistance"],
         "modTags": ["elemental_damage","damage","elemental","fire","resistance"],
-        "statOrder": [7696],
+        "statOrder": [7697],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","helmet","default"],
         "weightVal": [0,0,2000,0]
@@ -13619,7 +13619,7 @@
         "affix": "of the Underground",
         "lines": ["Enemies within 6 metres have -9% to Lightning Resistance"],
         "modTags": ["elemental_damage","damage","elemental","lightning","resistance"],
-        "statOrder": [7698],
+        "statOrder": [7699],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","helmet","default"],
         "weightVal": [0,0,2000,0]
@@ -13628,7 +13628,7 @@
         "affix": "of the Underground",
         "lines": ["Enemies within 6 metres take 9% increased Physical Damage"],
         "modTags": ["physical_damage","damage","physical"],
-        "statOrder": [7700],
+        "statOrder": [7701],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","helmet","default"],
         "weightVal": [0,0,2000,0]
@@ -13694,7 +13694,7 @@
         "affix": "of the Underground",
         "lines": ["+(250-300) to Armour if you've Hit an Enemy Recently"],
         "modTags": ["defences","armour"],
-        "statOrder": [9490],
+        "statOrder": [9491],
         "type": "Suffix",
         "weightKey": ["jewel","abyss_jewel","default"],
         "weightVal": [300,300,0]
@@ -13919,7 +13919,7 @@
         "affix": "of the Underground",
         "lines": ["(20-30)% increased Energy Shield from Equipped Body Armour"],
         "modTags": ["defences","energy_shield"],
-        "statOrder": [8939],
+        "statOrder": [8940],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","ring","amulet","belt","default"],
         "weightVal": [0,0,1600,1600,1600,0]
@@ -14102,7 +14102,7 @@
         "affix": "of the Underground",
         "lines": ["+500 to Armour if you've Hit an Enemy Recently"],
         "modTags": ["defences","armour"],
-        "statOrder": [9490],
+        "statOrder": [9491],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","two_hand_weapon","sceptre","mace","axe","sword","default"],
         "weightVal": [0,0,0,1600,1600,1600,1600,0]
@@ -14111,7 +14111,7 @@
         "affix": "of the Underground",
         "lines": ["+1000 to Armour if you've Hit an Enemy Recently"],
         "modTags": ["defences","armour"],
-        "statOrder": [9490],
+        "statOrder": [9491],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","one_hand_weapon","staff","mace","axe","sword","default"],
         "weightVal": [0,0,0,1600,1600,1600,1600,0]
@@ -14354,7 +14354,7 @@
         "affix": "of the Underground",
         "lines": ["15% chance to Intimidate Enemies for 4 seconds on Hit"],
         "modTags": ["attack"],
-        "statOrder": [7654],
+        "statOrder": [7655],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","weapon","default"],
         "weightVal": [0,0,2000,0]
@@ -14390,7 +14390,7 @@
         "affix": "Subterranean",
         "lines": ["60% chance for Bleeding inflicted with this Weapon to deal 100% more Damage"],
         "modTags": ["physical_damage","bleed","damage","physical","attack","ailment"],
-        "statOrder": [7649],
+        "statOrder": [7650],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","weapon","default"],
         "weightVal": [0,0,2000,0]
@@ -14399,7 +14399,7 @@
         "affix": "Subterranean",
         "lines": ["60% chance for Poisons inflicted with this Weapon to deal 100% more Damage"],
         "modTags": ["chaos_damage","poison","damage","chaos","attack","ailment"],
-        "statOrder": [7650],
+        "statOrder": [7651],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","weapon","default"],
         "weightVal": [0,0,2000,0]
@@ -14408,7 +14408,7 @@
         "affix": "of the Underground",
         "lines": ["Regenerate 0.4% of Mana per second if you've Hit an Enemy Recently"],
         "modTags": ["resource","mana"],
-        "statOrder": [7992],
+        "statOrder": [7993],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","one_hand_weapon","shield","default"],
         "weightVal": [0,0,2000,2000,0]
@@ -14417,7 +14417,7 @@
         "affix": "of the Underground",
         "lines": ["Regenerate 0.8% of Mana per second if you've Hit an Enemy Recently"],
         "modTags": ["resource","mana"],
-        "statOrder": [7992],
+        "statOrder": [7993],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","two_hand_weapon","default"],
         "weightVal": [0,0,2000,0]
@@ -14538,7 +14538,7 @@
         "affix": "of the Underground",
         "lines": ["Non-Aura Vaal Skills require 20% reduced Souls Per Use"],
         "modTags": ["vaal"],
-        "statOrder": [9312],
+        "statOrder": [9313],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","one_hand_weapon","default"],
         "weightVal": [0,0,2000,0]
@@ -14547,7 +14547,7 @@
         "affix": "of the Underground",
         "lines": ["Non-Aura Vaal Skills require 40% reduced Souls Per Use"],
         "modTags": ["vaal"],
-        "statOrder": [9312],
+        "statOrder": [9313],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","two_hand_weapon","default"],
         "weightVal": [0,0,2000,0]
@@ -14580,7 +14580,7 @@
         "affix": "Berserker's",
         "lines": ["Adds (8-12) to (18-22) Physical Damage if you've dealt a Critical Strike Recently"],
         "modTags": [],
-        "statOrder": [9066],
+        "statOrder": [9067],
         "type": "Prefix",
         "weightKey": ["str_animal_charm","default"],
         "weightVal": [500,0]
@@ -14742,7 +14742,7 @@
         "affix": "of the Guardian",
         "lines": ["If you've Attacked Recently, you and Allies within 6 metres have +(6-8)% Chance to Block Attack Damage"],
         "modTags": [],
-        "statOrder": [10501],
+        "statOrder": [10502],
         "type": "Suffix",
         "weightKey": ["int_animal_charm","str_animal_charm","default"],
         "weightVal": [250,250,0]
@@ -14760,7 +14760,7 @@
         "affix": "Saboteur's",
         "lines": ["Hits have (7-10)% chance to deal 50% more Area Damage"],
         "modTags": [],
-        "statOrder": [9428],
+        "statOrder": [9429],
         "type": "Prefix",
         "weightKey": ["int_animal_charm","dex_animal_charm","default"],
         "weightVal": [250,250,0]
@@ -14852,7 +14852,7 @@
         "affix": "of the Inquisitor",
         "lines": ["Effects of Consecrated Ground you create Linger for 2 seconds"],
         "modTags": [],
-        "statOrder": [10555],
+        "statOrder": [10556],
         "type": "Suffix",
         "weightKey": ["int_animal_charm","str_animal_charm","default"],
         "weightVal": [50,50,0]
@@ -14879,7 +14879,7 @@
         "affix": "Berserker's",
         "lines": ["Nearby corpses Explode when you Warcry, dealing (5-6)% of their Life as Physical Damage"],
         "modTags": [],
-        "statOrder": [9272],
+        "statOrder": [9273],
         "type": "Prefix",
         "weightKey": ["str_animal_charm","default"],
         "weightVal": [50,0]
@@ -14888,7 +14888,7 @@
         "affix": "Necromancer's",
         "lines": ["Corpses you Spawn have (11-20)% increased Maximum Life"],
         "modTags": [],
-        "statOrder": [8969],
+        "statOrder": [8970],
         "type": "Prefix",
         "weightKey": ["int_animal_charm","default"],
         "weightVal": [250,0]
@@ -14954,7 +14954,7 @@
         "affix": "Inquisitor's",
         "lines": ["(31-40)% increased Effect of non-Damaging Ailments you inflict with Critical Strikes"],
         "modTags": [],
-        "statOrder": [9329],
+        "statOrder": [9330],
         "type": "Prefix",
         "weightKey": ["int_animal_charm","str_animal_charm","default"],
         "weightVal": [250,250,0]
@@ -15053,7 +15053,7 @@
         "affix": "of the Guardian",
         "lines": ["Enemies in your Link Beams cannot apply Elemental Ailments"],
         "modTags": [],
-        "statOrder": [7274],
+        "statOrder": [7275],
         "type": "Suffix",
         "weightKey": ["int_animal_charm","str_animal_charm","default"],
         "weightVal": [250,250,0]
@@ -15215,7 +15215,7 @@
         "affix": "of the Berserker",
         "lines": ["2% of Attack Damage Leeched as Life and Mana if you've Killed Recently"],
         "modTags": [],
-        "statOrder": [7114],
+        "statOrder": [7115],
         "type": "Suffix",
         "weightKey": ["str_animal_charm","default"],
         "weightVal": [500,0]
@@ -15224,7 +15224,7 @@
         "affix": "of the Berserker",
         "lines": ["(6-8)% of Leech is Instant"],
         "modTags": [],
-        "statOrder": [7107],
+        "statOrder": [7108],
         "type": "Suffix",
         "weightKey": ["str_animal_charm","default"],
         "weightVal": [250,0]
@@ -15332,7 +15332,7 @@
         "affix": "Berserker's",
         "lines": ["+(4-5) to Maximum Rage"],
         "modTags": [],
-        "statOrder": [9628],
+        "statOrder": [9629],
         "type": "Prefix",
         "weightKey": ["str_animal_charm","default"],
         "weightVal": [500,0]
@@ -15341,7 +15341,7 @@
         "affix": "Saboteur's",
         "lines": ["(31-50)% increased Effect of Auras from Mines"],
         "modTags": [],
-        "statOrder": [9038],
+        "statOrder": [9039],
         "type": "Prefix",
         "weightKey": ["int_animal_charm","dex_animal_charm","default"],
         "weightVal": [250,250,0]
@@ -15359,7 +15359,7 @@
         "affix": "Necromancer's",
         "lines": ["Minions gain Added Physical Damage equal to (6-10)% of Maximum Energy Shield on your Equipped Helmet"],
         "modTags": [],
-        "statOrder": [10557],
+        "statOrder": [10558],
         "type": "Prefix",
         "weightKey": ["int_animal_charm","default"],
         "weightVal": [250,0]
@@ -15386,7 +15386,7 @@
         "affix": "of the Deadeye",
         "lines": ["(51-100)% increased Mirage Archer Duration"],
         "modTags": [],
-        "statOrder": [9200],
+        "statOrder": [9201],
         "type": "Suffix",
         "weightKey": ["dex_animal_charm","default"],
         "weightVal": [500,0]
@@ -15422,7 +15422,7 @@
         "affix": "of the Occultist",
         "lines": ["Enemies within 6 metres are Chilled"],
         "modTags": [],
-        "statOrder": [9275],
+        "statOrder": [9276],
         "type": "Suffix",
         "weightKey": ["int_animal_charm","default"],
         "weightVal": [100,0]
@@ -15440,7 +15440,7 @@
         "affix": "Deadeye's",
         "lines": ["Projectile Barrages have no spread"],
         "modTags": [],
-        "statOrder": [9305],
+        "statOrder": [9306],
         "type": "Prefix",
         "weightKey": ["dex_animal_charm","default"],
         "weightVal": [500,0]
@@ -15449,7 +15449,7 @@
         "affix": "of the Assassin",
         "lines": ["You take no Extra Damage from Critical Strikes while Elusive"],
         "modTags": [],
-        "statOrder": [9829],
+        "statOrder": [9830],
         "type": "Suffix",
         "weightKey": ["int_animal_charm","dex_animal_charm","default"],
         "weightVal": [50,50,0]
@@ -15539,7 +15539,7 @@
         "affix": "Assassin's",
         "lines": ["3% increased Poison Duration for each Poison you have inflicted Recently, up","to a maximum of 100%"],
         "modTags": [],
-        "statOrder": [9525,9525.1],
+        "statOrder": [9526,9526.1],
         "type": "Prefix",
         "weightKey": ["int_animal_charm","dex_animal_charm","default"],
         "weightVal": [250,250,0]
@@ -15587,7 +15587,7 @@
         "affix": "of the Champion",
         "lines": ["When you leave your Banner's Area, recover (16-25)% of the Valour consumed for that Banner"],
         "modTags": [],
-        "statOrder": [9385],
+        "statOrder": [9386],
         "type": "Suffix",
         "weightKey": ["dex_animal_charm","str_animal_charm","default"],
         "weightVal": [250,250,0]
@@ -15605,7 +15605,7 @@
         "affix": "of the Necromancer",
         "lines": ["Regenerate (4-5)% of Energy Shield over 2 seconds when you Consume a corpse"],
         "modTags": [],
-        "statOrder": [9739],
+        "statOrder": [9740],
         "type": "Suffix",
         "weightKey": ["int_animal_charm","default"],
         "weightVal": [500,0]
@@ -15614,7 +15614,7 @@
         "affix": "of the Necromancer",
         "lines": ["Regenerate (4-5)% of Mana over 2 seconds when you Consume a corpse"],
         "modTags": [],
-        "statOrder": [9740],
+        "statOrder": [9741],
         "type": "Suffix",
         "weightKey": ["int_animal_charm","default"],
         "weightVal": [500,0]
@@ -15659,7 +15659,7 @@
         "affix": "of the Guardian",
         "lines": ["If you've Cast a Spell Recently, you and Allies within 6 metres have +(6-8)% Chance to Block Spell Damage"],
         "modTags": [],
-        "statOrder": [10502],
+        "statOrder": [10503],
         "type": "Suffix",
         "weightKey": ["int_animal_charm","str_animal_charm","default"],
         "weightVal": [250,250,0]
@@ -15677,7 +15677,7 @@
         "affix": "of the Occultist",
         "lines": ["(20-30)% chance to Hinder Enemies on Hit with Spells"],
         "modTags": [],
-        "statOrder": [10039],
+        "statOrder": [10040],
         "type": "Suffix",
         "weightKey": ["int_animal_charm","default"],
         "weightVal": [500,0]
@@ -15740,7 +15740,7 @@
         "affix": "of the Berserker",
         "lines": ["Cannot be Stunned while you have at least 25 Rage"],
         "modTags": [],
-        "statOrder": [9634],
+        "statOrder": [9635],
         "type": "Suffix",
         "weightKey": ["str_animal_charm","default"],
         "weightVal": [500,0]
@@ -15749,7 +15749,7 @@
         "affix": "of the Saboteur",
         "lines": ["(7-10)% chance to take 50% less Area Damage from Hits"],
         "modTags": [],
-        "statOrder": [10205],
+        "statOrder": [10206],
         "type": "Suffix",
         "weightKey": ["int_animal_charm","dex_animal_charm","default"],
         "weightVal": [125,125,0]
@@ -15767,7 +15767,7 @@
         "affix": "of the Chieftain",
         "lines": ["Recoup (8-12)% of Damage Taken by your Totems as Life"],
         "modTags": [],
-        "statOrder": [9680],
+        "statOrder": [9681],
         "type": "Suffix",
         "weightKey": ["str_animal_charm","default"],
         "weightVal": [500,0]
@@ -15776,7 +15776,7 @@
         "affix": "of the Chieftain",
         "lines": ["Totems Taunt Enemies around them for 2 seconds when Summoned"],
         "modTags": [],
-        "statOrder": [10263],
+        "statOrder": [10264],
         "type": "Suffix",
         "weightKey": ["str_animal_charm","default"],
         "weightVal": [500,0]
@@ -15785,7 +15785,7 @@
         "affix": "of the Slayer",
         "lines": ["You are Unaffected by Bleeding while Leeching"],
         "modTags": [],
-        "statOrder": [10319],
+        "statOrder": [10320],
         "type": "Suffix",
         "weightKey": ["dex_animal_charm","str_animal_charm","default"],
         "weightVal": [50,50,0]
@@ -15803,7 +15803,7 @@
         "affix": "Pathfinder's",
         "lines": ["(14-20)% increased Effect of Withered"],
         "modTags": [],
-        "statOrder": [10490],
+        "statOrder": [10491],
         "type": "Prefix",
         "weightKey": ["dex_animal_charm","default"],
         "weightVal": [500,0]
@@ -15879,7 +15879,7 @@
         "affix": "of the Order",
         "lines": ["(25-28)% increased Brand Attachment range"],
         "modTags": ["unveiled_mod","caster"],
-        "statOrder": [9889],
+        "statOrder": [9890],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","amulet","gloves","default"],
         "weightVal": [0,0,1000,1000,0]
@@ -15985,7 +15985,7 @@
           "Adds (22-25) to (28-32) Chaos Damage if you've dealt a Critical Strike Recently"
         ],
         "modTags": ["chaos_damage","unveiled_mod","damage","chaos","critical"],
-        "statOrder": [1130,9043],
+        "statOrder": [1130,9044],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","gloves","quiver","default"],
         "weightVal": [0,0,1500,1500,0]
@@ -16145,7 +16145,7 @@
         "affix": "of the Order",
         "lines": ["+(31-35) to Dexterity","+(15-18)% to Quality"],
         "modTags": ["unveiled_mod","attribute"],
-        "statOrder": [849,7733],
+        "statOrder": [849,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","shield","default"],
         "weightVal": [0,0,0,0,0]
@@ -16172,7 +16172,7 @@
         "affix": "of the Order",
         "lines": ["(33-40)% increased Effect of Non-Damaging Ailments"],
         "modTags": ["unveiled_mod","ailment"],
-        "statOrder": [9325],
+        "statOrder": [9326],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","boots","amulet","default"],
         "weightVal": [0,0,1500,1500,0]
@@ -16248,7 +16248,7 @@
         "affix": "of the Order",
         "lines": ["+10 to maximum Fortification while Focused"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [8924],
+        "statOrder": [8925],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","default"],
         "weightVal": [0,0,1000,0]
@@ -16302,7 +16302,7 @@
         "affix": "of the Order",
         "lines": ["+(31-35) to Intelligence","+(15-18)% to Quality"],
         "modTags": ["unveiled_mod","attribute"],
-        "statOrder": [850,7733],
+        "statOrder": [850,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","shield","default"],
         "weightVal": [0,0,0,0,0]
@@ -16311,7 +16311,7 @@
         "affix": "of the Order",
         "lines": ["You have Vaal Pact while Focused","15% of Damage Leeched as Life while Focused"],
         "modTags": ["resource","unveiled_mod","life"],
-        "statOrder": [6584,7131],
+        "statOrder": [6584,7132],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","amulet","default"],
         "weightVal": [0,0,3000,0]
@@ -16320,7 +16320,7 @@
         "affix": "of the Order",
         "lines": ["You have Vaal Pact while Focused","15% of Damage Leeched by Enemy as Life while Focused"],
         "modTags": ["resource","unveiled_mod","life"],
-        "statOrder": [6584,7132],
+        "statOrder": [6584,7133],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -16347,7 +16347,7 @@
         "affix": "of the Order",
         "lines": ["Regenerate 3% of Life per second during any Flask Effect"],
         "modTags": ["flask","resource","unveiled_mod","life"],
-        "statOrder": [7197],
+        "statOrder": [7198],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","belt","default"],
         "weightVal": [0,0,0,0]
@@ -16356,7 +16356,7 @@
         "affix": "of the Order",
         "lines": ["+(16-20)% to Lightning and Chaos Resistances"],
         "modTags": ["unveiled_mod","elemental","lightning","chaos","resistance"],
-        "statOrder": [7208],
+        "statOrder": [7209],
         "type": "Suffix",
         "weightKey": [
           "abyss_jewel",
@@ -16378,7 +16378,7 @@
         "affix": "of the Order",
         "lines": ["+(311-350) to Accuracy Rating","+(16-18)% to Quality"],
         "modTags": ["unveiled_mod","attack"],
-        "statOrder": [1698,7733],
+        "statOrder": [1698,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -16414,7 +16414,7 @@
         "affix": "of the Order",
         "lines": ["(18-22)% increased Attack Speed","+(13-18)% to Quality"],
         "modTags": ["unveiled_mod","attack","speed"],
-        "statOrder": [1085,7733],
+        "statOrder": [1085,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -16423,7 +16423,7 @@
         "affix": "of the Order",
         "lines": ["(12-15)% increased Attack Speed","+(13-18)% to Quality"],
         "modTags": ["unveiled_mod","attack","speed"],
-        "statOrder": [1085,7733],
+        "statOrder": [1085,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -16450,7 +16450,7 @@
         "affix": "of the Order",
         "lines": ["(28-32)% increased Critical Strike Chance","+(13-18)% to Quality"],
         "modTags": ["unveiled_mod","attack","critical"],
-        "statOrder": [1135,7733],
+        "statOrder": [1135,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -16630,7 +16630,7 @@
         "affix": "of the Order",
         "lines": ["Focus has (5-8)% increased Cooldown Recovery Rate","Minions Recover 100% of their Life when you Focus"],
         "modTags": ["resource","unveiled_mod","life","minion"],
-        "statOrder": [6399,9189],
+        "statOrder": [6399,9190],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","gloves","default"],
         "weightVal": [0,0,2000,0]
@@ -16657,7 +16657,7 @@
         "affix": "of the Order",
         "lines": ["Recover (37-40)% of Mana and Energy Shield when you Focus"],
         "modTags": ["resource","unveiled_mod","mana","defences","energy_shield"],
-        "statOrder": [9769],
+        "statOrder": [9770],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","default"],
         "weightVal": [0,0,1000,0]
@@ -16669,7 +16669,7 @@
           "Shock Enemies within 3 metres for 4 Seconds when you Focus"
         ],
         "modTags": ["unveiled_mod","elemental","lightning","ailment"],
-        "statOrder": [6399,9858],
+        "statOrder": [6399,9859],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","ring","default"],
         "weightVal": [0,0,1000,0]
@@ -16678,7 +16678,7 @@
         "affix": "of the Order",
         "lines": ["Focus has (5-8)% reduced Cooldown Recovery Rate","Shock yourself for 4 Seconds when you Focus"],
         "modTags": ["unveiled_mod","elemental","lightning","ailment"],
-        "statOrder": [6399,9857],
+        "statOrder": [6399,9858],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -16687,7 +16687,7 @@
         "affix": "of the Order",
         "lines": ["Focus has (5-8)% increased Cooldown Recovery Rate","Non-Aura Skills Cost no Mana or Life while Focused"],
         "modTags": ["resource","unveiled_mod","mana"],
-        "statOrder": [6399,9913],
+        "statOrder": [6399,9914],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","amulet","default"],
         "weightVal": [0,0,0,0]
@@ -16696,7 +16696,7 @@
         "affix": "of the Order",
         "lines": ["(36-40)% increased Duration of Ailments you inflict while Focused"],
         "modTags": ["unveiled_mod","ailment"],
-        "statOrder": [10075],
+        "statOrder": [10076],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","helmet","default"],
         "weightVal": [0,0,1000,0]
@@ -16758,7 +16758,7 @@
         "affix": "of the Order",
         "lines": ["+(31-35) to Strength","+(15-18)% to Quality"],
         "modTags": ["unveiled_mod","attribute"],
-        "statOrder": [848,7733],
+        "statOrder": [848,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","shield","default"],
         "weightVal": [0,0,0,0,0]
@@ -17069,7 +17069,7 @@
         "affix": "of the Order",
         "lines": ["(25-28)% increased Brand Attachment range"],
         "modTags": ["unveiled_mod","caster"],
-        "statOrder": [9889],
+        "statOrder": [9890],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","amulet","gloves","default"],
         "weightVal": [0,0,1000,1000,0]
@@ -17186,7 +17186,7 @@
         "affix": "Chosen",
         "lines": ["Attacks with this Weapon Penetrate (14-16)% Chaos Resistance"],
         "modTags": ["chaos_damage","unveiled_mod","damage","chaos","attack"],
-        "statOrder": [7655],
+        "statOrder": [7656],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","wand","dagger","weapon","default"],
         "weightVal": [0,0,500,500,1000,0]
@@ -17271,7 +17271,7 @@
         "affix": "Catarina's",
         "lines": ["Corpses you Spawn have 20% increased Maximum Life"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [8969],
+        "statOrder": [8970],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","body_armour","quiver","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -17283,7 +17283,7 @@
           "Adds (22-25) to (28-32) Chaos Damage if you've dealt a Critical Strike Recently"
         ],
         "modTags": ["chaos_damage","unveiled_mod","damage","chaos","critical"],
-        "statOrder": [1130,9043],
+        "statOrder": [1130,9044],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","gloves","quiver","default"],
         "weightVal": [0,0,1500,1500,0]
@@ -17452,7 +17452,7 @@
         "affix": "of the Order",
         "lines": ["+(31-35) to Dexterity","+(15-18)% to Quality"],
         "modTags": ["unveiled_mod","attribute"],
-        "statOrder": [849,7733],
+        "statOrder": [849,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","shield","default"],
         "weightVal": [0,0,0,0,0]
@@ -17488,7 +17488,7 @@
         "affix": "of the Order",
         "lines": ["(33-40)% increased Effect of Non-Damaging Ailments"],
         "modTags": ["unveiled_mod","ailment"],
-        "statOrder": [9325],
+        "statOrder": [9326],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","boots","amulet","default"],
         "weightVal": [0,0,1500,1500,0]
@@ -17645,7 +17645,7 @@
         "affix": "of the Order",
         "lines": ["+10 to maximum Fortification while Focused"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [8924],
+        "statOrder": [8925],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","default"],
         "weightVal": [0,0,1000,0]
@@ -17717,7 +17717,7 @@
         "affix": "of the Order",
         "lines": ["+(31-35) to Intelligence","+(15-18)% to Quality"],
         "modTags": ["unveiled_mod","attribute"],
-        "statOrder": [850,7733],
+        "statOrder": [850,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","shield","default"],
         "weightVal": [0,0,0,0,0]
@@ -17725,7 +17725,7 @@
       "JunMasterVeiledJewelAOEPerRepeat": {
         "affix": "Catarina's",
         "lines": ["Final Repeat of Spells has (10-15)% increased Area of Effect"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [6290],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -17734,7 +17734,7 @@
       "JunMasterVeiledJewelArmourBootsGloves": {
         "affix": "Catarina's",
         "lines": ["(20-30)% increased Armour from Equipped Boots and Gloves"],
-        "modTags": ["defences"],
+        "modTags": ["unveiled_mod","defences"],
         "statOrder": [4473],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -17743,7 +17743,7 @@
       "JunMasterVeiledJewelCruelty": {
         "affix": "Catarina's",
         "lines": ["(6-10)% increased Effect of Cruelty"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [5697],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -17752,7 +17752,7 @@
       "JunMasterVeiledJewelDoubleDamageAttackTime": {
         "affix": "Catarina's",
         "lines": ["(3-4)% chance to deal Double Damage with Attacks if Attack Time is longer than 1 second"],
-        "modTags": ["attack"],
+        "modTags": ["unveiled_mod","attack"],
         "statOrder": [5358],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -17761,7 +17761,7 @@
       "JunMasterVeiledJewelEvasionBody": {
         "affix": "Catarina's",
         "lines": ["(15-20)% increased Evasion Rating from Equipped Body Armour"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [4999],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -17770,7 +17770,7 @@
       "JunMasterVeiledJewelFireConversion": {
         "affix": "Catarina's",
         "lines": ["(3-5)% of Physical Damage Converted to Fire Damage"],
-        "modTags": ["physical","elemental","fire"],
+        "modTags": ["unveiled_mod","physical","elemental","fire"],
         "statOrder": [1629],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -17779,7 +17779,7 @@
       "JunMasterVeiledJewelLifeCost": {
         "affix": "Catarina's",
         "lines": ["Skills Cost Life instead of (3-5)% of Mana Cost"],
-        "modTags": ["resource","life"],
+        "modTags": ["resource","unveiled_mod","life"],
         "statOrder": [4791],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -17788,8 +17788,8 @@
       "JunMasterVeiledJewelLinkSkills": {
         "affix": "Catarina's",
         "lines": ["Your Linked targets deal (12-16)% increased Damage"],
-        "modTags": [],
-        "statOrder": [7276],
+        "modTags": ["unveiled_mod"],
+        "statOrder": [7277],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
         "weightVal": [300,0]
@@ -17797,8 +17797,8 @@
       "JunMasterVeiledJewelMirageArcher": {
         "affix": "Catarina's",
         "lines": ["(25-35)% increased Mirage Archer Duration"],
-        "modTags": [],
-        "statOrder": [9200],
+        "modTags": ["unveiled_mod"],
+        "statOrder": [9201],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
         "weightVal": [600,0]
@@ -17806,8 +17806,8 @@
       "JunMasterVeiledJewelMoveSpeedIfNotHit": {
         "affix": "Catarina's",
         "lines": ["(2-4)% increased Movement Speed if you haven't taken Damage Recently"],
-        "modTags": ["speed"],
-        "statOrder": [9246],
+        "modTags": ["unveiled_mod","speed"],
+        "statOrder": [9247],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
         "weightVal": [300,0]
@@ -17815,7 +17815,7 @@
       "JunMasterVeiledJewelMultiTotems": {
         "affix": "Catarina's",
         "lines": ["Skills that Summon a Totem have (4-6)% chance to Summon two Totems instead of one"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [5427],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -17824,8 +17824,8 @@
       "JunMasterVeiledJewelProjDamagePerChain": {
         "affix": "Catarina's",
         "lines": ["Projectiles deal (5-8)% increased Damage with Hits and Ailments for each time they have Chained"],
-        "modTags": [],
-        "statOrder": [9574],
+        "modTags": ["unveiled_mod"],
+        "statOrder": [9575],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
         "weightVal": [300,0]
@@ -17833,7 +17833,7 @@
       "JunMasterVeiledJewelSelfCritMulti": {
         "affix": "Catarina's",
         "lines": ["You take (8-12)% reduced Extra Damage from Critical Strikes"],
-        "modTags": ["critical"],
+        "modTags": ["unveiled_mod","critical"],
         "statOrder": [1183],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -17842,7 +17842,7 @@
       "JunMasterVeiledJewelStrikeRange": {
         "affix": "Catarina's",
         "lines": ["+0.1 metres to Melee Strike Range"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [2214],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -17851,7 +17851,7 @@
       "JunMasterVeiledJewelTinctureStacks": {
         "affix": "Catarina's",
         "lines": ["The first (1-2) Mana Burn applied to you has no effect"],
-        "modTags": [],
+        "modTags": ["unveiled_mod"],
         "statOrder": [6340],
         "type": "Prefix",
         "weightKey": ["jewel","default"],
@@ -17861,7 +17861,7 @@
         "affix": "of the Order",
         "lines": ["You have Vaal Pact while Focused","15% of Damage Leeched as Life while Focused"],
         "modTags": ["resource","unveiled_mod","life"],
-        "statOrder": [6584,7131],
+        "statOrder": [6584,7132],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","amulet","default"],
         "weightVal": [0,0,3000,0]
@@ -17870,7 +17870,7 @@
         "affix": "of the Order",
         "lines": ["You have Vaal Pact while Focused","15% of Damage Leeched by Enemy as Life while Focused"],
         "modTags": ["resource","unveiled_mod","life"],
-        "statOrder": [6584,7132],
+        "statOrder": [6584,7133],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -17897,7 +17897,7 @@
         "affix": "of the Order",
         "lines": ["Regenerate 3% of Life per second during any Flask Effect"],
         "modTags": ["flask","resource","unveiled_mod","life"],
-        "statOrder": [7197],
+        "statOrder": [7198],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","belt","default"],
         "weightVal": [0,0,0,0]
@@ -17906,7 +17906,7 @@
         "affix": "Catarina's",
         "lines": ["Regenerate 2% of Life per second if you've Consumed a corpse Recently"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [7184],
+        "statOrder": [7185],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","helmet","quiver","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -17915,7 +17915,7 @@
         "affix": "of the Order",
         "lines": ["+(16-20)% to Lightning and Chaos Resistances"],
         "modTags": ["unveiled_mod","elemental","lightning","chaos","resistance"],
-        "statOrder": [7208],
+        "statOrder": [7209],
         "type": "Suffix",
         "weightKey": [
           "abyss_jewel",
@@ -17955,7 +17955,7 @@
         "affix": "of the Order",
         "lines": ["+(311-350) to Accuracy Rating","+(16-18)% to Quality"],
         "modTags": ["unveiled_mod","attack"],
-        "statOrder": [1698,7733],
+        "statOrder": [1698,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -17991,7 +17991,7 @@
         "affix": "of the Order",
         "lines": ["(18-22)% increased Attack Speed","+(13-18)% to Quality"],
         "modTags": ["unveiled_mod","attack","speed"],
-        "statOrder": [1085,7733],
+        "statOrder": [1085,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -18000,7 +18000,7 @@
         "affix": "of the Order",
         "lines": ["(12-15)% increased Attack Speed","+(13-18)% to Quality"],
         "modTags": ["unveiled_mod","attack","speed"],
-        "statOrder": [1085,7733],
+        "statOrder": [1085,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -18027,7 +18027,7 @@
         "affix": "of the Order",
         "lines": ["(28-32)% increased Critical Strike Chance","+(13-18)% to Quality"],
         "modTags": ["unveiled_mod","attack","critical"],
-        "statOrder": [1135,7733],
+        "statOrder": [1135,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -18387,7 +18387,7 @@
         "affix": "Chosen",
         "lines": ["(120-139)% increased Physical Damage","(21-25)% chance to Impale Enemies on Hit with Attacks"],
         "modTags": ["physical_damage","unveiled_mod","damage","physical","attack"],
-        "statOrder": [903,7638],
+        "statOrder": [903,7639],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","wand","sceptre","dagger","weapon","default"],
         "weightVal": [0,0,500,500,500,1000,0]
@@ -18407,7 +18407,7 @@
           "attack",
           "ailment"
         ],
-        "statOrder": [903,7792],
+        "statOrder": [903,7793],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","wand","sceptre","dagger","weapon","default"],
         "weightVal": [0,0,500,500,500,1000,0]
@@ -18452,7 +18452,7 @@
         "affix": "Catarina's",
         "lines": ["Regenerate 2% of Mana per second if you've Consumed a corpse Recently"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [7987],
+        "statOrder": [7988],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","helmet","quiver","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -18636,7 +18636,7 @@
         "affix": "Catarina's",
         "lines": ["Minions are Aggressive"],
         "modTags": ["unveiled_mod","minion"],
-        "statOrder": [10634],
+        "statOrder": [10635],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","body_armour","helmet","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -18654,7 +18654,7 @@
         "affix": "of the Order",
         "lines": ["Focus has (5-8)% increased Cooldown Recovery Rate","Minions Recover 100% of their Life when you Focus"],
         "modTags": ["resource","unveiled_mod","life","minion"],
-        "statOrder": [6399,9189],
+        "statOrder": [6399,9190],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","gloves","default"],
         "weightVal": [0,0,2000,0]
@@ -18690,7 +18690,7 @@
         "affix": "Catarina's",
         "lines": ["Offering Skills have 20% increased Duration"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9380],
+        "statOrder": [9381],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","helmet","quiver","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -18789,7 +18789,7 @@
         "affix": "Chosen",
         "lines": ["+(3201-4000) to Armour during Soul Gain Prevention"],
         "modTags": ["unveiled_mod","physical"],
-        "statOrder": [9489],
+        "statOrder": [9490],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","shield","body_armour","default"],
         "weightVal": [0,0,1000,1000,0]
@@ -18816,7 +18816,7 @@
         "affix": "of the Order",
         "lines": ["Recover (37-40)% of Mana and Energy Shield when you Focus"],
         "modTags": ["resource","unveiled_mod","mana","defences","energy_shield"],
-        "statOrder": [9769],
+        "statOrder": [9770],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","default"],
         "weightVal": [0,0,1000,0]
@@ -18828,7 +18828,7 @@
           "Shock Enemies within 3 metres for 4 Seconds when you Focus"
         ],
         "modTags": ["unveiled_mod","elemental","lightning","ailment"],
-        "statOrder": [6399,9858],
+        "statOrder": [6399,9859],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","ring","default"],
         "weightVal": [0,0,1000,0]
@@ -18837,7 +18837,7 @@
         "affix": "of the Order",
         "lines": ["Focus has (5-8)% reduced Cooldown Recovery Rate","Shock yourself for 4 Seconds when you Focus"],
         "modTags": ["unveiled_mod","elemental","lightning","ailment"],
-        "statOrder": [6399,9857],
+        "statOrder": [6399,9858],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","default"],
         "weightVal": [0,0,0]
@@ -18855,7 +18855,7 @@
         "affix": "of the Order",
         "lines": ["Focus has (5-8)% increased Cooldown Recovery Rate","Non-Aura Skills Cost no Mana or Life while Focused"],
         "modTags": ["resource","unveiled_mod","mana"],
-        "statOrder": [6399,9913],
+        "statOrder": [6399,9914],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","amulet","default"],
         "weightVal": [0,0,0,0]
@@ -18864,7 +18864,7 @@
         "affix": "Catarina's",
         "lines": ["Raised Spectres have +(3-5)% to Critical Strike Chance"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9963],
+        "statOrder": [9964],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","weapon","helmet","quiver","flask","body_armour","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -18873,7 +18873,7 @@
         "affix": "Catarina's",
         "lines": ["Raised Spectres fire 2 additional Projectiles"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9971],
+        "statOrder": [9972],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","weapon","helmet","quiver","flask","body_armour","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -18882,7 +18882,7 @@
         "affix": "Catarina's",
         "lines": ["Raised Spectres have (30-50)% increased Area of Effect"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9966],
+        "statOrder": [9967],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","weapon","helmet","quiver","flask","body_armour","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -18891,7 +18891,7 @@
         "affix": "Catarina's",
         "lines": ["Raised Spectres have +(5-10)% to all maximum Resistances"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9965],
+        "statOrder": [9966],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","weapon","helmet","quiver","flask","body_armour","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]
@@ -18927,7 +18927,7 @@
         "affix": "Chosen",
         "lines": ["(60-69)% increased Spell Damage","Gain 5% of Non-Chaos Damage as extra Chaos Damage"],
         "modTags": ["caster_damage","chaos_damage","unveiled_mod","damage","chaos","caster"],
-        "statOrder": [894,9314],
+        "statOrder": [894,9315],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","two_hand_weapon","wand","dagger","sceptre","weapon","default"],
         "weightVal": [0,0,0,1000,1000,1000,100,0]
@@ -18936,7 +18936,7 @@
         "affix": "Chosen",
         "lines": ["(105-120)% increased Spell Damage","Gain (9-10)% of Non-Chaos Damage as extra Chaos Damage"],
         "modTags": ["caster_damage","chaos_damage","unveiled_mod","damage","chaos","caster"],
-        "statOrder": [894,9314],
+        "statOrder": [894,9315],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","bow","staff","two_hand_weapon","default"],
         "weightVal": [0,0,0,1000,100,0]
@@ -18954,7 +18954,7 @@
         "affix": "of the Order",
         "lines": ["(36-40)% increased Duration of Ailments you inflict while Focused"],
         "modTags": ["unveiled_mod","ailment"],
-        "statOrder": [10075],
+        "statOrder": [10076],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","helmet","default"],
         "weightVal": [0,0,1000,0]
@@ -19016,7 +19016,7 @@
         "affix": "of the Order",
         "lines": ["+(31-35) to Strength","+(15-18)% to Quality"],
         "modTags": ["unveiled_mod","attribute"],
-        "statOrder": [848,7733],
+        "statOrder": [848,7734],
         "type": "Suffix",
         "weightKey": ["abyss_jewel","jewel","body_armour","shield","default"],
         "weightVal": [0,0,0,0,0]
@@ -19061,7 +19061,7 @@
         "affix": "Catarina's",
         "lines": ["Take no Extra Damage from Critical Strikes if Energy Shield Recharge started Recently"],
         "modTags": ["unveiled_mod"],
-        "statOrder": [9824],
+        "statOrder": [9825],
         "type": "Prefix",
         "weightKey": ["abyss_jewel","jewel","body_armour","quiver","flask","shield","weapon","catarina_veiled_prefix","default"],
         "weightVal": [0,0,0,0,0,0,0,2000,0]

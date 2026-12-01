@@ -4,7 +4,8 @@ pob-rust is a Rust rewrite of **Path of Building** (PoB), the offline build plan
 *Path of Exile*. The original PoB is written in Lua, runs on a small C++ host called
 "SimpleGraphic", and is MIT licensed:
 [PathOfBuildingCommunity/PathOfBuilding](https://github.com/PathOfBuildingCommunity/PathOfBuilding).
-We follow one PoB release, **v2.68.1**, pinned in `upstream.toml`. Its newest passive tree is 3.30.
+We follow one PoB release, **v2.69.0**, pinned in `upstream.toml` (`scripts/update-pob.sh` moves
+the pin). Its newest passive tree is 3.30.
 
 ## Status
 

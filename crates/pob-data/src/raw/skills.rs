@@ -41,6 +41,8 @@ pub struct RawSkill {
     pub from_item: Option<bool>,
     pub from_tree: Option<bool>,
     pub hide_from_gem_list: Option<bool>,
+    /// A support that only comes imbued on a gem (PoB leaves it out of the support gem list).
+    pub imbued_only: Option<bool>,
     pub is_trigger: Option<bool>,
     pub cannot_be_supported: Option<bool>,
     pub support_gems_only: Option<bool>,
@@ -160,7 +162,8 @@ pub fn parse_skill_stat_map(json: &str) -> Result<BTreeMap<String, RawStatMapEnt
     parse_json("skill_stat_map.json", json)
 }
 
-/// Loads all `skills/*.json` files and merges them (skill ids are unique across files).
+/// Loads all `skills/*.json` files and merges them in PoB's load order. A skill defined in two
+/// files keeps the later definition, as in PoB (see docs/upstream-quirks.md, Q40).
 #[cfg(feature = "fs")]
 pub fn load_skills(data_dir: &std::path::Path) -> Result<BTreeMap<String, RawSkill>, DataError> {
     let mut all = BTreeMap::new();

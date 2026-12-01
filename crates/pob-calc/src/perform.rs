@@ -84,7 +84,8 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     env.player.mod_db.multipliers.insert("WarcryPower".into(), power);
 
     // The player's enemy modifiers go to the enemy, then the enemy's to the player.
-    // TODO: minions' enemy modifiers, once minions are set up (T7.2).
+    // TODO: minions' enemy modifiers, once minions are set up (T7.2). That includes the active
+    // Animated Guardian's items, enemy modifiers and scorch (`ScorchOverride`) on the player.
     let to_enemy = enemy_modifiers(&env.player.mod_db, &env.enemy.mod_db);
     env.enemy.mod_db.add_list(to_enemy);
     let to_player = enemy_modifiers(&env.enemy.mod_db, &env.player.mod_db);
@@ -124,12 +125,28 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
 
     // Life and mana reserved by skills.
     // TODO: each skill's reservation, which needs the skill list (T6.4).
+    let (extra_life, extra_mana, life_efficiency, mana_efficiency) = {
+        let q = Q::player(env);
+        (
+            q.sum(ModType::Base, &["ExtraLifeReserved"]),
+            q.sum(ModType::Base, &["ExtraManaReserved"]),
+            q.sum(ModType::Inc, &["LifeReservationEfficiency", "ReservationEfficiency"]),
+            q.sum(ModType::Inc, &["ManaReservationEfficiency", "ReservationEfficiency"]),
+        )
+    };
     let reserved = Reserved {
-        life_percent: Q::player(env).sum(ModType::Base, &["ExtraLifeReserved"]),
+        life_percent: extra_life,
+        life_uncancellable: extra_life,
+        mana_uncancellable: extra_mana,
         ..Reserved::default()
     };
+    env.player.set("LifeReservationEfficiency", life_efficiency);
+    env.player.set("ManaReservationEfficiency", mana_efficiency);
     let grant_auras = !Q::player(env).flag("ManaIncreasedByOvercappedLightningRes");
     life_mana_reservation(&mut env.player, &env.enemy, &reserved, grant_auras, tables);
+    if env.mode_combat {
+        shrines(env, ShrineStage::Rest);
+    }
 
     // TODO: heralds and auras affecting the player (T6.4).
     // PoB counts charges early, so stats that depend on them work, and again after buffs.
@@ -303,7 +320,8 @@ fn attributes_and_conditions(env: &mut Env<'_>, tables: &BTreeMap<String, Value>
     weapon_conditions(env);
     if env.mode_combat {
         combat_conditions(env);
-        shrines(env);
+        // TODO: minions get every shrine here (PoB's stage "all").
+        shrines(env, ShrineStage::Life);
     }
     if env.mode_effective {
         exposure_conditions(env);
@@ -583,14 +601,29 @@ fn shrine_source(flag: &str) -> String {
     out.replace(" Of ", " of ")
 }
 
-/// Shrine buffs. PoB adds these before life is calculated, for the Massive Shrine.
-fn shrines(env: &mut Env<'_>) {
+/// Which shrines [`shrines`] adds (PoB's `stage` argument).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ShrineStage {
+    /// The Massive Shrines, which add life: before the life pool is calculated.
+    Life,
+    /// The other shrines, after life reservation (their effect can depend on it).
+    Rest,
+}
+
+/// The shrines that add life, applied in [`ShrineStage::Life`].
+fn is_life_shrine(name: &str) -> bool {
+    matches!(name, "Massive" | "LesserMassive")
+}
+
+/// PoB's `doActorShrineBuffs` for the player, for one stage.
+fn shrines(env: &mut Env<'_>, stage: ShrineStage) {
     let (effect, active) = {
         let q = Q::player(env);
         let effect = 1.0 + q.sum(ModType::Inc, &["BuffEffectOnSelf", "ShrineBuffEffect"]) / 100.0;
         let active: Vec<&str> = SHRINES
             .iter()
             .map(|(name, _)| *name)
+            .filter(|name| is_life_shrine(name) == (stage == ShrineStage::Life))
             .filter(|name| q.flag(&shrine_flag(name)))
             // The lesser Acceleration Shrine does nothing next to the greater one.
             .filter(|name| *name != "LesserAcceleration" || !q.flag("AccelerationShrine"))
@@ -1015,8 +1048,12 @@ pub fn charges(actor: &mut Actor, enemy: &Actor, is_player: bool) {
         }
         let removable_frenzy = (frenzy - frenzy_min).max(0.0);
         let mut endurance = used("UseEnduranceCharges", "EnduranceCharges", endurance_max);
-        let brine = if flag("UseEnduranceCharges") && flag("CanGainBrineCharges") {
-            brine_max
+        // Brine charges have their own config setting, and none with Brutal charges.
+        let brine = if flag("UseBrineCharges")
+            && flag("CanGainBrineCharges")
+            && !flag("EnduranceChargesConvertToBrutalCharges")
+        {
+            ovr("BrineCharges").unwrap_or(brine_max)
         } else {
             0.0
         };

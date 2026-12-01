@@ -5,7 +5,7 @@
     "level": 1,
     "lines": ["(1-1.5)% of Fire Damage Leeched as Life while affected by Anger"],
     "modTags": ["resource","life","elemental","fire"],
-    "statOrder": [7137],
+    "statOrder": [7138],
     "tradeHashes": {"2312747856":["(1-1.5)% of Fire Damage Leeched as Life while affected by Anger"]},
     "weightKey": [],
     "weightVal": []
@@ -16,7 +16,7 @@
     "level": 1,
     "lines": ["Damage Penetrates (10-15)% Fire Resistance while affected by Anger"],
     "modTags": ["elemental_damage","damage","elemental","fire"],
-    "statOrder": [9722],
+    "statOrder": [9723],
     "tradeHashes": {"3111519953":["Damage Penetrates (10-15)% Fire Resistance while affected by Anger"]},
     "weightKey": [],
     "weightVal": []
@@ -49,7 +49,7 @@
     "level": 1,
     "lines": ["Gain (15-25)% of Physical Damage as Extra Fire Damage while affected by Anger"],
     "modTags": ["physical_damage","elemental_damage","damage","physical","elemental","fire"],
-    "statOrder": [9470],
+    "statOrder": [9471],
     "tradeHashes": {"4245204226":["Gain (15-25)% of Physical Damage as Extra Fire Damage while affected by Anger"]},
     "weightKey": [],
     "weightVal": []
@@ -93,7 +93,7 @@
     "level": 1,
     "lines": ["Gain (6-10)% of Maximum Mana as Extra Maximum Energy Shield while affected by Clarity"],
     "modTags": ["defences","energy_shield"],
-    "statOrder": [8979],
+    "statOrder": [8980],
     "tradeHashes": {"2831391506":["Gain (6-10)% of Maximum Mana as Extra Maximum Energy Shield while affected by Clarity"]},
     "weightKey": [],
     "weightVal": []
@@ -104,7 +104,7 @@
     "level": 1,
     "lines": ["(10-15)% increased Mana Recovery Rate while affected by Clarity"],
     "modTags": ["resource","mana"],
-    "statOrder": [7984],
+    "statOrder": [7985],
     "tradeHashes": {"556659145":["(10-15)% increased Mana Recovery Rate while affected by Clarity"]},
     "weightKey": [],
     "weightVal": []
@@ -115,7 +115,7 @@
     "level": 1,
     "lines": ["(10-15)% chance to Recover 10% of Mana when you use a Skill while affected by Clarity"],
     "modTags": ["resource","mana"],
-    "statOrder": [9690],
+    "statOrder": [9691],
     "tradeHashes": {"1699077932":["(10-15)% chance to Recover 10% of Mana when you use a Skill while affected by Clarity"]},
     "weightKey": [],
     "weightVal": []
@@ -126,7 +126,7 @@
     "level": 1,
     "lines": ["-(10-5) to Total Mana Cost of Skills while affected by Clarity"],
     "modTags": ["resource","mana"],
-    "statOrder": [9906],
+    "statOrder": [9907],
     "tradeHashes": {"2445618239":["-(10-5) to Total Mana Cost of Skills while affected by Clarity"]},
     "weightKey": [],
     "weightVal": []
@@ -137,7 +137,7 @@
     "level": 1,
     "lines": ["Non-Channelling Skills have -(10-5) to Total Mana Cost while affected by Clarity"],
     "modTags": ["resource","mana"],
-    "statOrder": [9911],
+    "statOrder": [9912],
     "tradeHashes": {"1853636813":["Non-Channelling Skills have -(10-5) to Total Mana Cost while affected by Clarity"]},
     "weightKey": [],
     "weightVal": []
@@ -192,7 +192,7 @@
     "level": 1,
     "lines": ["Prevent +(50-75)% of Reflected Physical Damage you would take while affected by Determination"],
     "modTags": ["physical"],
-    "statOrder": [9199],
+    "statOrder": [9200],
     "tradeHashes": {"2255585376":["Prevent +(50-75)% of Reflected Physical Damage you would take while affected by Determination"]},
     "weightKey": [],
     "weightVal": []
@@ -203,7 +203,7 @@
     "level": 1,
     "lines": ["Unaffected by Vulnerability while affected by Determination"],
     "modTags": ["caster","curse"],
-    "statOrder": [10350],
+    "statOrder": [10351],
     "tradeHashes": {"3207781478":["Unaffected by Vulnerability while affected by Determination"]},
     "weightKey": [],
     "weightVal": []
@@ -291,7 +291,7 @@
     "level": 1,
     "lines": ["+(12-15)% chance to Suppress Spell Damage while affected by Grace"],
     "modTags": [],
-    "statOrder": [10024],
+    "statOrder": [10025],
     "tradeHashes": {"4071658793":["+(12-15)% chance to Suppress Spell Damage while affected by Grace"]},
     "weightKey": [],
     "weightVal": []
@@ -302,7 +302,7 @@
     "level": 1,
     "lines": ["(10-15)% increased Movement Speed while affected by Grace"],
     "modTags": ["speed"],
-    "statOrder": [9254],
+    "statOrder": [9255],
     "tradeHashes": {"3329402420":["(10-15)% increased Movement Speed while affected by Grace"]},
     "weightKey": [],
     "weightVal": []
@@ -313,7 +313,7 @@
     "level": 1,
     "lines": ["Unaffected by Enfeeble while affected by Grace"],
     "modTags": ["caster","curse"],
-    "statOrder": [10334],
+    "statOrder": [10335],
     "tradeHashes": {"2365917222":["Unaffected by Enfeeble while affected by Grace"]},
     "weightKey": [],
     "weightVal": []
@@ -324,7 +324,7 @@
     "level": 1,
     "lines": ["+(5-8)% chance to Suppress Spell Damage while affected by Haste"],
     "modTags": [],
-    "statOrder": [10025],
+    "statOrder": [10026],
     "tradeHashes": {"2170859717":["+(5-8)% chance to Suppress Spell Damage while affected by Haste"]},
     "weightKey": [],
     "weightVal": []
@@ -335,7 +335,7 @@
     "level": 1,
     "lines": ["(30-50)% increased Cooldown Recovery Rate of Movement Skills used while affected by Haste"],
     "modTags": [],
-    "statOrder": [9231],
+    "statOrder": [9232],
     "tradeHashes": {"3332055899":["(30-50)% increased Cooldown Recovery Rate of Movement Skills used while affected by Haste"]},
     "weightKey": [],
     "weightVal": []
@@ -379,7 +379,7 @@
     "level": 1,
     "lines": ["Unaffected by Temporal Chains while affected by Haste"],
     "modTags": ["caster","curse"],
-    "statOrder": [10349],
+    "statOrder": [10350],
     "tradeHashes": {"2806391472":["Unaffected by Temporal Chains while affected by Haste"]},
     "weightKey": [],
     "weightVal": []
@@ -390,7 +390,7 @@
     "level": 1,
     "lines": ["Adds (58-70) to (88-104) Cold Damage while affected by Hatred"],
     "modTags": ["elemental_damage","damage","elemental","cold"],
-    "statOrder": [9052],
+    "statOrder": [9053],
     "tradeHashes": {"2643562209":["Adds (58-70) to (88-104) Cold Damage while affected by Hatred"]},
     "weightKey": [],
     "weightVal": []
@@ -412,7 +412,7 @@
     "level": 1,
     "lines": ["Damage Penetrates (10-15)% Cold Resistance while affected by Hatred"],
     "modTags": ["elemental_damage","damage","elemental","cold"],
-    "statOrder": [9720],
+    "statOrder": [9721],
     "tradeHashes": {"1222888897":["Damage Penetrates (10-15)% Cold Resistance while affected by Hatred"]},
     "weightKey": [],
     "weightVal": []
@@ -478,7 +478,7 @@
     "level": 1,
     "lines": ["(8-12)% increased Recovery rate of Life and Energy Shield while affected by Malevolence"],
     "modTags": ["resource","life","defences","energy_shield"],
-    "statOrder": [7113],
+    "statOrder": [7114],
     "tradeHashes": {"3643449791":["(8-12)% increased Recovery rate of Life and Energy Shield while affected by Malevolence"]},
     "weightKey": [],
     "weightVal": []
@@ -489,7 +489,7 @@
     "level": 1,
     "lines": ["(20-30)% increased Skill Effect Duration while affected by Malevolence"],
     "modTags": [],
-    "statOrder": [9900],
+    "statOrder": [9901],
     "tradeHashes": {"4127613649":["(20-30)% increased Skill Effect Duration while affected by Malevolence"]},
     "weightKey": [],
     "weightVal": []
@@ -500,7 +500,7 @@
     "level": 1,
     "lines": ["Unaffected by Bleeding while affected by Malevolence"],
     "modTags": ["bleed","physical","attack","ailment"],
-    "statOrder": [10318],
+    "statOrder": [10319],
     "tradeHashes": {"4104891138":["Unaffected by Bleeding while affected by Malevolence"]},
     "weightKey": [],
     "weightVal": []
@@ -511,7 +511,7 @@
     "level": 1,
     "lines": ["Unaffected by Poison while affected by Malevolence"],
     "modTags": ["poison","chaos","ailment"],
-    "statOrder": [10341],
+    "statOrder": [10342],
     "tradeHashes": {"34059570":["Unaffected by Poison while affected by Malevolence"]},
     "weightKey": [],
     "weightVal": []
@@ -522,7 +522,7 @@
     "level": 1,
     "lines": ["Damaging Ailments you inflict deal Damage (10-15)% Faster while affected by Malevolence"],
     "modTags": ["damage","ailment"],
-    "statOrder": [10531],
+    "statOrder": [10532],
     "tradeHashes": {"3468843137":["Damaging Ailments you inflict deal Damage (10-15)% Faster while affected by Malevolence"]},
     "weightKey": [],
     "weightVal": []
@@ -544,7 +544,7 @@
     "level": 1,
     "lines": ["Gain a Flask Charge when you deal a Critical Strike while affected by Precision"],
     "modTags": ["flask","critical"],
-    "statOrder": [9679],
+    "statOrder": [9680],
     "tradeHashes": {"3772841281":["Gain a Flask Charge when you deal a Critical Strike while affected by Precision"]},
     "weightKey": [],
     "weightVal": []
@@ -588,7 +588,7 @@
     "level": 1,
     "lines": ["(8-12)% chance to deal Double Damage while using Pride"],
     "modTags": ["damage"],
-    "statOrder": [9551],
+    "statOrder": [9552],
     "tradeHashes": {"3371719014":["(8-12)% chance to deal Double Damage while using Pride"]},
     "weightKey": [],
     "weightVal": []
@@ -599,7 +599,7 @@
     "level": 1,
     "lines": ["25% chance to Impale Enemies on Hit with Attacks while using Pride"],
     "modTags": ["physical"],
-    "statOrder": [9552],
+    "statOrder": [9553],
     "tradeHashes": {"4173751044":["25% chance to Impale Enemies on Hit with Attacks while using Pride"]},
     "weightKey": [],
     "weightVal": []
@@ -610,7 +610,7 @@
     "level": 1,
     "lines": ["Impales you inflict last 2 additional Hits while using Pride"],
     "modTags": ["physical"],
-    "statOrder": [9559],
+    "statOrder": [9560],
     "tradeHashes": {"1011863394":["Impales you inflict last 2 additional Hits while using Pride"]},
     "weightKey": [],
     "weightVal": []
@@ -621,7 +621,7 @@
     "level": 1,
     "lines": ["(40-60)% increased Physical Damage while using Pride"],
     "modTags": ["physical_damage","damage","physical"],
-    "statOrder": [9557],
+    "statOrder": [9558],
     "tradeHashes": {"576528026":["(40-60)% increased Physical Damage while using Pride"]},
     "weightKey": [],
     "weightVal": []
@@ -632,7 +632,7 @@
     "level": 1,
     "lines": ["Your Hits Intimidate Enemies for 4 seconds while you are using Pride"],
     "modTags": [],
-    "statOrder": [9553],
+    "statOrder": [9554],
     "tradeHashes": {"3772848194":["Your Hits Intimidate Enemies for 4 seconds while you are using Pride"]},
     "weightKey": [],
     "weightVal": []
@@ -665,7 +665,7 @@
     "level": 1,
     "lines": ["Prevent +(50-75)% of Reflected Elemental Damage you would take while","affected by Purity of Elements"],
     "modTags": ["elemental"],
-    "statOrder": [9196,9196.1],
+    "statOrder": [9197,9197.1],
     "tradeHashes": {
       "1574578643": ["Prevent +(50-75)% of Reflected Elemental Damage you would take while","affected by Purity of Elements"]
     },
@@ -678,7 +678,7 @@
     "level": 1,
     "lines": ["(8-12)% of Physical Damage from Hits taken as Cold Damage while affected by Purity of Elements"],
     "modTags": ["physical","elemental","cold"],
-    "statOrder": [9495],
+    "statOrder": [9496],
     "tradeHashes": {"1710207583":["(8-12)% of Physical Damage from Hits taken as Cold Damage while affected by Purity of Elements"]},
     "weightKey": [],
     "weightVal": []
@@ -689,7 +689,7 @@
     "level": 1,
     "lines": ["(8-12)% of Physical Damage from Hits taken as Fire Damage while affected by Purity of Elements"],
     "modTags": ["physical","elemental","fire"],
-    "statOrder": [9497],
+    "statOrder": [9498],
     "tradeHashes": {"1722775216":["(8-12)% of Physical Damage from Hits taken as Fire Damage while affected by Purity of Elements"]},
     "weightKey": [],
     "weightVal": []
@@ -700,7 +700,7 @@
     "level": 1,
     "lines": ["(8-12)% of Physical Damage from Hits taken as Lightning Damage while affected by Purity of Elements"],
     "modTags": ["physical","elemental","lightning"],
-    "statOrder": [9499],
+    "statOrder": [9500],
     "tradeHashes": {
       "873224517": ["(8-12)% of Physical Damage from Hits taken as Lightning Damage while affected by Purity of Elements"]
     },
@@ -713,7 +713,7 @@
     "level": 1,
     "lines": ["Unaffected by Elemental Weakness while affected by Purity of Elements"],
     "modTags": ["caster","curse"],
-    "statOrder": [10333],
+    "statOrder": [10334],
     "tradeHashes": {"3223142064":["Unaffected by Elemental Weakness while affected by Purity of Elements"]},
     "weightKey": [],
     "weightVal": []
@@ -746,7 +746,7 @@
     "level": 1,
     "lines": ["Prevent +(50-75)% of Reflected Fire Damage you would take while affected by Purity of Fire"],
     "modTags": ["elemental","fire"],
-    "statOrder": [9197],
+    "statOrder": [9198],
     "tradeHashes": {"435235774":["Prevent +(50-75)% of Reflected Fire Damage you would take while affected by Purity of Fire"]},
     "weightKey": [],
     "weightVal": []
@@ -757,7 +757,7 @@
     "level": 1,
     "lines": ["(6-10)% of Physical Damage from Hits taken as Fire Damage while affected by Purity of Fire"],
     "modTags": ["physical","elemental","fire"],
-    "statOrder": [9498],
+    "statOrder": [9499],
     "tradeHashes": {"1798459983":["(6-10)% of Physical Damage from Hits taken as Fire Damage while affected by Purity of Fire"]},
     "weightKey": [],
     "weightVal": []
@@ -768,7 +768,7 @@
     "level": 1,
     "lines": ["Unaffected by Burning Ground while affected by Purity of Fire"],
     "modTags": [],
-    "statOrder": [10322],
+    "statOrder": [10323],
     "tradeHashes": {"3308185931":["Unaffected by Burning Ground while affected by Purity of Fire"]},
     "weightKey": [],
     "weightVal": []
@@ -779,7 +779,7 @@
     "level": 1,
     "lines": ["Unaffected by Flammability while affected by Purity of Fire"],
     "modTags": ["caster","curse"],
-    "statOrder": [10335],
+    "statOrder": [10336],
     "tradeHashes": {"1173690938":["Unaffected by Flammability while affected by Purity of Fire"]},
     "weightKey": [],
     "weightVal": []
@@ -812,7 +812,7 @@
     "level": 1,
     "lines": ["Prevent +(50-75)% of Reflected Cold Damage you would take while affected by Purity of Ice"],
     "modTags": ["elemental","cold"],
-    "statOrder": [9195],
+    "statOrder": [9196],
     "tradeHashes": {"2480601356":["Prevent +(50-75)% of Reflected Cold Damage you would take while affected by Purity of Ice"]},
     "weightKey": [],
     "weightVal": []
@@ -823,7 +823,7 @@
     "level": 1,
     "lines": ["(6-10)% of Physical Damage from Hits taken as Cold Damage while affected by Purity of Ice"],
     "modTags": ["physical","elemental","cold"],
-    "statOrder": [9496],
+    "statOrder": [9497],
     "tradeHashes": {"1779027621":["(6-10)% of Physical Damage from Hits taken as Cold Damage while affected by Purity of Ice"]},
     "weightKey": [],
     "weightVal": []
@@ -834,7 +834,7 @@
     "level": 1,
     "lines": ["Unaffected by Chilled Ground while affected by Purity of Ice"],
     "modTags": [],
-    "statOrder": [10327],
+    "statOrder": [10328],
     "tradeHashes": {"2647344903":["Unaffected by Chilled Ground while affected by Purity of Ice"]},
     "weightKey": [],
     "weightVal": []
@@ -845,7 +845,7 @@
     "level": 1,
     "lines": ["Unaffected by Frostbite while affected by Purity of Ice"],
     "modTags": ["caster","curse"],
-    "statOrder": [10337],
+    "statOrder": [10338],
     "tradeHashes": {"4012281889":["Unaffected by Frostbite while affected by Purity of Ice"]},
     "weightKey": [],
     "weightVal": []
@@ -880,7 +880,7 @@
     "level": 1,
     "lines": ["Prevent +(50-75)% of Reflected Lightning Damage you would take while","affected by Purity of Lightning"],
     "modTags": ["elemental","lightning"],
-    "statOrder": [9198,9198.1],
+    "statOrder": [9199,9199.1],
     "tradeHashes": {
       "3023818840": ["Prevent +(50-75)% of Reflected Lightning Damage you would take while","affected by Purity of Lightning"]
     },
@@ -893,7 +893,7 @@
     "level": 1,
     "lines": ["(6-10)% of Physical Damage from Hits taken as Lightning Damage while affected by Purity of Lightning"],
     "modTags": ["physical","elemental","lightning"],
-    "statOrder": [9500],
+    "statOrder": [9501],
     "tradeHashes": {
       "254131992": ["(6-10)% of Physical Damage from Hits taken as Lightning Damage while affected by Purity of Lightning"]
     },
@@ -906,7 +906,7 @@
     "level": 1,
     "lines": ["Unaffected by Conductivity while affected by Purity of Lightning"],
     "modTags": ["caster","curse"],
-    "statOrder": [10328],
+    "statOrder": [10329],
     "tradeHashes": {"1567542124":["Unaffected by Conductivity while affected by Purity of Lightning"]},
     "weightKey": [],
     "weightVal": []
@@ -917,7 +917,7 @@
     "level": 1,
     "lines": ["Unaffected by Shocked Ground while affected by Purity of Lightning"],
     "modTags": [],
-    "statOrder": [10347],
+    "statOrder": [10348],
     "tradeHashes": {"2567659895":["Unaffected by Shocked Ground while affected by Purity of Lightning"]},
     "weightKey": [],
     "weightVal": []
@@ -932,7 +932,7 @@
       "Aura Skills other than Anger are Disabled"
     ],
     "modTags": ["elemental","fire","ailment"],
-    "statOrder": [3265,4366,10533],
+    "statOrder": [3265,4366,10534],
     "tradeHashes": {
       "1585991257": ["Always Scorch while affected by Anger"],
       "2185337019": ["Aura Skills other than Anger are Disabled"],
@@ -951,7 +951,7 @@
       "Aura Skills other than Clarity are Disabled"
     ],
     "modTags": ["resource","mana"],
-    "statOrder": [3265,4414,10534],
+    "statOrder": [3265,4414,10535],
     "tradeHashes": {
       "1808477254": ["80% increased Effect of Arcane Surge on you while affected by Clarity"],
       "2010835448": ["Aura Skills other than Clarity are Disabled"],
@@ -970,7 +970,7 @@
       "Aura Skills other than Determination are Disabled"
     ],
     "modTags": [],
-    "statOrder": [3265,8936,10535],
+    "statOrder": [3265,8937,10536],
     "tradeHashes": {
       "2110586221": ["+1 to Maximum Endurance Charges while affected by Determination"],
       "460973817": ["Aura Skills other than Determination are Disabled"],
@@ -989,7 +989,7 @@
       "Aura Skills other than Discipline are Disabled"
     ],
     "modTags": [],
-    "statOrder": [3265,8989,10536],
+    "statOrder": [3265,8990,10537],
     "tradeHashes": {
       "1465672972": ["+1 to Maximum Power Charges while affected by Discipline"],
       "2204523353": ["Aura Skills other than Discipline are Disabled"],
@@ -1008,7 +1008,7 @@
       "Aura Skills other than Grace are Disabled"
     ],
     "modTags": [],
-    "statOrder": [3265,8946,10537],
+    "statOrder": [3265,8947,10538],
     "tradeHashes": {
       "1747401945": ["Aura Skills other than Grace are Disabled"],
       "3458080964": ["+1 to Maximum Frenzy Charges while affected by Grace"],
@@ -1027,7 +1027,7 @@
       "Aura Skills other than Haste are Disabled"
     ],
     "modTags": ["speed"],
-    "statOrder": [3265,4230,10538],
+    "statOrder": [3265,4230,10539],
     "tradeHashes": {
       "1960426186": ["10% increased Action Speed while affected by Haste"],
       "3067441492": ["Aura Skills other than Haste are Disabled"],
@@ -1046,7 +1046,7 @@
       "Aura Skills other than Hatred are Disabled"
     ],
     "modTags": ["elemental","cold","ailment"],
-    "statOrder": [3265,4361,10539],
+    "statOrder": [3265,4361,10540],
     "tradeHashes": {
       "13285831": ["Always inflict Brittle while affected by Hatred"],
       "3348211884": ["Aura Skills other than Hatred are Disabled"],
@@ -1065,7 +1065,7 @@
       "Aura Skills other than Malevolence are Disabled"
     ],
     "modTags": ["curse"],
-    "statOrder": [3265,9345,10540],
+    "statOrder": [3265,9346,10541],
     "tradeHashes": {
       "3540033124": ["Aura Skills other than Malevolence are Disabled"],
       "4102244881": ["You can apply an additional Curse while affected by Malevolence"],
@@ -1084,7 +1084,7 @@
       "Aura Skills other than Precision are Disabled"
     ],
     "modTags": ["critical"],
-    "statOrder": [3265,5627,10541],
+    "statOrder": [3265,5627,10542],
     "tradeHashes": {
       "2617837023": ["25% more Critical Strike chance while affected by Precision"],
       "2800254163": ["Aura Skills other than Precision are Disabled"],
@@ -1103,7 +1103,7 @@
       "Aura Skills other than Pride are Disabled"
     ],
     "modTags": ["physical"],
-    "statOrder": [3263,6255,10542],
+    "statOrder": [3263,6255,10543],
     "tradeHashes": {
       "1636209393": ["(20-40)% increased Effect of Non-Curse Auras from your Skills on Enemies"],
       "1961516633": [
@@ -1124,7 +1124,7 @@
       "Aura Skills other than Purity of Elements are Disabled"
     ],
     "modTags": ["elemental","resistance"],
-    "statOrder": [3265,4269,10543],
+    "statOrder": [3265,4269,10544],
     "tradeHashes": {
       "2225434657": ["Aura Skills other than Purity of Elements are Disabled"],
       "3234824465": ["+3% to all maximum Elemental Resistances while affected by Purity of Elements"],
@@ -1143,7 +1143,7 @@
       "Aura Skills other than Purity of Fire are Disabled"
     ],
     "modTags": ["elemental","fire","cold","lightning"],
-    "statOrder": [3265,5511,10544],
+    "statOrder": [3265,5511,10545],
     "tradeHashes": {
       "1723738042": ["30% of Cold and Lightning Damage taken as Fire Damage while affected by Purity of Fire"],
       "3192291777": ["Aura Skills other than Purity of Fire are Disabled"],
@@ -1162,7 +1162,7 @@
       "Aura Skills other than Purity of Ice are Disabled"
     ],
     "modTags": ["elemental","fire","cold","lightning"],
-    "statOrder": [3265,6295,10545],
+    "statOrder": [3265,6295,10546],
     "tradeHashes": {
       "2189467271": ["30% of Fire and Lightning Damage taken as Cold Damage while affected by Purity of Ice"],
       "2517644375": ["Aura Skills other than Purity of Ice are Disabled"],
@@ -1182,7 +1182,7 @@
       "Aura Skills other than Purity of Lightning are Disabled"
     ],
     "modTags": ["elemental","fire","cold","lightning"],
-    "statOrder": [3265,6293,6293.1,10546],
+    "statOrder": [3265,6293,6293.1,10547],
     "tradeHashes": {
       "2523986538": ["Aura Skills other than Purity of Lightning are Disabled"],
       "3953667743": ["30% of Fire and Cold Damage taken as Lightning Damage while","affected by Purity of Lightning"],
@@ -1201,7 +1201,7 @@
       "Aura Skills other than Vitality are Disabled"
     ],
     "modTags": ["resource","life"],
-    "statOrder": [3265,9733,10547],
+    "statOrder": [3265,9734,10548],
     "tradeHashes": {
       "110034065": ["Aura Skills other than Vitality are Disabled"],
       "1366273824": ["Regenerate 15% Life over one second when hit while affected by Vitality"],
@@ -1220,7 +1220,7 @@
       "Aura Skills other than Wrath are Disabled"
     ],
     "modTags": ["elemental","lightning","ailment"],
-    "statOrder": [3265,4365,10548],
+    "statOrder": [3265,4365,10549],
     "tradeHashes": {
       "2499038519": ["Always Sap while affected by Wrath"],
       "3292388799": ["Aura Skills other than Wrath are Disabled"],
@@ -1239,7 +1239,7 @@
       "Aura Skills other than Zealotry are Disabled"
     ],
     "modTags": ["curse"],
-    "statOrder": [3265,10330,10549],
+    "statOrder": [3265,10331,10550],
     "tradeHashes": {
       "3403419549": ["Unaffected by Curses while affected by Zealotry"],
       "374559518": ["Aura Skills other than Zealotry are Disabled"],
@@ -1254,7 +1254,7 @@
     "level": 1,
     "lines": ["Summoned Arbalists have (30-40)% increased Attack Speed"],
     "modTags": [],
-    "statOrder": [10124],
+    "statOrder": [10125],
     "tradeHashes": {"4054463312":["Summoned Arbalists have (30-40)% increased Attack Speed"]},
     "weightKey": [],
     "weightVal": []
@@ -1265,7 +1265,7 @@
     "level": 1,
     "lines": ["Summoned Arbalists' Projectiles Chain +2 times"],
     "modTags": [],
-    "statOrder": [10125],
+    "statOrder": [10126],
     "tradeHashes": {"3010688059":["Summoned Arbalists' Projectiles Chain +2 times"]},
     "weightKey": [],
     "weightVal": []
@@ -1276,7 +1276,7 @@
     "level": 1,
     "lines": ["Summoned Arbalists' Attacks have (40-60)% chance to inflict Bleeding"],
     "modTags": [],
-    "statOrder": [10126],
+    "statOrder": [10127],
     "tradeHashes": {"1841503755":["Summoned Arbalists' Attacks have (40-60)% chance to inflict Bleeding"]},
     "weightKey": [],
     "weightVal": []
@@ -1287,7 +1287,7 @@
     "level": 1,
     "lines": ["Summoned Arbalists have (10-20)% chance to Crush on Hit"],
     "modTags": [],
-    "statOrder": [10127],
+    "statOrder": [10128],
     "tradeHashes": {"1658936540":["Summoned Arbalists have (10-20)% chance to Crush on Hit"]},
     "weightKey": [],
     "weightVal": []
@@ -1298,7 +1298,7 @@
     "level": 1,
     "lines": ["Summoned Arbalists have (25-35)% chance to deal Double Damage"],
     "modTags": [],
-    "statOrder": [10128],
+    "statOrder": [10129],
     "tradeHashes": {"3057722139":["Summoned Arbalists have (25-35)% chance to deal Double Damage"]},
     "weightKey": [],
     "weightVal": []
@@ -1309,7 +1309,7 @@
     "level": 1,
     "lines": ["Summoned Arbalists have (15-25)% chance to Freeze, Shock, and Ignite"],
     "modTags": [],
-    "statOrder": [10129],
+    "statOrder": [10130],
     "tradeHashes": {"357325557":["Summoned Arbalists have (15-25)% chance to Freeze, Shock, and Ignite"]},
     "weightKey": [],
     "weightVal": []
@@ -1320,7 +1320,7 @@
     "level": 1,
     "lines": ["Summoned Arbalists have (10-20)% chance to inflict Cold Exposure on Hit"],
     "modTags": [],
-    "statOrder": [10147],
+    "statOrder": [10148],
     "tradeHashes": {"157070900":["Summoned Arbalists have (10-20)% chance to inflict Cold Exposure on Hit"]},
     "weightKey": [],
     "weightVal": []
@@ -1331,7 +1331,7 @@
     "level": 1,
     "lines": ["Summoned Arbalists have (10-20)% chance to inflict Fire Exposure on Hit"],
     "modTags": [],
-    "statOrder": [10148],
+    "statOrder": [10149],
     "tradeHashes": {"3327243369":["Summoned Arbalists have (10-20)% chance to inflict Fire Exposure on Hit"]},
     "weightKey": [],
     "weightVal": []
@@ -1342,7 +1342,7 @@
     "level": 1,
     "lines": ["Summoned Arbalists have (10-20)% chance to inflict Lightning Exposure on Hit"],
     "modTags": [],
-    "statOrder": [10149],
+    "statOrder": [10150],
     "tradeHashes": {"223656429":["Summoned Arbalists have (10-20)% chance to inflict Lightning Exposure on Hit"]},
     "weightKey": [],
     "weightVal": []
@@ -1353,7 +1353,7 @@
     "level": 1,
     "lines": ["Summoned Arbalists have (20-30)% chance to Intimidate for 4 seconds on Hit"],
     "modTags": [],
-    "statOrder": [10130],
+    "statOrder": [10131],
     "tradeHashes": {"3964074505":["Summoned Arbalists have (20-30)% chance to Intimidate for 4 seconds on Hit"]},
     "weightKey": [],
     "weightVal": []
@@ -1364,7 +1364,7 @@
     "level": 1,
     "lines": ["Summoned Arbalists have (20-30)% chance to Maim for 4 seconds on Hit"],
     "modTags": [],
-    "statOrder": [10131],
+    "statOrder": [10132],
     "tradeHashes": {"3652224635":["Summoned Arbalists have (20-30)% chance to Maim for 4 seconds on Hit"]},
     "weightKey": [],
     "weightVal": []
@@ -1375,7 +1375,7 @@
     "level": 1,
     "lines": ["Summoned Arbalists have (40-60)% chance to Poison"],
     "modTags": [],
-    "statOrder": [10132],
+    "statOrder": [10133],
     "tradeHashes": {"2894626576":["Summoned Arbalists have (40-60)% chance to Poison"]},
     "weightKey": [],
     "weightVal": []
@@ -1386,7 +1386,7 @@
     "level": 1,
     "lines": ["Summoned Arbalists have (20-30)% chance to Unnerve for 4 seconds on Hit"],
     "modTags": [],
-    "statOrder": [10133],
+    "statOrder": [10134],
     "tradeHashes": {"3976916585":["Summoned Arbalists have (20-30)% chance to Unnerve for 4 seconds on Hit"]},
     "weightKey": [],
     "weightVal": []
@@ -1397,7 +1397,7 @@
     "level": 1,
     "lines": ["Summoned Arbalists fire (2-4) additional Projectiles"],
     "modTags": [],
-    "statOrder": [10134],
+    "statOrder": [10135],
     "tradeHashes": {"2087104263":["Summoned Arbalists fire (2-4) additional Projectiles"]},
     "weightKey": [],
     "weightVal": []
@@ -1408,7 +1408,7 @@
     "level": 1,
     "lines": ["+1 to number of Summoned Arbalists"],
     "modTags": [],
-    "statOrder": [9358],
+    "statOrder": [9359],
     "tradeHashes": {"1886245216":["+1 to number of Summoned Arbalists"]},
     "weightKey": [],
     "weightVal": []
@@ -1419,7 +1419,7 @@
     "level": 1,
     "lines": ["Summoned Arbalists' Projectiles Split into 3"],
     "modTags": [],
-    "statOrder": [10135],
+    "statOrder": [10136],
     "tradeHashes": {"1857935842":["Summoned Arbalists' Projectiles Split into 3"]},
     "weightKey": [],
     "weightVal": []
@@ -1433,7 +1433,7 @@
       "Summoned Arbalists have 20% chance to inflict Cold Exposure on Hit"
     ],
     "modTags": [],
-    "statOrder": [10136,10147],
+    "statOrder": [10137,10148],
     "tradeHashes": {
       "157070900": ["Summoned Arbalists have 20% chance to inflict Cold Exposure on Hit"],
       "655918588": ["Summoned Arbalists gain (30-40)% of Physical Damage as Extra Cold Damage"]
@@ -1450,7 +1450,7 @@
       "Summoned Arbalists have 20% chance to inflict Fire Exposure on Hit"
     ],
     "modTags": [],
-    "statOrder": [10137,10148],
+    "statOrder": [10138,10149],
     "tradeHashes": {
       "1477474340": ["Summoned Arbalists gain (30-40)% of Physical Damage as Extra Fire Damage"],
       "3327243369": ["Summoned Arbalists have 20% chance to inflict Fire Exposure on Hit"]
@@ -1467,7 +1467,7 @@
       "Summoned Arbalists have 20% chance to inflict Lightning Exposure on Hit"
     ],
     "modTags": [],
-    "statOrder": [10138,10149],
+    "statOrder": [10139,10150],
     "tradeHashes": {
       "223656429": ["Summoned Arbalists have 20% chance to inflict Lightning Exposure on Hit"],
       "2631827343": ["Summoned Arbalists gain (30-40)% of Physical Damage as Extra Lightning Damage"]
@@ -1484,7 +1484,7 @@
       "Summoned Arbalists have (10-20)% chance to Freeze"
     ],
     "modTags": [],
-    "statOrder": [10139,10144],
+    "statOrder": [10140,10145],
     "tradeHashes": {
       "1094808741": ["Summoned Arbalists Convert 100% of Physical Damage to Cold Damage"],
       "2052458107": ["Summoned Arbalists have (10-20)% chance to Freeze"]
@@ -1501,7 +1501,7 @@
       "Summoned Arbalists have (10-20)% chance to Ignite"
     ],
     "modTags": [],
-    "statOrder": [10140,10145],
+    "statOrder": [10141,10146],
     "tradeHashes": {
       "2954406821": ["Summoned Arbalists Convert 100% of Physical Damage to Fire Damage"],
       "831284309": ["Summoned Arbalists have (10-20)% chance to Ignite"]
@@ -1518,7 +1518,7 @@
       "Summoned Arbalists have (10-20)% chance to Shock"
     ],
     "modTags": [],
-    "statOrder": [10141,10146],
+    "statOrder": [10142,10147],
     "tradeHashes": {
       "2144847042": ["Summoned Arbalists have (10-20)% chance to Shock"],
       "2934219859": ["Summoned Arbalists Convert 100% of Physical Damage to Lightning Damage"]
@@ -1532,7 +1532,7 @@
     "level": 1,
     "lines": ["Summoned Arbalists' Projectiles Fork"],
     "modTags": [],
-    "statOrder": [10142],
+    "statOrder": [10143],
     "tradeHashes": {"2461270975":["Summoned Arbalists' Projectiles Fork"]},
     "weightKey": [],
     "weightVal": []
@@ -1543,7 +1543,7 @@
     "level": 1,
     "lines": ["Summoned Arbalists' Projectiles Pierce (2-4) additional Targets"],
     "modTags": [],
-    "statOrder": [10143],
+    "statOrder": [10144],
     "tradeHashes": {"3741465646":["Summoned Arbalists' Projectiles Pierce (2-4) additional Targets"]},
     "weightKey": [],
     "weightVal": []
@@ -1554,7 +1554,7 @@
     "level": 1,
     "lines": ["(0.8-1.2)% of Damage leeched as Life while affected by Vitality"],
     "modTags": ["resource","life"],
-    "statOrder": [7130],
+    "statOrder": [7131],
     "tradeHashes": {"3656959867":["(0.8-1.2)% of Damage leeched as Life while affected by Vitality"]},
     "weightKey": [],
     "weightVal": []
@@ -1565,7 +1565,7 @@
     "level": 1,
     "lines": ["Regenerate (100-140) Life per Second while affected by Vitality"],
     "modTags": ["resource","life"],
-    "statOrder": [7175],
+    "statOrder": [7176],
     "tradeHashes": {"3489570622":["Regenerate (100-140) Life per Second while affected by Vitality"]},
     "weightKey": [],
     "weightVal": []
@@ -1576,7 +1576,7 @@
     "level": 1,
     "lines": ["Gain (20-30) Life per Enemy Hit while affected by Vitality"],
     "modTags": ["resource","life"],
-    "statOrder": [7124],
+    "statOrder": [7125],
     "tradeHashes": {"4259701244":["Gain (20-30) Life per Enemy Hit while affected by Vitality"]},
     "weightKey": [],
     "weightVal": []
@@ -1598,7 +1598,7 @@
     "level": 1,
     "lines": ["(10-15)% increased Life Recovery Rate while affected by Vitality"],
     "modTags": ["resource","life"],
-    "statOrder": [7165],
+    "statOrder": [7166],
     "tradeHashes": {"2690790844":["(10-15)% increased Life Recovery Rate while affected by Vitality"]},
     "weightKey": [],
     "weightVal": []
@@ -1609,7 +1609,7 @@
     "level": 1,
     "lines": ["Regenerate (1-1.5)% of Life per second while affected by Vitality"],
     "modTags": ["resource","life"],
-    "statOrder": [7182],
+    "statOrder": [7183],
     "tradeHashes": {"1165583295":["Regenerate (1-1.5)% of Life per second while affected by Vitality"]},
     "weightKey": [],
     "weightVal": []
@@ -1631,7 +1631,7 @@
     "level": 1,
     "lines": ["(40-60)% increased Lightning Damage while affected by Wrath"],
     "modTags": ["elemental_damage","damage","elemental","lightning"],
-    "statOrder": [7222],
+    "statOrder": [7223],
     "tradeHashes": {"418293304":["(40-60)% increased Lightning Damage while affected by Wrath"]},
     "weightKey": [],
     "weightVal": []
@@ -1653,7 +1653,7 @@
     "level": 1,
     "lines": ["(1-1.5)% of Lightning Damage is Leeched as Mana while affected by Wrath"],
     "modTags": ["resource","mana","elemental","lightning"],
-    "statOrder": [7975],
+    "statOrder": [7976],
     "tradeHashes": {"2889601846":["(1-1.5)% of Lightning Damage is Leeched as Mana while affected by Wrath"]},
     "weightKey": [],
     "weightVal": []
@@ -1664,7 +1664,7 @@
     "level": 1,
     "lines": ["Damage Penetrates (10-15)% Lightning Resistance while affected by Wrath"],
     "modTags": ["elemental_damage","damage","elemental","lightning"],
-    "statOrder": [9723],
+    "statOrder": [9724],
     "tradeHashes": {"1077131949":["Damage Penetrates (10-15)% Lightning Resistance while affected by Wrath"]},
     "weightKey": [],
     "weightVal": []
@@ -1675,7 +1675,7 @@
     "level": 1,
     "lines": ["Gain (15-25)% of Physical Damage as Extra Lightning Damage while affected by Wrath"],
     "modTags": ["physical_damage","elemental_damage","damage","physical","elemental","lightning"],
-    "statOrder": [9473],
+    "statOrder": [9474],
     "tradeHashes": {"2255914633":["Gain (15-25)% of Physical Damage as Extra Lightning Damage while affected by Wrath"]},
     "weightKey": [],
     "weightVal": []
