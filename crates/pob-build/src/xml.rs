@@ -160,29 +160,11 @@ pub fn parse(xml: &str) -> Result<Element, BuildError> {
                     push_text(top, text);
                 }
             }
-            // An entity reference such as `&amp;` or `&#10;`. Only the five standard entities
-            // and numeric character references are allowed; anything else is an error.
+            // An entity reference such as `&amp;` or `&#10;`. Like PoB, only the five standard
+            // entities mean something; anything else (numeric references included) is dropped
+            // (see docs/upstream-quirks.md, Q39).
             Event::GeneralRef(r) => {
-                let name = r.to_string();
-                let resolved = match name.as_str() {
-                    "lt" => "<".to_string(),
-                    "gt" => ">".to_string(),
-                    "amp" => "&".to_string(),
-                    "apos" => "'".to_string(),
-                    "quot" => "\"".to_string(),
-                    n if n.starts_with("#x") => u32::from_str_radix(&n[2..], 16)
-                        .ok()
-                        .and_then(char::from_u32)
-                        .map(String::from)
-                        .ok_or_else(|| BuildError::Xml(format!("bad character reference &{n};")))?,
-                    n if n.starts_with('#') => n[1..]
-                        .parse::<u32>()
-                        .ok()
-                        .and_then(char::from_u32)
-                        .map(String::from)
-                        .ok_or_else(|| BuildError::Xml(format!("bad character reference &{n};")))?,
-                    n => return Err(BuildError::Xml(format!("unknown entity &{n};"))),
-                };
+                let resolved = entity(&r).unwrap_or_default().to_string();
                 if let Some(top) = stack.last_mut() {
                     match top.children.last_mut() {
                         Some(Node::Text(t)) => t.push_str(&resolved),
@@ -235,6 +217,43 @@ fn drop_formatting_whitespace(el: &mut Element) {
     }
 }
 
+/// One of the five standard XML entities, by name (`amp` → `&`).
+fn entity(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "lt" => "<",
+        "gt" => ">",
+        "amp" => "&",
+        "apos" => "'",
+        "quot" => "\"",
+        _ => return None,
+    })
+}
+
+/// PoB's `decodeContent` (`runtime/lua/xml.lua`): every `&name;` becomes its standard entity,
+/// or nothing when the name isn't one of the five (so `&#10;` disappears). An `&` with no `;`
+/// after it stays as it is.
+fn decode_content(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    // Lua's `gsub("&(.-);", ...)`: from each `&`, the shortest run up to the next `;`.
+    while let Some(amp) = rest.find('&') {
+        out.push_str(&rest[..amp]);
+        let after = &rest[amp + 1..];
+        match after.find(';') {
+            Some(semi) => {
+                out.push_str(entity(&after[..semi]).unwrap_or(""));
+                rest = &after[semi + 1..];
+            }
+            None => {
+                out.push_str(&rest[amp..]);
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Builds an element (name and attributes, no children yet) from a start tag.
 ///
 /// `'_` is an elided lifetime: the tag borrows from the input text, and we don't need to name
@@ -248,11 +267,9 @@ fn element_from(start: &BytesStart<'_>) -> Result<Element, BuildError> {
         }
         let attr = attr.map_err(|e| BuildError::Xml(e.to_string()))?;
         let key = attr.key.as_ref().to_string();
-        let value = attr
-            .normalized_value(quick_xml::XmlVersion::Implicit1_0)
-            .map_err(|e| BuildError::Xml(e.to_string()))?
-            .into_owned();
-        attrs.push((key, value));
+        // PoB's reader keeps the raw value (line breaks included) and decodes only the five
+        // standard entities, unlike XML's attribute normalization.
+        attrs.push((key, decode_content(&attr.value)));
     }
     Ok(Element { name, attrs, children: Vec::new() })
 }
@@ -323,8 +340,8 @@ fn write_element(out: &mut String, el: &Element, depth: usize) {
     out.push('>');
 }
 
-/// Escapes XML special characters. In attributes (`attr`), quotes and line breaks are escaped
-/// too, so a line break survives a round trip.
+/// Escapes XML special characters, and quotes in attributes (`attr`). Line breaks stay raw, as
+/// PoB writes them: PoB's reader keeps raw line breaks but would drop a `&#10;`.
 fn escape(s: &str, attr: bool) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
@@ -333,7 +350,6 @@ fn escape(s: &str, attr: bool) -> String {
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' if attr => out.push_str("&quot;"),
-            '\n' if attr => out.push_str("&#10;"),
             c => out.push(c),
         }
     }
@@ -404,6 +420,31 @@ mod tests {
         assert_eq!(root.child("T").unwrap().text(), "line1\nline2 <3");
         let again = parse(&write(&root)).unwrap();
         assert_eq!(again, root);
+    }
+
+    /// PoB's reader decodes only the five standard entities and drops every other reference,
+    /// numeric ones included (see docs/upstream-quirks.md, Q39).
+    #[test]
+    fn entities_decode_like_pob() {
+        let xml = "<Root a=\"x&#10;y\" b=\"&lt;&amp;&gt;&quot;&apos;\" c=\"&nbsp;z\" d=\"a & b\">\
+                   p&#10;q &amp; r&#x41;</Root>";
+        let root = parse(xml).unwrap();
+        assert_eq!(root.attr("a"), Some("xy"));
+        assert_eq!(root.attr("b"), Some("<&>\"'"));
+        assert_eq!(root.attr("c"), Some("z"));
+        // An `&` with no `;` after it stays.
+        assert_eq!(root.attr("d"), Some("a & b"));
+        assert_eq!(root.text(), "pq & r");
+    }
+
+    /// Line breaks in attributes stay raw both ways, as PoB reads and writes them.
+    #[test]
+    fn attribute_line_breaks_stay_raw() {
+        let root = parse("<Root a=\"line1\nline2\"/>").unwrap();
+        assert_eq!(root.attr("a"), Some("line1\nline2"));
+        let written = write(&root);
+        assert!(written.contains("a=\"line1\nline2\""), "{written}");
+        assert_eq!(parse(&written).unwrap(), root);
     }
 
     #[test]

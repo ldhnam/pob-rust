@@ -95,7 +95,10 @@ PoB saves a `PathOfBuilding` root element with children such as:
   - XML stays the save format because PoB, build sites and share codes all use it. JSON output
     comes with the CLI (`pob inspect --json`).
 - Limits (see [10](10-security.md) §2.1): input up to 16 MB, nesting up to 64 levels, DOCTYPE
-  rejected, unknown entities rejected.
+  rejected.
+- Entities like PoB's reader: only the five standard entities (`&lt;` `&gt;` `&amp;` `&apos;`
+  `&quot;`) are decoded. Every other reference, `&#10;` included, is dropped. Line breaks inside
+  attributes stay raw both when reading and when writing (quirk Q39).
 - Tests in `crates/pob-build/tests/build_files.rs`: every corpus build and every PoB-saved fixture
   (`tests/fixtures/upstream_saved/`) loads. Save then reopen gives the same data. Unknown sections
   come back unchanged. The saved tree URL matches the saved nodes.
