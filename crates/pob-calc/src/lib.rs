@@ -13,7 +13,8 @@
 //!    taken, pools, hits to die, effective health, maximum hit).
 //! 5. Offence (`CalcOffence.lua`, [`offence`]): the skill setup and skill type stats (area,
 //!    projectiles, melee range, totems, traps, mines, cooldowns), durations, costs, hit chance
-//!    and speed, then the damage passes (crits, hit damage, leech per hit, DPS) so far.
+//!    and speed, then the damage passes (crits, hit damage, leech per hit, DPS), leech rates
+//!    and ailments so far.
 //!
 //! Each stage is checked against PoB with a fixture of its own output.
 

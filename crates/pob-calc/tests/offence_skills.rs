@@ -48,6 +48,61 @@ fn same_number(a: f64, b: f64) -> bool {
     a == b || format!("{a:.13e}") == format!("{b:.13e}")
 }
 
+/// Calculates a new build whose main skill is `id` (level 20, no supports), with extra
+/// player mods, the way the fixture does.
+fn calc_skill<'g>(
+    game: &'g pob_data::GameData,
+    ctx: &'g LoadContext<'g>,
+    build: &pob_build::model::Build,
+    skill_data: &'g pob_skills::SkillData,
+    id: &str,
+    player_mods: &[pob_mods::Mod],
+) -> pob_calc::Env<'g> {
+    let set = &build.config.sets[&build.config.active_config_set];
+    let distance = |k: &str| match set.input.get(k).or_else(|| set.placeholder.get(k)) {
+        Some(ConfigValue::Number(n)) => Some(*n),
+        _ => None,
+    };
+    let mut env = init_env(build, ctx);
+    for m in player_mods {
+        pob_mods::ModStorage::add_mod(&mut env.player.mod_db, m.clone());
+    }
+    let skill = {
+        let sctx = SkillContext {
+            mod_db: &env.player.mod_db,
+            enemy_db: &env.enemy.mod_db,
+            enemy_level: env.enemy_level,
+            mode_buffs: env.mode_buffs,
+            mode_combat: env.mode_combat,
+            mode_effective: env.mode_effective,
+            melee_distance: distance("meleeDistance"),
+            projectile_distance: distance("projectileDistance"),
+            character_level: build.level,
+            shared_stat_map: &game.skill_stat_map,
+            game_constants: &game.tables["misc.json"]["gameConstants"],
+            minions: &game.minions,
+            spectres: &build.spectres,
+        };
+        let effect = SkillEffect {
+            skill_id: id.to_string(),
+            skill: &skill_data.skills[id],
+            level: 20,
+            quality: 0.0,
+            has_gem: game.gems.values().any(|g| g.granted_effect_id == id),
+            src_level: Some(20),
+            src_quality: Some(0.0),
+            skill_part: None,
+            skill_minion: None,
+        };
+        let mut skill = create_active_skill(effect, &[]);
+        build_active_skill_mod_list(&sctx, &env.weapons, &mut skill);
+        skill
+    };
+    env.main_skill = Some(skill);
+    perform(&mut env, &game.tables);
+    env
+}
+
 #[test]
 fn offence_matches_pob_for_every_skill() {
     let file =
@@ -60,11 +115,6 @@ fn offence_matches_pob_for_every_skill() {
     let ctx = LoadContext::new(&game);
     let build = load_build("<PathOfBuilding><Build/></PathOfBuilding>", &ctx).unwrap();
     let skill_data = pob_skills::SkillData::from_game_data(&game);
-    let set = &build.config.sets[&build.config.active_config_set];
-    let distance = |k: &str| match set.input.get(k).or_else(|| set.placeholder.get(k)) {
-        Some(ConfigValue::Number(n)) => Some(*n),
-        _ => None,
-    };
     let skills = fixture["skills"].as_array().unwrap();
     // Every output key the fixture records for some skill.
     let mut keys: Vec<String> = skills
@@ -84,40 +134,7 @@ fn offence_matches_pob_for_every_skill() {
             continue;
         }
         let id = pob["id"].as_str().unwrap();
-        let mut env = init_env(&build, &ctx);
-        let skill = {
-            let sctx = SkillContext {
-                mod_db: &env.player.mod_db,
-                enemy_db: &env.enemy.mod_db,
-                enemy_level: env.enemy_level,
-                mode_buffs: env.mode_buffs,
-                mode_combat: env.mode_combat,
-                mode_effective: env.mode_effective,
-                melee_distance: distance("meleeDistance"),
-                projectile_distance: distance("projectileDistance"),
-                character_level: build.level,
-                shared_stat_map: &game.skill_stat_map,
-                game_constants: &game.tables["misc.json"]["gameConstants"],
-                minions: &game.minions,
-                spectres: &build.spectres,
-            };
-            let effect = SkillEffect {
-                skill_id: id.to_string(),
-                skill: &skill_data.skills[id],
-                level: 20,
-                quality: 0.0,
-                has_gem: game.gems.values().any(|g| g.granted_effect_id == id),
-                src_level: Some(20),
-                src_quality: Some(0.0),
-                skill_part: None,
-                skill_minion: None,
-            };
-            let mut skill = create_active_skill(effect, &[]);
-            build_active_skill_mod_list(&sctx, &env.weapons, &mut skill);
-            skill
-        };
-        env.main_skill = Some(skill);
-        perform(&mut env, &game.tables);
+        let env = calc_skill(&game, &ctx, &build, &skill_data, id, &[]);
 
         let mut diffs = Vec::new();
         for key in &keys {
@@ -244,4 +261,28 @@ fn hit_resistance_ignores_the_skill_config() {
     let resist = base_mod("FireResist", 50.0);
     assert!(hit(std::slice::from_ref(&resist)) < plain);
     assert_eq!(hit(&[resist.with_flags(pob_types::ModFlags::Attack)]), plain);
+}
+
+/// The older Perfect Agony copies crit multiplier mods as damage over time multiplier for
+/// ailments. For a non-attack, PoB passes a nil hand condition before the mod's own tags, and
+/// the nil ends the tag list, so the copy keeps none of them: a crit multiplier for Fireball
+/// only still counts for its ignites, whose config has no skill id
+/// (see docs/upstream-quirks.md, Q45; checked against PoB: 2 with and without the tag).
+#[test]
+fn perfect_agony_drops_the_tags_of_spell_mods() {
+    let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
+    let ctx = LoadContext::new(&game);
+    let build = load_build("<PathOfBuilding><Build/></PathOfBuilding>", &ctx).unwrap();
+    let skill_data = pob_skills::SkillData::from_game_data(&game);
+    let crit_dot_multi = |multiplier: pob_mods::Mod| {
+        let mods = [base_mod("CritMultiplierAppliesToDegen", 30.0), multiplier];
+        let env = calc_skill(&game, &ctx, &build, &skill_data, "Fireball", &mods);
+        match env.player.output.get("CritIgniteDotMulti") {
+            Some(OutputValue::Num(n)) => *n,
+            other => panic!("no crit ignite multiplier: {other:?}"),
+        }
+    };
+    let tag = pob_mods::Tag::SkillId { skill_id: "Fireball".into() };
+    assert_eq!(crit_dot_multi(base_mod("CritMultiplier", 100.0)), 2.0);
+    assert_eq!(crit_dot_multi(base_mod("CritMultiplier", 100.0).with_tag(tag)), 2.0);
 }

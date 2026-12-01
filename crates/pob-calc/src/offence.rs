@@ -13,12 +13,14 @@
 //! - the damage passes (one per attacking hand, or one for the skill) and how often each hits:
 //!   accuracy, hit chance against evasion and block, speed, hit time; then the hands merged;
 //! - in [`damage`] (`offence/damage.rs`): each pass's warcry and exert effects, crits, hit
-//!   damage per type, leech per hit, gain on hit, average damage and DPS.
+//!   damage per type, leech per hit, gain on hit, average damage and DPS;
+//! - in [`ailments`] (`offence/ailments.rs`): leech rates, then each pass's ailments (bleed,
+//!   poison, ignite, non-damaging ailments), knockback, stun and impale.
 //!
 //! Not ported yet, marked with a TODO where it belongs: skill functions written in Lua
 //! (`initialFunc`, `preSkillTypeFunc`, ...), mods that need equipped items (Energy Blade,
-//! Battlemage, Spellblade) or minions, and everything after the damage passes (leech rates,
-//! ailments, damage over time, combined DPS).
+//! Battlemage, Spellblade) or minions, and everything after the ailments (decay, skill damage
+//! over time, per-second costs, self hits, combined DPS).
 
 use std::collections::BTreeMap;
 
@@ -35,8 +37,9 @@ use crate::active_skill::ActiveSkill;
 use crate::env::{CalcActor, Env};
 use crate::tools::{Q, converted_tags, misc, names, replace_mod, round_symmetric};
 
-// The damage passes live in `offence/damage.rs`; as a child module it can use this file's
-// private helpers.
+// The damage passes live in `offence/damage.rs` and the ailments in `offence/ailments.rs`; as
+// child modules they can use this file's private helpers.
+mod ailments;
 mod damage;
 
 /// PoB's `dmgTypeList`, in conversion order.
@@ -278,7 +281,8 @@ fn offence_for(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap
     // TODO: the skill's `preDamageFunc` (Lua code in PoB's skill data).
     explosions(env, skill, tables);
     hit_rate(env, skill, tables);
-    damage::damage(env, skill, tables);
+    let info = damage::damage(env, skill, tables);
+    ailments::ailments(env, skill, &info, tables);
 }
 
 /// Rounds a duration up to whole server ticks.
@@ -1303,6 +1307,11 @@ enum Combine {
     HarmonicMean,
     /// The sum, halved unless the skill hits with both weapons at once.
     Dps,
+    /// Weighted by each hand's chance (the named stat) times its hit chance.
+    Chance(&'static str),
+    /// Ailment DPS: the stronger hand's value as far as its stacks fill the maximum, the
+    /// weaker hand's for the rest.
+    ChanceAilment(&'static str),
 }
 
 /// PoB's `combineStat`: merges a per-hand stat into the output table. Skills that attack with
@@ -1314,16 +1323,43 @@ fn combine_stat(env: &mut Env<'_>, skill: &ActiveSkill<'_>, stat: &str, mode: Co
     };
     let (main, off) = (hand(0), hand(1));
     let (m, o) = (main.unwrap_or(0.0), off.unwrap_or(0.0));
+    let double_hits = data_true(&skill.skill_data, "doubleHitsWhenDualWielding");
+    // Each hand's chance of the named stat times its hit chance.
+    let chances = |chance: &str| {
+        let get = |i: usize, k: &str| match env.player.hands[i].get(k) {
+            Some(crate::env::OutputValue::Num(n)) => *n,
+            _ => 0.0,
+        };
+        (get(0, chance) * get(0, "HitChance"), get(1, chance) * get(1, "HitChance"))
+    };
     let value = if mode == Combine::Or || !skill.flags.contains("bothWeaponAttack") {
         main.or(off)
     } else {
-        Some(match mode {
-            Combine::Average => (m + o) / 2.0,
-            Combine::HarmonicMean if m == 0.0 || o == 0.0 => 0.0,
-            Combine::HarmonicMean => 2.0 / (1.0 / m + 1.0 / o),
-            _ if data_true(&skill.skill_data, "doubleHitsWhenDualWielding") => m + o,
-            _ => (m + o) / 2.0,
-        })
+        match mode {
+            Combine::Average => Some((m + o) / 2.0),
+            Combine::HarmonicMean if m == 0.0 || o == 0.0 => Some(0.0),
+            Combine::HarmonicMean => Some(2.0 / (1.0 / m + 1.0 / o)),
+            Combine::Chance(_) | Combine::ChanceAilment(_) if main.is_none() || off.is_none() => {
+                main.or(off)
+            }
+            Combine::Chance(chance) => {
+                let (main_chance, off_chance) = chances(chance);
+                Some(if double_hits {
+                    m * main_chance / 10000.0 + o * off_chance / 10000.0
+                } else {
+                    let total = main_chance + off_chance;
+                    m * main_chance / total + o * off_chance / total
+                })
+            }
+            Combine::ChanceAilment(_) => {
+                let stacks = format!("{}Stacks", stat.replace("DPS", ""));
+                let global = |k: &str| env.player.get(k).unwrap_or(1.0);
+                let max_stacks = (global(&stacks) / global(&format!("{stacks}Max"))).min(1.0);
+                Some(m.max(o) * max_stacks + m.min(o) * (1.0 - max_stacks))
+            }
+            Combine::Dps if double_hits => Some(m + o),
+            _ => Some((m + o) / 2.0),
+        }
     };
     match value {
         Some(v) => env.player.set(stat, v),

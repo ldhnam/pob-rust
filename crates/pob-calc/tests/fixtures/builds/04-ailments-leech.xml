@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A level 1 build whose Default Attack deals every damage type, crits, and inflicts every
+     ailment (stacking ignites, Perfect Agony's older form), impales, knocks back and leeches. -->
+<PathOfBuilding>
+	<Build className="Scion" ascendClassName="None" level="1" targetVersion="3_0" mainSocketGroup="1"/>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default">
+			<CustomModifierBlock enabled="true" title="Default">Adds 10 to 30 Fire Damage to Attacks
+Adds 4 to 8 Cold Damage to Attacks
+Adds 1 to 20 Lightning Damage to Attacks
+Adds 5 to 15 Chaos Damage to Attacks
++300 to Accuracy Rating
+100% increased Critical Strike Chance
++50% to Critical Strike Multiplier
+Modifiers to Critical Strike Multiplier also apply to Damage over Time Multiplier for Ailments from Critical Strikes at 30% of their value
+40% chance to cause Bleeding on Hit
+30% chance to Poison on Hit
+25% chance to Ignite
+You can inflict an additional Ignite on each Enemy
+20% chance to Shock
+15% chance to Freeze
+10% chance to inflict Brittle
+25% chance to Impale Enemies on Hit
+2% of Physical Attack Damage Leeched as Life
+1% of Damage Leeched as Mana
++10 Life gained for each Enemy hit by Attacks
+20% chance to Knock Enemies Back on hit
+50% increased Damage with Ignite
+Bleeding you inflict deals Damage 10% faster</CustomModifierBlock>
+		</ConfigSet>
+	</Config>
+</PathOfBuilding>

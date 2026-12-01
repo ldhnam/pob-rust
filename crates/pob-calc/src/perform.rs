@@ -27,7 +27,7 @@ use pob_build::model::ConfigValue;
 use pob_mods::{
     ListValue, Mod, ModCfg, ModDb, ModQuery, ModSource, ModStorage, ModValue, SkillGrant,
 };
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType};
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType, Var};
 use serde_json::Value;
 
 use crate::env::{Actor, Env};
@@ -150,8 +150,12 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     // TODO: heralds and auras affecting the player (T6.4).
     // PoB counts charges early, so stats that depend on them work, and again after buffs.
     charges(&mut env.player, &env.enemy, true);
-    // TODO: buffs, debuffs, curses, auras, `defenceForConditionals`, `doActorMisc`, ailments
-    // (T6.4). PoB counts the player's charges again here.
+    // TODO: buffs, debuffs, curses and auras (T6.4).
+    let guard = env.player.mod_db.conditions.get(&Var::new("AffectedByGuardSkill")).copied();
+    env.player.set_bool("GuardSkillActive", guard.unwrap_or(false));
+    impale_stacks(env);
+    // TODO: `defenceForConditionals`, `doActorMisc`, ailments (T6.4). PoB counts the player's
+    // charges again here.
 
     // The enemy's charges.
     charges(&mut env.enemy, &env.player, false);
@@ -162,6 +166,32 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     // TODO: triggers (`calcs.triggers`), the mirage calculations themselves, and minions.
     if !mirage_replaces_offence(env) {
         crate::offence::offence(env, tables);
+    }
+}
+
+/// The impale stacks on the enemy: the player's maximum when the config tab leaves it blank,
+/// and at most the maximum when it is set higher.
+fn impale_stacks(env: &mut Env<'_>) {
+    let player = Q::player(env);
+    let max = player.sum(ModType::Base, &["ImpaleStacksMax"])
+        * (1.0 + player.sum(ModType::Base, &["ImpaleAdditionalDurationChance"]) / 100.0);
+    let enemy = Q::enemy(env);
+    let name = names(&["Multiplier:ImpaleStacks"]);
+    let has = enemy.q().has_mod(ModType::Base, None, &name);
+    let over = has && enemy.sum(ModType::Base, &["Multiplier:ImpaleStacks"]) > max;
+    let combat = pob_mods::Tag::Condition {
+        actor: None,
+        var: Some(Var::new("Combat")),
+        var_list: None,
+        neg: false,
+    };
+    let m = Mod::new(ModName::new("Multiplier:ImpaleStacks"), ModType::Base, max)
+        .with_source("Config")
+        .with_tag(combat);
+    if !has {
+        env.enemy.mod_db.add_mod(m);
+    } else if over {
+        replace_mod(&mut env.enemy, m);
     }
 }
 

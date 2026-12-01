@@ -3410,9 +3410,38 @@ for _, t in ipairs({ "Physical", "Lightning", "Cold", "Fire", "Chaos" }) do
 end
 for _, resource in ipairs({ "Life", "EnergyShield", "Mana" }) do
     for _, suffix in ipairs({ "Leech", "LeechInstant", "LeechInstantProportion", "LeechDuration",
-        "LeechInstances", "LeechInstantRate", "OnHit", "OnHitRate", "OnKill" }) do
+        "LeechInstances", "LeechInstantRate", "OnHit", "OnHitRate", "OnKill",
+        "LeechInstanceRate", "LeechRate", "LeechPerHit", "LeechGainRate", "LeechGainPerHit" }) do
         KEYS[#KEYS + 1] = resource .. suffix
     end
+end
+-- Ailments, knockback, stun and impale. Caustic and burning ground are left out: the skill
+-- damage over time code after the ailments also sets them.
+for _, ailment in ipairs({ "Bleed", "Poison", "Ignite", "Chill", "Freeze", "Shock", "Scorch", "Brittle", "Sap" }) do
+    for _, suffix in ipairs({ "ChanceOnHit", "ChanceOnCrit", "Chance", "Duration", "EffectMod" }) do
+        KEYS[#KEYS + 1] = ailment .. suffix
+    end
+end
+for _, t in ipairs({ "Physical", "Lightning", "Cold", "Fire", "Chaos" }) do
+    for _, ailment in ipairs({ "Bleed", "Poison", "Ignite" }) do
+        KEYS[#KEYS + 1] = ailment .. t .. "Min"
+        KEYS[#KEYS + 1] = ailment .. t .. "Max"
+    end
+end
+for _, k in ipairs({
+    "ChaosPoisonChance", "KnockbackChanceOnHit", "KnockbackChanceOnCrit", "KnockbackChance",
+    "KnockbackDistance", "ImpaleChance", "ImpaleChanceOnCrit", "BleedStacksMax",
+    "BleedStackPotential", "BleedRollAverage", "CritBleedDotMulti", "BleedDotMulti",
+    "BleedEffMult", "BaseBleedDPS", "BleedDPS", "BleedStacks", "BleedDamage", "CritPoisonDotMulti",
+    "PoisonDotMulti", "PoisonEffMult", "PoisonStacks", "PoisonDPS", "PoisonDamage",
+    "TotalPoisonAverageDamage", "TotalPoisonDPS",
+    "IgniteChancePerHit", "IgniteStacksMax", "IgniteStackPotential", "IgniteRollAverage",
+    "CritIgniteDotMulti", "IgniteDotMulti", "IgniteTotalMin", "IgniteTotalMax", "IgniteEffMult",
+    "IgniteDPS", "IgniteDamage", "TotalIgniteDPS",
+    "ChillDurationMod", "ChillSourceEffect", "FreezeDurationMod", "EnemyStunThresholdMod",
+    "EnemyStunDuration", "ImpaleStacksMax", "ImpaleStacks", "ImpaleStoredDamage", "ImpaleModifier",
+}) do
+    KEYS[#KEYS + 1] = k
 end
 -- Upfront costs. The per-second ones are left out: the end of offence adds upfront costs to
 -- them. `ManaCostPayablePool` is left out until skills reserve mana (perform's reservation).

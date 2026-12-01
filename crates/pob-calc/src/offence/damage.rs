@@ -45,12 +45,20 @@ pub(super) fn pset(env: &mut Env<'_>, target: PassTarget, k: &str, v: f64) {
     }
 }
 
+/// What the damage passes work out that later parts of offence use too.
+pub(super) struct DamageInfo {
+    /// Whether the skill can deal each type in [`DAMAGE_TYPES`] (PoB's `canDeal`).
+    pub(super) can_deal: [bool; 5],
+    /// PoB's `quantityMultiplier`, at least 1.
+    pub(super) quantity: f64,
+}
+
 /// The damage passes, part by part (see the file comment).
 pub(super) fn damage(
     env: &mut Env<'_>,
     skill: &mut ActiveSkill<'_>,
     tables: &BTreeMap<String, Value>,
-) {
+) -> DamageInfo {
     // PoB works out which types can be dealt and the conversion tables before the hit rate;
     // nothing in between changes them.
     let (can_deal, quantity) = {
@@ -88,6 +96,7 @@ pub(super) fn damage(
         merge_hands(env, skill);
     }
     // TODO: the summon speed of minion skills (`skillData.summonSpeed`).
+    DamageInfo { can_deal, quantity }
 }
 
 /// A warcry's cast time (PoB's `calcWarcryCastTime`).
@@ -662,34 +671,34 @@ fn ruthless_and_fist_of_war(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass
 }
 
 /// Whether the damage type at `i` in [`DAMAGE_TYPES`] is elemental.
-fn is_elemental(i: usize) -> bool {
+pub(super) fn is_elemental(i: usize) -> bool {
     matches!(DAMAGE_TYPES[i], "Lightning" | "Cold" | "Fire")
 }
 
 /// `SkillQ::sum` over owned names.
-fn sum_of(q: &SkillQ<'_>, ty: ModType, cfg: Option<&ModCfg>, list: &[String]) -> f64 {
+pub(super) fn sum_of(q: &SkillQ<'_>, ty: ModType, cfg: Option<&ModCfg>, list: &[String]) -> f64 {
     let list: Vec<&str> = list.iter().map(String::as_str).collect();
     q.sum(ty, cfg, &list)
 }
 
 /// A config tab value that is set and not `false` (Lua's truth test on `env.configInput[k]`).
-fn config_true(env: &Env<'_>, name: &str) -> bool {
+pub(super) fn config_true(env: &Env<'_>, name: &str) -> bool {
     !matches!(env.config_input.get(name), None | Some(ConfigValue::Bool(false)))
 }
 
 /// One damage type's row of PoB's conversion table.
 #[derive(Debug, Clone, Copy)]
-struct Conversion {
+pub(super) struct Conversion {
     /// The share of this type's damage that each later type gets, converted plus gained.
-    to: [f64; 5],
+    pub(super) to: [f64; 5],
     /// The share this type keeps.
-    mult: f64,
+    pub(super) mult: f64,
 }
 
 /// PoB's `buildConversionTable`: how much of each damage type converts to, or is gained as,
 /// each later type. Skill conversions come first; other conversions scale down to fit in
 /// what is left of 100%.
-fn conversion_table(q: &SkillQ<'_>, cfg: &ModCfg) -> [Conversion; 5] {
+pub(super) fn conversion_table(q: &SkillQ<'_>, cfg: &ModCfg) -> [Conversion; 5] {
     let mut table = [Conversion { to: [0.0; 5], mult: 1.0 }; 5];
     let c = Some(cfg);
     for i in 0..4 {
@@ -741,7 +750,7 @@ fn conversion_table(q: &SkillQ<'_>, cfg: &ModCfg) -> [Conversion; 5] {
 
 /// Bit flags for damage types (PoB's `dmgTypeFlags`), to pick the damage mods that apply to
 /// damage that started as one type and was converted through others.
-const TYPE_FLAGS: [u8; 5] = [0x01, 0x02, 0x04, 0x08, 0x10];
+pub(super) const TYPE_FLAGS: [u8; 5] = [0x01, 0x02, 0x04, 0x08, 0x10];
 const ELEMENTAL_FLAGS: u8 = 0x0E;
 
 /// The damage mod names for a set of type flags (PoB's `damageStatsForTypes`).
@@ -764,7 +773,7 @@ fn damage_stats_for_types(flags: u8) -> Vec<String> {
 
 /// PoB's `calcDamage`: one type's min and max hit damage, with what earlier types convert into
 /// it. Converted paths stay fractional until they reach their final type, which is rounded.
-fn calc_damage(
+pub(super) fn calc_damage(
     q: &SkillQ<'_>,
     cfg: &ModCfg,
     base: &[(f64, f64); 5],
@@ -1170,15 +1179,18 @@ struct HitTotals {
     ghost_reaver_life_leech: Option<f64>,
 }
 
-/// PoB's `calcResistForType`: the enemy's resistance to a type, capped at its maximum.
-///
-/// PoB passes `dotCfg` here, which is not defined yet at this point of its code, so the
-/// resistance is read with no config (see docs/upstream-quirks.md, Q44).
-fn resist_for_type(env: &Env<'_>, ty: &str, tables: &BTreeMap<String, Value>) -> f64 {
+/// PoB's `calcResistForType`: the enemy's resistance to a type, read with `cfg`, capped at its
+/// maximum.
+pub(super) fn resist_for_type(
+    env: &Env<'_>,
+    ty: &str,
+    cfg: Option<&ModCfg>,
+    tables: &BTreeMap<String, Value>,
+) -> f64 {
     let enemy = Q::enemy(env);
     let name = format!("{ty}Resist");
     let max = enemy_max_resist(env, ty, tables);
-    let resist = enemy.override_number(&name).unwrap_or_else(|| {
+    let resist = enemy.q().override_number(cfg, &names(&[&name])).unwrap_or_else(|| {
         if Q::player(env).flag(&format!("Enemy{ty}ResistEqualToYours")) {
             env.player.out(&name)
         } else {
@@ -1186,14 +1198,17 @@ fn resist_for_type(env: &Env<'_>, ty: &str, tables: &BTreeMap<String, Value>) ->
             let elemental = matches!(ty, "Lightning" | "Cold" | "Fire");
             let list: Vec<&str> =
                 if elemental { vec![&name, "ElementalResist"] } else { vec![&name] };
-            enemy.sum(ModType::Base, &list) * enemy.modv(&list).max(0.0)
+            let list = names(&list);
+            let q = enemy.q();
+            let modv = (1.0 + q.sum(ModType::Inc, cfg, &list) / 100.0) * q.more(cfg, &list);
+            q.sum(ModType::Base, cfg, &list) * modv.max(0.0)
         }
     });
     resist.min(max).max(misc(tables, "ResistFloor"))
 }
 
 /// PoB's `calcEnemyMaxResist`: the enemy's maximum resistance from the config tab.
-fn enemy_max_resist(env: &Env<'_>, ty: &str, tables: &BTreeMap<String, Value>) -> f64 {
+pub(super) fn enemy_max_resist(env: &Env<'_>, ty: &str, tables: &BTreeMap<String, Value>) -> f64 {
     let default = misc(tables, "EnemyMaxResist");
     if Q::enemy(env).flag("DoNotChangeMaxResFromConfig") {
         return default;
@@ -1507,7 +1522,9 @@ fn enemy_mitigation(
             }
         }
     } else {
-        resist = resist_for_type(env, ty, tables);
+        // PoB passes `dotCfg` here, which is not defined yet at this point of its code, so
+        // the resistance is read with no config (see docs/upstream-quirks.md, Q44).
+        resist = resist_for_type(env, ty, None, tables);
         let chaos_uses = q.flag(c, "ChaosDamageUsesLowestResistance")
             || q.flag(c, "ChaosDamageUsesHighestResistance");
         let penetration = |t: &str| {
@@ -1528,7 +1545,7 @@ fn enemy_mitigation(
             let highest = q.flag(c, "ChaosDamageUsesHighestResistance");
             for (j, other) in DAMAGE_TYPES.iter().enumerate() {
                 if is_elemental(j) && use_this_resist(other) > 0.0 && ty != *other {
-                    let current = resist_for_type(env, other, tables);
+                    let current = resist_for_type(env, other, None, tables);
                     if (highest && resist < current) || (!highest && resist > current) {
                         resist = current;
                         used = other;

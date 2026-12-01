@@ -6,9 +6,9 @@ two side by side. Everything here is checked against PoB by the `calc_output` te
 ([07](07-testing-and-parity.md)).
 
 The page covers what is ported so far: the start of `calcs.perform`, the defence pass, the
-damage estimates and offence up to hit damage and DPS (skill setup, durations, costs, hit
-chance, speed, crits and the damage passes). Leech rates, ailments, damage over time and
-combined DPS will be added as they are ported.
+damage estimates and offence up to the ailments (skill setup, durations, costs, hit chance,
+speed, crits, the damage passes, leech rates and ailments). Skill damage over time, self hits
+and combined DPS will be added as they are ported.
 
 ## 0. Notation
 
@@ -34,6 +34,10 @@ Several names in one query are summed together, e.g. `inc(Armour, Defences)`. Co
 
 Outputs PoB never sets stay missing rather than 0 or false. PoB's `Flag` returns nil when no mod
 matches, so flag outputs (`ChaosInoculation`, the immunities) only appear when true.
+
+PoB's main output is built in `MAIN` mode, which also builds breakdowns (the text shown when
+hovering a stat). Code inside `if breakdown then` therefore runs, and a few of those blocks
+change outputs (quirk Q46). The port copies those changes and leaves out the rest.
 
 ## 1. Perform: attributes, life and mana
 
@@ -571,7 +575,67 @@ TotalDPS        = AverageDamage × (HitSpeed or Speed) × dpsMultiplier × Quant
 For attacks, crit chance and multiplier are the average of the hands; damage, DPS, leech and
 gain stats are their sum, halved unless the skill hits with both weapons at once.
 
-## 7. Oddities
+## 7. Offence: leech rates and ailments
+
+PoB: `calcs.offence` from "Calculate leech rates" to the secondary effect stats merged after the
+ailment passes. Rust: `offence/ailments.rs`.
+
+### Leech rates
+
+```text
+instance rate = pool × LeechRateBase × mod(<Res>LeechRate)
+LeechRate     = instant rate + min(instances × instance rate, Max<Res>LeechRate) × RecoveryRateMod
+LeechPerHit   = instant leech + min(instance rate, max rate) × leech duration × RecoveryRateMod
+GainRate      = LeechRate + OnHitRate      (GainPerHit for skills shown as average damage)
+```
+
+Immortal Ambition moves life leech to energy shield; "unaffected by non-instant life leech"
+zeroes it.
+
+### Chance to inflict
+
+Per pass, the chance on a hit and on a crit for bleed (attacks), poison (hits), the elemental
+ailments, knockback and impale. Chill always has a 100% base chance; crits always inflict the
+elemental ailments except the "alternative" ones (scorch, brittle, sap). The enemy's avoidance
+and immunities scale them; the `CRIT` ailment mode and "ailments only from crits" zero the hit
+chances; Elemental Overload makes crits use the hit chances.
+
+### Bleed, poison and ignite
+
+Each runs only when the skill can deal the source type and has a chance. With an ailment config
+(damage over time, the ailment's keyword, the pass's weapon flags):
+
+```text
+duration    = base duration × max(mod(ailment and ailment duration) × enemy's, 0) / rate × debuff mult
+stacks      = HitChance/100 × chance per hit × dpsMultiplier × duration × (HitSpeed or Speed)
+roll        = 50, or (stacks − (max − 1)/2) / (stacks + 1) × 100 past the stack limit
+source      = calcDamage for the source types (non-crit and crit), × the type's kept share,
+              × (1 + (override or DotMultiplier + <Type>DotMultiplier)/100)
+base        = (hit source × chance from hits + crit source × chance from crits) / total chance
+DPS         = base × percent base × Ruthless × Fist of War × warcry × mod(AilmentEffect)
+              × rate × active stacks × enemy multiplier, capped at DotDpsCap
+```
+
+Bleed and ignite use the roll average and a crit chance raised by stacking
+(`1 − (1 − c)^stacks`); poison averages min and max. The enemy multiplier is physical damage
+reduction for bleed and resistance for poison (chaos) and ignite (fire, or chaos with "ignites
+deal chaos damage"), with damage taken over time. The shown damage over time multiplier is the
+hit and crit multipliers weighted by how often each inflicts the ailment (quirk Q46).
+
+### Non-damaging ailments, knockback, stun, impale
+
+- Chill, freeze, shock, scorch, brittle, sap: the chance, and for those whose source damage is
+  above 0, duration (`base × (1 + inc/100) × more × debuff mult`) and effect modifiers. Chilling
+  areas get their own effect.
+- Knockback: chance on hit and crit, and distance `round(4 × mod(EnemyKnockbackDistance))`.
+- Stun: threshold reduction (with diminishing returns past 75%) and duration.
+- Impale: `stored = 10% × (1 + inc/100) × round(more, 2)`, against armour and physical damage
+  reduction, times stacks and chance.
+
+For attacks, chances and durations are the average of the hands; ailment damage is weighted by
+each hand's chance.
+
+## 8. Oddities
 
 PoB's formulas have a few oddities we copy on purpose. They are listed in
 [upstream-quirks.md](upstream-quirks.md):
@@ -586,3 +650,5 @@ PoB's formulas have a few oddities we copy on purpose. They are listed in
 - Q42: more accuracy ignores the skill's config.
 - Q43: only the skill's own triple damage chance counts.
 - Q44: enemy resistance against hits ignores the skill's config.
+- Q45: the older Perfect Agony drops the tags of non-attack mods.
+- Q46: breakdown code blends the ailment damage over time multipliers.
