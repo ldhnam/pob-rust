@@ -3362,7 +3362,58 @@ local KEYS = {
     "Accuracy", "AccuracyHitChance", "enemyBlockChance", "HitChance", "Time", "Speed",
     "TriggerTime", "CastRate", "TotemActionSpeed", "HitTime", "HitSpeed", "BrandTicks",
     "SustainableTrauma", "enemyHasSpellBlock",
+    -- The damage passes: warcries, exerts, Pacts, Ruthless, Fist of War, crits, hit damage,
+    -- leech instances, gain on hit and DPS.
+    "QuantityMultiplier", "OffensiveWarcryEffect", "MaxOffensiveWarcryEffect",
+    "TheoreticalOffensiveWarcryEffect", "TheoreticalMaxOffensiveWarcryEffect", "RallyingHitEffect",
+    "AilmentWarcryEffect", "GlobalWarcryUptimeRatio", "ExertedAttackUptimeRatio",
+    "CreateWarcryOffensiveCalcSection", "IntimidatingAvgDmg", "IntimidatingHitEffect",
+    "IntimidatingMaxHitEffect", "RallyingAvgDmg", "RallyingMaxHitEffect", "ExertedAttackAvgDmg",
+    "ExertedAttackHitEffect", "ExertedAttackMaxHitEffect", "ExertedAttackUptimeRatioCalculated",
+    "CreatePactOffensiveCalcSection", "BeidatAdditionalProjectiles", "BeidatAdditionalBeamChains",
+    "ChainMaxString", "BeidatAdditionalCascades", "KtashSoulRefundChance",
+    "RuthlessBlowHitEffect", "RuthlessBlowAilmentEffect", "FistOfWarDamageEffect",
+    "RuthlessBlowMaxCount", "RuthlessBlowChance", "RuthlessBlowHitMultiplier",
+    "RuthlessBlowAilmentMultiplier", "FistOfWarCooldown", "FistOfWarDamageMultiplier",
+    "FistOfWarUptimeRatio", "AvgFistOfWarDamage", "AvgFistOfWarDamageEffect",
+    "MaxFistOfWarDamageEffect", "PreEffectiveCritChance", "CritChance", "CritMultiplier",
+    "BonusCritDotMultiplier", "CritEffect", "PreBifurcateCritChance", "CritBifurcates",
+    "ScaledDamageEffect", "TripleDamageChanceOnCrit", "TripleDamageChance", "TripleDamageEffect",
+    "DoubleDamageChanceOnCrit", "DoubleDamageChance", "DoubleDamageEffect", "CullPercent",
+    "CullMultiplier", "ReservationDpsMultiplier", "allMult", "DamageRolls", "CritDamageRolls",
+    "impaleStoredHitAvg", "TotalMin", "TotalMax", "AverageHit", "AverageHitToMonsterLifePercentage",
+    "AverageDamage", "AverageBurstHits", "AverageBurstDamage", "ShowBurst", "TotalDPS",
+    "PvpAverageHit", "PvpAverageDamage", "PvpTotalDPS", "EnemyLifeRegen", "EnemyManaRegen",
+    "EnemyEnergyShieldRegen",
 }
+for _, cry in ipairs({ "AncestralCry", "InfernalCry", "IntimidatingCry", "RallyingCry", "SeismicCry", "BattleMageCry" }) do
+    for _, suffix in ipairs({ "Duration", "Cooldown", "CastTime", "Calculated" }) do
+        KEYS[#KEYS + 1] = cry .. suffix
+    end
+end
+for _, cry in ipairs({ "Ancestral", "Infernal", "Intimidating", "Rallying", "Seismic", "Battlemage" }) do
+    KEYS[#KEYS + 1] = cry .. "UpTimeRatio"
+end
+for _, cry in ipairs({ "Ancestral", "Infernal", "Intimidating", "Rallying", "Seismic", "BattleCry" }) do
+    KEYS[#KEYS + 1] = cry .. "ExertsCount"
+end
+for _, pact in ipairs({ "Beidat", "Ghorr", "Ktash", "Lycia" }) do
+    for _, k in ipairs({ "PactOf" .. pact .. "Cooldown", "PactOf" .. pact .. "CastTime",
+        "PactOf" .. pact .. "Calculated", pact .. "EmpoweredCount", pact .. "UpTimeRatio" }) do
+        KEYS[#KEYS + 1] = k
+    end
+end
+for _, t in ipairs({ "Physical", "Lightning", "Cold", "Fire", "Chaos" }) do
+    for _, suffix in ipairs({ "MinBase", "MaxBase", "CritAverage", "HitAverage" }) do
+        KEYS[#KEYS + 1] = t .. suffix
+    end
+end
+for _, resource in ipairs({ "Life", "EnergyShield", "Mana" }) do
+    for _, suffix in ipairs({ "Leech", "LeechInstant", "LeechInstantProportion", "LeechDuration",
+        "LeechInstances", "LeechInstantRate", "OnHit", "OnHitRate", "OnKill" }) do
+        KEYS[#KEYS + 1] = resource .. suffix
+    end
+end
 -- Upfront costs. The per-second ones are left out: the end of offence adds upfront costs to
 -- them. `ManaCostPayablePool` is left out until skills reserve mana (perform's reservation).
 for _, resource in ipairs({ "Mana", "Life", "ES", "Soul", "Rage", "ManaPercent", "LifePercent" }) do
@@ -3407,9 +3458,16 @@ for _, id in ipairs(ids) do
         for _, k in ipairs(KEYS) do
             local v = env.player.output[k]
             if type(v) == "number" or type(v) == "boolean" then out[k] = v end
+            -- Attacks keep each hand's values too, as "MainHand.<key>" and "OffHand.<key>".
+            for _, hand in ipairs({ "MainHand", "OffHand" }) do
+                local t = env.player.output[hand]
+                local hv = t and t[k]
+                if type(hv) == "number" or type(hv) == "boolean" then out[hand .. "." .. k] = hv end
+            end
         end
         skills[#skills + 1] = { id = id, funcs = funcs, disabled = skill.skillFlags.disable or nil,
-            buffs = skill.buffList[1] ~= nil, triggers = triggers, output = out }
+            buffs = skill.buffList[1] ~= nil, triggers = triggers, minion = skill.minion ~= nil,
+            output = out }
     end)
     if not ok then skills[#skills + 1] = { id = id, funcs = funcs, error = tostring(err) } end
 end

@@ -207,7 +207,7 @@ fn resist_max(q: &Q<'_>, elem: &str, tables: &BTreeMap<String, Value>) -> f64 {
 }
 
 /// A config tab number (PoB's `env.configInput[name]`).
-fn config_number(env: &Env<'_>, name: &str) -> Option<f64> {
+pub(crate) fn config_number(env: &Env<'_>, name: &str) -> Option<f64> {
     match env.config_input.get(name) {
         Some(ConfigValue::Number(n)) => Some(*n),
         _ => None,

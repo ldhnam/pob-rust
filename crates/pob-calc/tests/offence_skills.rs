@@ -10,7 +10,8 @@
 //! and their differences are counted by reason instead of failing the test:
 //! - skill functions written in Lua (`initialFunc` and others), not run yet;
 //! - trigger rates and hit times set by PoB's `calcs.triggers`, not ported yet;
-//! - buffs, auras and curses, which apply in `perform` (not ported yet).
+//! - buffs, auras and curses, which apply in `perform` (not ported yet);
+//! - minions, whose auras reach the player (e.g. Summon Elemental Relic's Anger).
 
 use std::io::Read;
 use std::path::PathBuf;
@@ -30,7 +31,9 @@ fn known_gap(pob: &Value) -> Option<&'static str> {
     } else if pob["triggers"].as_bool() == Some(true) {
         Some("calcs.triggers")
     } else if pob["buffs"].as_bool() == Some(true) {
-        Some("buffs, auras and curses in perform (T6.4)")
+        Some("buffs, auras and curses in perform")
+    } else if pob["minion"].as_bool() == Some(true) {
+        Some("minions and their auras")
     } else {
         None
     }
@@ -118,7 +121,12 @@ fn offence_matches_pob_for_every_skill() {
 
         let mut diffs = Vec::new();
         for key in &keys {
-            let ours = env.player.output.get(key.as_str());
+            // "MainHand.<key>" and "OffHand.<key>" are an attack's per-hand values.
+            let ours = match key.split_once('.') {
+                Some(("MainHand", k)) => env.player.hands[0].get(k),
+                Some(("OffHand", k)) => env.player.hands[1].get(k),
+                _ => env.player.output.get(key.as_str()),
+            };
             let theirs = &pob["output"][key];
             // The exporter writes infinity as "inf" / "-inf".
             let theirs_num = match theirs.as_str() {
@@ -186,4 +194,54 @@ fn more_accuracy_ignores_the_skill_config() {
     // A mod without flags applies; the same mod for attacks only doesn't.
     assert_eq!(accuracy(Some(pob_types::ModFlags::empty())), (plain * 1.5).floor());
     assert_eq!(accuracy(Some(pob_types::ModFlags::Attack)), plain);
+}
+
+/// Runs a new build (main skill Default Attack, an attack) with extra player and enemy mods,
+/// and returns a main hand output.
+fn default_attack_output(player: &[pob_mods::Mod], enemy: &[pob_mods::Mod], key: &str) -> f64 {
+    let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
+    let ctx = LoadContext::new(&game);
+    let build = load_build("<PathOfBuilding><Build/></PathOfBuilding>", &ctx).unwrap();
+    let mut env = init_env(&build, &ctx);
+    for m in player {
+        pob_mods::ModStorage::add_mod(&mut env.player.mod_db, m.clone());
+    }
+    for m in enemy {
+        pob_mods::ModStorage::add_mod(&mut env.enemy.mod_db, m.clone());
+    }
+    perform(&mut env, &game.tables);
+    match env.player.hands[0].get(key) {
+        Some(OutputValue::Num(n)) => *n,
+        other => panic!("no main hand {key}: {other:?}"),
+    }
+}
+
+fn base_mod(name: &str, value: f64) -> pob_mods::Mod {
+    pob_mods::Mod::new(pob_types::ModName::new(name), pob_types::ModType::Base, value)
+}
+
+/// PoB writes the triple damage chance as `Sum(...) or 0 + (enemy chance) + (chance on crit)`,
+/// which Lua reads as `Sum(...) or (...)`: only the skill's own chance counts
+/// (see docs/upstream-quirks.md, Q43).
+#[test]
+fn triple_damage_ignores_crit_and_enemy_chances() {
+    let triple = |player: &[pob_mods::Mod], enemy: &[pob_mods::Mod]| {
+        default_attack_output(player, enemy, "TripleDamageChance")
+    };
+    let on_crit = [base_mod("TripleDamageChanceOnCrit", 100.0), base_mod("CritChance", 50.0)];
+    assert_eq!(triple(&on_crit, &[base_mod("SelfTripleDamageChance", 50.0)]), 0.0);
+    assert_eq!(triple(&[base_mod("TripleDamageChance", 10.0)], &[]), 10.0);
+}
+
+/// PoB reads the enemy's resistance against hits with `dotCfg`, which is not defined yet at
+/// that point, so enemy resistance mods limited to a kind of skill never count against hits
+/// (see docs/upstream-quirks.md, Q44).
+#[test]
+fn hit_resistance_ignores_the_skill_config() {
+    let fire = [base_mod("FireMin", 10.0), base_mod("FireMax", 20.0)];
+    let hit = |enemy: &[pob_mods::Mod]| default_attack_output(&fire, enemy, "FireHitAverage");
+    let plain = hit(&[]);
+    let resist = base_mod("FireResist", 50.0);
+    assert!(hit(std::slice::from_ref(&resist)) < plain);
+    assert_eq!(hit(&[resist.with_flags(pob_types::ModFlags::Attack)]), plain);
 }

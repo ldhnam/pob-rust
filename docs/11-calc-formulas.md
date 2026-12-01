@@ -6,8 +6,9 @@ two side by side. Everything here is checked against PoB by the `calc_output` te
 ([07](07-testing-and-parity.md)).
 
 The page covers what is ported so far: the start of `calcs.perform`, the defence pass, the
-damage estimates and the start of offence (skill setup, durations, costs, hit chance and speed).
-The rest of offence (damage, crits, DPS) will be added as it is ported.
+damage estimates and offence up to hit damage and DPS (skill setup, durations, costs, hit
+chance, speed, crits and the damage passes). Leech rates, ailments, damage over time and
+combined DPS will be added as they are ported.
 
 ## 0. Notation
 
@@ -483,7 +484,94 @@ Speed     = 1 / (base time / round((1 + inc(Speed)/100) × more(Speed), 2)
 - For attacks, each hand is calculated on its own. Then hit chance is the average of the two
   hands and speed their harmonic mean, `2 / (1/main + 1/off)`, when both hands attack.
 
-## 6. Oddities
+## 6. Offence: the damage passes
+
+PoB: `calcs.offence` from "Calculate damage" to the crit, damage and leech stats merged after
+the passes. Rust: `offence/damage.rs`. Each pass (one per attacking hand, or one for the skill)
+runs the steps below; attacks write per hand, then merge.
+
+### Warcries, exerts, Pacts, Ruthless and Fist of War
+
+```text
+uptime ratio    = min(min(exerts / Speed / (cooldown + cast time), 1) × 100 × stored uses, 100)
+exerted uptime  = the longest uptime of the exerting warcries
+exerted damage  = exert mods × exerted uptime / 100       (in full with "warcry max hit")
+Pact uptime     = min(min(count / (Speed / Repeats) / (cooldown + cast time), 1) × 100 × uses, 100)
+Ruthless effect = 1 − chance/100 + chance/100 × multiplier,  chance = round(100 / max count)
+Fist of War     = 1 + multiplier × min(1 / Speed / cooldown, 1)
+```
+
+Intimidating Cry gives double damage (`2 × (1 − double damage chance/100)`, scaled by uptime);
+Rallying Cry gives more damage per nearby ally (at most 5). Seismic Cry and Fist of War add area,
+and the area is worked out again. PoB looks through all active skills for warcries and Pacts; so
+far only the main skill is built, so only it is looked at.
+
+### Crits
+
+```text
+CritChance  = round((base crit + base(CritChance)) × (1 + inc/100) × more × 100) / 100
+              capped at CritChanceCap; then lucky:     1 − (1 − c)^(rolls + 1)
+                                       Unexciting:     3c² − 2c³
+                                       Bifurcate:      1 − (1 − c)²
+                                       every N uses:   ((N − 1) × c + 100) / N
+              × AccuracyHitChance / 100
+CritMultiplier = 1 + max(0, base(CritMultiplier)/100)   (enemy's SelfCritMultiplier added, round(.., 2))
+CritEffect     = 1 − c + c × CritMultiplier
+```
+
+The base crit comes from the weapon (attacks) or the skill. With Bifurcate, the multiplier also
+counts the chance to crit twice.
+
+### Double and triple damage, culling
+
+```text
+TripleDamageEffect = 2 × min(base(TripleDamageChance), 100) / 100        (quirk Q43)
+DoubleDamageChance = min(base(DoubleDamageChance) + enemy chance + on-crit chance × c, 100)
+                     + Intimidating Cry uptime, minus the share of triple damage
+ScaledDamageEffect = 1 + DoubleDamageEffect + TripleDamageEffect
+hit rate           = HitChance/100 × (HitSpeed or Speed) × dpsMultiplier
+CullMultiplier     = 100 / (100 − max(CullPercent, critical cull × (1 − (1 − c)^hitRate)))
+```
+
+### Base and hit damage
+
+```text
+<Type>MinBase = (weapon or skill min + bonus min) × baseMultiplier
+                + added min × damageEffectiveness × mod(Added<Type>Damage, AddedDamage)
+hit (min/max) = round(((base × inc × more) × more(MinDamage) + converted in)
+                      × more(Min<Type>Damage) × (1 + inc(Min<Type>Damage)/100))
+```
+
+`inc` and `more` cover `Damage` and every type the damage passed through on the way (physical
+converted to fire counts physical, elemental and fire damage mods). The conversion table
+(`buildConversionTable`) takes skill conversions first; other conversions scale down to fit in
+what is left of 100%, and each share is rounded to a whole percent. "Gained as" adds on top.
+
+Each type's hit is then multiplied by:
+
+- the share it keeps after conversion, `ScaledDamageEffect`, Ruthless, Fist of War and the
+  warcry effect; and the crit multiplier for the crit pass;
+- luck: the average of `n + 2` rolls keeping the best (`(min + (n + 1) × max) / (n + 2)`), mixed
+  with the plain average by the lucky chance (unlucky works the other way);
+- the enemy: `(1 + taken inc/100) × taken more × (1 − (resistance − penetration)/100)`.
+  Physical damage uses armour (`armourReductionF`) plus physical damage reduction instead of
+  resistance. Resistance is read with no skill config (quirk Q44), and can be inverted by a
+  chance.
+
+### Leech, gain on hit, average damage and DPS
+
+```text
+leech per hit   = Σ type hit × leech%/100, capped per instance, weighted by crit chance
+leech duration  = leech / pool / LeechRateBase;  instances = duration × hit rate
+AverageHit      = hit average × (1 − c) + crit average × c
+AverageDamage   = AverageHit × HitChance / 100
+TotalDPS        = AverageDamage × (HitSpeed or Speed) × dpsMultiplier × QuantityMultiplier
+```
+
+For attacks, crit chance and multiplier are the average of the hands; damage, DPS, leech and
+gain stats are their sum, halved unless the skill hits with both weapons at once.
+
+## 7. Oddities
 
 PoB's formulas have a few oddities we copy on purpose. They are listed in
 [upstream-quirks.md](upstream-quirks.md):
@@ -496,3 +584,5 @@ PoB's formulas have a few oddities we copy on purpose. They are listed in
 - Q38: only the shared guard values count for the maximum hit.
 - Q41: the reserve duration gets no uptime.
 - Q42: more accuracy ignores the skill's config.
+- Q43: only the skill's own triple damage chance counts.
+- Q44: enemy resistance against hits ignores the skill's config.

@@ -106,6 +106,10 @@ pub struct SkillActor {
     pub weapon2_type: Option<String>,
     /// The actor is a minion (PoB's `actor.minionData`), at this level.
     pub minion_level: Option<u32>,
+    /// Each hand's melee range for the main skill (PoB's `actor.weaponRange1`/`2`), set by the
+    /// offence code.
+    pub weapon_range1: Option<f64>,
+    pub weapon_range2: Option<f64>,
 }
 
 /// A buff or debuff a skill grants (PoB's `buffList` entry).

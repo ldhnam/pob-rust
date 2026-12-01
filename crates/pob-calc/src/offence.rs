@@ -11,16 +11,19 @@
 //!   reservation, curses, warcries, traps, mines, cooldowns and corpses;
 //! - durations and uptime, costs, corpse and enemy explosions;
 //! - the damage passes (one per attacking hand, or one for the skill) and how often each hits:
-//!   accuracy, hit chance against evasion and block, speed, hit time; then the hands merged.
+//!   accuracy, hit chance against evasion and block, speed, hit time; then the hands merged;
+//! - in [`damage`] (`offence/damage.rs`): each pass's warcry and exert effects, crits, hit
+//!   damage per type, leech per hit, gain on hit, average damage and DPS.
 //!
 //! Not ported yet, marked with a TODO where it belongs: skill functions written in Lua
 //! (`initialFunc`, `preSkillTypeFunc`, ...), mods that need equipped items (Energy Blade,
-//! Battlemage, Spellblade) or minions, and everything from "Other Misc DPS multipliers" on
-//! (damage, crits, DPS, leech, ailments).
+//! Battlemage, Spellblade) or minions, and everything after the damage passes (leech rates,
+//! ailments, damage over time, combined DPS).
 
 use std::collections::BTreeMap;
 
 use pob_build::model::ConfigValue;
+use pob_data::raw::RawSkillLevel;
 use pob_mods::{
     DataValue, ListValue, Mod, ModCfg, ModDb, ModList, ModQuery, ModStorage, ModValue, TabulateRow,
     Tag,
@@ -31,6 +34,10 @@ use serde_json::Value;
 use crate::active_skill::ActiveSkill;
 use crate::env::{CalcActor, Env};
 use crate::tools::{Q, converted_tags, misc, names, replace_mod, round_symmetric};
+
+// The damage passes live in `offence/damage.rs`; as a child module it can use this file's
+// private helpers.
+mod damage;
 
 /// PoB's `dmgTypeList`, in conversion order.
 const DAMAGE_TYPES: [&str; 5] = ["Physical", "Lightning", "Cold", "Fire", "Chaos"];
@@ -271,7 +278,7 @@ fn offence_for(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap
     // TODO: the skill's `preDamageFunc` (Lua code in PoB's skill data).
     explosions(env, skill, tables);
     hit_rate(env, skill, tables);
-    // TODO: hit damage, crits and DPS from "Other Misc DPS multipliers" on (T6.1i–T6.1k).
+    damage::damage(env, skill, tables);
 }
 
 /// Rounds a duration up to whole server ticks.
@@ -482,10 +489,7 @@ fn costs(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<Strin
         let additional_life = sum(&["ManaCostAsLifeCost"]) / 100.0;
         let additional_es = sum(&["ManaCostAsEnergyShieldCost"]) / 100.0;
         let hybrid_life = sum(&["HybridManaAndLifeCost_Life"]) / 100.0;
-        let effect = &skill.effects[0];
-        // PoB's `grantedEffectLevel`: the level moved to one the skill has (`validateGemLevel`).
-        let level_number = pob_skills::rules::validate_level(effect.level, effect.skill, None);
-        let level = effect.skill.levels.iter().find(|l| l.level == level_number);
+        let level = granted_effect_level(skill);
         let divisor = |resource: &str| {
             tables["costs.json"]
                 .as_array()
@@ -757,14 +761,20 @@ fn after_costs(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>) {
     skill.mods.add_list(new);
 }
 
+/// The life of the monster a skill explodes (PoB's `monsterLife`): the corpse's life, else a
+/// monster of the enemy's level.
+fn monster_life(env: &Env<'_>, skill: &ActiveSkill<'_>, tables: &BTreeMap<String, Value>) -> f64 {
+    let level = env.enemy_level as usize;
+    data_num(&skill.skill_data, "corpseLife").unwrap_or_else(|| {
+        tables["misc.json"]["monsterLifeTable"][level.saturating_sub(1)].as_f64().unwrap_or(100.0)
+    })
+}
+
 /// Corpse and enemy explosions: their damage from the monster's life.
 fn explosions(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<String, Value>) {
     // TODO: brands' info message needs the attached brand count from `perform` (T6.4).
     let data = &skill.skill_data;
-    let level = env.enemy_level as usize;
-    let monster_life = data_num(data, "corpseLife").unwrap_or_else(|| {
-        tables["misc.json"]["monsterLifeTable"][level.saturating_sub(1)].as_f64().unwrap_or(100.0)
-    });
+    let monster_life = monster_life(env, skill, tables);
     let mut set: Vec<(String, f64)> = Vec::new();
     if data_true(data, "explodeCorpse") {
         let damage = match data.get("corpseExplosionDamageType") {
@@ -1237,35 +1247,15 @@ fn after_hit_rate(
     if !skill.flags.contains("attack") {
         return;
     }
-    let both = skill.flags.contains("bothWeaponAttack");
     let hand = |env: &Env<'_>, i: usize, k: &str| match env.player.hands[i].get(k) {
         Some(crate::env::OutputValue::Num(n)) => Some(*n),
         _ => None,
     };
-    // PoB's `combineStat` for the modes used here.
-    let combine = |env: &mut Env<'_>, stat: &str, mode: &str| {
-        let (main, off) = (hand(env, 0, stat), hand(env, 1, stat));
-        let value = if mode == "OR" || !both {
-            main.or(off)
-        } else if mode == "AVERAGE" {
-            Some((main.unwrap_or(0.0) + off.unwrap_or(0.0)) / 2.0)
-        } else {
-            // Harmonic mean.
-            let (m, o) = (main.unwrap_or(0.0), off.unwrap_or(0.0));
-            Some(if m == 0.0 || o == 0.0 { 0.0 } else { 2.0 / (1.0 / m + 1.0 / o) })
-        };
-        match value {
-            Some(v) => env.player.set(stat, v),
-            None => {
-                env.player.output.remove(stat);
-            }
-        }
-    };
-    combine(env, "AccuracyHitChance", "AVERAGE");
-    combine(env, "HitChance", "AVERAGE");
-    combine(env, "Speed", "HARMONICMEAN");
-    combine(env, "HitSpeed", "OR");
-    combine(env, "HitTime", "OR");
+    combine_stat(env, skill, "AccuracyHitChance", Combine::Average);
+    combine_stat(env, skill, "HitChance", Combine::Average);
+    combine_stat(env, skill, "Speed", Combine::HarmonicMean);
+    combine_stat(env, skill, "HitSpeed", Combine::Or);
+    combine_stat(env, skill, "HitTime", Combine::Or);
     let speed = env.player.out("Speed");
     env.player.set("Time", if speed == 0.0 { 0.0 } else { 1.0 / speed });
     if env.player.out("Time") > 1.0 {
@@ -1302,6 +1292,53 @@ fn after_hit_rate(
         };
         env.player.set("HitSpeed", hit_speed);
     }
+}
+
+/// How [`combine_stat`] merges a stat from the two hands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Combine {
+    /// The main hand's value, else the off hand's.
+    Or,
+    Average,
+    HarmonicMean,
+    /// The sum, halved unless the skill hits with both weapons at once.
+    Dps,
+}
+
+/// PoB's `combineStat`: merges a per-hand stat into the output table. Skills that attack with
+/// one weapon only take that weapon's value.
+fn combine_stat(env: &mut Env<'_>, skill: &ActiveSkill<'_>, stat: &str, mode: Combine) {
+    let hand = |i: usize| match env.player.hands[i].get(stat) {
+        Some(crate::env::OutputValue::Num(n)) => Some(*n),
+        _ => None,
+    };
+    let (main, off) = (hand(0), hand(1));
+    let (m, o) = (main.unwrap_or(0.0), off.unwrap_or(0.0));
+    let value = if mode == Combine::Or || !skill.flags.contains("bothWeaponAttack") {
+        main.or(off)
+    } else {
+        Some(match mode {
+            Combine::Average => (m + o) / 2.0,
+            Combine::HarmonicMean if m == 0.0 || o == 0.0 => 0.0,
+            Combine::HarmonicMean => 2.0 / (1.0 / m + 1.0 / o),
+            _ if data_true(&skill.skill_data, "doubleHitsWhenDualWielding") => m + o,
+            _ => (m + o) / 2.0,
+        })
+    };
+    match value {
+        Some(v) => env.player.set(stat, v),
+        None => {
+            env.player.output.remove(stat);
+        }
+    }
+}
+
+/// PoB's `grantedEffectLevel`: the skill's data at its level, moved to a level the skill has
+/// (`validateGemLevel`).
+fn granted_effect_level<'a>(skill: &ActiveSkill<'a>) -> Option<&'a RawSkillLevel> {
+    let effect = &skill.effects[0];
+    let level = pob_skills::rules::validate_level(effect.level, effect.skill, None);
+    effect.skill.levels.iter().find(|l| l.level == level)
 }
 
 /// `SkillData` mods set skill data values (or raise them, with `merge = "MAX"`).
@@ -2118,8 +2155,11 @@ fn skill_type_stats(
             }
             max *= q.more(cfg, &["ChainCountMax"]);
             let chain = max.min(sum(&["ChainCount"]));
+            // PoB writes the text "Cannot chain" there for skills that can't chain; the output
+            // tables here only hold numbers and booleans, so that case is left out.
             out.extend([
                 ("ChainMax".into(), max),
+                ("ChainMaxString".into(), max),
                 ("Chain".into(), chain),
                 ("ChainRemaining".into(), (max - chain).max(0.0)),
             ]);
@@ -2479,6 +2519,8 @@ fn skill_type_stats(
         }
     }
     skill.mods.add_list(new);
+    env.weapons.weapon_range1 = weapon_ranges.0;
+    env.weapons.weapon_range2 = weapon_ranges.1;
     for flag in set_flags {
         if flag == "notAverage" {
             skill.flags.insert("notAverage".into());
