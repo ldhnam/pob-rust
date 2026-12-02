@@ -5,9 +5,9 @@
 //! a new build and of every committed build. Regenerate it with `cargo run -p pob-export --
 //! export --only calc_output`.
 //!
-//! The port doesn't merge items, socket groups or tree jewels into the calculation yet, so only
-//! builds without them are compared (passive trees are fine). For those, the output tables must
-//! match PoB's in full: every output PoB has, with the same value, and no other.
+//! Builds with something the port doesn't calculate yet are skipped (see [`supported`]). For the
+//! others, the output tables must match PoB's in full: every output PoB has, with the same value,
+//! and no other.
 
 use std::collections::BTreeSet;
 use std::io::Read;
@@ -28,9 +28,12 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// Whether the build has nothing the port doesn't calculate yet: no socket groups and no
-/// timeless jewels (which conquer nodes).
-fn supported(build: &Build) -> bool {
+/// Whether the build has nothing the port doesn't calculate yet:
+/// - no timeless jewels (which conquer nodes);
+/// - no skills granted by items or passives (PoB adds socket groups for them);
+/// - no group counted in the full DPS (PoB calculates every such skill);
+/// - no skill with buffs (auras, Arcane Surge, Cyclone's) or minions.
+fn supported(build: &Build, env: &pob_calc::Env<'_>) -> bool {
     let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
     let no_timeless = spec.is_none_or(|s| {
         s.jewels
@@ -38,8 +41,11 @@ fn supported(build: &Build) -> bool {
             .filter_map(|id| build.items.items.get(id))
             .all(|item| !item.base_name.as_deref().is_some_and(|b| b.starts_with("Timeless Jewel")))
     });
-    let no_groups = build.skills.sets.iter().all(|s| s.groups.is_empty());
-    no_timeless && no_groups
+    let groups = || build.skills.sets.iter().flat_map(|s| &s.groups);
+    let no_granted = groups().all(|g| g.source.is_none());
+    let no_full_dps = groups().all(|g| g.include_in_full_dps != Some(true));
+    let plain_skills = env.active_skills.iter().all(|s| s.buffs.is_empty() && s.minion.is_none());
+    no_timeless && no_granted && no_full_dps && plain_skills
 }
 
 #[test]
@@ -63,11 +69,11 @@ fn calc_output_matches_pob() {
             std::fs::read_to_string(root().join(name)).unwrap()
         };
         let build = load_build(&xml, &ctx).unwrap();
-        if !supported(&build) {
+        let mut env = init_env(&build, &ctx);
+        if !supported(&build, &env) {
             continue;
         }
         checked += 1;
-        let mut env = init_env(&build, &ctx);
         perform(&mut env, &game.tables);
         build_output(&mut env);
 
@@ -95,6 +101,7 @@ fn calc_output_matches_pob() {
                 let same = match ours {
                     OutputValue::Num(a) => theirs_num.is_some_and(|b| same_number(*a, b)),
                     OutputValue::Bool(a) => theirs.as_bool() == Some(*a),
+                    OutputValue::Str(a) => theirs.as_str() == Some(a.as_str()),
                 };
                 if !same {
                     failures.push(format!("{name}: {side} {field} ours {ours:?} pob {theirs}"));
@@ -124,6 +131,7 @@ fn calc_output_matches_pob() {
             failures.push(format!("{name}: conditions missing {missing:?} extra {extra:?}"));
         }
     }
+    eprintln!("{checked} of {} builds checked", fixture["builds"].as_array().unwrap().len());
     assert!(checked >= 3, "only {checked} builds checked");
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
 }

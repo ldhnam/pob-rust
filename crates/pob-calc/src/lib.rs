@@ -4,8 +4,9 @@
 //! 1. Setup (`CalcSetup.lua`, [`setup`]): an environment ([`Env`]) with a player and an enemy,
 //!    each with a mod database filled from base values, the config tab, the tree, items and
 //!    skills.
-//! 2. Skill stats ([`skill_stats`]: a gem's stats at a level, and their mods) and active skills
-//!    (`CalcActiveSkill.lua`, [`active_skill`]).
+//! 2. Skills: the active skills from the socket groups with their supports ([`skills`]), skill
+//!    stats ([`skill_stats`]: a gem's stats at a level, and their mods) and each active skill's
+//!    mod list (`CalcActiveSkill.lua`, [`active_skill`]).
 //! 3. Perform (`CalcPerform.lua`, [`perform`]): attributes, conditions, life, mana, reservation
 //!    and charges so far; it ends by running the defence stage.
 //! 4. Defence (`CalcDefence.lua`, [`defence`]): resistances, block, armour, evasion, energy
@@ -32,6 +33,7 @@ pub mod perform;
 mod pools;
 pub mod setup;
 pub mod skill_stats;
+pub mod skills;
 mod tools;
 pub mod tree;
 

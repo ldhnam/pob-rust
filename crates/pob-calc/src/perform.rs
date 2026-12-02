@@ -13,7 +13,8 @@
 //! - `doActorLifeManaReservation`: reserved and unreserved life and mana;
 //! - `doActorCharges`: charge limits and counts, for the player and the enemy;
 //! - the curse limit, the enemy's impale stacks and non-damaging ailments;
-//! - then defence ([`crate::defence`]), the damage estimates and offence.
+//! - then defence ([`crate::defence`]), the damage estimates and offence;
+//! - at the end, the main skill's gem level and quality.
 //!
 //! Not ported yet, each marked with a TODO where it belongs:
 //! - per-skill effects (brands, totems, hexes, Bonechill, Skitterbots, minion counts);
@@ -200,6 +201,30 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     if !mirage_replaces_offence(env) {
         crate::offence::offence(env, tables);
     }
+    // TODO: the party tab's buff exports.
+    main_gem_level_and_quality(env);
+}
+
+/// The main skill's gem level and quality (with what items, global mods, supports and the
+/// socket colour add), when it comes from a gem.
+fn main_gem_level_and_quality(env: &mut Env<'_>) {
+    let Some(skill) = &env.main_skill else { return };
+    let active = &skill.effects[0];
+    if active.src_level.is_none() {
+        return;
+    }
+    let q = ModQuery::new(&skill.mods).with_parent(&env.player.mod_db);
+    let sum = |name: &str| q.sum(ModType::Base, Some(&skill.cfg), &names(&[name]));
+    let level = f64::from(active.level);
+    let quality = sum("GemQuality")
+        + sum("GemSupportQuality")
+        + sum("GemItemQuality")
+        + sum("GemGlobalQuality")
+        + sum("GemSocketQuality");
+    env.player.set_bool("GemHasLevel", true);
+    env.player.set("GemLevel", level);
+    env.player.set_bool("GemHasQuality", true);
+    env.player.set("GemQuality", quality);
 }
 
 /// Attribute requirements: the highest requirement of each attribute among items and gems.
@@ -212,11 +237,26 @@ fn attribute_requirements(env: &mut Env<'_>) {
     };
     let attributes: &[&str] =
         if omni.is_some() { &["Omni", "Str", "Dex", "Int"] } else { &["Str", "Dex", "Int"] };
-    // TODO: the requirements of gems (from socket groups, T6.3).
+    // Items first, then gems (PoB's `requirementsTable`). A gem's requirement uses its skill's
+    // multiplier, from the skill's mod list.
+    let mut requirements: Vec<(&crate::items::Requirement, f64)> =
+        env.gear.requirements.iter().map(|r| (r, req_mult)).collect();
+    for (req, skill) in &env.gem_requirements {
+        let mult = match skill.and_then(|i| env.active_skills.get(i)) {
+            Some(s) => {
+                let name = names(&["GlobalAttributeRequirements"]);
+                let q = ModQuery::new(&s.mods).with_parent(&env.player.mod_db);
+                (1.0 + q.sum(ModType::Inc, Some(&s.cfg), &name) / 100.0)
+                    * q.more(Some(&s.cfg), &name)
+            }
+            None => req_mult,
+        };
+        requirements.push((req, mult));
+    }
     for attr in attributes {
         let shown = if omni.is_some() { "Omni" } else { attr };
         let mut highest = 0.0_f64;
-        for req in &env.gear.requirements {
+        for (req, req_mult) in &requirements {
             let value = match *attr {
                 "Str" => req.str_,
                 "Dex" => req.dex,
@@ -237,10 +277,15 @@ fn attribute_requirements(env: &mut Env<'_>) {
         }
         env.player.set(&format!("Req{attr}String"), 0.0);
         if highest > env.player.get(&format!("Req{shown}")).unwrap_or(0.0) {
-            env.player.set(&format!("Req{shown}String"), highest);
             env.player.set(&format!("Req{shown}"), highest);
-            // TODO: an unmet requirement is a red string in PoB's breakdown mode (outputs here
-            // hold numbers only), and `Req<attr>Item` names the item.
+            // PoB writes an unmet requirement in red (`colorCodes.NEGATIVE`) in a breakdown
+            // block, which runs for the main output. The value is a whole number.
+            if highest > env.player.get(shown).unwrap_or(0.0) {
+                env.player.set_str(&format!("Req{shown}String"), &format!("^xDD0022{highest}"));
+            } else {
+                env.player.set(&format!("Req{shown}String"), highest);
+            }
+            // TODO: `Req<attr>Item`, the item or gem with the requirement (a table in PoB).
         }
     }
 }

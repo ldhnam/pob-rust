@@ -84,15 +84,10 @@ fn calc_skill<'g>(
             spectres: &build.spectres,
         };
         let effect = SkillEffect {
-            skill_id: id.to_string(),
-            skill: &skill_data.skills[id],
-            level: 20,
-            quality: 0.0,
             has_gem: game.gems.values().any(|g| g.granted_effect_id == id),
             src_level: Some(20),
             src_quality: Some(0.0),
-            skill_part: None,
-            skill_minion: None,
+            ..SkillEffect::new(id, &skill_data.skills[id], 20, 0.0)
         };
         let mut skill = create_active_skill(effect, &[]);
         build_active_skill_mod_list(&sctx, &env.weapons, &mut skill);
@@ -154,6 +149,7 @@ fn offence_matches_pob_for_every_skill() {
             let same = match ours {
                 Some(OutputValue::Num(a)) => theirs_num.is_some_and(|b| same_number(*a, b)),
                 Some(OutputValue::Bool(a)) => theirs.as_bool() == Some(*a),
+                Some(OutputValue::Str(a)) => theirs.as_str() == Some(a.as_str()),
                 None => theirs.is_null(),
             };
             if !same {

@@ -119,10 +119,12 @@ pub struct ActiveSkillView<'a> {
 
 /// PoB's `canGrantedEffectSupportActiveSkill`: whether `support` can support the active skill.
 ///
-/// `applies_to_granted_skills` marks the exceptions (e.g. Pearl of Tsoatha) where a support
-/// from an item also applies to skills from items.
+/// `support_from_item` is set for a support an item adds (PoB tags a copy of the granted effect
+/// with `fromItem`). `applies_to_granted_skills` marks the exceptions (e.g. Pearl of Tsoatha)
+/// where such a support also applies to skills from items.
 pub fn can_support(
     support: &RawSkill,
+    support_from_item: bool,
     active: &ActiveSkillView<'_>,
     applies_to_granted_skills: bool,
 ) -> bool {
@@ -137,7 +139,7 @@ pub fn can_support(
     // Supports from items (Forbidden Shako, Hungry Loop) don't apply to skills from items.
     let active_from_item = effect.is_some_and(|e| yes(e.from_item)) || active.source_from_item;
     if !applies_to_granted_skills
-        && yes(support.from_item)
+        && (yes(support.from_item) || support_from_item)
         && yes(support.support)
         && active_from_item
     {

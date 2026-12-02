@@ -9,11 +9,13 @@ use pob_types::StatKey;
 
 use crate::active_skill::{ActiveSkill, SkillActor};
 
-/// One value of an output table: PoB's outputs are numbers or booleans.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// One value of an output table: PoB's outputs are numbers, booleans, and a few strings (an
+/// unmet requirement in red, "Cannot fork").
+#[derive(Debug, Clone, PartialEq)]
 pub enum OutputValue {
     Num(f64),
     Bool(bool),
+    Str(String),
 }
 
 /// An actor's calculated stats by name (PoB's `actor.output`).
@@ -38,7 +40,7 @@ impl Actor {
         match self.output.get(name) {
             Some(OutputValue::Num(n)) => *n,
             Some(OutputValue::Bool(b)) => f64::from(u8::from(*b)),
-            None => 0.0,
+            Some(OutputValue::Str(_)) | None => 0.0,
         }
     }
 
@@ -61,6 +63,10 @@ impl Actor {
 
     pub fn set_bool(&mut self, name: &str, value: bool) {
         self.output.insert(name.to_string(), OutputValue::Bool(value));
+    }
+
+    pub fn set_str(&mut self, name: &str, value: &str) {
+        self.output.insert(name.to_string(), OutputValue::Str(value.to_string()));
     }
 
     /// Sets a condition in the actor's mod database (PoB's `modDB.conditions[name]`).
@@ -93,8 +99,17 @@ pub struct Env<'a> {
     /// The active config set's placeholders: the values shown when an input is empty (PoB's
     /// `env.configPlaceholder`, e.g. the default enemy damage).
     pub config_placeholder: BTreeMap<String, ConfigValue>,
-    /// The main skill (PoB's `env.player.mainSkill`).
+    /// The main skill (PoB's `env.player.mainSkill`). It is a copy of its entry in
+    /// `active_skills`; the calculation works on this one.
     pub main_skill: Option<ActiveSkill<'a>>,
+    /// Every active skill from the socket groups in use, with their mod lists (PoB's
+    /// `env.player.activeSkillList`). Default Attack when no group gives a main skill.
+    pub active_skills: Vec<ActiveSkill<'a>>,
+    /// The main skill's index in `active_skills`.
+    pub main_skill_index: Option<usize>,
+    /// The gems' attribute requirements, each with the index in `active_skills` of the gem's
+    /// skill, whose requirement multiplier applies (PoB's `env.requirementsTableGems`).
+    pub gem_requirements: Vec<(crate::items::Requirement, Option<usize>)>,
     /// The tree's keystones by name, with their mods (PoB's `tree.keystoneMap`).
     pub keystones: BTreeMap<String, Vec<pob_mods::Mod>>,
     /// Keystones whose mods have been merged (PoB's `env.keystonesAdded`).
@@ -140,10 +155,10 @@ impl pob_mods::Actor for CalcActor<'_> {
     }
 
     fn output(&self, stat: StatKey) -> Option<f64> {
-        // PoB reads `actor.output[stat]` as a number; booleans don't occur there.
+        // PoB reads `actor.output[stat]` as a number; booleans and strings don't occur there.
         match self.output?.get(stat.as_str())? {
             OutputValue::Num(n) => Some(*n),
-            OutputValue::Bool(_) => None,
+            OutputValue::Bool(_) | OutputValue::Str(_) => None,
         }
     }
 }

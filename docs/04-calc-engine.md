@@ -199,6 +199,7 @@ setup matches for every active skill. The rest of offence is next. The formulas 
 | `setup.rs` | `CalcSetup.lua` | `init_env`, `init_mod_db`, tree/item/jewel merging, gem → active skill |
 | `perform.rs` | `CalcPerform.lua` | `perform(env)`: attributes, conditions, charges, buffs, auras, curses, reservation, passes |
 | `flasks.rs` | `CalcPerform.lua` | Mageblood, `mergeFlasks`, `mergeTinctures` (flasks and tinctures in use) |
+| `skills.rs` | `CalcSetup.lua` | the active skills from the socket groups: supports per group, gem properties, socket mods, main skill |
 | `active_skill.rs` | `CalcActiveSkill.lua` | `create_active_skill`, `build_active_skill_mod_list`, support compatibility, skill flags |
 | `offence.rs` | `CalcOffence.lua` | hit damage, conversion, crit, accuracy, speed, DoT, ailments, impale, DPS |
 | `defence.rs` | `CalcDefence.lua` | resists, armour/evasion/ES/ward, block/suppression, recovery, EHP, max hit |

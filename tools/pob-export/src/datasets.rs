@@ -3191,13 +3191,68 @@ local function dumpDB(db)
     for k, v in pairs(db.conditions) do cond[k] = v and true or false end
     return { mods = out, tree = tree, items = items, multipliers = mult, conditions = cond }
 end
+-- The active skills setup made from the socket groups: each skill's effects (the active one
+-- first, then the supports that apply), slot, flags, mod config and own mods, and which one is
+-- the main skill; and the gems' attribute requirements.
+local function ser(v)
+    if type(v) ~= "table" then return tostring(v) end
+    local ks = {}
+    for k in pairs(v) do ks[#ks + 1] = k end
+    table.sort(ks, function(a, b) return tostring(a) < tostring(b) end)
+    local parts = {}
+    for _, k in ipairs(ks) do parts[#parts + 1] = tostring(k) .. "=" .. ser(v[k]) end
+    return "{" .. table.concat(parts, ",") .. "}"
+end
+-- Skill mods come in `pairs` order over stats (Q27): sort them by contents. Skills sharing
+-- stat tables get a run-dependent source (Q30), so every skill source becomes "Skill".
+local function sortedMods(list)
+    local out = {}
+    for i, m in ipairs(list) do
+        local c = {}
+        for k, v in pairs(m) do c[k] = v end
+        if type(c.source) == "string" and c.source:match("^Skill:") then c.source = "Skill" end
+        out[i] = c
+    end
+    table.sort(out, function(a, b) return ser(a) < ser(b) end)
+    return out
+end
+local typeName = {}
+for name, v in pairs(SkillType) do typeName[v] = name end
+local function dumpSkills(env)
+    local skills = {}
+    for _, skill in ipairs(env.player.activeSkillList) do
+        local effects = {}
+        for i, e in ipairs(skill.effectList) do
+            effects[i] = { id = e.grantedEffect.id, level = e.level, quality = e.quality }
+        end
+        local types, flags, data = {}, {}, {}
+        for k, v in pairs(skill.skillTypes) do if v then types[#types + 1] = typeName[k] or tostring(k) end end
+        table.sort(types)
+        for k, v in pairs(skill.skillFlags) do if v then flags[#flags + 1] = k end end
+        table.sort(flags)
+        for k, v in pairs(skill.skillData) do if type(v) ~= "table" then data[k] = v end end
+        skills[#skills + 1] = { effects = effects, slot = skill.slotName,
+            main = skill == env.player.mainSkill, skillTypes = types, skillFlags = flags,
+            cfgFlags = skill.skillCfg and skill.skillCfg.flags,
+            cfgKeywordFlags = skill.skillCfg and skill.skillCfg.keywordFlags,
+            skillData = data, mods = sortedMods(skill.skillModList or {}) }
+    end
+    local reqs = {}
+    for i, r in ipairs(env.requirementsTableGems) do
+        reqs[i] = { Str = r.Str, Dex = r.Dex, Int = r.Int,
+            skill = r.sourceSkill and r.sourceSkill.activeEffect.grantedEffect.id }
+    end
+    return skills, reqs
+end
 local builds = {}
 for _, file in ipairs(BUILD_FILES) do
     __mainObject__.main:SetMode("BUILD", false, file.name, file.xml, true)
     runCallback("OnFrame")
     local env = build.calcsTab.calcs.initEnv(build, "MAIN")
+    local skills, gemReqs = dumpSkills(env)
     builds[#builds + 1] = { file = file.name, enemyLevel = env.enemyLevel,
-        player = dumpDB(env.modDB), enemy = dumpDB(env.enemyDB) }
+        player = dumpDB(env.modDB), enemy = dumpDB(env.enemyDB), skills = skills,
+        gemRequirements = gemReqs }
 end
 return { builds = builds }
 "##;

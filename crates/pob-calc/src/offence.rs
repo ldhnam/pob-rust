@@ -2195,6 +2195,8 @@ fn skill_type_stats(
     let mut new: Vec<Mod> = Vec::new();
     let mut set_flags: Vec<&str> = Vec::new();
     let mut data: Vec<(&str, DataValue)> = Vec::new();
+    // Outputs PoB sets to text ("Cannot fork"); the sidebar shows them.
+    let mut strings: Vec<(&str, &str)> = Vec::new();
     let mut weapon_ranges = (None, None);
     {
         let q = SkillQ::new(env, &skill.mods);
@@ -2265,9 +2267,15 @@ fn skill_type_stats(
                     (base * q.more(cfg, &["ProjectileCount"])).floor(),
                 ));
             }
-            if !(q.flag(cfg, "CannotSplit") || t("ProjectileNumber")) {
-                let mut split = sum(&["SplitCount"])
-                    + enemy.q().sum(ModType::Base, cfg, &names(&["SelfSplitCount"]));
+            let split_base = sum(&["SplitCount"])
+                + enemy.q().sum(ModType::Base, cfg, &names(&["SelfSplitCount"]));
+            if q.flag(cfg, "CannotSplit") || t("ProjectileNumber") {
+                // PoB sets this in a breakdown block, which runs for the main output.
+                if split_base > 0.0 {
+                    strings.push(("SplitCountString", "Cannot split"));
+                }
+            } else {
+                let mut split = split_base;
                 if q.flag(cfg, "AdditionalProjectilesAddSplitsInstead") {
                     split += if q.flag(cfg, "SingleProjectile") {
                         0.0
@@ -2280,8 +2288,11 @@ fn skill_type_stats(
                     split += sum(&["ChainCountMax"]);
                 }
                 out.push(("SplitCount".into(), split));
+                out.push(("SplitCountString".into(), split));
             }
-            if !q.flag(cfg, "CannotFork") && q.flag(cfg, "ForkOnce") {
+            if q.flag(cfg, "CannotFork") {
+                strings.push(("ForkCountString", "Cannot fork"));
+            } else if q.flag(cfg, "ForkOnce") {
                 set_flags.push("forking");
                 let cap = if q.flag(cfg, "ForkTwice") { 2.0 } else { 1.0 };
                 let max = sum(&["ForkCountMax"]).min(cap);
@@ -2289,17 +2300,23 @@ fn skill_type_stats(
                 out.extend([
                     ("ForkCountMax".into(), max),
                     ("ForkedCount".into(), forked),
+                    ("ForkCountString".into(), max),
                     ("ForkRemaining".into(), (max - forked).max(0.0)),
                 ]);
+            } else {
+                strings.push(("ForkCountString", "0"));
             }
             if q.flag(cfg, "CannotPierce") {
                 out.push(("PierceCount".into(), 0.0));
+                strings.push(("PierceCountString", "Cannot pierce"));
             } else {
-                let pierce = if q.flag(cfg, "PierceAllTargets") || enemy.flag("AlwaysPierceSelf") {
-                    100.0
+                let all = q.flag(cfg, "PierceAllTargets") || enemy.flag("AlwaysPierceSelf");
+                let pierce = if all { 100.0 } else { sum(&["PierceCount"]) };
+                if all {
+                    strings.push(("PierceCountString", "All targets"));
                 } else {
-                    sum(&["PierceCount"])
-                };
+                    out.push(("PierceCountString".into(), pierce));
+                }
                 if pierce > 0.0 {
                     set_flags.push("piercing");
                 }
@@ -2599,6 +2616,9 @@ fn skill_type_stats(
     }
     for (name, value) in out {
         env.player.set(&name, value);
+    }
+    for (name, value) in strings {
+        env.player.set_str(name, value);
     }
 }
 

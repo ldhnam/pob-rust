@@ -58,7 +58,7 @@ fn support_matrix_matches_pob() {
         let support = &data.skills[sid];
         for ((aid, view), want) in actives.iter().zip(&views).zip(row.as_str().unwrap().bytes()) {
             total += 1;
-            let ours = can_support(support, view, false);
+            let ours = can_support(support, false, view, false);
             if ours != (want == b'1') {
                 failures.push(format!("{sid} on {aid}: ours {ours}, pob {}", want as char));
             }

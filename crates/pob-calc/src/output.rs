@@ -11,7 +11,7 @@ use crate::tools::{Q, names};
 /// The outputs `calcs.buildOutput` adds in `MAIN` mode once `perform` has run.
 pub fn build_output(env: &mut Env<'_>) {
     // TODO: PoB's `calcs.calcFullDPS` adds up the socket groups marked "include in full DPS"
-    // (T6.3). A build without socket groups has none, so both are 0.
+    // (T7.5). Without such a group, both are 0.
     env.player.set("FullDPS", 0.0);
     env.player.set("FullDotDPS", 0.0);
     // TODO: cost warnings, which calculate every active skill (T6.3).

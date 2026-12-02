@@ -85,15 +85,10 @@ fn active_skills_match_pob() {
     for pob in skills {
         let id = pob["id"].as_str().unwrap();
         let effect = SkillEffect {
-            skill_id: id.to_string(),
-            skill: &skill_data.skills[id],
-            level: 20,
-            quality: 0.0,
             has_gem: game.gems.values().any(|g| g.granted_effect_id == id),
             src_level: Some(20),
             src_quality: Some(0.0),
-            skill_part: None,
-            skill_minion: None,
+            ..SkillEffect::new(id, &skill_data.skills[id], 20, 0.0)
         };
         let mut skill = create_active_skill(effect, &[]);
         build_active_skill_mod_list(&sctx, &actor, &mut skill);
@@ -205,15 +200,10 @@ fn constriction_blocks_other_supports() {
     let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
     let skill_data = pob_skills::SkillData::from_game_data(&game);
     let effect = |id: &str| SkillEffect {
-        skill_id: id.to_string(),
-        skill: &skill_data.skills[id],
-        level: 1,
-        quality: 0.0,
         has_gem: true,
         src_level: Some(1),
         src_quality: Some(0.0),
-        skill_part: None,
-        skill_minion: None,
+        ..SkillEffect::new(id, &skill_data.skills[id], 1, 0.0)
     };
     let ids = |skill: &pob_calc::active_skill::ActiveSkill<'_>| -> Vec<String> {
         skill.effects.iter().map(|e| e.skill_id.clone()).collect()

@@ -13,7 +13,8 @@
 //! - the equipped items ([`crate::items`]): their mods, conditions and counts, and the weapon
 //!   data for each hand.
 //!
-//! Socket groups come later; the player uses Default Attack with their weapons.
+//! Then the skills from the socket groups ([`crate::skills`]), each with its mod list; without
+//! a main skill from them, the player uses Default Attack with their weapons.
 
 use std::collections::BTreeSet;
 
@@ -807,9 +808,28 @@ fn init_env_with<'c>(
 
     env.weapons = weapons(&env, &gear);
     env.gear = gear;
-    // Skills from socket groups aren't set up yet (T6.3): like PoB without a main skill, the
-    // player uses Default Attack (`Melee`) at level 1.
-    if let Some(melee) = ctx.skills.skills.get("Melee") {
+    // The skills from the socket groups.
+    let bonus = crate::tools::misc(tables, "MatchingSocketQualityBonus");
+    let setup = crate::skills::setup_skills(
+        build,
+        ctx,
+        &mut env.player.mod_db,
+        &env.gear,
+        &env.weapons,
+        bonus,
+    );
+    env.active_skills = setup.skills;
+    env.gem_requirements = setup.requirements;
+    let mut main = setup.main;
+    // Without a main skill from the groups, the player uses Default Attack (`Melee`) at level 1.
+    if main.is_none()
+        && let Some(melee) = ctx.skills.skills.get("Melee")
+    {
+        let effect = SkillEffect::new("Melee", melee, 1, 0.0);
+        main = Some(env.active_skills.len());
+        env.active_skills.push(create_active_skill(effect, &[]));
+    }
+    {
         let distance = |k: &str| match env.config_input.get(k) {
             Some(ConfigValue::Number(n)) => Some(*n),
             _ => build.config.sets.get(&build.config.active_config_set).and_then(|s| {
@@ -834,20 +854,12 @@ fn init_env_with<'c>(
             minions: &ctx.game.minions,
             spectres: &build.spectres,
         };
-        let effect = SkillEffect {
-            skill_id: "Melee".into(),
-            skill: melee,
-            level: 1,
-            quality: 0.0,
-            has_gem: false,
-            src_level: None,
-            src_quality: None,
-            skill_part: None,
-            skill_minion: None,
-        };
-        let mut skill = create_active_skill(effect, &[]);
-        build_active_skill_mod_list(&sctx, &env.weapons, &mut skill);
-        env.main_skill = Some(skill);
+        // Every active skill gets its mod list.
+        for skill in &mut env.active_skills {
+            build_active_skill_mod_list(&sctx, &env.weapons, skill);
+        }
     }
+    env.main_skill = main.and_then(|i| env.active_skills.get(i).cloned());
+    env.main_skill_index = main;
     env
 }

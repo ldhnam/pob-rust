@@ -103,6 +103,48 @@ pub struct SkillEffect<'a> {
     /// The chosen skill part (1-based) and minion (`srcInstance.skillPart`, `skillMinion`).
     pub skill_part: Option<usize>,
     pub skill_minion: Option<String>,
+    /// The gem's name and tags (PoB's `gemData`), which the skill's mod config carries for mods
+    /// that check the gem (`skillCfg.skillGem`).
+    pub gem: Option<pob_mods::GemInfo>,
+    /// Where the gem is socketed (PoB's `gemCfg`): the slot, the socket's colour and number.
+    pub slot_name: Option<String>,
+    pub socket_color: Option<String>,
+    pub socket_num: Option<u32>,
+    /// A support added by an item ("Socketed gems are supported by ..."). PoB tags a copy of
+    /// such a granted effect with `fromItem`.
+    pub from_item: bool,
+    /// The item's support also applies to skills granted by items (Pearl of Tsoatha).
+    pub applies_to_granted_skills: bool,
+    /// Bonus quality from a socket of the gem's colour (included in `quality`).
+    pub socket_quality: f64,
+    /// What gem properties from items added, as the skill records them: `Gem<Global|Item>Level`
+    /// and `...Quality` mods (PoB's `gemPropertyInfo`).
+    pub gem_property_mods: Vec<Mod>,
+}
+
+impl<'a> SkillEffect<'a> {
+    /// A skill effect at a level and quality, not from a gem, with nothing else set.
+    pub fn new(skill_id: &str, skill: &'a RawSkill, level: u32, quality: f64) -> Self {
+        SkillEffect {
+            skill_id: skill_id.to_string(),
+            skill,
+            level,
+            quality,
+            has_gem: false,
+            src_level: None,
+            src_quality: None,
+            skill_part: None,
+            skill_minion: None,
+            gem: None,
+            slot_name: None,
+            socket_color: None,
+            socket_num: None,
+            from_item: false,
+            applies_to_granted_skills: false,
+            socket_quality: 0.0,
+            gem_property_mods: Vec::new(),
+        }
+    }
 }
 
 /// The actor using a skill, as active skills need it.
@@ -156,6 +198,8 @@ pub struct ActiveSkill<'a> {
     pub buffs: Vec<SkillBuff>,
     pub minion: Option<SkillMinion>,
     pub disable_reason: Option<String>,
+    /// The slot of the item a gem skill is socketed in (PoB's `activeSkill.slotName`).
+    pub slot_name: Option<String>,
 }
 
 /// What building an active skill needs from the calculation environment.
@@ -190,10 +234,22 @@ fn skill_type_set(types: &BTreeSet<String>) -> SkillTypes {
     out
 }
 
-/// PoB's `calcs.createActiveSkill`: the active effect with the supports that can apply.
+/// PoB's `calcs.createActiveSkill`: the active effect with the supports that can apply, for an
+/// actor without weapons (see [`create_active_skill_for`]).
 pub fn create_active_skill<'a>(
     active: SkillEffect<'a>,
     supports: &[SkillEffect<'a>],
+) -> ActiveSkill<'a> {
+    create_active_skill_for(active, supports, &SkillActor::default())
+}
+
+/// PoB's `calcs.createActiveSkill` for an actor: supports that need a weapon type check the
+/// actor's weapons for skills granted by supports, and Varunastra's "counts as every one
+/// handed weapon".
+pub fn create_active_skill_for<'a>(
+    active: SkillEffect<'a>,
+    supports: &[SkillEffect<'a>],
+    actor: &SkillActor,
 ) -> ActiveSkill<'a> {
     let skill = active.skill;
     let skill_types = names(&skill.skill_types);
@@ -219,16 +275,24 @@ pub fn create_active_skill<'a>(
         buffs: Vec::new(),
         minion: None,
         disable_reason: None,
+        slot_name: None,
     };
+    let weapon_types: Vec<String> =
+        [&actor.weapon_data1, &actor.weapon_data2].iter().filter_map(|w| w.ty.clone()).collect();
+    let all_one_hand = actor.weapon_data1.counts_as_all_1h || actor.weapon_data2.counts_as_all_1h;
     let can = |out: &ActiveSkill<'_>, s: &SkillEffect<'_>| {
         let view = pob_skills::ActiveSkillView {
             effect: Some(out.effects[0].skill),
             has_gem: out.effects[0].has_gem,
             skill_types: out.skill_types.clone(),
             minion_types: out.minion_types.clone(),
+            weapon_types: weapon_types.clone(),
+            all_one_hand,
+            actor_is_not_player: actor.minion_level.is_some(),
             ..Default::default()
         };
-        s.skill.support == Some(true) && pob_skills::can_support(s.skill, &view, false)
+        s.skill.support == Some(true)
+            && pob_skills::can_support(s.skill, s.from_item, &view, s.applies_to_granted_skills)
     };
     // Constriction (a failed imbue) stops every other support from applying.
     let supports =
@@ -565,6 +629,10 @@ pub fn build_active_skill_mod_list(
         skill_id: Some(active.skill_id.clone()),
         skill_part: skill.skill_part.map(|p| p as u32),
         skill_dist: if ctx.mode_effective { range } else { None },
+        skill_gem: active.gem.clone(),
+        slot_name: skill.slot_name.clone().or_else(|| active.slot_name.clone()),
+        socket_color: active.socket_color.clone(),
+        socket_num: active.socket_num,
         ..ModCfg::default()
     };
     // The skill's mod list, with the actor's mods as parent.
@@ -622,6 +690,53 @@ pub fn build_active_skill_mod_list(
     let gem_quality = active.src_quality.unwrap_or(active.quality);
     skill.mods.add_mod(new_mod("GemLevel", ModType::Base, f64::from(gem_level), "Max Level"));
     skill.mods.add_mod(new_mod("GemQuality", ModType::Base, gem_quality, "Max Quality"));
+    if active.socket_quality > 0.0 {
+        let q = active.socket_quality;
+        skill.mods.add_mod(new_mod("GemSocketQuality", ModType::Base, q, "Socket Quality"));
+    }
+    // Supports that raise the level or quality of the active skill gems they support (Empower,
+    // Enhance): the skill's own mods use the raised values.
+    let mut level = level;
+    let mut quality = active.quality;
+    let rows: Vec<(ModValue, Mod)> = query(&skill.mods, ctx, ca)
+        .tabulate(Some(ModType::List), Some(&skill.cfg), &[ModName::new("SupportedGemProperty")])
+        .into_iter()
+        .map(|r| (r.value, r.m.clone()))
+        .collect();
+    let gem_is_active = active.gem.as_ref().is_some_and(|g| !g.tags.iter().any(|t| t == "support"));
+    for (value, row_mod) in rows {
+        let ModValue::List(list) = value else { continue };
+        let ListValue::Data(data) = *list else { continue };
+        if data.keyword.as_deref() != Some("grants_active_skill") || !gem_is_active {
+            continue;
+        }
+        let amount = match data.value {
+            Some(DataValue::Number(n)) => n,
+            _ => 0.0,
+        };
+        let name = match data.key.as_str() {
+            "level" => {
+                level = (f64::from(level) + amount) as u32;
+                "GemSupportLevel"
+            }
+            "quality" => {
+                quality += amount;
+                "GemSupportQuality"
+            }
+            _ => continue,
+        };
+        let mut m = Mod::new(ModName::new(name), ModType::Base, amount);
+        m.source = row_mod.source.clone();
+        m.tags = row_mod.tags.first().cloned().into_iter().collect();
+        skill.mods.add_mod(m);
+    }
+    skill.mods.add_list(active.gem_property_mods.iter().cloned());
+    // PoB's `mergeSkillInstanceMods` checks the level again (`validateGemLevel`), and the skill
+    // keeps the result.
+    let level = pob_skills::rules::validate_level(level, granted, None);
+    skill.effects[0].level = level;
+    skill.effects[0].quality = quality;
+    let inst = SkillInstance { level, quality, ..inst };
     // The active skill's own mods (with extra stats from `ExtraSkillStat`).
     let extra: Vec<(String, f64)> = keyed(
         query(&skill.mods, ctx, ca).list(Some(&skill.cfg), &[ModName::new("ExtraSkillStat")]),

@@ -8,8 +8,8 @@ two side by side. Everything here is checked against PoB by the `calc_output` te
 The page covers what is ported so far: the start of `calcs.perform`, the defence pass, the
 damage estimates, offence (skill setup, durations, costs, hit chance, speed, crits, the
 damage passes, leech, ailments, damage over time, self hits and combined DPS), and the output
-step after it. For builds with passives, items, jewels and flasks but no socket groups or
-timeless jewels, the whole output table matches PoB.
+step after it. For builds with passives, items, jewels, flasks and gems (but no timeless
+jewels, granted skills, buffs or minions), the whole output table matches PoB.
 
 ## 0. Notation
 
@@ -87,6 +87,29 @@ PoB: the item part of `calcs.initEnv`. Rust: `items.rs`.
   within its limit ("Limited to"). Split Personality's effect grows by its value per node
   between the socket and the class start; The Adorned raises corrupted magic and rare jewels'
   effect. Jewels with a radius list their functions for the tree.
+
+### Skills from socket groups (setup)
+
+PoB: the skill part of `calcs.initEnv`. Rust: `skills.rs`.
+
+- Groups in use: the main group (`mainSocketGroup`, at most the number of groups) and every
+  enabled group whose slot isn't in the other weapon set.
+- Supports: each group collects its support gems and the supports its item grants
+  (`ExtraSupport`, not for granted skills). Of two copies, the higher level (then quality)
+  wins; a "plus" version (`plusVersionOf`) replaces the plain one. "Socketed support gems have
+  no effect" drops the group's support gems.
+- A gem's level and quality: its own, plus `GemProperty` mods whose keyword matches the gem
+  (e.g. "+1 to Level of Socketed Gems"; a gem name also matches its transfigured versions),
+  plus `MatchingSocketQualityBonus` (10) quality in a socket of the gem's colour.
+- Each socketed gem adds its slot's `SocketProperty` mods once, and each group its
+  `GroupProperty` mods (quirk Q49).
+- Each active gem effect (a Vaal gem has two; one with global effects only when enabled)
+  becomes an active skill with the group's supports. Its mod list adds supports that raise the
+  supported gem's level or quality (`SupportedGemProperty`, e.g. Empower), and
+  `Gem<Item|Global|Support><Level|Quality>` and `GemSocketQuality` record mods.
+- Main skill: the main group's `mainActiveSkill`-th skill (0 picks none); without one, Default
+  Attack at level 1.
+- Gems add their attribute requirements.
 
 ### Flasks and tinctures (`mergeFlasks`, `mergeTinctures`)
 
@@ -765,10 +788,14 @@ CombinedDPS = (base + ImpaleDPS + TotalDotDPS) × max(CullMultiplier, 1) × Rese
 - Flask and tincture effect and charge generation (outputs PoB builds for its breakdowns;
   `FlaskChargesGeneratedPerEmptyFlask` counts the flasks not in use).
 - Brutal and affliction charges: the mods each charge gives.
-- Attribute requirement strings (0 without items and gems), the enemy's curse limit.
+- Attribute requirement strings (0 without items and gems; an unmet requirement is the red
+  string `^xDD0022<value>`, which PoB writes in a breakdown block), the enemy's curse limit.
+  A gem's requirement uses its skill's `GlobalAttributeRequirements` multiplier.
+- At the end: the main gem's level (`GemLevel`) and quality (`GemQuality` = the gem's own plus
+  what supports, items, global mods and the socket colour add).
 - The strongest chill, shock, scorch, brittle and sap on the enemy, capped at their maximum
   (`Current<Ailment>`, `Maximum<Ailment>`; quirk Q47).
-- `calcs.buildOutput`: `FullDPS` (0 without socket groups), `ExtraPoints`, and the tree's
+- `calcs.buildOutput`: `FullDPS` (0 without groups in the full DPS), `ExtraPoints`, and the tree's
   increased life, mana and defences (`Spec:*`).
 
 ## 9. Oddities
@@ -790,3 +817,4 @@ PoB's formulas have a few oddities we copy on purpose. They are listed in
 - Q46: breakdown code blends the ailment damage over time multipliers.
 - Q47: every non-damaging ailment is applied to the enemy in perform, even at 0.
 - Q48: Forbidden Rite's self damage never reaches `SelfHitDamage`.
+- Q49: socket and group property mods change the item mod's own source.
