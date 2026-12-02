@@ -75,6 +75,10 @@ fn compare_mods(what: &str, db: &ModDb, pob: &Value, key: &str, failures: &mut V
     let empty = serde_json::Map::new();
     let theirs = pob[key].as_object().unwrap_or(&empty);
     for name in ours.keys().chain(theirs.keys()).collect::<std::collections::BTreeSet<_>>() {
+        if name == "JewelFunc" {
+            compare_jewel_funcs(what, ours.get(name.as_str()), theirs.get(name.as_str()), failures);
+            continue;
+        }
         let mut mine = ours.get(name.as_str()).cloned().unwrap_or_default();
         let mut pob_mods =
             theirs.get(name.as_str()).map_or(Vec::new(), |v| mods_from_json(v.clone()).unwrap());
@@ -89,12 +93,41 @@ fn compare_mods(what: &str, db: &ModDb, pob: &Value, key: &str, failures: &mut V
     }
 }
 
-/// Whether the port builds this spec's tree mods yet: no socketed jewels, tattoos or cluster
-/// jewel nodes.
+/// `JewelFunc` mods hold a Lua function in PoB, which the fixture can't keep (only its type is
+/// left); ours hold a reference to the parser entry. Both are compared without the function.
+fn compare_jewel_funcs(
+    what: &str,
+    ours: Option<&Vec<Mod>>,
+    theirs: Option<&Value>,
+    failures: &mut Vec<String>,
+) {
+    let strip = |mut v: Value| {
+        if let Some(value) = v.get_mut("value").and_then(Value::as_object_mut) {
+            value.remove("key");
+            value.remove("caps");
+        }
+        serde_json::to_string(&v).unwrap()
+    };
+    let mut mine: Vec<String> =
+        ours.into_iter().flatten().map(|m| strip(serde_json::to_value(m).unwrap())).collect();
+    let mut pob: Vec<String> =
+        theirs.and_then(Value::as_array).into_iter().flatten().cloned().map(strip).collect();
+    mine.sort();
+    pob.sort();
+    if mine != pob {
+        failures.push(format!("{what} JewelFunc:\n      ours {mine:?}\n      pob  {pob:?}"));
+    }
+}
+
+/// Whether the port builds this spec's tree mods yet: anything but timeless jewels, which
+/// conquer nodes.
 fn tree_supported(build: &pob_build::model::Build) -> bool {
     let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
     spec.is_none_or(|s| {
-        s.jewels.is_empty() && s.overrides.is_empty() && s.spec.subgraph_nodes.is_empty()
+        s.jewels
+            .values()
+            .filter_map(|id| build.items.items.get(id))
+            .all(|item| !item.base_name.as_deref().is_some_and(|b| b.starts_with("Timeless Jewel")))
     })
 }
 

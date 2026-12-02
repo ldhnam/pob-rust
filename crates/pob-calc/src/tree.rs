@@ -2,19 +2,25 @@
 //! `calcs.buildModListForNodeList` (`CalcSetup.lua`), the tree part of `calcs.initEnv`, and
 //! `modLib.mergeKeystones` (`ModTools.lua`).
 //!
-//! Each allocated node gives its mods (a keystone gives a `Keystone` list mod, whose mods are
-//! merged later, in `perform`; a mastery gives its selected effect's). Not ported yet, marked
-//! with a TODO where it belongs: radius jewels and the unallocated nodes they reach, tattoos and
-//! timeless jewels (which replace a node's stats), cluster jewel nodes, and skills or explosions
-//! granted by nodes.
+//! Each allocated node gives its mods: a keystone gives a `Keystone` list mod (its mods are
+//! merged later, in `perform`), a mastery its selected effect's, a tattooed node the tattoo's,
+//! and a cluster jewel node its own. Radius jewels change the nodes in their radius in two
+//! passes, look at unallocated nodes there too, and can add mods once every node is done.
+//!
+//! Not ported yet, marked with a TODO where it belongs: timeless jewels (which conquer nodes),
+//! and skills or explosions granted by nodes.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use pob_build::model::{Spec, TreeData};
+use pob_build::model::{Build, LoadContext, Spec, TreeData};
+use pob_modparser::lua_rt::LV;
+use pob_modparser::{JewelFunc, JewelNode};
 use pob_mods::{ListValue, Mod, ModList, ModQuery, ModStorage, ModValue};
-use pob_tree::NodeKind;
-use pob_tree::stats::process_stats;
+use pob_tree::spec::TreeGraph;
+use pob_tree::stats::{NodeStats, process_stats, process_stats_named};
+use pob_tree::{NodeKind, Subgraph};
 use pob_types::ModType;
+use serde_json::Value;
 
 use crate::tools::names;
 
@@ -28,6 +34,160 @@ pub struct TreeMods {
     pub keystones: u32,
     pub masteries: u32,
     pub mastery_types: BTreeMap<String, u32>,
+    /// Allocated tattooed nodes per tattoo type (`overrideType`).
+    pub tattoo_types: BTreeMap<String, u32>,
+}
+
+/// A tattoo on a node (PoB's `hashOverrides` entry): its mods replace the node's.
+#[derive(Debug, Clone)]
+struct Tattoo {
+    stats: NodeStats,
+    override_type: Option<String>,
+}
+
+/// The function a radius jewel runs.
+#[derive(Debug, Clone)]
+pub enum RadiusFunc {
+    /// PoB's default for a jewel with a radius but no functions; it only tallies the
+    /// attributes in its radius for the tooltip, so it changes no mods.
+    Default,
+    /// A `JewelFunc` mod of the jewel.
+    Jewel(pob_mods::JewelFuncRef),
+    /// An `ExtraJewelFunc` from passives ("jewels cause ... in their radius").
+    Extra(pob_mods::ExtraJewelFuncRef),
+}
+
+/// A radius jewel as setup lists it (PoB's `env.radiusJewelList` entry).
+#[derive(Debug, Clone)]
+pub struct RadiusJewel {
+    /// The socket holding the jewel.
+    pub socket: u32,
+    /// The nodes in its radius.
+    pub nodes: BTreeSet<u32>,
+    /// `Other`, `Self`, `SelfUnalloc` or `Threshold`.
+    pub kind: String,
+    pub func: RadiusFunc,
+}
+
+/// A radius jewel ready to run: its function and its data table (PoB's `rad.data`).
+struct Running<'r> {
+    rad: &'r RadiusJewel,
+    func: Option<JewelFunc>,
+    data: LV,
+}
+
+/// A build's passive tree as the calculation sees it: the tree data and allocation, the graph
+/// with the cluster jewel nodes, and the tattoos.
+pub struct TreeView<'t> {
+    pub tree: &'t TreeData,
+    pub spec: &'t Spec,
+    /// The tree's graph with the cluster jewels' nodes added. `Cow` (borrowed or owned) lets a
+    /// build without cluster jewels use the tree's own graph without copying it.
+    pub graph: std::borrow::Cow<'t, TreeGraph>,
+    /// The cluster jewel nodes' stats, by node id.
+    subgraph_stats: BTreeMap<u32, NodeStats>,
+    tattoos: BTreeMap<u32, Tattoo>,
+}
+
+impl<'t> TreeView<'t> {
+    /// Builds the view: the cluster jewel subgraphs (like PoB's `BuildClusterJewelGraphs`) and
+    /// the tattoos' mods.
+    pub fn new(build: &Build, ctx: &LoadContext<'_>, spec: &'t Spec, tree: &'t TreeData) -> Self {
+        let clusters: BTreeMap<u32, pob_tree::ClusterJewelData> = spec
+            .jewels
+            .iter()
+            .filter_map(|(socket, id)| {
+                let item = build.items.items.get(id)?;
+                Some((*socket, pob_build::model::cluster_jewel_data(item)?))
+            })
+            .collect();
+        let subgraphs: Vec<Subgraph> = if clusters.is_empty() {
+            Vec::new()
+        } else {
+            pob_tree::build_subgraphs(&tree.raw, &ctx.clusters, &spec.spec.alloc, &[], &clusters)
+        };
+        let graph = if subgraphs.is_empty() {
+            std::borrow::Cow::Borrowed(&tree.graph)
+        } else {
+            std::borrow::Cow::Owned(tree.graph.with_subgraphs(&subgraphs))
+        };
+        let subgraph_stats = subgraphs
+            .iter()
+            .flat_map(|sg| sg.nodes.iter().map(|n| (n.id, n.mods.clone())))
+            .collect();
+        let tattoo_data = ctx.game.tables.get("tattoo_passives.json");
+        let tattoos = spec
+            .overrides
+            .iter()
+            .filter_map(|(node, name)| {
+                let t = tattoo_data?.get(name)?;
+                let id = t.get("id").and_then(Value::as_str).unwrap_or(name);
+                let lines: Vec<String> = t
+                    .get("sd")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|l| l.as_str().map(str::to_string))
+                    .collect();
+                let keystone = t.get("ks").and_then(Value::as_bool) == Some(true);
+                let dn = t.get("dn").and_then(Value::as_str);
+                let stats = process_stats_named(id, &lines, if keystone { dn } else { None });
+                let override_type =
+                    t.get("overrideType").and_then(Value::as_str).map(str::to_string);
+                Some((*node, Tattoo { stats, override_type }))
+            })
+            .collect();
+        TreeView { tree, spec, graph, subgraph_stats, tattoos }
+    }
+
+    /// Whether a node is allocated.
+    pub fn allocated(&self, id: u32) -> bool {
+        self.spec.spec.alloc.contains(&id)
+    }
+
+    /// A node's own mods (PoB's `node.modList`, or `keystoneMod` for a keystone), its type as
+    /// PoB names it, and whether it is tattooed.
+    fn base_mods(&self, id: u32) -> Option<(Vec<Mod>, &'static str, bool)> {
+        let node = self.graph.nodes.get(&id)?;
+        let kind = kind_name(node.kind);
+        // A tattoo replaces the node's mods (and keystone mod) but keeps its type.
+        if let Some(t) = self.tattoos.get(&id) {
+            let mods = if node.kind == NodeKind::Keystone {
+                t.stats.keystone.clone().into_iter().collect()
+            } else {
+                t.stats.mods.clone()
+            };
+            return Some((mods, kind, true));
+        }
+        let stats = self.subgraph_stats.get(&id).or_else(|| self.tree.node_stats().get(&id));
+        let mods = match node.kind {
+            NodeKind::Keystone => stats.and_then(|s| s.keystone.clone()).into_iter().collect(),
+            // A mastery takes its selected effect's lines, parsed as the node itself.
+            NodeKind::Mastery => self
+                .spec
+                .spec
+                .mastery_effects
+                .get(&id)
+                .and_then(|effect| self.graph.mastery_effects.get(effect))
+                .map(|lines| process_stats(id, lines, None).mods)
+                .unwrap_or_default(),
+            _ => stats.map(|s| s.mods.clone()).unwrap_or_default(),
+        };
+        Some((mods, kind, false))
+    }
+}
+
+/// PoB's name for a node type (`node.type`).
+fn kind_name(kind: NodeKind) -> &'static str {
+    match kind {
+        NodeKind::Normal => "Normal",
+        NodeKind::Notable => "Notable",
+        NodeKind::Keystone => "Keystone",
+        NodeKind::Mastery => "Mastery",
+        NodeKind::JewelSocket => "Socket",
+        NodeKind::ClassStart => "ClassStart",
+        NodeKind::AscendancyStart => "AscendClassStart",
+    }
 }
 
 /// The tree's keystones by name (PoB's `tree.keystoneMap`: each name as written and in lower
@@ -52,49 +212,71 @@ fn list_flag(list: &ModList, name: &str) -> bool {
     ModQuery::new(list).flag(None, &names(&[name]))
 }
 
-/// PoB's `calcs.buildModListForNode` for an allocated node.
-pub fn node_mod_list(tree: &TreeData, spec: &Spec, id: u32) -> Vec<Mod> {
-    let Some(node) = tree.graph.nodes.get(&id) else { return Vec::new() };
-    let stats = tree.node_stats().get(&id);
-    let mods = match node.kind {
-        NodeKind::Keystone => stats.and_then(|s| s.keystone.clone()).into_iter().collect(),
-        // A mastery takes its selected effect's lines, parsed as the node itself.
-        NodeKind::Mastery => spec
-            .spec
-            .mastery_effects
-            .get(&id)
-            .and_then(|effect| tree.graph.mastery_effects.get(effect))
-            .map(|lines| process_stats(id, lines, None).mods)
-            .unwrap_or_default(),
-        _ => stats.map(|s| s.mods.clone()).unwrap_or_default(),
-    };
-    let mut list = ModList::new();
-    list.add_list(mods);
-    // TODO: the first pass of radius jewels (`rad.type == "Other"`) changes the list here.
-    let has = |list: &ModList, name: &str| list.mods.iter().any(|m| m.name.as_str() == name);
-    // The node is allocated, so both "no effect" mods count.
-    if (has(&list, "PassiveSkillHasNoEffect") && list_flag(&list, "PassiveSkillHasNoEffect"))
-        || (has(&list, "AllocatedPassiveSkillHasNoEffect")
-            && list_flag(&list, "AllocatedPassiveSkillHasNoEffect"))
-    {
-        list.mods.clear();
+/// Runs a radius jewel's function on a node (or, with `node` `None`, finishes the jewel).
+fn run(r: &Running<'_>, node: Option<&JewelNode<'_>>, out: &mut Vec<Mod>) {
+    if let Some(func) = &r.func {
+        // A failing function would stop PoB's calculation; here its changes are dropped.
+        let _ = func.run(node, out, &r.data);
     }
-    if has(&list, "PassiveSkillEffect") {
-        let q = ModQuery::new(&list);
+}
+
+/// PoB's `calcs.buildModListForNode`.
+fn node_mod_list(
+    view: &TreeView<'_>,
+    id: u32,
+    allocated: bool,
+    radius: &[Running<'_>],
+) -> Vec<Mod> {
+    let Some((base, kind, is_tattoo)) = view.base_mods(id) else { return Vec::new() };
+    let node = JewelNode { id, node_type: kind, mods: &base, is_tattoo };
+    let mut list = base.clone();
+    // First pass: jewels that change the nodes in their radius ("Other").
+    for r in radius {
+        if r.rad.kind == "Other" && r.rad.nodes.contains(&id) && kind != "Mastery" {
+            run(r, Some(&node), &mut list);
+        }
+    }
+    let mut ml = ModList::new();
+    ml.add_list(list);
+    let has = |list: &ModList, name: &str| list.mods.iter().any(|m| m.name.as_str() == name);
+    if (has(&ml, "PassiveSkillHasNoEffect") && list_flag(&ml, "PassiveSkillHasNoEffect"))
+        || (allocated
+            && has(&ml, "AllocatedPassiveSkillHasNoEffect")
+            && list_flag(&ml, "AllocatedPassiveSkillHasNoEffect"))
+    {
+        ml.mods.clear();
+    }
+    if has(&ml, "PassiveSkillEffect") {
+        let q = ModQuery::new(&ml);
         let name = names(&["PassiveSkillEffect"]);
         let scale = (1.0 + q.sum(ModType::Inc, None, &name) / 100.0) * q.more(None, &name);
         if scale != 1.0 {
             let mut scaled = ModList::new();
-            for m in list.mods.clone() {
+            for m in ml.mods.clone() {
                 scaled.scale_add_mod(m, scale, false);
             }
-            list = scaled;
+            ml = scaled;
         }
     }
-    // TODO: the second pass of radius jewels (threshold and "self" jewels).
+    // Second pass: threshold jewels, and jewels for allocated ("Self") or unallocated
+    // ("SelfUnalloc") nodes.
+    let mut list = ml.mods;
+    for r in radius {
+        let kind_matches = match r.rad.kind.as_str() {
+            "Threshold" => true,
+            "Self" => allocated,
+            "SelfUnalloc" => !allocated,
+            _ => false,
+        };
+        if kind_matches && r.rad.nodes.contains(&id) && kind != "Mastery" {
+            run(r, Some(&node), &mut list);
+        }
+    }
+    let mut ml = ModList::new();
+    ml.add_list(list);
     // A node whose effect is replaced (e.g. by a timeless jewel) takes its `NodeModifier` mods.
-    if has(&list, "PassiveSkillHasOtherEffect") && list_flag(&list, "PassiveSkillHasOtherEffect") {
-        let replaced: Vec<Mod> = ModQuery::new(&list)
+    if has(&ml, "PassiveSkillHasOtherEffect") && list_flag(&ml, "PassiveSkillHasOtherEffect") {
+        let replaced: Vec<Mod> = ModQuery::new(&ml)
             .list(None, &names(&["NodeModifier"]))
             .into_iter()
             .filter_map(|v| match v {
@@ -106,19 +288,24 @@ pub fn node_mod_list(tree: &TreeData, spec: &Spec, id: u32) -> Vec<Mod> {
             })
             .collect();
         if !replaced.is_empty() {
-            list = ModList::new();
-            list.add_list(replaced);
+            ml = ModList::new();
+            ml.add_list(replaced);
         }
     }
     // TODO: skills (`ExtraSkill`) and explosions (`CanExplode`) granted by nodes.
-    list.mods
+    ml.mods
 }
 
-/// The tree part of PoB's `calcs.initEnv`: the allocated nodes' mods and counts.
+/// The tree part of PoB's `calcs.initEnv` (`calcs.buildModListForNodeList`): the allocated
+/// nodes' mods with the radius jewels' effects, and the counts.
 ///
-/// PoB walks the allocated nodes with `pairs` (in no fixed order); this walks them by id.
-pub fn tree_mods(tree: &TreeData, spec: &Spec) -> TreeMods {
-    let counts = spec.spec.counts(&tree.graph);
+/// PoB walks the nodes with `pairs` (in no fixed order); this walks them by id.
+pub fn tree_mods(
+    view: &TreeView<'_>,
+    radius: &[RadiusJewel],
+    extra_nodes: &BTreeSet<u32>,
+) -> TreeMods {
+    let counts = view.spec.spec.counts(&view.graph);
     let mut out = TreeMods {
         notables: counts.notables,
         keystones: counts.keystones,
@@ -126,12 +313,42 @@ pub fn tree_mods(tree: &TreeData, spec: &Spec) -> TreeMods {
         mastery_types: counts.mastery_types,
         ..TreeMods::default()
     };
-    // TODO: cluster jewel nodes (`subgraph_nodes`) and the nodes radius jewels reach.
-    let allocated: BTreeSet<u32> = spec.spec.alloc.iter().copied().collect();
-    for id in allocated {
-        out.mods.extend(node_mod_list(tree, spec, id));
+    for (node, tattoo) in &view.tattoos {
+        if let (true, Some(t)) = (view.allocated(*node), &tattoo.override_type) {
+            *out.tattoo_types.entry(t.clone()).or_default() += 1;
+        }
+    }
+    let running: Vec<Running<'_>> = radius
+        .iter()
+        .map(|rad| {
+            let func = match &rad.func {
+                RadiusFunc::Default => None,
+                RadiusFunc::Jewel(r) => pob_modparser::jewel_func(r).ok(),
+                RadiusFunc::Extra(r) => pob_modparser::extra_jewel_func(r).ok(),
+            };
+            Running { rad, func, data: JewelFunc::new_data(&format!("Tree:{}", rad.socket)) }
+        })
+        .collect();
+    for id in &view.spec.spec.alloc {
+        out.mods.extend(node_mod_list(view, *id, true, &running));
+    }
+    // Unallocated nodes near conversion and threshold jewels: only the jewels see them.
+    for id in extra_nodes {
+        let _ = node_mod_list(view, *id, false, &running);
+    }
+    // Finish each jewel; it may add mods now that it has seen every node.
+    for r in &running {
+        let mut added = Vec::new();
+        run(r, None, &mut added);
+        out.mods.extend(added);
     }
     out
+}
+
+/// The allocated nodes' plain mods, before any radius jewel (PoB's first
+/// `buildModListForNodeList`, made before the items list the radius jewels).
+pub fn plain_tree_mods(view: &TreeView<'_>) -> TreeMods {
+    tree_mods(view, &[], &BTreeSet::new())
 }
 
 /// PoB's `env.initialNodeModDB`: the allocated nodes' mods with their keystones merged. Setup

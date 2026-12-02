@@ -50,6 +50,22 @@ fn parse(line: &str) -> LineResult {
 ///
 /// `id` is used for the mods' source. `keystone_name` is the node's name when it's a keystone.
 pub fn process_stats(id: u32, stats: &[String], keystone_name: Option<&str>) -> NodeStats {
+    process_stats_with(ModSource::Tree(NodeId(id)), &id.to_string(), stats, keystone_name)
+}
+
+/// [`process_stats`] for a node whose id isn't a number: a tattoo, which PoB processes with its
+/// own id (e.g. `AscendancyAssassin19`), so its mods' source is `Tree:<that id>`.
+pub fn process_stats_named(id: &str, stats: &[String], keystone_name: Option<&str>) -> NodeStats {
+    process_stats_with(ModSource::parse(&format!("Tree:{id}")), id, stats, keystone_name)
+}
+
+/// [`process_stats`] with the source to give the mods (`id` is used for the keystone's).
+fn process_stats_with(
+    source: ModSource,
+    id: &str,
+    stats: &[String],
+    keystone_name: Option<&str>,
+) -> NodeStats {
     let mut out = NodeStats { lines: stats.to_vec(), ..NodeStats::default() };
     // Parse results by line index. A line that was joined onto an earlier one gets an empty,
     // "combined" entry so the loop skips it.
@@ -98,7 +114,6 @@ pub fn process_stats(id: u32, stats: &[String], keystone_name: Option<&str>) -> 
             i += 1;
         }
     }
-    let source = ModSource::Tree(NodeId(id));
     for (list, extra) in results.into_values() {
         if let (Some(list), None) = (list, extra) {
             for mut m in list {

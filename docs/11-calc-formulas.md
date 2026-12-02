@@ -8,8 +8,8 @@ two side by side. Everything here is checked against PoB by the `calc_output` te
 The page covers what is ported so far: the start of `calcs.perform`, the defence pass, the
 damage estimates, offence (skill setup, durations, costs, hit chance, speed, crits, the
 damage passes, leech, ailments, damage over time, self hits and combined DPS), and the output
-step after it. For builds with passives and items but no socket groups or tree jewels, the
-whole output table matches PoB.
+step after it. For builds with passives, items and jewels but no socket groups or timeless
+jewels, the whole output table matches PoB.
 
 ## 0. Notation
 
@@ -55,6 +55,13 @@ PoB: `calcs.initEnv` and `calcs.buildModListForNode` (`CalcSetup.lua`). Rust: `t
   `…LifeMastery`.
 - At the start of perform, each named keystone adds its mods once (`modLib.mergeKeystones`).
   A keystone from an item gets the item's source.
+- Tattoos replace a node's mods (the node keeps its type); cluster jewels add their nodes,
+  with their own mods.
+- Radius jewels (from the items step) run their functions on the nodes in their radius:
+  "Other" ones (conversions) before the "no effect" and effect scaling steps, threshold and
+  "Self"/"SelfUnalloc" ones after. Conversion and threshold jewels also see the unallocated
+  nodes in their radius, and each jewel may add mods once every node is done. Passives with
+  `ExtraJewelFunc` give jewels more functions; PoB then runs the whole setup again with them.
 
 ### Items (setup)
 
@@ -71,6 +78,10 @@ PoB: the item part of `calcs.initEnv`. Rust: `items.rs`.
   ring bases, empty sockets per colour; abyss jewel counts; flasks give `Have<Flask>`.
 - The weapon data comes from each hand's item: unarmed without a main hand weapon, unarmed in
   both hands with Hollow Palm Technique.
+- Jewel sockets come after the equipment: a jewel counts when its socket is allocated and
+  within its limit ("Limited to"). Split Personality's effect grows by its value per node
+  between the socket and the class start; The Adorned raises corrupted magic and rare jewels'
+  effect. Jewels with a radius list their functions for the tree.
 
 ### Warcry power and loot
 

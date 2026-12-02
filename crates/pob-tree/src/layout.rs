@@ -273,7 +273,7 @@ pub(crate) fn is_legacy_alternate(raw: &RawTreeNode) -> bool {
 
 /// Node kind, checked in PoB's order: class start, ascendancy start, mastery, jewel socket,
 /// keystone, notable, normal. The first match wins.
-pub(crate) fn node_kind(raw: &RawTreeNode) -> NodeKind {
+pub fn node_kind(raw: &RawTreeNode) -> NodeKind {
     let yes = |b: Option<bool>| b == Some(true);
     if raw.class_start_index.is_some() {
         NodeKind::ClassStart

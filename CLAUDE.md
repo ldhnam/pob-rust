@@ -13,9 +13,9 @@ headless in an embedded LuaJIT and acts as the "oracle".
 Progress lives in `TASKS.md`:
 - Done: the data export, the GUI (desktop and wasm), the mod system, the ModParser, and build
   load/save.
-- In progress: the calc engine (M6). For builds with passives and items but no socket groups or
-  tree jewels, the whole output table (defences, effective health, offence up to the combined
-  DPS) matches PoB. Next: jewels, flasks, then socket groups. Formulas:
+- In progress: the calc engine (M6). For builds with passives, items and jewels but no socket
+  groups or timeless jewels, the whole output table (defences, effective health, offence up to
+  the combined DPS) matches PoB. Next: flasks, then socket groups. Formulas:
   `docs/11-calc-formulas.md`.
 
 ## Commands
@@ -136,7 +136,7 @@ reruns. So sort anything that comes from a hash order.
 - `pob-tree` (passive tree, jewels, cluster subgraphs), `pob-items` (item text, mod lists),
   `pob-skills` (socket groups, support rules, gem processing), `pob-build` (build XML and share
   codes), `pob-import` (build sites), `pob-gui` (egui, laid out like PoB's UI). `pob-cli` (the `pob` binary: decode, encode, inspect, export-data). `pob-calc` (the calc engine: setup, skills, perform, defence, damage estimates, offence, and `build_output`; builds without socket groups
-  or tree jewels so far).
+  or timeless jewels so far).
 
 ### Parity rules
 

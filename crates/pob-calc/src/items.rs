@@ -11,14 +11,17 @@
 //! - item conditions and counts (rarities, influences, item types, empty sockets);
 //! - flasks and tinctures in use, and attribute requirements.
 //!
-//! Not ported yet, marked with a TODO where it belongs: jewels in tree sockets, skills granted
-//! by items, Energy Blade, and gems socketed in items (from socket groups).
+//! Jewels in tree sockets count when their socket is allocated, within their jewel limits; a
+//! jewel with a radius lists its functions for the tree (`crate::tree`).
+//!
+//! Not ported yet, marked with a TODO where it belongs: skills granted by items, Energy Blade,
+//! and gems socketed in items (from socket groups).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use pob_build::model::{Build, LoadContext};
 use pob_items::ParsedItem;
-use pob_mods::{Mod, ModDb, ModList, ModQuery, ModStorage, Tag};
+use pob_mods::{ListValue, Mod, ModDb, ModList, ModQuery, ModStorage, Tag};
 use pob_types::{ModType, Var};
 use serde_json::Value;
 
@@ -35,6 +38,8 @@ struct Slot {
     parent: Option<String>,
     /// PoB's `slotNum`: the last number in the name (the first one if none ends it).
     num: Option<usize>,
+    /// For a jewel socket: the socket's node id.
+    node: Option<u32>,
 }
 
 /// PoB's base slots, in its order.
@@ -78,13 +83,13 @@ fn slot_num(name: &str) -> Option<usize> {
     digits(&first)
 }
 
-/// PoB's `itemsTab.orderedSlots`, without the tree's jewel sockets.
-// TODO: the jewel sockets ("Jewel <node id>", after these) come with tree jewels.
-fn ordered_slots() -> Vec<Slot> {
+/// PoB's `itemsTab.orderedSlots`: the equipment slots, then a "Jewel <node id>" slot for each
+/// jewel socket of the newest tree (`sockets`, in id order).
+fn ordered_slots(sockets: &[u32]) -> Vec<Slot> {
     let mut slots = Vec::new();
     let mut add = |name: String, weapon_set: Option<u8>, parent: Option<String>| {
         let num = slot_num(&name);
-        slots.push(Slot { name, weapon_set, parent, num });
+        slots.push(Slot { name, weapon_set, parent, num, node: None });
     };
     for base in BASE_SLOTS {
         let weapon = base.starts_with("Weapon");
@@ -108,7 +113,30 @@ fn ordered_slots() -> Vec<Slot> {
     for name in ["Head", "Body", "Arm", "Leg"] {
         add(name.to_string(), None, None);
     }
+    for &socket in sockets {
+        let name = format!("Jewel {socket}");
+        slots.push(Slot {
+            num: slot_num(&name),
+            name,
+            weapon_set: None,
+            parent: None,
+            node: Some(socket),
+        });
+    }
     slots
+}
+
+/// The jewel sockets of a tree, in id order (every socket node, as PoB's items tab lists them).
+fn tree_sockets(tree: &pob_build::model::TreeData) -> Vec<u32> {
+    let mut sockets: Vec<u32> = tree
+        .raw
+        .nodes
+        .iter()
+        .filter(|(_, n)| pob_tree::layout::node_kind(n) == pob_tree::NodeKind::JewelSocket)
+        .filter_map(|(k, _)| k.parse().ok())
+        .collect();
+    sockets.sort_unstable();
+    sockets
 }
 
 /// An attribute requirement from an item (PoB's `requirementsTableItems` entry).
@@ -140,6 +168,13 @@ pub struct ItemSetup {
     pub iron_mass_mods: Option<ModList>,
     /// The Dancing Dervish's mods for its weapon (`env.weaponModList1`).
     pub dervish_mods: Option<ModList>,
+    /// Multipliers for the player's mod database itself (The Adorned's corrupted jewel effect).
+    pub player_multipliers: BTreeMap<String, f64>,
+    /// Jewels in the tree with a radius (PoB's `env.radiusJewelList`).
+    pub radius_jewels: Vec<crate::tree::RadiusJewel>,
+    /// Unallocated nodes in the radius of conversion and threshold jewels
+    /// (`env.extraRadiusNodeList`).
+    pub extra_radius_nodes: BTreeSet<u32>,
 }
 
 /// An item's mod list for a slot (PoB's `item.modList or item.slotModList[slot.slotNum]`).
@@ -189,8 +224,15 @@ fn merge_into(list: &mut ModList, m: Mod, skip_non_additive: bool) {
 /// The item part of PoB's `calcs.initEnv`.
 ///
 /// `initial_nodes` is PoB's `env.initialNodeModDB`: the allocated nodes' mods with their
-/// keystones merged.
-pub fn equip_items(build: &Build, ctx: &LoadContext<'_>, initial_nodes: &ModList) -> ItemSetup {
+/// keystones merged. `view` is the build's tree (for jewel sockets). `extra_funcs` are the
+/// `ExtraJewelFunc` mods passives give, found by a first pass (PoB then runs setup again).
+pub fn equip_items(
+    build: &Build,
+    ctx: &LoadContext<'_>,
+    initial_nodes: &ModList,
+    view: Option<&crate::tree::TreeView<'_>>,
+    extra_funcs: Option<&ModList>,
+) -> ItemSetup {
     let mut out = ItemSetup::default();
     let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
     let tree_version = spec.map_or("", |s| s.tree_version.as_str());
@@ -203,12 +245,37 @@ pub fn equip_items(build: &Build, ctx: &LoadContext<'_>, initial_nodes: &ModList
     let use_second = set.and_then(|s| s.use_second_weapon_set).unwrap_or(false);
     let nodes = ModQuery::new(initial_nodes);
     let extra_ring = nodes.flag(None, &names(&["AdditionalRingSlot"]));
-    let slots = ordered_slots();
+    let sockets = ctx.tree(&ctx.latest_tree).map(|t| tree_sockets(&t)).unwrap_or_default();
+    let slots = ordered_slots(&sockets);
+    let mut jewel_limits: BTreeMap<String, f64> = BTreeMap::new();
 
     // First pass: the item in each slot, after the slot rules.
     let mut items: BTreeMap<String, ParsedItem> = BTreeMap::new();
     let mut life_flask_recovery: Option<f64> = None;
     for slot in &slots {
+        if let Some(socket) = slot.node {
+            // A jewel socket counts when allocated; its item comes from the tree spec.
+            let Some(view) = view.filter(|v| v.allocated(socket)) else { continue };
+            let Some(item) =
+                spec.and_then(|s| s.jewels.get(&socket)).and_then(|id| build.items.items.get(id))
+            else {
+                continue;
+            };
+            if !socket_jewel(
+                build,
+                ctx,
+                view,
+                socket,
+                item,
+                extra_funcs,
+                &mut jewel_limits,
+                &mut out,
+            ) {
+                continue;
+            }
+            items.insert(slot.name.clone(), item.clone());
+            continue;
+        }
         let name = slot.name.as_str();
         if matches!(name, "Graft 1" | "Graft 2") && !tree_version.contains("3_27") {
             continue;
@@ -312,6 +379,19 @@ pub fn equip_items(build: &Build, ctx: &LoadContext<'_>, initial_nodes: &ModList
                 _ => continue,
             }
         }
+        // Split Personality: stronger the further its socket is from the class start.
+        if let (Some(socket), Some(view)) = (slot.node, view)
+            && ty == "Jewel"
+            && let Some(inc) = item
+                .mods
+                .as_ref()
+                .and_then(|m| m.jewel_data.as_ref())
+                .and_then(|j| j.values.get("jewelIncEffectFromClassStart"))
+                .and_then(Value::as_f64)
+        {
+            let distance = view.spec.spec.distance_to_class_start(&view.graph, socket);
+            scale += f64::from(distance) * (inc / 100.0);
+        }
         out.items.insert(name.to_string(), item.clone());
         let src = src_list(&item, slot.num);
         if let Some(mods) = &item.mods {
@@ -335,6 +415,7 @@ pub fn equip_items(build: &Build, ctx: &LoadContext<'_>, initial_nodes: &ModList
             gloves_mod,
             boots_mod,
             initial_nodes,
+            sub_type(ctx, &item) == Some("Charm"),
         );
         if let Some(class) = &item.class_restriction
             && !class.is_empty()
@@ -354,6 +435,130 @@ pub fn equip_items(build: &Build, ctx: &LoadContext<'_>, initial_nodes: &ModList
         }
     }
     out
+}
+
+/// An item as mod tags see it (`ItemCondition`): a wrapper, because Rust only lets a crate
+/// implement another crate's trait for its own types.
+#[derive(Debug)]
+struct ItemRef(ParsedItem);
+
+impl pob_mods::ItemView for ItemRef {
+    fn name(&self) -> &str {
+        &self.0.name
+    }
+    fn rarity(&self) -> &str {
+        &self.0.rarity
+    }
+    fn item_type(&self) -> &str {
+        item_type(&self.0)
+    }
+    fn corrupted(&self) -> bool {
+        self.0.corrupted == Some(true)
+    }
+    fn shaper(&self) -> bool {
+        self.0.influences.iter().any(|i| i == "shaper")
+    }
+    fn elder(&self) -> bool {
+        self.0.influences.iter().any(|i| i == "elder")
+    }
+    fn find_modifier_substring(&self, _substring: &str, _slot: &str) -> bool {
+        // TODO: PoB's `Item:FindModifierSubstring` (with its special tag tables).
+        false
+    }
+}
+
+/// A jewel in a tree socket: The Adorned's multipliers, jewel limits, and the jewel's radius
+/// functions. Returns `false` when a jewel limit keeps it out.
+#[allow(clippy::too_many_arguments)]
+fn socket_jewel(
+    build: &Build,
+    ctx: &LoadContext<'_>,
+    view: &crate::tree::TreeView<'_>,
+    socket: u32,
+    item: &ParsedItem,
+    extra_funcs: Option<&ModList>,
+    limits: &mut BTreeMap<String, f64>,
+    out: &mut ItemSetup,
+) -> bool {
+    use crate::tree::{RadiusFunc, RadiusJewel};
+    let jewel_data = item.mods.as_ref().and_then(|m| m.jewel_data.as_ref());
+    let value = |key: &str| jewel_data.and_then(|j| j.values.get(key)).and_then(Value::as_f64);
+    if item_type(item) == "Jewel" && item.name.contains("The Adorned, Crimson Jewel") {
+        for (key, mult) in [
+            ("corruptedMagicJewelIncEffect", "CorruptedMagicJewelEffect"),
+            ("corruptedRareJewelIncEffect", "CorruptedRareJewelEffect"),
+        ] {
+            if let Some(v) = value(key) {
+                out.player_multipliers.insert(mult.to_string(), v / 100.0);
+            }
+        }
+    }
+    let ignore_limits = matches!(config_input(build, "ignoreJewelLimits"),
+        Some(v) if !matches!(v, pob_build::model::ConfigValue::Bool(false)));
+    if let Some(limit) = item.limit
+        && !ignore_limits
+    {
+        let key = if sub_type(ctx, item) == Some("Timeless") {
+            "Historic".to_string()
+        } else {
+            item.title.clone().unwrap_or_default()
+        };
+        let count = limits.entry(key).or_insert(0.0);
+        if *count >= limit {
+            return false;
+        }
+        *count += 1.0;
+    }
+    let has_extra = extra_funcs.is_some_and(|l| !l.mods.is_empty());
+    if item.jewel_radius_index.is_none() && !has_extra {
+        return true;
+    }
+    let radius_nodes = |index: Option<usize>| {
+        index.and_then(|i| view.tree.graph.radius.socket(socket, i)).cloned().unwrap_or_default()
+    };
+    let mut funcs: Vec<(String, RadiusFunc, Option<usize>)> = jewel_data
+        .map(|j| {
+            j.funcs
+                .iter()
+                .filter_map(|f| match f {
+                    ListValue::JewelFunc(r) => Some((
+                        r.kind.clone(),
+                        RadiusFunc::Jewel(r.clone()),
+                        item.jewel_radius_index,
+                    )),
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if funcs.is_empty() {
+        funcs.push(("Self".into(), RadiusFunc::Default, item.jewel_radius_index));
+    }
+    // Passives' extra functions for this jewel ("Non-Unique jewels cause ..."), with the radius
+    // their label names.
+    if let Some(list) = extra_funcs {
+        let cfg = pob_mods::ModCfg {
+            item: Some(std::sync::Arc::new(ItemRef(item.clone()))),
+            ..Default::default()
+        };
+        for v in ModQuery::new(list).list(Some(&cfg), &names(&["ExtraJewelFunc"])) {
+            if let pob_mods::ModValue::List(l) = v
+                && let ListValue::ExtraJewelFunc(r) = *l
+            {
+                let index =
+                    pob_tree::JEWEL_RADII.iter().position(|d| d.label == r.radius).map(|i| i + 1);
+                funcs.push((r.kind.clone(), RadiusFunc::Extra(r), index));
+            }
+        }
+    }
+    for (kind, func, index) in funcs {
+        let nodes = radius_nodes(index);
+        if kind != "Self" {
+            out.extra_radius_nodes.extend(nodes.iter().filter(|n| !view.allocated(**n)));
+        }
+        out.radius_jewels.push(RadiusJewel { socket, nodes, kind, func });
+    }
+    true
 }
 
 /// A config tab input of the active config set.
@@ -565,9 +770,19 @@ fn merge_item_mods(
     gloves_mod: f64,
     boots_mod: f64,
     initial_nodes: &ModList,
+    is_charm: bool,
 ) {
     let name = slot.name.as_str();
     let ty = item_type(item);
+    // The Adorned: corrupted magic or rare jewels in tree sockets get more effect.
+    let rarity = {
+        let mut chars = item.rarity.chars();
+        chars.next().map_or(String::new(), |c| c.to_string() + &chars.as_str().to_lowercase())
+    };
+    let adorned = out.player_multipliers.get(&format!("Corrupted{rarity}JewelEffect")).copied();
+    let adorned = adorned.filter(|_| {
+        ty == "Jewel" && item.corrupted == Some(true) && slot.node.is_some() && !is_charm
+    });
     let db = &mut out.db;
     let quiver_inc_from_tree = ModQuery::new(initial_nodes).sum(
         ModType::Inc,
@@ -639,6 +854,12 @@ fn merge_item_mods(
             merge_into(&mut combined, m, false);
         }
         db.scale_add_list(combined.mods, scale * widowhail, false);
+    } else if let Some(mult) = adorned {
+        let mut combined = ModList::new();
+        for m in src {
+            merge_into(&mut combined, m, false);
+        }
+        db.scale_add_list(combined.mods, scale + mult, false);
     } else if (ty == "Gloves" && gloves_mod != 1.0) || (ty == "Boots" && boots_mod != 1.0) {
         // Increased or reduced effect of the gloves' or boots' bonuses.
         let bonus = if ty == "Gloves" { gloves_mod } else { boots_mod } - 1.0;
@@ -653,8 +874,7 @@ fn merge_item_mods(
         }
         db.add_list(combined.mods);
     } else {
-        // TODO: Energy Blade replaces the weapons (`AffectedByEnergyBlade`), and corrupted
-        // jewels in tree sockets get the Adorned's effect.
+        // TODO: Energy Blade replaces the weapons (`AffectedByEnergyBlade`).
         db.scale_add_list(src, scale, false);
     }
 }

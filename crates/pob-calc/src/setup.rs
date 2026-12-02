@@ -360,9 +360,19 @@ fn weapons(env: &Env<'_>, gear: &crate::items::ItemSetup) -> SkillActor {
     }
 }
 
-/// The start of PoB's `calcs.initEnv(build, "MAIN")`: the player and enemy with their base
-/// mods and the config tab's mods.
+/// PoB's `calcs.initEnv(build, "MAIN")`: the player and enemy with their base mods, the config
+/// tab's mods, the passive tree and the items (see the file comment).
 pub fn init_env<'c>(build: &Build, ctx: &'c LoadContext<'_>) -> Env<'c> {
+    init_env_with(build, ctx, None)
+}
+
+/// [`init_env`], with the `ExtraJewelFunc` mods a first pass found (PoB's
+/// `override.extraJewelFuncs`).
+fn init_env_with<'c>(
+    build: &Build,
+    ctx: &'c LoadContext<'_>,
+    extra_jewel_funcs: Option<&pob_mods::ModList>,
+) -> Env<'c> {
     let tables = &ctx.game.tables;
     let k = Constants::new(tables);
     let level = build.level;
@@ -662,7 +672,8 @@ pub fn init_env<'c>(build: &Build, ctx: &'c LoadContext<'_>) -> Env<'c> {
     // The passive tree: counts first (PoB adds them before the items), then, after the items,
     // the allocated nodes' mods.
     let tree = spec.and_then(|s| Some((s, ctx.tree(&s.tree_version)?)));
-    let tree_mods = tree.as_ref().map(|(s, t)| crate::tree::tree_mods(t, s));
+    let view = tree.as_ref().map(|(s, t)| crate::tree::TreeView::new(build, ctx, s, t));
+    let tree_mods = view.as_ref().map(crate::tree::plain_tree_mods);
     if let Some(t) = &tree_mods {
         // PoB adds these without a source.
         let count = |db: &mut ModDb, name: &str, n: u32| {
@@ -676,7 +687,10 @@ pub fn init_env<'c>(build: &Build, ctx: &'c LoadContext<'_>) -> Env<'c> {
         count(&mut db, "Multiplier:AllocatedMasteryType", t.mastery_types.len() as u32);
         let life = t.mastery_types.get("Life Mastery").copied().unwrap_or(0);
         count(&mut db, "Multiplier:AllocatedLifeMastery", life);
-        // TODO: tattoo counts by type (`env.modDB.multipliers[type]`).
+        // Tattoos per tattoo type, as multipliers.
+        for (ty, n) in &t.tattoo_types {
+            db.multipliers.insert(ty.as_str().into(), f64::from(*n));
+        }
     }
     if let Some((_, t)) = &tree {
         env.keystones = crate::tree::keystone_map(t);
@@ -687,8 +701,12 @@ pub fn init_env<'c>(build: &Build, ctx: &'c LoadContext<'_>) -> Env<'c> {
         .as_ref()
         .map(|t| crate::tree::initial_node_mods(t, &env.keystones))
         .unwrap_or_default();
-    let mut gear = crate::items::equip_items(build, ctx, &initial_nodes);
+    let mut gear =
+        crate::items::equip_items(build, ctx, &initial_nodes, view.as_ref(), extra_jewel_funcs);
     db.add_list(std::mem::take(&mut gear.player_mods));
+    for (k, v) in &gear.player_multipliers {
+        db.multipliers.insert(k.as_str().into(), *v);
+    }
     db.add_db(&gear.db);
     gear.db.mods.clear();
     // The item database keeps its conditions and multipliers: later stages read it directly.
@@ -699,8 +717,24 @@ pub fn init_env<'c>(build: &Build, ctx: &'c LoadContext<'_>) -> Env<'c> {
         db.multipliers.insert(*k, *v);
     }
     // TODO: granted passives (anoints, Putrid Seed) and granted ascendancy nodes (T6.2d).
-    if let Some(t) = tree_mods {
-        db.add_list(t.mods);
+    // The allocated nodes' mods, now with the radius jewels' effects.
+    if let Some(view) = &view {
+        let mods = crate::tree::tree_mods(view, &gear.radius_jewels, &gear.extra_radius_nodes);
+        db.add_list(mods.mods);
+    }
+    // Passives that give jewels extra radius functions: PoB runs the whole setup again with
+    // them (once).
+    if extra_jewel_funcs.is_none() {
+        let rows = pob_mods::ModQuery::new(&db).tabulate(
+            Some(pob_types::ModType::List),
+            None,
+            &crate::tools::names(&["ExtraJewelFunc"]),
+        );
+        if !rows.is_empty() {
+            let mut list = pob_mods::ModList::new();
+            list.add_list(rows.into_iter().map(|r| r.m.clone()).collect::<Vec<_>>());
+            return init_env_with(build, ctx, Some(&list));
+        }
     }
 
     env.player.mod_db = db;
