@@ -24,6 +24,7 @@ pub mod active_skill;
 pub mod defence;
 pub mod env;
 pub mod estimates;
+mod flasks;
 pub mod items;
 pub mod offence;
 pub mod output;

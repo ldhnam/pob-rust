@@ -304,6 +304,7 @@ pub fn tree_mods(
     view: &TreeView<'_>,
     radius: &[RadiusJewel],
     extra_nodes: &BTreeSet<u32>,
+    granted: &BTreeSet<u32>,
 ) -> TreeMods {
     let counts = view.spec.spec.counts(&view.graph);
     let mut out = TreeMods {
@@ -329,7 +330,9 @@ pub fn tree_mods(
             Running { rad, func, data: JewelFunc::new_data(&format!("Tree:{}", rad.socket)) }
         })
         .collect();
-    for id in &view.spec.spec.alloc {
+    // Nodes granted by items count as allocated too.
+    let granted_only = granted.iter().filter(|id| !view.allocated(**id));
+    for id in view.spec.spec.alloc.iter().chain(granted_only) {
         out.mods.extend(node_mod_list(view, *id, true, &running));
     }
     // Unallocated nodes near conversion and threshold jewels: only the jewels see them.
@@ -348,7 +351,60 @@ pub fn tree_mods(
 /// The allocated nodes' plain mods, before any radius jewel (PoB's first
 /// `buildModListForNodeList`, made before the items list the radius jewels).
 pub fn plain_tree_mods(view: &TreeView<'_>) -> TreeMods {
-    tree_mods(view, &[], &BTreeSet::new())
+    tree_mods(view, &[], &BTreeSet::new(), &BTreeSet::new())
+}
+
+/// A notable by its lowercase name (PoB's `tree.notableMap`). Some names appear on several
+/// nodes; PoB prefers one in a group (on the tree) and takes the others only when no node has
+/// the name yet (cluster jewel notables have no group).
+pub fn notable_by_name(tree: &TreeData, name: &str) -> Option<u32> {
+    let mut found: Option<(u32, bool)> = None;
+    for (key, raw) in &tree.raw.nodes {
+        let Ok(id) = key.parse::<u32>() else { continue };
+        if pob_tree::layout::node_kind(raw) != NodeKind::Notable
+            || raw.ascendancy_name.is_some()
+            || raw.name.as_deref().map(str::to_lowercase).as_deref() != Some(name)
+        {
+            continue;
+        }
+        let in_group = raw.group.is_some();
+        match found {
+            None => found = Some((id, in_group)),
+            Some((_, false)) if in_group => found = Some((id, true)),
+            _ => {}
+        }
+    }
+    found.map(|(id, _)| id)
+}
+
+/// An ascendancy node by its lowercase name (PoB's `tree.ascendancyMap`): ascendancy notables,
+/// and the Ascendant's and Bloodline choice nodes that copy other classes' notables.
+pub fn ascendancy_by_name(tree: &TreeData, name: &str) -> Option<u32> {
+    let filter_legacy = !tree.raw.alternate_ascendancies.is_empty();
+    tree.raw.nodes.iter().find_map(|(key, raw)| {
+        if filter_legacy && pob_tree::layout::is_legacy_alternate(raw) {
+            return None;
+        }
+        let asc = raw.ascendancy_name.as_deref()?;
+        let dn = raw.name.as_deref()?;
+        if dn.to_lowercase() != name {
+            return None;
+        }
+        let choice = raw.is_multiple_choice_option == Some(true);
+        let listed = match pob_tree::layout::node_kind(raw) {
+            NodeKind::Notable => true,
+            NodeKind::Normal => {
+                let ascendant = asc == "Ascendant"
+                    && !choice
+                    && !["Dexterity", "Intelligence", "Strength", "Passive"]
+                        .iter()
+                        .any(|w| dn.contains(w));
+                (ascendant || choice) && asc != "Reliquarian" && asc != "Luminary"
+            }
+            _ => false,
+        };
+        listed.then(|| key.parse().ok()).flatten()
+    })
 }
 
 /// PoB's `env.initialNodeModDB`: the allocated nodes' mods with their keystones merged. Setup

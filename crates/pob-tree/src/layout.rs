@@ -265,9 +265,9 @@ fn constant_list(tree: &RawTree, key: &str) -> Vec<f64> {
         .unwrap_or_default()
 }
 
-/// Whether the node belongs to one of the old alternate ascendancies that PoB hides.
-/// `pub(crate)` shares it with `spec.rs` without making it public.
-pub(crate) fn is_legacy_alternate(raw: &RawTreeNode) -> bool {
+/// Whether the node belongs to one of the old alternate ascendancies that PoB hides (on trees
+/// with bloodlines).
+pub fn is_legacy_alternate(raw: &RawTreeNode) -> bool {
     raw.ascendancy_name.as_deref().is_some_and(|a| LEGACY_ALTERNATE_ASCENDANCIES.contains(&a))
 }
 

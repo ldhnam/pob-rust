@@ -15,6 +15,8 @@
 //!
 //! Socket groups come later; the player uses Default Attack with their weapons.
 
+use std::collections::BTreeSet;
+
 use pob_build::model::{Build, ConfigValue, LoadContext};
 use pob_modparser::dsl::md;
 use pob_mods::{Mod, ModDb, ModStorage, ModValue, Tag};
@@ -315,6 +317,64 @@ fn apply_soul_mods(db: &mut ModDb, god: &Value) {
             }
         }
     }
+}
+
+/// The nodes items grant (PoB's `env.grantedPassives`), which count as allocated:
+/// - "Allocates <notable>" from the player's mods or the allocated nodes' (anoints, Putrid
+///   Seed);
+/// - an ascendancy notable named by both Forbidden Flame and Forbidden Flesh, when both are
+///   for the character's class.
+///
+/// A name the build's tree doesn't have is looked up among the newest tree's ascendancy
+/// notables, as PoB does. Such a node has no mods here unless the build's tree has its id.
+fn granted_nodes(
+    ctx: &LoadContext<'_>,
+    db: &ModDb,
+    initial_nodes: &pob_mods::ModList,
+    gear: &crate::items::ItemSetup,
+    spec: &pob_build::model::Spec,
+    tree: &pob_build::model::TreeData,
+) -> BTreeSet<u32> {
+    use crate::tree::{ascendancy_by_name, notable_by_name};
+    use pob_mods::{ListValue, ModQuery};
+    let latest = ctx.tree(&ctx.latest_tree);
+    let latest_ascendancy = |name: &str| latest.as_ref().and_then(|t| ascendancy_by_name(t, name));
+    let granted = crate::tools::names(&["GrantedPassive"]);
+    let passives = ModQuery::new(db)
+        .list(None, &granted)
+        .into_iter()
+        .chain(ModQuery::new(initial_nodes).list(None, &granted));
+    let mut out = BTreeSet::new();
+    for value in passives {
+        let ModValue::List(list) = value else { continue };
+        let ListValue::Str(name) = *list else { continue };
+        let id = notable_by_name(tree, &name)
+            .or_else(|| ascendancy_by_name(tree, &name))
+            .or_else(|| latest_ascendancy(&name));
+        out.extend(id);
+    }
+    // PoB's `matchedName`: the first jewel naming a node records its side; a jewel of the other
+    // side naming it next makes the match. Anything else starts over.
+    let class = tree.raw.classes.get(spec.spec.class_id as usize).map(|c| c.name.as_str());
+    let for_class = |title: &str| gear.class_restrictions.get(title).map(String::as_str) == class;
+    let mut seen: Vec<(String, String, bool)> = Vec::new();
+    for value in ModQuery::new(db).list(None, &crate::tools::names(&["GrantedAscendancyNode"])) {
+        let ModValue::List(list) = value else { continue };
+        let ListValue::AscendancyNode(node) = *list else { continue };
+        match seen.iter_mut().find(|(name, _, _)| *name == node.name) {
+            Some(entry) if entry.1 != node.side && !entry.2 => {
+                entry.2 = true;
+                let id =
+                    ascendancy_by_name(tree, &node.name).or_else(|| latest_ascendancy(&node.name));
+                if for_class("ForbiddenFlesh") && for_class("ForbiddenFlame") {
+                    out.extend(id);
+                }
+            }
+            Some(entry) => *entry = (node.name, node.side, false),
+            None => seen.push((node.name, node.side, false)),
+        }
+    }
+    out
 }
 
 /// The weapons the player attacks with (PoB's `weaponData1`/`weaponData2`): each hand's
@@ -716,10 +776,14 @@ fn init_env_with<'c>(
     for (k, v) in &gear.db.multipliers {
         db.multipliers.insert(*k, *v);
     }
-    // TODO: granted passives (anoints, Putrid Seed) and granted ascendancy nodes (T6.2d).
-    // The allocated nodes' mods, now with the radius jewels' effects.
-    if let Some(view) = &view {
-        let mods = crate::tree::tree_mods(view, &gear.radius_jewels, &gear.extra_radius_nodes);
+    // The allocated nodes' mods, now with the radius jewels' effects, and the nodes items grant.
+    if let (Some(view), Some((spec, tree))) = (&view, &tree) {
+        let granted = granted_nodes(ctx, &db, &initial_nodes, &gear, spec, tree);
+        for id in &granted {
+            gear.extra_radius_nodes.remove(id);
+        }
+        let mods =
+            crate::tree::tree_mods(view, &gear.radius_jewels, &gear.extra_radius_nodes, &granted);
         db.add_list(mods.mods);
     }
     // Passives that give jewels extra radius functions: PoB runs the whole setup again with

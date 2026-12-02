@@ -13,9 +13,9 @@ headless in an embedded LuaJIT and acts as the "oracle".
 Progress lives in `TASKS.md`:
 - Done: the data export, the GUI (desktop and wasm), the mod system, the ModParser, and build
   load/save.
-- In progress: the calc engine (M6). For builds with passives, items and jewels but no socket
-  groups or timeless jewels, the whole output table (defences, effective health, offence up to
-  the combined DPS) matches PoB. Next: flasks, then socket groups. Formulas:
+- In progress: the calc engine (M6). For builds with passives, items, jewels and flasks but no
+  socket groups or timeless jewels, the whole output table (defences, effective health, offence
+  up to the combined DPS) matches PoB. Next: socket groups. Formulas:
   `docs/11-calc-formulas.md`.
 
 ## Commands

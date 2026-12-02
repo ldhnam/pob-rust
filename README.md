@@ -9,8 +9,9 @@ and in the browser (wasm).
 > **Status: early development.** Built so far: game data exported from PoB; the mod system; the
 > mod text parser, which matches PoB on all 23,277 lines of its parsed-mod cache; and a GUI
 > (desktop and web) that shows and edits the passive tree, skills, items and build files. The
-> calculation engine isn't written yet, so there are no stats or DPS numbers. Progress is tracked
-> in [TASKS.md](TASKS.md).
+> calculation engine is in progress: for builds with passives, items, jewels and flasks but no
+> socket groups (gems) yet, its whole output table matches PoB. Progress is tracked in
+> [TASKS.md](TASKS.md).
 
 ## How it works
 

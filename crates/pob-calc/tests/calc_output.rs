@@ -113,7 +113,9 @@ fn calc_output_matches_pob() {
             .as_object()
             .unwrap()
             .iter()
-            .filter(|(_, v)| v.as_bool() == Some(true))
+            // Lua counts any value but false and nil as true. PoB stores a class-restricted
+            // item's condition as the class name (`ForbiddenFlame = "Witch"`).
+            .filter(|(_, v)| !matches!(v, Value::Bool(false) | Value::Null))
             .map(|(k, _)| k.clone())
             .collect();
         if ours != theirs {

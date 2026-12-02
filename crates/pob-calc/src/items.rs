@@ -148,6 +148,20 @@ pub struct Requirement {
     pub int: f64,
 }
 
+/// A flask or tincture in a flask slot.
+#[derive(Debug, Clone)]
+pub struct SlotFlask {
+    /// The slot's number: 3 for "Flask 3" (PoB's `env.itemSlotIndex` and `env.flaskSlotMap`).
+    pub slot: u32,
+    pub item: ParsedItem,
+    /// Switched on (PoB's `env.flasks[item]` or `env.tinctures[item]`). Mageblood switches on
+    /// more flasks during the calculation.
+    pub active: bool,
+    /// The base recovers life or mana (PoB's `item.base.flask.life` and `.mana`).
+    pub life: bool,
+    pub mana: bool,
+}
+
 /// What the equipped items add to a calculation.
 #[derive(Debug, Clone, Default)]
 pub struct ItemSetup {
@@ -156,10 +170,15 @@ pub struct ItemSetup {
     /// PoB's `env.player.itemList`: the item counted in each slot (swap slots under their
     /// main names).
     pub items: BTreeMap<String, ParsedItem>,
-    /// Flasks and tinctures switched on, by slot.
-    pub flasks: BTreeMap<String, ParsedItem>,
-    pub tinctures: BTreeMap<String, ParsedItem>,
+    /// Every flask in a flask slot, in slot order, switched on or not.
+    pub flasks: Vec<SlotFlask>,
+    /// Every tincture in a flask slot, in slot order, switched on or not.
+    pub tinctures: Vec<SlotFlask>,
     pub requirements: Vec<Requirement>,
+    /// The class an item is restricted to, by the item's name without spaces. PoB stores the
+    /// class name as the condition's value (`ForbiddenFlame = "Witch"`); our conditions are
+    /// booleans, so the names are kept here.
+    pub class_restrictions: BTreeMap<String, String>,
     /// Mods for the player's mod database itself (Widowhail's multiplier).
     pub player_mods: Vec<Mod>,
     /// Necromantic Aegis: the shield's mods, which go to minions (PoB's `env.aegisModList`).
@@ -206,7 +225,7 @@ fn sub_type<'c>(ctx: &'c LoadContext<'_>, item: &ParsedItem) -> Option<&'c str> 
 }
 
 /// A number from an item data table.
-fn data_num(map: &BTreeMap<String, Value>, key: &str) -> f64 {
+pub(crate) fn data_num(map: &BTreeMap<String, Value>, key: &str) -> f64 {
     map.get(key).and_then(Value::as_f64).unwrap_or(0.0)
 }
 
@@ -341,13 +360,27 @@ pub fn equip_items(
         let name = slot.name.as_str();
         let Some(item) = items.get(name).cloned() else { continue };
         let ty = item_type(&item).to_string();
+        // The number in the slot's name, like Lua's `tonumber(slotName:match("%d+")) or 0`.
+        let slot_num = || {
+            let digits: String = name
+                .chars()
+                .skip_while(|c| !c.is_ascii_digit())
+                .take_while(char::is_ascii_digit)
+                .collect();
+            digits.parse().unwrap_or(0)
+        };
+        let active = set.and_then(|s| s.slots.get(name)).is_some_and(|d| d.active);
         if ty == "Flask" {
             let cond = format!("Have{}", base_name(&item).split_whitespace().collect::<String>());
             out.db.conditions.insert(Var::new(&cond), true);
-            let active = set.and_then(|s| s.slots.get(name)).is_some_and(|d| d.active);
-            if active {
-                out.flasks.insert(name.to_string(), item.clone());
-            }
+            let flask = ctx.items.bases.get(base_name(&item)).and_then(|b| b.flask.as_ref());
+            out.flasks.push(SlotFlask {
+                slot: slot_num(),
+                item: item.clone(),
+                active,
+                life: flask.is_some_and(|f| f.life.is_some()),
+                mana: flask.is_some_and(|f| f.mana.is_some()),
+            });
             if sub_type(ctx, &item) == Some("Life") {
                 let charges = item
                     .mods
@@ -362,10 +395,13 @@ pub fn equip_items(
             continue;
         }
         if ty == "Tincture" {
-            let active = set.and_then(|s| s.slots.get(name)).is_some_and(|d| d.active);
-            if active {
-                out.tinctures.insert(name.to_string(), item.clone());
-            }
+            out.tinctures.push(SlotFlask {
+                slot: slot_num(),
+                item: item.clone(),
+                active,
+                life: false,
+                mana: false,
+            });
             continue;
         }
         let mut scale = 1.0;
@@ -422,6 +458,7 @@ pub fn equip_items(
         {
             let title = item.title.as_deref().unwrap_or("").replace(' ', "");
             out.db.conditions.insert(Var::new(&title), true);
+            out.class_restrictions.insert(title, class.clone());
         }
         if !matches!(ty.as_str(), "Jewel" | "Flask" | "Tincture" | "Graft" | "Viscera") {
             item_counts(&mut out.db, &item, name);

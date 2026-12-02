@@ -6,7 +6,7 @@
 //!   power, enemy modifiers, the "only one minion" condition, Bisco's loot outputs, and the
 //!   conversions from Breach rings (damage to aura effect) and Rigwald's Hunt (minion life to
 //!   player life);
-//! - flask and tincture outputs, attribute requirement strings;
+//! - Mageblood, flasks and tinctures in use ([`crate::flasks`]), attribute requirement strings;
 //! - `doActorAttribsConditions`: weapon and skill conditions, shrines, exposure, attributes
 //!   (with Omniscience) and the bonuses they give;
 //! - `doActorLifeMana`: maximum life and mana;
@@ -17,7 +17,7 @@
 //!
 //! Not ported yet, each marked with a TODO where it belongs:
 //! - per-skill effects (brands, totems, hexes, Bonechill, Skitterbots, minion counts);
-//! - minions, flasks, tinctures and Mageblood;
+//! - minions (including flasks that apply to them);
 //! - skills' reservations, buffs, auras, curses, `doActorMisc`, triggers and mirages.
 //!
 //! PoB also builds breakdown text for its calcs tab. Only the numbers are ported here.
@@ -32,6 +32,7 @@ use pob_types::{KeywordFlags, ModFlags, ModName, ModType, Var};
 use serde_json::Value;
 
 use crate::env::{Actor, Env};
+use crate::flasks;
 use crate::tools::{Q, add, converted_tags, misc, names, new_mod, replace_mod, round};
 
 /// PoB's `calcs.perform`, as far as it is ported (see the file comment).
@@ -116,11 +117,22 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     env.player.set("LootQuantityNormalEnemies", quantity);
     env.player.set("LootRarityMagicEnemies", rarity);
 
-    // TODO: `ConvertArmourESToLife` reads the equipped armour's energy shield (T6.2).
+    armour_es_to_life(env);
     damage_to_aura_effect(env);
     minion_life_to_player(env);
-    flask_and_tincture_outputs(env);
-    // TODO: Mageblood, flasks and tinctures, and merging keystones again after them (T6.2d).
+    flasks::mageblood(env);
+    let flask_effects = flasks::flask_effects(env);
+    flasks::flask_and_tincture_outputs(env);
+    if env.mode_combat {
+        // PoB merges flasks in two steps; the second (below) adds recovery, which buffs change.
+        flasks::merge_flasks(env, &flask_effects, false);
+        // Flasks can grant keystones.
+        crate::tree::merge_keystones(
+            &mut env.player.mod_db,
+            &env.keystones,
+            &mut env.keystones_added,
+        );
+    }
 
     attributes_and_conditions(env, tables);
     life_and_mana(&mut env.player, &env.enemy, tables);
@@ -149,6 +161,7 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     life_mana_reservation(&mut env.player, &env.enemy, &reserved, grant_auras, tables);
     if env.mode_combat {
         shrines(env, ShrineStage::Rest);
+        flasks::merge_tinctures(env);
     }
     attribute_requirements(env);
 
@@ -156,6 +169,10 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     // PoB counts charges early, so stats that depend on them work, and again after buffs.
     charges(&mut env.player, &env.enemy, true);
     // TODO: buffs, debuffs, curses and auras (T6.4).
+    if env.mode_combat {
+        flasks::merge_flasks(env, &flask_effects, true);
+        alternate_charges(env);
+    }
     let curse_limit = {
         let q = Q::player(env);
         if q.flag("CurseLimitIsMaximumPowerCharges") {
@@ -182,33 +199,6 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     // TODO: triggers (`calcs.triggers`), the mirage calculations themselves, and minions.
     if !mirage_replaces_offence(env) {
         crate::offence::offence(env, tables);
-    }
-}
-
-/// The flask and tincture outputs PoB works out for its breakdowns (which it builds for the
-/// main output, so they are always there; see docs/upstream-quirks.md, Q46).
-fn flask_and_tincture_outputs(env: &mut Env<'_>) {
-    let q = Q::player(env);
-    // PoB reads flask and tincture effect for the player (`{ actor = "player" }`).
-    let player_cfg = ModCfg { actor: Some("player".into()), ..ModCfg::default() };
-    let inc = |name: &str| q.q().sum(ModType::Inc, Some(&player_cfg), &names(&[name]));
-    let base = |name: &str| q.sum(ModType::Base, &[name]);
-    // TODO: the flasks in use, once items are merged (T6.2); none so far.
-    let used_flasks = 0.0;
-    let per_empty_flask = base("FlaskChargesGeneratedPerEmptyFlask") * (5.0 - used_flasks);
-    let total = base("FlaskChargesGenerated") + per_empty_flask;
-    let values = [
-        ("FlaskEffect", inc("FlaskEffect")),
-        ("FlaskChargeGen", total),
-        ("LifeFlaskChargeGen", total + base("LifeFlaskChargesGenerated")),
-        ("ManaFlaskChargeGen", total + base("ManaFlaskChargesGenerated")),
-        ("UtilityFlaskChargeGen", total + base("UtilityFlaskChargesGenerated")),
-        ("FlaskChargeOnCritChance", base("FlaskChargeOnCritChance").min(100.0)),
-        ("TinctureEffect", inc("TinctureEffect")),
-        ("TinctureLimit", base("TinctureLimit")),
-    ];
-    for (k, v) in values {
-        env.player.set(k, v);
     }
 }
 
@@ -299,6 +289,83 @@ const ENEMY_AILMENTS: [EnemyAilment; 5] = [
     EnemyAilment { name: "Brittle", condition: "Brittle", precision: 2, max: 6.0 },
     EnemyAilment { name: "Sap", condition: "Sapped", precision: 0, max: 20.0 },
 ];
+
+/// "Gain maximum Life instead of maximum Energy Shield from equipped Armour items": each armour
+/// piece's base energy shield (after its local mods) becomes life.
+fn armour_es_to_life(env: &mut Env<'_>) {
+    if !Q::player(env).flag("ConvertArmourESToLife") {
+        return;
+    }
+    // PoB lists "Weapon 3" too, a slot that never holds an item.
+    for slot in ["Helmet", "Gloves", "Boots", "Body Armour", "Weapon 2", "Weapon 3"] {
+        let es = (env.gear.items.get(slot))
+            .and_then(|item| item.mods.as_ref()?.armour_data.as_ref())
+            .map(|data| crate::items::data_num(data, "EnergyShield"));
+        if let Some(es) = es.filter(|es| *es > 0.0) {
+            add(
+                &mut env.player,
+                "Life",
+                ModType::Base,
+                es,
+                &format!("{slot} ES to Life Conversion"),
+            );
+        }
+    }
+}
+
+/// Brutal charges (from endurance charges) and affliction charges (from frenzy charges): the
+/// mods each charge gives.
+fn alternate_charges(env: &mut Env<'_>) {
+    let per_charge = |var: &str| -> pob_mods::Tag {
+        serde_json::from_value(serde_json::json!({ "type": "Multiplier", "var": var }))
+            .expect("a valid tag")
+    };
+    let (brutal, affliction) = {
+        let q = Q::player(env);
+        let brutal =
+            q.flag("UseEnduranceCharges") && q.flag("EnduranceChargesConvertToBrutalCharges");
+        let affliction =
+            q.flag("UseFrenzyCharges") && q.flag("FrenzyChargesConvertToAfflictionCharges");
+        (
+            brutal.then(|| q.sum(ModType::Base, &["PerBrutalTripleDamageChance"])),
+            affliction.then(|| {
+                (
+                    q.sum(ModType::Base, &["PerAfflictionAilmentDamage"]),
+                    q.sum(ModType::Base, &["PerAfflictionNonDamageEffect"]),
+                )
+            }),
+        )
+    };
+    let db = &mut env.player.mod_db;
+    if let Some(chance) = brutal {
+        // PoB gives this mod no source.
+        let m = Mod::new("TripleDamageChance", ModType::Base, chance)
+            .with_tag(per_charge("BrutalCharge"));
+        db.add_mod(m);
+    }
+    if let Some((damage, effect)) = affliction {
+        let tag = per_charge("AfflictionCharge");
+        db.add_mod(
+            Mod::new("Damage", ModType::More, damage)
+                .with_source("Affliction Charges")
+                .with_keyword_flags(KeywordFlags::Ailment)
+                .with_tag(tag.clone()),
+        );
+        for name in [
+            "EnemyChillEffect",
+            "EnemyShockEffect",
+            "EnemyFreezeEffect",
+            "EnemyScorchEffect",
+            "EnemyBrittleEffect",
+            "EnemySapEffect",
+        ] {
+            let m = Mod::new(name, ModType::More, effect)
+                .with_source("Affliction Charges")
+                .with_tag(tag.clone());
+            db.add_mod(m);
+        }
+    }
+}
 
 /// A `Condition` tag.
 fn condition_tag(var: &str) -> pob_mods::Tag {

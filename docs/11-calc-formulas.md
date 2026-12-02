@@ -8,8 +8,8 @@ two side by side. Everything here is checked against PoB by the `calc_output` te
 The page covers what is ported so far: the start of `calcs.perform`, the defence pass, the
 damage estimates, offence (skill setup, durations, costs, hit chance, speed, crits, the
 damage passes, leech, ailments, damage over time, self hits and combined DPS), and the output
-step after it. For builds with passives, items and jewels but no socket groups or timeless
-jewels, the whole output table matches PoB.
+step after it. For builds with passives, items, jewels and flasks but no socket groups or
+timeless jewels, the whole output table matches PoB.
 
 ## 0. Notation
 
@@ -62,6 +62,11 @@ PoB: `calcs.initEnv` and `calcs.buildModListForNode` (`CalcSetup.lua`). Rust: `t
   "Self"/"SelfUnalloc" ones after. Conversion and threshold jewels also see the unallocated
   nodes in their radius, and each jewel may add mods once every node is done. Passives with
   `ExtraJewelFunc` give jewels more functions; PoB then runs the whole setup again with them.
+- Granted nodes count as allocated (Rust `setup::granted_nodes`): "Allocates <notable>"
+  (anoints, Putrid Seed) looks the name up among the notables, then the ascendancy notables.
+  Forbidden Flame and Forbidden Flesh grant an ascendancy notable both name, from opposite
+  sides, when both jewels are for the character's class. Granted nodes don't change the
+  allocation counts.
 
 ### Items (setup)
 
@@ -82,6 +87,36 @@ PoB: the item part of `calcs.initEnv`. Rust: `items.rs`.
   within its limit ("Limited to"). Split Personality's effect grows by its value per node
   between the socket and the class start; The Adorned raises corrupted magic and rare jewels'
   effect. Jewels with a radius list their functions for the tree.
+
+### Flasks and tinctures (`mergeFlasks`, `mergeTinctures`)
+
+PoB: the flask part of `calcs.perform`. Rust: `flasks.rs`.
+
+- Mageblood: `LeftActiveMagicUtilityFlasks` switches on that many magic utility flasks (not
+  life, mana or hybrid) from the first flask slot, `RightActiveMagicUtilityFlasks` from the
+  last.
+- Flask effect: `effect = 1 + (inc(FlaskEffect, player) + the flask's own effectInc +
+  inc(<Base>FlaskEffect) for Iron/Granite/Ruby/Sapphire/Topaz + inc(MagicUtilityFlaskEffect)
+  for magic utility flasks + inc(MagicFlaskNoAdjacentEffect) for a magic flask with no flask
+  next to it) / 100`. The sums are read once, before the first merge.
+- Each flask in use whose instant recovery is below 100% sets `UsingFlask` and `Using<Base>`
+  (and `UsingLifeFlask`, `UsingManaFlask`). Its buff mods and own mods, scaled by `effect`, go
+  into groups: buffs by base, a unique's mods by its name, a magic flask's mods by the mods
+  themselves. In each group a mod with the same name, type, flags and tags keeps only the
+  highest value (`mergeBuff`). Iron Flask: `UnbrokenWard` when the charges from ward breaking
+  cover the charges used.
+- A second merge after buffs adds recovery from life and mana flasks whose effect isn't removed
+  at full life: `total = base × (1 − instant/100) × (1 + inc(Flask<Type>Recovery)/100) ×
+  more(Flask<Type>Recovery) × (1 + inc(FlaskDuration)/100)`, `duration = flask duration ×
+  (1 + inc(FlaskDuration)/100) / (1 + inc(FlaskRecoveryRate)/100) /
+  (1 + inc(Flask<Type>RecoveryRate)/100) / more(Flask<Type>RecoveryRate)`, giving
+  `<Type>Recovery = total / duration`, scaled by `effect`.
+- Tinctures need mana to burn (or Weeping Wounds). Up to `TinctureLimit` of them set
+  `UsingTincture` and `Using<Base>`; their mods are scaled by `floor((1 + inc/100) ×
+  (1 + quality/100) × 100) / 100`. With "TinctureRangedWeapons", melee weapon buffs also apply
+  to ranged weapons.
+- "Gain maximum Life instead of maximum Energy Shield from equipped Armour items": each armour
+  piece's energy shield becomes `Life` (Rust `perform::armour_es_to_life`).
 
 ### Warcry power and loot
 
@@ -727,7 +762,9 @@ CombinedDPS = (base + ImpaleDPS + TotalDotDPS) × max(CullMultiplier, 1) × Rese
 
 ### Also in perform and `buildOutput`
 
-- Flask and tincture effect and charge generation (outputs PoB builds for its breakdowns).
+- Flask and tincture effect and charge generation (outputs PoB builds for its breakdowns;
+  `FlaskChargesGeneratedPerEmptyFlask` counts the flasks not in use).
+- Brutal and affliction charges: the mods each charge gives.
 - Attribute requirement strings (0 without items and gems), the enemy's curse limit.
 - The strongest chill, shock, scorch, brittle and sap on the enemy, capped at their maximum
   (`Current<Ailment>`, `Maximum<Ailment>`; quirk Q47).
