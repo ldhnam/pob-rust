@@ -406,6 +406,11 @@ instead of as a wrong final number.
   - Atlas nodes don't affect the character's calculation.
   - Store the allocation so PoB can still open the build file (check how PoB treats unknown XML elements).
   - Done when: the tree renders, nodes can be allocated and saved, and a build file with an atlas allocation loads in PoB and round-trips here.
+- [ ] **T10.6** Hints for custom modifiers (requested 2026-12-02): the Configuration tab's "Custom Modifiers" box is free text, so new players don't know what they can type. Help them write lines the calculation understands:
+  - Show example lines (placeholder text and a short help note) when the box is empty.
+  - Suggest lines while typing, from the mod lines the ModParser knows (the ModCache lines and stat descriptions), with numbers left for the player to fill in.
+  - Mark each line as understood or not, and show what it does (the mods it turns into, in plain words).
+  - Done when: an empty box shows examples, typing part of a line (e.g. "increased life") offers matching lines that parse, and lines the parser doesn't understand are marked. Works in the desktop and web builds.
 
 ## M11 · Sustain *(ongoing)*
 
