@@ -99,6 +99,9 @@ pub struct Env<'a> {
     pub keystones: BTreeMap<String, Vec<pob_mods::Mod>>,
     /// Keystones whose mods have been merged (PoB's `env.keystonesAdded`).
     pub keystones_added: std::collections::BTreeSet<String>,
+    /// The equipped items (PoB's `env.player.itemList`, flasks, tinctures, requirements). Its
+    /// mod database has been merged into the player's.
+    pub gear: crate::items::ItemSetup,
 }
 
 /// An actor as mod queries see it (PoB's `modDB.actor`): its mod database, and its enemy for

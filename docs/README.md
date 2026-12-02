@@ -28,12 +28,13 @@ done. M6 (the calc engine) is in progress.
 - **Build files** (`pob-build`, `pob-cli`). Loads and saves PoB's build XML and share codes like
   PoB, with every config option.
 - **Calc engine, first part** (`pob-calc`). Setup, skills, attributes, life, mana, defences and
-  the damage estimates (effective health, maximum hit) match PoB for builds without passives,
-  items or gems, and so does offence, up to the combined DPS, checked for every active skill.
-  For such builds the whole output table matches PoB. The formulas are in
-  [11-calc-formulas.md](11-calc-formulas.md).
+  the damage estimates (effective health, maximum hit) match PoB for builds with passives and
+  items but no socket groups or tree jewels, and so does offence, up to the combined DPS,
+  checked for every active skill. For such builds the whole output table matches PoB. The
+  formulas are in [11-calc-formulas.md](11-calc-formulas.md).
 
-**Not built yet:** passives, items and gems in the calculation, and buffs, auras and curses.
+**Not built yet:** jewels in the tree, flasks in use, socket groups (gems), and buffs, auras and
+curses.
 
 Each doc says which parts are built and which are still planned.
 

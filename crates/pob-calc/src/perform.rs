@@ -168,8 +168,9 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     let guard = env.player.mod_db.conditions.get(&Var::new("AffectedByGuardSkill")).copied();
     env.player.set_bool("GuardSkillActive", guard.unwrap_or(false));
     impale_stacks(env);
-    // TODO: `defenceForConditionals`, `doActorMisc` (T6.4). PoB counts the player's charges
-    // again here, and merges keystones again (buffs can grant them).
+    defence_for_conditionals(env);
+    // TODO: `doActorMisc` (T6.4). PoB counts the player's charges again here, and merges
+    // keystones again (buffs can grant them).
     enemy_ailments(env);
 
     // The enemy's charges.
@@ -213,13 +214,72 @@ fn flask_and_tincture_outputs(env: &mut Env<'_>) {
 
 /// Attribute requirements: the highest requirement of each attribute among items and gems.
 fn attribute_requirements(env: &mut Env<'_>) {
-    let omniscience = Q::player(env).flag("OmniscienceRequirements");
+    let (omni, ignore, req_mult) = {
+        let q = Q::player(env);
+        let omni =
+            q.flag("OmniscienceRequirements").then(|| q.modv(&["OmniAttributeRequirements"]));
+        (omni, q.flag("IgnoreAttributeRequirements"), q.modv(&["GlobalAttributeRequirements"]))
+    };
     let attributes: &[&str] =
-        if omniscience { &["Omni", "Str", "Dex", "Int"] } else { &["Str", "Dex", "Int"] };
-    // TODO: the requirements of items and gems (PoB's `env.requirementsTable`), once they are
-    // merged (T6.2, T6.3). With none, every requirement is 0 and only the strings are set.
+        if omni.is_some() { &["Omni", "Str", "Dex", "Int"] } else { &["Str", "Dex", "Int"] };
+    // TODO: the requirements of gems (from socket groups, T6.3).
     for attr in attributes {
+        let shown = if omni.is_some() { "Omni" } else { attr };
+        let mut highest = 0.0_f64;
+        for req in &env.gear.requirements {
+            let value = match *attr {
+                "Str" => req.str_,
+                "Dex" => req.dex,
+                "Int" => req.int,
+                _ => 0.0,
+            };
+            if value <= 0.0 {
+                continue;
+            }
+            let mut need = (value * req_mult).floor();
+            if let Some(omni_mult) = omni {
+                need = (need * (1.0 / (omni_mult - 1.0))).floor();
+            }
+            highest = highest.max(need);
+        }
+        if ignore {
+            highest = 0.0;
+        }
         env.player.set(&format!("Req{attr}String"), 0.0);
+        if highest > env.player.get(&format!("Req{shown}")).unwrap_or(0.0) {
+            env.player.set(&format!("Req{shown}String"), highest);
+            env.player.set(&format!("Req{shown}"), highest);
+            // TODO: an unmet requirement is a red string in PoB's breakdown mode (outputs here
+            // hold numbers only), and `Req<attr>Item` names the item.
+        }
+    }
+}
+
+/// PoB's `calcs.defenceForConditionals`: each piece of gear's own armour, evasion, energy
+/// shield and ward (`ArmourOnHelmet`, ...), which some mods check.
+fn defence_for_conditionals(env: &mut Env<'_>) {
+    let mut out: Vec<(String, f64)> = Vec::new();
+    {
+        let q = Q::player(env);
+        for slot in ["Helmet", "Gloves", "Boots", "Body Armour", "Weapon 2", "Weapon 3"] {
+            let Some(data) =
+                env.gear.items.get(slot).and_then(|i| i.mods.as_ref()?.armour_data.as_ref())
+            else {
+                continue;
+            };
+            for what in ["Ward", "EnergyShield", "Armour", "Evasion"] {
+                if q.flag(&format!("GainNo{what}From{slot}")) {
+                    continue;
+                }
+                let base = data.get(what).and_then(Value::as_f64).unwrap_or(0.0);
+                if base > 0.0 {
+                    out.push((format!("{what}On{slot}"), base));
+                }
+            }
+        }
+    }
+    for (k, v) in out {
+        env.player.set(&k, v);
     }
 }
 
@@ -591,19 +651,19 @@ fn weapon_info(ty: &str) -> Option<(bool, bool, &'static str)> {
         "Two Handed Axe" => (false, true, "Axe"),
         "Two Handed Mace" => (false, true, "Mace"),
         "Two Handed Sword" => (false, true, "Sword"),
-        "Fishing Rod" => (false, true, "FishingRod"),
+        "Thrusting One Handed Sword" => (true, true, "Sword"),
+        "Fishing Rod" => (false, true, "Fishing"),
         _ => return None,
     })
 }
 
-/// The conditions for wielding a weapon of this type.
-fn using_weapon(player: &mut Actor, ty: &str) {
-    let Some((one_hand, melee, flag)) = weapon_info(ty) else { return };
-    player.cond(&format!("Using{flag}"), true);
-    if melee {
-        player.cond("UsingMeleeWeapon", true);
+/// PoB's `weaponTypeInfo[type].label`, for the types that have one.
+fn weapon_label(ty: &str) -> Option<&'static str> {
+    match ty {
+        "Sceptre" => Some("Sceptre"),
+        "Thrusting One Handed Sword" => Some("One Handed Sword"),
+        _ => None,
     }
-    player.cond(if one_hand { "UsingOneHandedWeapon" } else { "UsingTwoHandedWeapon" }, true);
 }
 
 /// PoB's `doActorAttribsConditions` for the player, which ends with `doActorLifeMana`.
@@ -643,33 +703,110 @@ fn attributes_and_conditions(env: &mut Env<'_>, tables: &BTreeMap<String, Value>
     life_and_mana(&mut env.player, &env.enemy, tables);
 }
 
+/// "Counts as all one-handed melee weapons" (Varunastra): the weapon counts as an axe, sword,
+/// dagger, mace and claw. Records which of those it added (PoB's `AddedUsing<type>` on the
+/// weapon data).
+fn counts_as_all_1h(player: &mut Actor, weapon: &mut crate::active_skill::WeaponData) {
+    let has = |player: &Actor, c: &str| player.mod_db.conditions.get(&Var::new(c)) == Some(&true);
+    for ty in ["Axe", "Sword", "Dagger", "Mace", "Claw"] {
+        let cond = format!("Using{ty}");
+        // Varunastra is a sword, so it always counts as one it added.
+        let added = (ty == "Sword"
+            && weapon.name.as_deref().is_some_and(|n| n.contains("Varunastra")))
+            || !has(player, &cond);
+        weapon.added_using.insert(ty.to_string(), added);
+        player.cond(&cond, true);
+    }
+    // GGG said one Varunastra counts as wielding two different weapon types.
+    player.cond("WieldingDifferentWeaponTypes", true);
+}
+
+/// The weapon and gear conditions of PoB's `doActorAttribsConditions`.
 fn weapon_conditions(env: &mut Env<'_>) {
-    let weapons = &env.weapons;
+    let items = &env.gear.items;
+    let weapons = &mut env.weapons;
     let player = &mut env.player;
-    // TODO: Aegis Aurora's calculator pass also counts as using a shield.
-    if weapons.weapon2_type.as_deref() == Some("Shield") {
+    let has_item = |slot: &str| items.contains_key(slot);
+    let shield = items.get("Weapon 2").is_some_and(|i| i.item_type.as_deref() == Some("Shield"));
+    if shield || env.gear.aegis_mods.is_some() {
         player.cond("UsingShield", true);
-    } else if weapons.weapon2_type.is_none() {
+    } else if !has_item("Weapon 2") {
         player.cond("OffHandIsEmpty", true);
     }
-    match weapons.weapon_data1.ty.as_deref() {
+    match weapons.weapon_data1.ty.clone().as_deref() {
         Some("None") => {
             player.cond("Unarmed", true);
-            // TODO: also needs empty gloves once items are set up (T6.2).
-            if weapons.weapon2_type.is_none() {
+            if !has_item("Weapon 2") && !has_item("Gloves") {
                 player.cond("Unencumbered", true);
             }
         }
-        Some(ty) => using_weapon(player, ty),
+        Some(ty) => {
+            if let Some((one_hand, melee, flag)) = weapon_info(ty) {
+                player.cond(&format!("Using{flag}"), true);
+                if weapons.weapon_data1.counts_as_all_1h {
+                    counts_as_all_1h(player, &mut weapons.weapon_data1);
+                }
+                if melee {
+                    player.cond("UsingMeleeWeapon", true);
+                }
+                let hands = if one_hand { "UsingOneHandedWeapon" } else { "UsingTwoHandedWeapon" };
+                player.cond(hands, true);
+            }
+        }
         None => {}
     }
-    // TODO (T6.2): "counts as all one-handed weapons" (Varunastra), `Using<armour slot>`,
-    // grafts, and the dual wielding conditions need the equipped items.
-    if let Some(ty) = weapons.weapon_data2.ty.as_deref() {
-        using_weapon(player, ty);
+    for slot in ["Helmet", "Body Armour", "Gloves", "Boots"] {
+        if has_item(slot) {
+            player.cond(&format!("Using{slot}"), true);
+        }
     }
-    if weapons.weapon_data1.ty.is_some() && weapons.weapon_data2.ty.is_some() {
+    // Grafts: "Using<last word of the base name>".
+    for slot in ["Graft 1", "Graft 2"] {
+        if let Some(word) = items
+            .get(slot)
+            .and_then(|i| i.base_name.as_deref())
+            .and_then(|b| b.split_once(char::is_whitespace).map(|(_, rest)| rest))
+            .and_then(|rest| rest.split_whitespace().next())
+        {
+            player.cond(&format!("Using{word}"), true);
+        }
+    }
+    if let Some(ty) = weapons.weapon_data2.ty.clone()
+        && let Some((one_hand, melee, flag)) = weapon_info(&ty)
+    {
+        player.cond(&format!("Using{flag}"), true);
+        if weapons.weapon_data2.counts_as_all_1h {
+            counts_as_all_1h(player, &mut weapons.weapon_data2);
+        }
+        if melee {
+            player.cond("UsingMeleeWeapon", true);
+        }
+        player.cond(if one_hand { "UsingOneHandedWeapon" } else { "UsingTwoHandedWeapon" }, true);
+    }
+    let (w1, w2) = (&weapons.weapon_data1, &weapons.weapon_data2);
+    if let (Some(t1), Some(t2)) = (w1.ty.as_deref(), w2.ty.as_deref()) {
         player.cond("DualWielding", true);
+        let both =
+            |kind: &str| (t1 == kind || w1.counts_as_all_1h) && (t2 == kind || w2.counts_as_all_1h);
+        if both("Claw") {
+            player.cond("DualWieldingClaws", true);
+        }
+        if both("Dagger") {
+            player.cond("DualWieldingDaggers", true);
+        }
+        // Thrusting one-handed swords count as one-handed swords.
+        let kind = |w: &crate::active_skill::WeaponData, t: &str| -> String {
+            if t == "One Handed Sword" && w.sub_type.as_deref() == Some("Thrusting") {
+                return "One Handed Sword".into();
+            }
+            weapon_label(t).map(str::to_string).or_else(|| w.sub_type.clone()).unwrap_or(t.into())
+        };
+        if kind(w1, t1) != kind(w2, t2) {
+            let one_hand = |t: &str| weapon_info(t).is_some_and(|i| i.0);
+            if one_hand(t1) && one_hand(t2) {
+                player.cond("WieldingDifferentWeaponTypes", true);
+            }
+        }
     }
 }
 

@@ -3159,28 +3159,37 @@ local TREE_COUNTS = { ["Multiplier:AllocatedNotable"] = true, ["Multiplier:Alloc
 local function treeSource(src)
     return type(src) == "string" and src:match("^Tree") ~= nil
 end
+local function itemSource(src)
+    return type(src) == "string" and (src:match("^Item") ~= nil or src == "Widowhail"
+        or src == "Quality" or src == "Unlinked Item Sockets")
+end
 local function dumpDB(db)
     local names = {}
     for name, list in pairs(db.mods) do names[#names + 1] = name end
     table.sort(names)
-    -- `mods`: the base setup's; `tree`: the passive tree's (nodes and counts).
-    local out, tree = {}, {}
+    -- `mods`: the base setup's; `tree`: the passive tree's (nodes and counts); `items`: the
+    -- equipped items'.
+    local out, tree, items = {}, {}, {}
     for _, name in ipairs(names) do
-        local list, treeList = {}, {}
+        local list, treeList, itemList = {}, {}, {}
         for _, m in ipairs(db.mods[name]) do
             if TREE_COUNTS[name] or treeSource(m.source) then
                 treeList[#treeList + 1] = m
+            elseif itemSource(m.source) then
+                itemList[#itemList + 1] = m
             elseif baseSource(m.source) then
                 list[#list + 1] = m
             end
         end
         if #list > 0 then out[name] = list end
         if #treeList > 0 then tree[name] = treeList end
+        if #itemList > 0 then items[name] = itemList end
     end
+    -- Conditions can hold strings (an item's class restriction); keep whether they are set.
     local mult, cond = {}, {}
     for k, v in pairs(db.multipliers) do mult[k] = v end
-    for k, v in pairs(db.conditions) do cond[k] = v end
-    return { mods = out, tree = tree, multipliers = mult, conditions = cond }
+    for k, v in pairs(db.conditions) do cond[k] = v and true or false end
+    return { mods = out, tree = tree, items = items, multipliers = mult, conditions = cond }
 end
 local builds = {}
 for _, file in ipairs(BUILD_FILES) do

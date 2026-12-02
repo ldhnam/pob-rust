@@ -1481,8 +1481,13 @@ fn stat_bonuses(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMa
     skill.mods.add_list(new);
     env.player.set("ActiveTrapLimit", trap_limit);
     env.player.set("ActiveMineLimit", mine_limit);
-    // TODO: flask scaling (`LifeFlaskRecovery`, `LifeFlaskCharges` from the item mod database),
-    // Energy Blade, Battlemage and Spellblade need equipped items (T6.2).
+    // Flask scaling, from the item mod database (unset without a life flask).
+    for name in ["LifeFlaskRecovery", "LifeFlaskCharges"] {
+        if let Some(v) = env.gear.db.multipliers.get(&Var::new(name)).copied() {
+            env.player.set(name, v);
+        }
+    }
+    // TODO: Energy Blade (`AffectedByEnergyBlade`, from buffs), Battlemage and Spellblade.
 }
 
 /// Mods that turn one stat into another, from uniques, notables and supports.
@@ -1975,9 +1980,11 @@ fn weapon_damage_to_spells(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>) {
         }
     }
     if let Some(percent) = data_num(&skill.skill_data, "gainPercentBaseDaggerDamageToSpells") {
-        // TODO: weapons that count as daggers (`AddedUsingDagger`) come with items (T6.2).
-        let dagger1 = w1.ty.as_deref() == Some("Dagger");
-        let dagger2 = w2.ty.as_deref() == Some("Dagger");
+        // A weapon that counts as a dagger (Varunastra) counts too.
+        let is_dagger = |w: &crate::active_skill::WeaponData| {
+            w.added_using.get("Dagger") == Some(&true) || w.ty.as_deref() == Some("Dagger")
+        };
+        let (dagger1, dagger2) = (is_dagger(w1), is_dagger(w2));
         let mult = percent / 100.0 * if dagger1 && dagger2 { 0.5 } else { 1.0 };
         for damage in DAMAGE_TYPES {
             for part in ["Min", "Max"] {

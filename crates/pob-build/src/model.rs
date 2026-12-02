@@ -1234,6 +1234,7 @@ fn load_item_element(node: &Element, ctx: &LoadContext<'_>) -> Option<(u32, Pars
     }
     let mut item = item.unwrap_or_else(|| parse_item_onto(preset, "", None, false, &ctx.items));
     item.base_name.as_ref().filter(|b| ctx.items.bases.contains_key(*b))?;
+    item.id = Some(id);
     item.build_mod_list(&ctx.items);
     Some((id, item))
 }

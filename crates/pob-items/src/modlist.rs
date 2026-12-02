@@ -259,9 +259,10 @@ impl ParsedItem {
     }
 
     /// The source string of this item's mods (`Item:<id>:<name>`; PoB uses id -1 for items not
-    /// in a build).
+    /// in a build, which have no `id`).
     pub fn mod_source(&self) -> String {
-        format!("Item:-1:{}", self.name)
+        let id = self.id.map_or_else(|| "-1".to_string(), |id| id.to_string());
+        format!("Item:{id}:{}", self.name)
     }
 
     /// The line's mods at its roll, if it has a roll range (PoB's `getRangedModList`). An empty

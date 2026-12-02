@@ -289,8 +289,12 @@ fn block(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         let enemy = Q::enemy(env);
         // TODO: maximum block from the parent (minions) or party members.
         let block_max = q.sum(ModType::Base, &["BlockChanceMax"]).min(cap);
-        // TODO: base block from the shield in Weapon 2/3 (T6.2).
-        let shield_block = 0.0;
+        // The shield's (or shields') block chance.
+        let shield_block: f64 = ["Weapon 2", "Weapon 3"]
+            .iter()
+            .filter_map(|s| env.gear.items.get(*s)?.mods.as_ref()?.armour_data.as_ref())
+            .map(|d| d.get("BlockChance").and_then(Value::as_f64).unwrap_or(0.0))
+            .sum();
         // With Necromantic Aegis the shield's block goes to minions, so the player's own
         // `ReplaceShieldBlock` doesn't apply.
         let aegis = env.keystones_added.contains("Necromantic Aegis");
@@ -476,6 +480,10 @@ fn increases_as(q: &Q<'_>, from: &[&str], to: &str, multiplier: f64) -> Vec<Mod>
         .collect()
 }
 
+/// The slots whose items give armour, evasion, energy shield and ward, in PoB's order.
+const DEFENCE_SLOTS: [&str; 6] =
+    ["Helmet", "Gloves", "Boots", "Body Armour", "Weapon 2", "Weapon 3"];
+
 /// Armour, evasion, energy shield and ward, and the chance to evade enemy attacks.
 fn primary_defences(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     let mut out: Vec<(&str, f64)> = Vec::new();
@@ -484,9 +492,78 @@ fn primary_defences(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         let q = Q::player(env);
         let iron_reflexes = q.flag("IronReflexes");
         let (mut ward, mut energy_shield, mut armour, mut evasion) = (0.0, 0.0, 0.0, 0.0);
-        // TODO: armour, evasion, energy shield and ward from equipped gear (T6.2).
-        let (gear_ward, gear_es, gear_armour, gear_evasion) = (0.0, 0.0, 0.0, 0.0);
+        let (mut gear_ward, mut gear_es, mut gear_armour, mut gear_evasion) = (0.0, 0.0, 0.0, 0.0);
         let energy_shield_to_ward = q.flag("EnergyShieldToWard");
+        // Each piece of gear's own defences, with the mods for that slot.
+        for slot in DEFENCE_SLOTS {
+            let Some(data) =
+                env.gear.items.get(slot).and_then(|i| i.mods.as_ref()?.armour_data.as_ref())
+            else {
+                continue;
+            };
+            let cfg = pob_mods::ModCfg { slot_name: Some(slot.to_string()), ..Default::default() };
+            let c = Some(&cfg);
+            let modv = |list: &[&str]| {
+                let list = names(list);
+                (1.0 + q.q().sum(ModType::Inc, c, &list) / 100.0) * q.q().more(c, &list)
+            };
+            let value = |k: &str| data.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+            let gain = |what: &str| !q.flag(&format!("GainNo{what}From{slot}"));
+            let es_base = if gain("EnergyShield") { value("EnergyShield") } else { 0.0 };
+            let mut armour_base = if gain("Armour") { value("Armour") } else { 0.0 };
+            let mut evasion_base = if gain("Evasion") && !(!gain("Armour") && iron_reflexes) {
+                value("Evasion")
+            } else {
+                0.0
+            };
+            let mut ward_base = if gain("Ward") { value("Ward") } else { 0.0 };
+            if slot == "Body Armour" && q.flag("ConvertBodyArmourArmourEvasionToWard") {
+                let conversion = (q.sum(ModType::Base, &["BodyArmourArmourEvasionToWardPercent"])
+                    / 100.0)
+                    .min(1.0);
+                let (armour_conv, evasion_conv) =
+                    (armour_base * conversion, evasion_base * conversion);
+                armour_base -= armour_conv;
+                evasion_base -= evasion_conv;
+                ward_base += evasion_conv + armour_conv;
+            }
+            if ward_base > 0.0 {
+                if energy_shield_to_ward {
+                    let inc =
+                        q.q().sum(ModType::Inc, c, &names(&["Ward", "Defences", "EnergyShield"]));
+                    let more = q.q().more(c, &names(&["Ward", "Defences"]));
+                    ward += ward_base * (1.0 + inc / 100.0) * more;
+                } else {
+                    ward += ward_base * modv(&["Ward", "Defences"]);
+                }
+                gear_ward += ward_base;
+            }
+            if es_base > 0.0 {
+                if energy_shield_to_ward {
+                    energy_shield += es_base * q.q().more(c, &names(&["EnergyShield", "Defences"]));
+                    gear_es += es_base;
+                } else if !q.flag("ConvertArmourESToLife") {
+                    let es_armour = format!("{slot}ESAndArmour");
+                    energy_shield += es_base * modv(&["EnergyShield", "Defences", &es_armour]);
+                    gear_es += es_base;
+                }
+            }
+            if armour_base > 0.0 {
+                let es_armour = format!("{slot}ESAndArmour");
+                armour +=
+                    armour_base * modv(&["Armour", "ArmourAndEvasion", "Defences", &es_armour]);
+                gear_armour += armour_base;
+            }
+            if evasion_base > 0.0 {
+                gear_evasion += evasion_base;
+                if iron_reflexes {
+                    armour +=
+                        evasion_base * modv(&["Armour", "Evasion", "ArmourAndEvasion", "Defences"]);
+                } else {
+                    evasion += evasion_base * modv(&["Evasion", "ArmourAndEvasion", "Defences"]);
+                }
+            }
+        }
 
         let ward_base = q.sum(ModType::Base, &["Ward"]);
         if ward_base > 0.0 {

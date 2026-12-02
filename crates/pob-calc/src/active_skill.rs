@@ -32,6 +32,14 @@ pub struct WeaponData {
     pub as_though_using: Option<BTreeMap<String, bool>>,
     /// Numbers such as `AttackRate`, `CritChance`, `PhysicalMin`, `PhysicalMax`.
     pub values: BTreeMap<String, f64>,
+    /// The weapon item's name and base sub-type (e.g. "Thrusting").
+    pub name: Option<String>,
+    pub sub_type: Option<String>,
+    /// The weapon is both hands at once (PoB's `countsAsDualWielding`).
+    pub counts_as_dual_wielding: bool,
+    /// Weapon types "counts as all one-handed weapons" added that weren't there already (PoB's
+    /// `AddedUsingAxe`, ... on the weapon data), set by `perform`.
+    pub added_using: BTreeMap<String, bool>,
 }
 
 impl WeaponData {
@@ -52,6 +60,7 @@ impl WeaponData {
                 ("PhysicalMin".into(), 2.0),
                 ("PhysicalMax".into(), max),
             ]),
+            ..WeaponData::default()
         }
     }
 }

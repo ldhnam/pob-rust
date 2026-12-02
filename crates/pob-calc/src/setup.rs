@@ -9,9 +9,11 @@
 //! - the enemy's base accuracy,
 //! - the config tab's player and enemy mods,
 //! - the passive tree: the allocation counts and the allocated nodes' mods ([`crate::tree`]),
-//!   and the tree's keystones for `perform` to merge.
+//!   and the tree's keystones for `perform` to merge;
+//! - the equipped items ([`crate::items`]): their mods, conditions and counts, and the weapon
+//!   data for each hand.
 //!
-//! Items and socket groups come later; the player uses Default Attack, unarmed.
+//! Socket groups come later; the player uses Default Attack with their weapons.
 
 use pob_build::model::{Build, ConfigValue, LoadContext};
 use pob_modparser::dsl::md;
@@ -312,6 +314,49 @@ fn apply_soul_mods(db: &mut ModDb, god: &Value) {
                 }
             }
         }
+    }
+}
+
+/// The weapons the player attacks with (PoB's `weaponData1`/`weaponData2`): each hand's
+/// weapon, unarmed in an empty main hand.
+fn weapons(env: &Env<'_>, gear: &crate::items::ItemSetup) -> SkillActor {
+    let hand = |slot: &str, index: usize| {
+        let item = gear.items.get(slot)?;
+        let data = item.mods.as_ref()?.weapon_data.get(index)?;
+        Some(crate::items::weapon_data(data))
+    };
+    let flag = |name: &str| {
+        pob_mods::ModQuery::new(&env.player.mod_db).flag(None, &crate::tools::names(&[name]))
+    };
+    let main_item = gear.items.get("Weapon 1");
+    let mut weapon1 = hand("Weapon 1", 0).unwrap_or_else(|| WeaponData::unarmed(env.class_id));
+    // Hide of the Vendigo: attacks with an empty main hand count as using a claw.
+    if main_item.is_none() && flag("CanAttackAsClawUnarmed") {
+        weapon1.as_though_using = Some(std::collections::BTreeMap::from([("Claw".into(), true)]));
+    }
+    let weapon2 = if weapon1.counts_as_dual_wielding {
+        hand("Weapon 1", 1).unwrap_or_default()
+    } else if !gear.items.contains_key("Weapon 2") {
+        // Hollow Palm Technique: unarmed in both hands, without a weapon or gloves.
+        let hollow_palm = env.player.mod_db.mods_named("Keystone".into()).iter().any(|m| {
+            matches!(&m.value, ModValue::List(l)
+                if matches!(l.as_ref(), pob_mods::ListValue::Str(s) if s == "Hollow Palm Technique"))
+        });
+        if main_item.is_none() && !gear.items.contains_key("Gloves") && hollow_palm {
+            WeaponData::unarmed(env.class_id)
+        } else {
+            WeaponData::default()
+        }
+    } else {
+        hand("Weapon 2", 1).unwrap_or_default()
+    };
+    let ty = |slot: &str| gear.items.get(slot).and_then(|i| i.item_type.clone());
+    SkillActor {
+        weapon_data1: weapon1,
+        weapon_data2: weapon2,
+        weapon1_type: ty("Weapon 1"),
+        weapon2_type: ty("Weapon 2"),
+        ..SkillActor::default()
     }
 }
 
@@ -633,23 +678,39 @@ pub fn init_env<'c>(build: &Build, ctx: &'c LoadContext<'_>) -> Env<'c> {
         count(&mut db, "Multiplier:AllocatedLifeMastery", life);
         // TODO: tattoo counts by type (`env.modDB.multipliers[type]`).
     }
-    // TODO: items (T6.2b), then granted passives and ascendancy nodes.
-    if let Some(t) = tree_mods {
-        db.add_list(t.mods);
-    }
     if let Some((_, t)) = &tree {
         env.keystones = crate::tree::keystone_map(t);
+    }
+    // The items, merged into the player's mod database (PoB's `mergeDB`: mods, then conditions
+    // and multipliers, which replace the player's).
+    let initial_nodes = tree_mods
+        .as_ref()
+        .map(|t| crate::tree::initial_node_mods(t, &env.keystones))
+        .unwrap_or_default();
+    let mut gear = crate::items::equip_items(build, ctx, &initial_nodes);
+    db.add_list(std::mem::take(&mut gear.player_mods));
+    db.add_db(&gear.db);
+    gear.db.mods.clear();
+    // The item database keeps its conditions and multipliers: later stages read it directly.
+    for (k, v) in &gear.db.conditions {
+        db.conditions.insert(*k, *v);
+    }
+    for (k, v) in &gear.db.multipliers {
+        db.multipliers.insert(*k, *v);
+    }
+    // TODO: granted passives (anoints, Putrid Seed) and granted ascendancy nodes (T6.2d).
+    if let Some(t) = tree_mods {
+        db.add_list(t.mods);
     }
 
     env.player.mod_db = db;
     env.enemy.mod_db = enemy;
     env.class_id = spec.map_or(0, |s| s.spec.class_id);
 
-    // Items aren't set up yet (see TASKS.md, T6.2): the player is unarmed.
-    env.weapons =
-        SkillActor { weapon_data1: WeaponData::unarmed(env.class_id), ..SkillActor::default() };
-    // Skills from socket groups aren't set up yet either (T6.2/T6.3): like PoB without a main
-    // skill, the player uses Default Attack (`Melee`) at level 1.
+    env.weapons = weapons(&env, &gear);
+    env.gear = gear;
+    // Skills from socket groups aren't set up yet (T6.3): like PoB without a main skill, the
+    // player uses Default Attack (`Melee`) at level 1.
     if let Some(melee) = ctx.skills.skills.get("Melee") {
         let distance = |k: &str| match env.config_input.get(k) {
             Some(ConfigValue::Number(n)) => Some(*n),

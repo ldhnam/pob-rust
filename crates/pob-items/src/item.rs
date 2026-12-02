@@ -426,6 +426,9 @@ fn base_line_names<S: serde::Serializer>(
 pub struct ParsedItem {
     #[serde(skip)]
     pub raw: String,
+    /// The item's id in its build (PoB's `item.id`), used in its mods' source.
+    #[serde(skip)]
+    pub id: Option<u32>,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,

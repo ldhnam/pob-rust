@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 pob-build = { path = "../pob-build" }
 pob-data = { workspace = true }
+pob-items = { workspace = true }
 pob-modparser = { path = "../pob-modparser" }
 pob-mods = { path = "../pob-mods" }
 pob-skills = { workspace = true }

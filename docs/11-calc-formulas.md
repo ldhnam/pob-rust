@@ -8,7 +8,8 @@ two side by side. Everything here is checked against PoB by the `calc_output` te
 The page covers what is ported so far: the start of `calcs.perform`, the defence pass, the
 damage estimates, offence (skill setup, durations, costs, hit chance, speed, crits, the
 damage passes, leech, ailments, damage over time, self hits and combined DPS), and the output
-step after it. For builds without passives, items or gems, the whole output table matches PoB.
+step after it. For builds with passives and items but no socket groups or tree jewels, the
+whole output table matches PoB.
 
 ## 0. Notation
 
@@ -54,6 +55,22 @@ PoB: `calcs.initEnv` and `calcs.buildModListForNode` (`CalcSetup.lua`). Rust: `t
   `…LifeMastery`.
 - At the start of perform, each named keystone adds its mods once (`modLib.mergeKeystones`).
   A keystone from an item gets the item's source.
+
+### Items (setup)
+
+PoB: the item part of `calcs.initEnv`. Rust: `items.rs`.
+
+- Slots in PoB's order. The second weapon set counts when chosen; grafts only on 3.27 trees,
+  Wickerman slots only on 3.30 trees, the third ring only with "AdditionalRingSlot". An abyss
+  jewel needs its item to have enough abyssal sockets and is scaled by its socketed jewel effect.
+  "Can't use <slot>" items switch off every other item along a chain.
+- Each item's mods (from `Item:BuildModList`) go into the item database. Gloves and boots with
+  increased bonus effect are scaled by `mod(EffectOfBonusesFrom<Slot>) − 1` and merged; a
+  quiver with Widowhail by `1 + inc/100`. Kalandra's Touch copies the other ring's mods.
+- Counts per item: `<Rarity>Item`, influences (`ShaperItem`, `NonShaperItem`, …), `<Type>Item`,
+  ring bases, empty sockets per colour; abyss jewel counts; flasks give `Have<Flask>`.
+- The weapon data comes from each hand's item: unarmed without a main hand weapon, unarmed in
+  both hands with Hollow Palm Technique.
 
 ### Warcry power and loot
 
@@ -171,18 +188,21 @@ Spell block works the same way with `SpellBlockChance`. Effective block subtract
 
 ### Armour, evasion, energy shield, ward
 
-Without gear (gear comes with items):
+Each piece of gear (helmet, gloves, boots, body armour, shield) adds its own values, scaled by
+the mods for its slot (`slotName` in the config, plus `<Slot>ESAndArmour`); then the global
+bases:
 
 ```text
-EnergyShield = override or max(round(base(EnergyShield) × mod(EnergyShield, Defences)), 0)
-Armour       = override or max(round(base(Armour, ArmourAndEvasion)
-                                     × mod(Armour, ArmourAndEvasion, Defences)), 0)
-Evasion      = max(round(base(Evasion, ArmourAndEvasion)
-                         × mod(Evasion, ArmourAndEvasion, Defences)), 0)
-Ward         = max(floor(base(Ward) × mod(Ward, Defences)), 0)
+EnergyShield = override or max(round(Σ gear ES × mod(EnergyShield, Defences)
+                                     + base(EnergyShield) × mod(EnergyShield, Defences)), 0)
+Armour       = override or max(round(Σ gear armour × mod(Armour, ArmourAndEvasion, Defences)
+                                     + base(Armour, ArmourAndEvasion) × mod(…)), 0)
+Evasion      = max(round(Σ gear evasion × mod(Evasion, ArmourAndEvasion, Defences)
+                         + base(Evasion, ArmourAndEvasion) × mod(…)), 0)
+Ward         = max(floor(Σ gear ward × mod(Ward, Defences) + base(Ward) × mod(Ward, Defences)), 0)
 ```
 
-Iron Reflexes turns evasion into armour. Mana, life and evasion "gained as" armour or energy
+`GainNo<Defence>From<Slot>` mods remove a slot's value. Iron Reflexes turns evasion into armour. Mana, life and evasion "gained as" armour or energy
 shield add their share.
 
 ### Evade chance

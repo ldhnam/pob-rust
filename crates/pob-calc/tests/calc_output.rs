@@ -28,15 +28,15 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// Whether the build has nothing the port doesn't calculate yet: no items, no socket groups,
-/// and a tree without socketed jewels, tattoos or cluster jewel nodes.
+/// Whether the build has nothing the port doesn't calculate yet: no socket groups, and a tree
+/// without socketed jewels, tattoos or cluster jewel nodes.
 fn supported(build: &Build) -> bool {
     let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
     let plain_tree = spec.is_none_or(|s| {
         s.jewels.is_empty() && s.overrides.is_empty() && s.spec.subgraph_nodes.is_empty()
     });
     let no_groups = build.skills.sets.iter().all(|s| s.groups.is_empty());
-    plain_tree && build.items.items.is_empty() && no_groups
+    plain_tree && no_groups
 }
 
 #[test]

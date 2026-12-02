@@ -134,6 +134,22 @@ pub fn tree_mods(tree: &TreeData, spec: &Spec) -> TreeMods {
     out
 }
 
+/// PoB's `env.initialNodeModDB`: the allocated nodes' mods with their keystones merged. Setup
+/// checks some tree mods on it before the items (the third ring slot, item disablers).
+pub fn initial_node_mods(tree: &TreeMods, keystones: &BTreeMap<String, Vec<Mod>>) -> ModList {
+    let mut db = pob_mods::ModDb::new();
+    db.add_list(tree.mods.iter().cloned());
+    let mut added = BTreeSet::new();
+    merge_keystones(&mut db, keystones, &mut added);
+    let mut list = ModList::new();
+    list.add_list(tree.mods.iter().cloned());
+    // The keystones' mods, after the nodes' (as PoB appends them).
+    let keystone_mods: Vec<Mod> =
+        added.iter().filter_map(|k| keystones.get(k)).flatten().cloned().collect();
+    list.add_list(keystone_mods);
+    list
+}
+
 /// PoB's `modLib.mergeKeystones`: adds the mods of every keystone named by a `Keystone` list
 /// mod, once each. A keystone from something other than the tree (an item, say) gets that
 /// thing's source.

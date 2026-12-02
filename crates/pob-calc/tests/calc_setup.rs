@@ -34,17 +34,27 @@ const TREE_COUNTS: [&str; 5] = [
     "Multiplier:AllocatedLifeMastery",
 ];
 
-/// Whether a mod comes from the passive tree (a node's mods or the tree's counts).
-fn is_tree_mod(name: &str, m: &Mod) -> bool {
-    TREE_COUNTS.contains(&name) || m.source.to_string().starts_with("Tree")
+/// Which group a mod is in: `"tree"` (a node's mods or the tree's counts), `"items"` (an
+/// equipped item's) or `"mods"` (the base setup's).
+fn group_of(name: &str, m: &Mod) -> &'static str {
+    let source = m.source.to_string();
+    if TREE_COUNTS.contains(&name) || source.starts_with("Tree") {
+        "tree"
+    } else if source.starts_with("Item")
+        || matches!(source.as_str(), "Widowhail" | "Quality" | "Unlinked Item Sockets")
+    {
+        "items"
+    } else {
+        "mods"
+    }
 }
 
-/// A database's mods grouped by name: the base setup's (`tree` false) or the tree's.
-fn mods_by_name(db: &ModDb, tree: bool) -> BTreeMap<String, Vec<Mod>> {
+/// A database's mods in one group, by name.
+fn mods_by_name(db: &ModDb, group: &str) -> BTreeMap<String, Vec<Mod>> {
     let mut out: BTreeMap<String, Vec<Mod>> = BTreeMap::new();
     for (name, list) in &db.mods {
         let kept: Vec<Mod> =
-            list.iter().filter(|m| is_tree_mod(name.as_str(), m) == tree).cloned().collect();
+            list.iter().filter(|m| group_of(name.as_str(), m) == group).cloned().collect();
         out.insert(name.as_str().to_string(), kept);
     }
     out.retain(|_, l| !l.is_empty());
@@ -59,18 +69,17 @@ fn sorted(mods: Vec<Mod>) -> Vec<Mod> {
     keyed.into_iter().map(|(_, m)| m).collect()
 }
 
-/// Compares one group of mods (`key` is `"mods"` or `"tree"` in the fixture).
+/// Compares one group of mods (`key` is `"mods"`, `"tree"` or `"items"` in the fixture).
 fn compare_mods(what: &str, db: &ModDb, pob: &Value, key: &str, failures: &mut Vec<String>) {
-    let tree = key == "tree";
-    let ours = mods_by_name(db, tree);
+    let ours = mods_by_name(db, key);
     let empty = serde_json::Map::new();
     let theirs = pob[key].as_object().unwrap_or(&empty);
     for name in ours.keys().chain(theirs.keys()).collect::<std::collections::BTreeSet<_>>() {
         let mut mine = ours.get(name.as_str()).cloned().unwrap_or_default();
         let mut pob_mods =
             theirs.get(name.as_str()).map_or(Vec::new(), |v| mods_from_json(v.clone()).unwrap());
-        if tree {
-            // PoB walks the allocated nodes in hash order.
+        if key != "mods" {
+            // PoB walks the allocated nodes in hash order; compare both groups as sets.
             mine = sorted(mine);
             pob_mods = sorted(pob_mods);
         }
@@ -89,10 +98,45 @@ fn tree_supported(build: &pob_build::model::Build) -> bool {
     })
 }
 
-fn compare(what: &str, db: &ModDb, pob: &Value, tree: bool, failures: &mut Vec<String>) {
+/// Whether the build has no socket groups (gems socketed in items change item counts).
+fn no_groups(build: &pob_build::model::Build) -> bool {
+    build.skills.sets.iter().all(|s| s.groups.is_empty())
+}
+
+/// Compares every condition (set or not) and multiplier.
+fn compare_vars(what: &str, db: &ModDb, pob: &Value, failures: &mut Vec<String>) {
+    let empty = serde_json::Map::new();
+    let theirs = pob["conditions"].as_object().unwrap_or(&empty);
+    let mut names: std::collections::BTreeSet<String> = theirs.keys().cloned().collect();
+    names.extend(db.conditions.keys().map(|k| k.as_str().to_string()));
+    for name in names {
+        let mine = db.conditions.get(&name.as_str().into()).copied().unwrap_or(false);
+        let pob_value = theirs.get(&name).and_then(Value::as_bool).unwrap_or(false);
+        if mine != pob_value {
+            failures.push(format!("{what}: condition {name} ours {mine} pob {pob_value}"));
+        }
+    }
+    let theirs = pob["multipliers"].as_object().unwrap_or(&empty);
+    let mut names: std::collections::BTreeSet<String> = theirs.keys().cloned().collect();
+    names.extend(db.multipliers.keys().map(|k| k.as_str().to_string()));
+    for name in names {
+        let mine = db.multipliers.get(&name.as_str().into()).copied();
+        let pob_value = theirs.get(&name).and_then(Value::as_f64);
+        if mine != pob_value {
+            failures.push(format!("{what}: multiplier {name} ours {mine:?} pob {pob_value:?}"));
+        }
+    }
+}
+
+fn compare(what: &str, db: &ModDb, pob: &Value, plain: (bool, bool), failures: &mut Vec<String>) {
+    let (tree, groupless) = plain;
     compare_mods(what, db, pob, "mods", failures);
     if tree {
         compare_mods(what, db, pob, "tree", failures);
+        compare_mods(what, db, pob, "items", failures);
+        if groupless {
+            compare_vars(what, db, pob, failures);
+        }
     }
     let level = pob["multipliers"]["Level"].as_f64();
     if let Some(l) = level
@@ -129,9 +173,10 @@ fn calc_setup_matches_pob() {
         let env = init_env(&build, &ctx);
         let tree = tree_supported(&build);
         tree_checked += usize::from(tree);
+        let plain = (tree, no_groups(&build));
         let mut f = Vec::new();
-        compare("player", &env.player.mod_db, &pob["player"], tree, &mut f);
-        compare("enemy", &env.enemy.mod_db, &pob["enemy"], tree, &mut f);
+        compare("player", &env.player.mod_db, &pob["player"], plain, &mut f);
+        compare("enemy", &env.enemy.mod_db, &pob["enemy"], plain, &mut f);
         if (env.enemy_level - pob["enemyLevel"].as_f64().unwrap()).abs() > 1e-9 {
             f.push(format!("enemy level {} vs {}", env.enemy_level, pob["enemyLevel"]));
         }

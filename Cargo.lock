@@ -2875,6 +2875,7 @@ dependencies = [
  "flate2",
  "pob-build",
  "pob-data",
+ "pob-items",
  "pob-modparser",
  "pob-mods",
  "pob-skills",
