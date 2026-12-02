@@ -14,8 +14,11 @@
 //! Jewels in tree sockets count when their socket is allocated, within their jewel limits; a
 //! jewel with a radius lists its functions for the tree (`crate::tree`).
 //!
-//! Not ported yet, marked with a TODO where it belongs: skills granted by items, Energy Blade,
-//! and gems socketed in items (from socket groups).
+//! Items also list the skills they grant and whether their kills can explode; the skill setup
+//! (`crate::skills`) turns those into socket groups. The gems of the socket groups in a slot
+//! count for its socket multipliers.
+//!
+//! Not ported yet, marked with a TODO where it belongs: Energy Blade.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -175,6 +178,11 @@ pub struct ItemSetup {
     /// Every tincture in a flask slot, in slot order, switched on or not.
     pub tinctures: Vec<SlotFlask>,
     pub requirements: Vec<Requirement>,
+    /// The skills the items grant, in slot order (PoB's `env.grantedSkillsItems`).
+    pub granted_skills: Vec<crate::skills::GrantedSkill>,
+    /// The sources (`Item:<id>:<name>`) of items whose kills can explode (PoB's
+    /// `env.explodeSources`).
+    pub explode_sources: Vec<String>,
     /// The class an item is restricted to, by the item's name without spaces. PoB stores the
     /// class name as the condition's value (`ForbiddenFlame = "Witch"`); our conditions are
     /// booleans, so the names are kept here.
@@ -194,6 +202,32 @@ pub struct ItemSetup {
     /// Unallocated nodes in the radius of conversion and threshold jewels
     /// (`env.extraRadiusNodeList`).
     pub extra_radius_nodes: BTreeSet<u32>,
+}
+
+/// The skills an item grants (PoB's `item.grantedSkills`, into `env.grantedSkillsItems`), and
+/// whether monsters it kills can explode (`CanExplode` on its base list, into
+/// `env.explodeSources`).
+fn granted_and_explode(out: &mut ItemSetup, item: &ParsedItem, slot: &str) {
+    let Some(mods) = &item.mods else { return };
+    for g in &mods.granted_skills {
+        let Some(skill_id) = &g.skill_id else { continue };
+        out.granted_skills.push(crate::skills::GrantedSkill {
+            skill_id: skill_id.clone(),
+            level: g.level.unwrap_or(1),
+            no_supports: g.no_supports,
+            triggered: g.triggered,
+            source: g.source.clone(),
+            slot: Some(slot.to_string()),
+            from_item: true,
+            item_requirement: g.item_requirement.clone(),
+        });
+    }
+    let explodes = mods.base_mods.iter().any(|m| {
+        m.name.as_str() == "CanExplode" && matches!(m.value, pob_mods::ModValue::Bool(true))
+    });
+    if explodes {
+        out.explode_sources.push(item.mod_source());
+    }
 }
 
 /// An item's mod list for a slot (PoB's `item.modList or item.slotModList[slot.slotNum]`).
@@ -274,12 +308,14 @@ pub fn equip_items(
     for slot in &slots {
         if let Some(socket) = slot.node {
             // A jewel socket counts when allocated; its item comes from the tree spec.
+            let item =
+                spec.and_then(|s| s.jewels.get(&socket)).and_then(|id| build.items.items.get(id));
+            // PoB lists granted skills and explosions before checking the socket.
+            if let Some(item) = item {
+                granted_and_explode(&mut out, item, &slot.name);
+            }
             let Some(view) = view.filter(|v| v.allocated(socket)) else { continue };
-            let Some(item) =
-                spec.and_then(|s| s.jewels.get(&socket)).and_then(|id| build.items.items.get(id))
-            else {
-                continue;
-            };
+            let Some(item) = item else { continue };
             if !socket_jewel(
                 build,
                 ctx,
@@ -309,7 +345,10 @@ pub fn equip_items(
             .and_then(|s| s.slots.get(name))
             .filter(|d| d.item_id != 0)
             .and_then(|d| build.items.items.get(&d.item_id));
-        // TODO: skills granted by items (`grantedSkills`) and explosions (`CanExplode`).
+        // Skills granted by the item and explosions count even in the other weapon set.
+        if let Some(item) = item {
+            granted_and_explode(&mut out, item, name);
+        }
         if let Some(ws) = slot.weapon_set
             && ws != if use_second { 2 } else { 1 }
         {
@@ -461,7 +500,21 @@ pub fn equip_items(
             out.class_restrictions.insert(title, class.clone());
         }
         if !matches!(ty.as_str(), "Jewel" | "Flask" | "Tincture" | "Graft" | "Viscera") {
-            item_counts(&mut out.db, &item, name);
+            // The gems socketed in this slot: enabled gems of the slot's own enabled groups
+            // (not the groups PoB adds for granted skills).
+            let gems: Vec<&pob_data::raw::RawGem> = build
+                .skills
+                .sets
+                .iter()
+                .find(|s| s.id == build.skills.active_skill_set)
+                .into_iter()
+                .flat_map(|s| &s.groups)
+                .filter(|g| g.source.is_none() && g.enabled && g.slot.as_deref() == Some(name))
+                .flat_map(|g| &g.gems)
+                .filter(|gem| gem.enabled)
+                .filter_map(|gem| gem.gem_id.as_deref().and_then(|id| ctx.skills.gems.get(id)))
+                .collect();
+            item_counts(&mut out.db, &item, name, &gems);
         }
     }
     // The config tab can set the empty socket counts.
@@ -716,7 +769,7 @@ fn abyss_counts(db: &mut ModDb, item: &ParsedItem, slot: &Slot) {
 }
 
 /// PoB's item counts: rarity, influences, the item type and ring bases, and sockets.
-fn item_counts(db: &mut ModDb, item: &ParsedItem, slot: &str) {
+fn item_counts(db: &mut ModDb, item: &ParsedItem, slot: &str, gems: &[&pob_data::raw::RawGem]) {
     let key = match item.rarity.as_str() {
         "UNIQUE" | "RELIC" => {
             if item.foulborn {
@@ -752,8 +805,7 @@ fn item_counts(db: &mut ModDb, item: &ParsedItem, slot: &str) {
         add_multiplier(db, &format!("{}Equipped", base_name(item).replace(' ', "")), 1.0);
     }
     // Sockets: gems socketed in the item come from socket groups.
-    // TODO: count the gems of socket groups in this slot (T6.3); none so far.
-    let socketed_gems = 0usize;
+    let socketed_gems = gems.len();
     let mut empty: BTreeMap<&str, f64> =
         BTreeMap::from([("R", 0.0), ("G", 0.0), ("B", 0.0), ("W", 0.0)]);
     let mut gem_sockets = 0usize;
@@ -765,15 +817,19 @@ fn item_counts(db: &mut ModDb, item: &ParsedItem, slot: &str) {
             }
         }
     }
-    let used = gem_sockets.min(socketed_gems) as f64;
-    for mult in [
-        "SocketedGemsIn",
-        "SocketedRedGemsIn",
-        "SocketedGreenGemsIn",
-        "SocketedBlueGemsIn",
-        "SocketedSkillGemsIn",
-    ] {
-        let value = if mult == "SocketedGemsIn" { used } else { 0.0 };
+    // Only the gems that fit in the item's sockets count.
+    let fitting = &gems[..gem_sockets.min(socketed_gems)];
+    let tag = |g: &pob_data::raw::RawGem, t: &str| g.tags.get(t).copied().unwrap_or(false);
+    let count =
+        |f: &dyn Fn(&pob_data::raw::RawGem) -> bool| fitting.iter().filter(|g| f(g)).count() as f64;
+    let values = [
+        ("SocketedGemsIn", fitting.len() as f64),
+        ("SocketedRedGemsIn", count(&|g| tag(g, "strength"))),
+        ("SocketedGreenGemsIn", count(&|g| tag(g, "dexterity"))),
+        ("SocketedBlueGemsIn", count(&|g| tag(g, "intelligence"))),
+        ("SocketedSkillGemsIn", count(&|g| !tag(g, "support"))),
+    ];
+    for (mult, value) in values {
         db.multipliers.insert(Var::new(&format!("{mult}{slot}")), value);
     }
     let empty_total: f64 = empty.values().sum();

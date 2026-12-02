@@ -320,6 +320,38 @@ fn apply_soul_mods(db: &mut ModDb, god: &Value) {
     }
 }
 
+/// Curses entered in the config tab's custom modifiers that need items of an influence ("...
+/// while you have at least N Crusader items"): PoB makes granted skills of them, like curses
+/// granted by items.
+fn config_curses(build: &Build, ctx: &LoadContext<'_>) -> Vec<crate::skills::GrantedSkill> {
+    let mut list = pob_mods::ModList::new();
+    list.add_list(build.config_mods.mods.mods.iter().cloned());
+    let rows = pob_mods::ModQuery::new(&list).list(None, &crate::tools::names(&["ExtraSkill"]));
+    rows.into_iter()
+        .filter_map(|v| match v {
+            ModValue::List(l) => match *l {
+                pob_mods::ListValue::Skill(s) => Some(s),
+                _ => None,
+            },
+            _ => None,
+        })
+        .filter(|s| s.item_requirement.is_some())
+        .filter_map(|s| {
+            let skill_id = s.skill_id.filter(|id| ctx.skills.skills.contains_key(id))?;
+            Some(crate::skills::GrantedSkill {
+                skill_id,
+                level: s.level.unwrap_or(1),
+                no_supports: s.no_supports,
+                triggered: s.triggered,
+                source: "Config".into(),
+                slot: None,
+                from_item: false,
+                item_requirement: s.item_requirement,
+            })
+        })
+        .collect()
+}
+
 /// The nodes items grant (PoB's `env.grantedPassives`), which count as allocated:
 /// - "Allocates <notable>" from the player's mods or the allocated nodes' (anoints, Putrid
 ///   Seed);
@@ -778,6 +810,10 @@ fn init_env_with<'c>(
         db.multipliers.insert(*k, *v);
     }
     // The allocated nodes' mods, now with the radius jewels' effects, and the nodes items grant.
+    // Skills granted by passives, items and the config tab, and explosion sources, in PoB's
+    // order (`env.grantedSkills`, `env.explodeSources`).
+    let mut granted_skills: Vec<crate::skills::GrantedSkill> = Vec::new();
+    let mut explode_sources: Vec<String> = Vec::new();
     if let (Some(view), Some((spec, tree))) = (&view, &tree) {
         let granted = granted_nodes(ctx, &db, &initial_nodes, &gear, spec, tree);
         for id in &granted {
@@ -786,7 +822,12 @@ fn init_env_with<'c>(
         let mods =
             crate::tree::tree_mods(view, &gear.radius_jewels, &gear.extra_radius_nodes, &granted);
         db.add_list(mods.mods);
+        granted_skills = mods.granted_skills;
+        explode_sources = mods.explode_nodes.iter().map(|id| format!("Tree:{id}")).collect();
     }
+    granted_skills.extend(gear.granted_skills.iter().cloned());
+    explode_sources.extend(gear.explode_sources.iter().cloned());
+    granted_skills.extend(config_curses(build, ctx));
     // Passives that give jewels extra radius functions: PoB runs the whole setup again with
     // them (once).
     if extra_jewel_funcs.is_none() {
@@ -817,6 +858,8 @@ fn init_env_with<'c>(
         &env.gear,
         &env.weapons,
         bonus,
+        &granted_skills,
+        &explode_sources,
     );
     env.active_skills = setup.skills;
     env.gem_requirements = setup.requirements;

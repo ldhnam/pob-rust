@@ -3,7 +3,9 @@
 //! PoB's `perform` runs its steps in a fixed order, and this file keeps that order. Ported so
 //! far:
 //! - the start: keystone merging (`modLib.mergeKeystones`), Alchemist's Genius, banners, warcry
-//!   power, enemy modifiers, the "only one minion" condition, Bisco's loot outputs, and the
+//!   power, enemy modifiers, the loop over the active skills (brands, totems, Doom, Shocked
+//!   Ground, Bonechill, Skitterbots, guaranteed chills), the "only one minion" condition,
+//!   Bisco's loot outputs, and the
 //!   conversions from Breach rings (damage to aura effect) and Rigwald's Hunt (minion life to
 //!   player life);
 //! - Mageblood, flasks and tinctures in use ([`crate::flasks`]), attribute requirement strings;
@@ -17,8 +19,7 @@
 //! - at the end, the main skill's gem level and quality.
 //!
 //! Not ported yet, each marked with a TODO where it belongs:
-//! - per-skill effects (brands, totems, hexes, Bonechill, Skitterbots, minion counts);
-//! - minions (including flasks that apply to them);
+//! - minions (counting them, and flasks that apply to them);
 //! - skills' reservations, buffs, auras, curses, `doActorMisc`, triggers and mirages.
 //!
 //! PoB also builds breakdown text for its calcs tab. Only the numbers are ported here.
@@ -95,9 +96,8 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     let to_player = enemy_modifiers(&env.enemy.mod_db, &env.player.mod_db);
     env.player.mod_db.add_list(to_player);
 
-    // TODO: per-skill effects (brands, totems, hexes, Shock Ground, Bonechill, Skitterbots,
-    // warcries, minion counts), which need the skill list (T6.3/T6.4).
-    let summoned_minions = 0.0;
+    let skill_effects = per_skill_effects(env);
+    let summoned_minions = skill_effects.summoned_minions;
     // PoB's `x ~= 0 and x or nil`: a config value of 0 means "not set".
     let count_override = match env.config_input.get("multiplierSummonedMinion") {
         Some(ConfigValue::Number(n)) if *n != 0.0 => Some(*n),
@@ -185,11 +185,12 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     env.player.set("EnemyCurseLimit", curse_limit);
     let guard = env.player.mod_db.conditions.get(&Var::new("AffectedByGuardSkill")).copied();
     env.player.set_bool("GuardSkillActive", guard.unwrap_or(false));
+    guaranteed_chills(env, &skill_effects.guaranteed_chill);
     impale_stacks(env);
     defence_for_conditionals(env);
     // TODO: `doActorMisc` (T6.4). PoB counts the player's charges again here, and merges
     // keystones again (buffs can grant them).
-    enemy_ailments(env);
+    enemy_ailments(env, skill_effects.guaranteed_bonechill);
 
     // The enemy's charges.
     charges(&mut env.enemy, &env.player, false);
@@ -358,6 +359,241 @@ fn armour_es_to_life(env: &mut Env<'_>) {
     }
 }
 
+/// What the per-skill loop leaves for later steps of perform.
+#[derive(Debug, Default)]
+struct SkillEffects {
+    /// Skills that always chill (chilling areas, non-hit chills), by index in `active_skills`.
+    guaranteed_chill: Vec<usize>,
+    /// One of them is supported by Bonechill.
+    guaranteed_bonechill: bool,
+    /// Minions summoned by the skills (PoB's `summonedMinions`).
+    summoned_minions: f64,
+}
+
+/// PoB's loop over the active skills near the start of `calcs.perform`: attached brands,
+/// totems, Doom on hexes, Shocked Ground, Bonechill, Skitterbots, guaranteed chills, warcry
+/// bonuses that apply once, and skills triggered on death.
+///
+/// The main skill is a copy of its entry in `active_skills`; it is copied again afterwards,
+/// since this loop can change a skill's mods.
+fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
+    let mut out = SkillEffects::default();
+    let player_cfg_sum = |env: &Env<'_>, name: &str| Q::player(env).sum(ModType::Base, &[name]);
+    for i in 0..env.active_skills.len() {
+        let skill = &env.active_skills[i];
+        let types = |t: &str| skill.skill_types.contains(t);
+        let flag = |f: &str| skill.flags.contains(f);
+        let q = ModQuery::new(&skill.mods).with_parent(&env.player.mod_db);
+        let cfg = Some(&skill.cfg);
+        let sum = |cfg: Option<&ModCfg>, list: &[&str]| q.sum(ModType::Base, cfg, &names(list));
+        let skill_flag = |name: &str| q.flag(None, &names(&[name]));
+        let name = skill.effects[0].skill.name.clone();
+        let data_true = |k: &str| {
+            matches!(skill.skill_data.get(k), Some(pob_mods::DataValue::Bool(true)))
+                || matches!(skill.skill_data.get(k), Some(pob_mods::DataValue::Number(_)))
+        };
+        let mut new_skill_mods: Vec<Mod> = Vec::new();
+        let mut new_skill_data: Vec<(&str, pob_mods::DataValue)> = Vec::new();
+        let mut player_mods: Vec<Mod> = Vec::new();
+        let mut enemy_mods: Vec<Mod> = Vec::new();
+        let mut multipliers: Vec<(&str, f64)> = Vec::new();
+        let mut enemy_multipliers: Vec<(&str, f64)> = Vec::new();
+        let mut outputs: Vec<(&str, f64)> = Vec::new();
+        if types("Brand") {
+            let attach_limit =
+                sum(cfg, &["BrandsAttachedLimit"]).min(sum(cfg, &["ActiveBrandLimit"]));
+            let configured = player_cfg_sum(env, "Multiplier:ConfigBrandsAttachedToEnemy");
+            let attached =
+                if configured > 0.0 { configured.min(attach_limit) } else { attach_limit };
+            new_skill_data.push(("attachedBrandCount", pob_mods::DataValue::Number(attached)));
+            let active = player_cfg_sum(env, "Multiplier:ConfigActiveBrands");
+            let mult = |n: &str| env.player.mod_db.multipliers.get(&Var::new(n)).copied();
+            let active_brand = active.min(sum(cfg, &["ActiveBrandLimit"]));
+            multipliers.push(("ActiveBrand", active_brand.max(mult("ActiveBrand").unwrap_or(0.0))));
+            multipliers.push((
+                "BrandsAttachedToEnemy",
+                attached.max(mult("BrandsAttachedToEnemy").unwrap_or(0.0)),
+            ));
+            let enemy_attached =
+                env.enemy.mod_db.multipliers.get(&Var::new("BrandsAttached")).copied();
+            enemy_multipliers.push(("BrandsAttached", attached.max(enemy_attached.unwrap_or(0.0))));
+        }
+        if flag("totem") {
+            // PoB reads the limit from the main skill, whichever skill is the totem.
+            let limit = env.main_skill.as_ref().map_or(0.0, |m| {
+                ModQuery::new(&m.mods).with_parent(&env.player.mod_db).sum(
+                    ModType::Base,
+                    Some(&m.cfg),
+                    &names(&["ActiveTotemLimit", "ActiveBallistaLimit"]),
+                )
+            });
+            let limit = limit.max(env.player.get("ActiveTotemLimit").unwrap_or(0.0));
+            let summoned = Q::player(env).override_number("TotemsSummoned").unwrap_or(limit);
+            outputs.push(("ActiveTotemLimit", limit));
+            outputs.push(("TotemsSummoned", summoned));
+            let enemy_totems =
+                env.enemy.mod_db.multipliers.get(&Var::new("TotemsSummoned")).copied();
+            enemy_multipliers.push(("TotemsSummoned", summoned.max(enemy_totems.unwrap_or(0.0))));
+        }
+        // PoB checks `Sum("BASE", nil, "MaxDoom")`, a number, so every hex qualifies.
+        if flag("hex") && flag("curse") && !types("TotemCastsWhenNotDetached") {
+            let hex_doom = player_cfg_sum(env, "Multiplier:HexDoomStack");
+            let max_doom = sum(None, &["MaxDoom"]);
+            let doom_effect = q.more(None, &names(&["DoomEffect"]));
+            let limit = max_doom.max(env.player.get("HexDoomLimit").unwrap_or(0.0));
+            outputs.push(("HexDoomLimit", limit));
+            new_skill_mods.push(
+                Mod::new("CurseEffect", ModType::Inc, hex_doom.min(max_doom) * doom_effect)
+                    .with_source("Doom"),
+            );
+            let current = env.player.mod_db.multipliers.get(&Var::new("HexDoom")).copied();
+            multipliers.push(("HexDoom", hex_doom.max(current.unwrap_or(0.0)).min(limit)));
+        }
+        if name == "Vaal Lightning Trap" || name == "Shock Ground" {
+            let effect = sum(None, &["ShockedGroundEffect"])
+                * (1.0 + q.sum(ModType::Inc, None, &names(&["EnemyShockEffect"])) / 100.0);
+            let tag: pob_mods::Tag = serde_json::from_value(serde_json::json!({
+                "type": "ActorCondition", "actor": "enemy", "var": "OnShockedGround"
+            }))
+            .expect("a valid tag");
+            player_mods.push(
+                Mod::new("ShockOverride", ModType::Base, effect)
+                    .with_source("Shocked Ground")
+                    .with_tag(tag),
+            );
+        }
+        let bonechill = data_true("supportBonechill");
+        let has_bonechill = bonechill
+            && (types("ChillingArea") || types("NonHitChill") || !skill_flag("CannotChill"));
+        let mut skitterbot_bonechill = false;
+        let flag_mod = |n: &str| Mod::new(n, ModType::Flag, true).with_source(&name);
+        if name == "Summon Skitterbots" {
+            let ailment_effect = q.sum(ModType::Inc, None, &names(&["SkitterbotAilmentEffect"]));
+            let skill_source = ModCfg { source: Some("Skill".into()), ..ModCfg::default() };
+            let effect_inc = |stat: &str| {
+                q.sum(ModType::Inc, Some(&skill_source), &names(&[stat])) + ailment_effect
+            };
+            let affects_player = skill_flag("SkitterbotAffectPlayer");
+            let mut ailment = |kind: &str, cond: &str, default: f64| {
+                let effect = default * (1.0 + effect_inc(&format!("Enemy{kind}Effect")) / 100.0);
+                player_mods.push(
+                    Mod::new(format!("{kind}Override").as_str(), ModType::Base, effect)
+                        .with_source(&name),
+                );
+                enemy_mods.push(flag_mod(&format!("Condition:{cond}")));
+                if affects_player {
+                    player_mods.push(flag_mod(kind));
+                    player_mods.push(
+                        Mod::new(format!("Self{kind}Override").as_str(), ModType::Base, effect)
+                            .with_source(&name),
+                    );
+                }
+            };
+            if !skill_flag("SkitterbotsCannotShock") {
+                ailment("Shock", "Shocked", 15.0);
+            }
+            if !skill_flag("SkitterbotsCannotChill") {
+                ailment("Chill", "Chilled", 10.0);
+                skitterbot_bonechill = bonechill;
+            }
+            if skill_flag("ScorchingSkitterbot") {
+                ailment("Scorch", "Scorched", 10.0);
+            }
+            // PoB adds this after the chill mods, before Scorching Skitterbots' (order doesn't
+            // change sums).
+            if skitterbot_bonechill {
+                out.guaranteed_bonechill = true;
+                player_mods.push(flag_mod("SkitterbotBonechill"));
+            }
+        } else if flag("guaranteedChill")
+            || types("ChillingArea")
+            || (types("NonHitChill") && !skill_flag("CannotChill"))
+        {
+            out.guaranteed_chill.push(i);
+            enemy_mods.push(flag_mod("Condition:Chilled"));
+            if bonechill {
+                out.guaranteed_bonechill = true;
+            }
+        }
+        // TODO: counting the skills' minions (`Multiplier:SummonedMinion` and the minion
+        // limits), which needs minions (T7.2).
+        if types("CreatesMinion") && !types("MinionsAreUndamagable") {
+            player_mods.push(Mod::new("Condition:HaveDamageableMinion", ModType::Flag, true));
+        }
+        if env.mode_buffs && flag("warcry") {
+            let main_cfg = env.main_skill.as_ref().map(|m| m.cfg.clone());
+            let player = Q::player(env);
+            if name == "Rallying Cry"
+                && !skill_flag("CannotShareWarcryBuffs")
+                && !player.flag("RallyingActive")
+            {
+                let bonus = sum(main_cfg.as_ref(), &["RallyingCryExertDamageBonus"]);
+                player_mods.push(Mod::new("RallyingExertMoreDamagePerAlly", ModType::Base, bonus));
+                player_mods.push(Mod::new("RallyingActive", ModType::Flag, true));
+            } else if name == "Seismic Cry" && !player.flag("SeismicActive") {
+                let bonus = sum(main_cfg.as_ref(), &["SeismicAoEMoreMultiplier"]);
+                player_mods.push(Mod::new("SeismicMoreAoE", ModType::Base, bonus));
+                player_mods.push(Mod::new("SeismicActive", ModType::Flag, true));
+            }
+        }
+        if data_true("triggeredOnDeath") && !flag("minion") {
+            new_skill_data.push(("triggered", pob_mods::DataValue::Bool(true)));
+            let main_cfg = env.main_skill.as_ref().map(|m| m.cfg.clone());
+            for ty in [ModType::Inc, ModType::More] {
+                let rows = q.tabulate(Some(ty), main_cfg.as_ref(), &names(&["TriggeredDamage"]));
+                // A copy named `Damage`, with the mod's own value, flags and tags.
+                for row in rows {
+                    let mut m = row.m.clone();
+                    m.name = ModName::new("Damage");
+                    new_skill_mods.push(m);
+                }
+            }
+            // A trigger time of a minute: any large value would do.
+            new_skill_data.push(("triggerTime", pob_mods::DataValue::Number(60.0 * 1000.0)));
+        }
+        if has_bonechill {
+            env.player.set_bool("HasBonechill", true);
+        }
+        let skill = &mut env.active_skills[i];
+        skill.mods.add_list(new_skill_mods);
+        for (k, v) in new_skill_data {
+            skill.skill_data.insert(k.into(), v);
+        }
+        env.player.mod_db.add_list(player_mods);
+        env.enemy.mod_db.add_list(enemy_mods);
+        for (k, v) in multipliers {
+            env.player.mod_db.multipliers.insert(Var::new(k), v);
+        }
+        for (k, v) in enemy_multipliers {
+            env.enemy.mod_db.multipliers.insert(Var::new(k), v);
+        }
+        for (k, v) in outputs {
+            env.player.set(k, v);
+        }
+    }
+    if let Some(i) = env.main_skill_index {
+        env.main_skill = env.active_skills.get(i).cloned();
+    }
+    out
+}
+
+/// Guaranteed chills, worked out after buffs so chilling areas get the buffs' chill effect:
+/// each sets a chill override of its effect.
+fn guaranteed_chills(env: &mut Env<'_>, skills: &[usize]) {
+    let mut mods = Vec::new();
+    for &i in skills {
+        let Some(skill) = env.active_skills.get(i) else { continue };
+        let q = ModQuery::new(&skill.mods).with_parent(&env.player.mod_db);
+        let name = names(&["EnemyChillEffect"]);
+        let effect = 10.0
+            * (1.0 + q.sum(ModType::Inc, Some(&skill.cfg), &name) / 100.0)
+            * q.more(Some(&skill.cfg), &name);
+        let source = skill.effects[0].skill.name.clone();
+        mods.push(Mod::new("ChillOverride", ModType::Base, effect).with_source(&source));
+    }
+    env.player.mod_db.add_list(mods);
+}
+
 /// Brutal charges (from endurance charges) and affliction charges (from frenzy charges): the
 /// mods each charge gives.
 fn alternate_charges(env: &mut Env<'_>) {
@@ -423,7 +659,11 @@ fn condition_tag(var: &str) -> pob_mods::Tag {
 /// PoB checks `enemy value > 0 or modDB:Sum(...)`; a sum is a number, which Lua counts as true
 /// even when it is 0, so every ailment is applied unless the enemy is immune (see
 /// docs/upstream-quirks.md, Q47).
-fn enemy_ailments(env: &mut Env<'_>) {
+fn enemy_ailments(env: &mut Env<'_>, guaranteed_bonechill: bool) {
+    // Bonechill makes chill raise cold damage taken: from a supported skill that always chills,
+    // or when the enemy is chilled by the config tab.
+    let bonechill = env.player.truthy("HasBonechill")
+        && (guaranteed_bonechill || Q::enemy(env).sum(ModType::Base, &["ChillVal"]) > 0.0);
     for ailment in &ENEMY_AILMENTS {
         let name = ailment.name;
         let blocked = {
@@ -496,10 +736,11 @@ fn enemy_ailments(env: &mut Env<'_>) {
             }
             let max_name = format!("{name}Max");
             let maximum = player.override_number(&max_name).unwrap_or_else(|| {
-                // The highest maximum among the active skills (only the main skill so far).
-                skill.map_or(0.0, |s| {
-                    ailment.max + crate::offence::skill_base_sum(env, s, &max_name)
-                })
+                // The highest maximum among the active skills.
+                env.active_skills
+                    .iter()
+                    .map(|s| ailment.max + crate::offence::skill_base_sum(env, s, &max_name))
+                    .fold(0.0, f64::max)
             });
             let scale = 10f64.powi(ailment.precision);
             let value = strongest.max(enemy.sum(ModType::Base, &[&format!("{name}Val")]));
@@ -520,7 +761,7 @@ fn enemy_ailments(env: &mut Env<'_>) {
                 let stacks = enemy.sum(ModType::Base, &[&format!("Multiplier:{name}Stacks")]);
                 current * stacks.min(limit)
             });
-            enemy_mods.extend(enemy_ailment_mods(&player, name, current, stacked));
+            enemy_mods.extend(enemy_ailment_mods(&player, name, current, stacked, bonechill));
             (current, maximum, stacked_current)
         };
         env.player.set(&format!("Maximum{name}"), maximum);
@@ -555,7 +796,13 @@ fn enemy_ailments(env: &mut Env<'_>) {
 
 /// The enemy mods a non-damaging ailment gives at a value. `stack_limit` is set for stacking
 /// shock and scorch.
-fn enemy_ailment_mods(player: &Q<'_>, name: &str, num: f64, stack_limit: Option<f64>) -> Vec<Mod> {
+fn enemy_ailment_mods(
+    player: &Q<'_>,
+    name: &str,
+    num: f64,
+    stack_limit: Option<f64>,
+    bonechill: bool,
+) -> Vec<Mod> {
     let new = |stat: &str, ty: ModType, value: f64, source: &str, cond: &str| {
         Mod::new(ModName::new(stat), ty, value).with_source(source).with_tag(condition_tag(cond))
     };
@@ -575,8 +822,9 @@ fn enemy_ailment_mods(player: &Q<'_>, name: &str, num: f64, stack_limit: Option<
                 mods.push(new("ColdDamageTaken", ModType::Inc, num, "Chilled by Hits", "Chilled"));
             } else if player.flag("ChillingAreaIncColdDamageTaken") {
                 mods.push(new("ColdDamageTaken", ModType::Inc, num, "Chilling Area", "Chilled"));
+            } else if bonechill {
+                mods.push(new("ColdDamageTaken", ModType::Inc, num, "Bonechill", "Chilled"));
             }
-            // TODO: Bonechill, which reads `HasBonechill` from the skill list (T6.4).
             if player.flag("ChillEffectLessDamageDealt") {
                 mods.push(new("Damage", ModType::More, -num / 2.0, "Shaper of Winter", "Chilled"));
             }

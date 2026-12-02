@@ -136,11 +136,6 @@ fn tree_supported(build: &pob_build::model::Build) -> bool {
     })
 }
 
-/// Whether the build has no socket groups (gems socketed in items change item counts).
-fn no_groups(build: &pob_build::model::Build) -> bool {
-    build.skills.sets.iter().all(|s| s.groups.is_empty())
-}
-
 /// Compares every condition (set or not) and multiplier.
 fn compare_vars(what: &str, db: &ModDb, pob: &Value, failures: &mut Vec<String>) {
     let empty = serde_json::Map::new();
@@ -276,15 +271,14 @@ fn compare_skills(env: &pob_calc::Env<'_>, pob: &Value, failures: &mut Vec<Strin
     }
 }
 
-fn compare(what: &str, db: &ModDb, pob: &Value, plain: (bool, bool), failures: &mut Vec<String>) {
-    let (tree, groupless) = plain;
+/// Compares a mod database: the base setup's mods always, the tree and item mods and every
+/// condition and multiplier when `tree` (the build's tree is supported).
+fn compare(what: &str, db: &ModDb, pob: &Value, tree: bool, failures: &mut Vec<String>) {
     compare_mods(what, db, pob, "mods", failures);
     if tree {
         compare_mods(what, db, pob, "tree", failures);
         compare_mods(what, db, pob, "items", failures);
-        if groupless {
-            compare_vars(what, db, pob, failures);
-        }
+        compare_vars(what, db, pob, failures);
     }
     let level = pob["multipliers"]["Level"].as_f64();
     if let Some(l) = level
@@ -322,13 +316,10 @@ fn calc_setup_matches_pob() {
         let env = init_env(&build, &ctx);
         let tree = tree_supported(&build);
         tree_checked += usize::from(tree);
-        let plain = (tree, no_groups(&build));
         let mut f = Vec::new();
-        compare("player", &env.player.mod_db, &pob["player"], plain, &mut f);
-        compare("enemy", &env.enemy.mod_db, &pob["enemy"], plain, &mut f);
-        // Skills granted by items and passives come later (PoB adds groups for them).
-        let granted = build.skills.sets.iter().flat_map(|s| &s.groups).any(|g| g.source.is_some());
-        if tree && !granted {
+        compare("player", &env.player.mod_db, &pob["player"], tree, &mut f);
+        compare("enemy", &env.enemy.mod_db, &pob["enemy"], tree, &mut f);
+        if tree {
             skills_checked += 1;
             compare_skills(&env, pob, &mut f);
         }

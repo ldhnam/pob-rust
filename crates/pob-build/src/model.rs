@@ -1452,9 +1452,17 @@ fn load_group(node: &Element, ctx: &LoadContext<'_>) -> Group {
     group
 }
 
-/// PoB's `SkillsTab:FindImbuedSupport`: the support gem with this name (with or without
-/// " Support").
+/// PoB's `SkillsTab:FindImbuedSupport`: the name of the support gem with this name (with or
+/// without " Support").
 fn find_imbued_support(name: &str, data: &SkillData) -> Option<String> {
+    find_imbued_support_gem(name, data).map(|g| g.name.clone())
+}
+
+/// [`find_imbued_support`]'s gem itself, which the calculation needs.
+pub fn find_imbued_support_gem<'d>(
+    name: &str,
+    data: &'d SkillData,
+) -> Option<&'d pob_data::raw::RawGem> {
     let lower = name.to_lowercase();
     let by_base = |want: &str| {
         // PoB's `gemForBaseName`: a gem's name (plus " Support" for supports, except Barrage),
@@ -1479,7 +1487,7 @@ fn find_imbued_support(name: &str, data: &SkillData) -> Option<String> {
     let gem = by_base(&format!("{lower} support")).or_else(|| by_base(&lower))?;
     let is_support =
         data.skills.get(&gem.granted_effect_id).is_some_and(|s| s.support == Some(true));
-    is_support.then(|| gem.name.clone())
+    is_support.then_some(gem)
 }
 
 /// `<Config>`: PoB's `ConfigTab:Load`.

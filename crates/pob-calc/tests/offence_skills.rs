@@ -93,6 +93,9 @@ fn calc_skill<'g>(
         build_active_skill_mod_list(&sctx, &env.weapons, &mut skill);
         skill
     };
+    // Like the exporter: the skill is the main skill and the only active skill.
+    env.active_skills = vec![skill.clone()];
+    env.main_skill_index = Some(0);
     env.main_skill = Some(skill);
     perform(&mut env, &game.tables);
     env

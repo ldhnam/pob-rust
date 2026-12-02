@@ -18,9 +18,13 @@
 //! Default Attack. Every active skill then gets its mod list
 //! (`calcs.buildActiveSkillModList`).
 //!
-//! Not ported yet, marked with a TODO where it belongs: skills granted by items and passives
-//! (PoB adds socket groups for them), explosions, cross-linked supports (`LinkedSupport`),
-//! imbued supports, and Energy Blade.
+//! Skills granted by items, passives and the config tab get socket groups of their own, which
+//! PoB adds to the build and keeps up to date ([`groups_in_use`]); so does the explosion of
+//! kills ("On Kill Monster Explosion"). A granted skill also takes the supports of the other
+//! groups in its slot. A group's slot can have an imbued support, and "Socketed Support Gems can
+//! also support Skills from your Main Hand" makes one slot's supports apply to another's skills.
+//!
+//! Not ported yet, marked with a TODO where it belongs: Energy Blade.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,6 +36,126 @@ use pob_types::ModType;
 use crate::active_skill::{ActiveSkill, SkillActor, SkillEffect, create_active_skill_for};
 use crate::items::{ItemSetup, Requirement};
 use crate::tools::names;
+
+/// A skill granted by an item, a passive or the config tab (PoB's `grantedSkill`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct GrantedSkill {
+    pub skill_id: String,
+    pub level: u32,
+    /// Supports don't apply to it.
+    pub no_supports: bool,
+    pub triggered: bool,
+    /// `Item:<id>:<name>`, `Tree:<node id>` or `Config`; the group PoB adds keeps it.
+    pub source: String,
+    /// The item's slot (with " Swap" for the second weapon set).
+    pub slot: Option<String>,
+    /// From an item (PoB's `fromItem` on the gem): supports from items don't apply to it.
+    pub from_item: bool,
+    /// Granted only while enough items of an influence are equipped.
+    pub item_requirement: Option<pob_mods::ItemRequirement>,
+}
+
+/// What PoB knows about a group it added for granted skills, beyond the saved group.
+#[derive(Debug, Clone, Copy, Default)]
+struct GroupFlags {
+    no_supports: bool,
+    /// The group's gems come from an item (PoB's `gemInstance.fromItem`).
+    from_item: bool,
+}
+
+/// A gem for a granted skill, as PoB's `ProcessSocketGroup` leaves it: found by skill id, so
+/// without gem data (see docs/upstream-quirks.md, Q22). `old` is the gem the group had.
+fn granted_gem(ctx: &LoadContext<'_>, old: Option<&Gem>, skill_id: &str, level: u32) -> Gem {
+    let name = ctx.skills.skills.get(skill_id).map(|s| s.name.clone()).unwrap_or_default();
+    let input = pob_skills::GemInstance::new("", skill_id, &name, level);
+    let processed = pob_skills::process_gem(&input, None, &ctx.skills);
+    let mut gem = old.cloned().unwrap_or_else(|| Gem {
+        quality: Some(0.0),
+        enabled: true,
+        count: 1.0,
+        ..Gem::default()
+    });
+    gem.name_spec = processed.name_spec;
+    gem.gem_id = None;
+    gem.skill_id = Some(skill_id.to_string());
+    gem.level = processed.level;
+    gem.enable_global1 = true;
+    gem
+}
+
+/// The socket groups PoB calculates with: the skill set's groups, with PoB's own groups for
+/// granted skills and explosions brought up to date (main mode in `calcs.initEnv`).
+///
+/// A granted skill reuses a group with the same source, slot, skill and level, or gets a new
+/// group at the end. The explosion group gets one gem per source. Groups with a source that
+/// nothing grants any more are removed.
+fn groups_in_use(
+    ctx: &LoadContext<'_>,
+    saved: &[Group],
+    granted: &[GrantedSkill],
+    explode_sources: &[String],
+) -> (Vec<Group>, Vec<GroupFlags>) {
+    let mut groups: Vec<Group> = saved.to_vec();
+    let mut flags = vec![GroupFlags::default(); groups.len()];
+    let mut marked = vec![false; groups.len()];
+    for g in granted {
+        let skill = ctx.skills.skills.get(&g.skill_id);
+        let normalized = skill.map(|s| pob_skills::rules::validate_level(g.level, s, None));
+        let found = groups.iter().position(|group| {
+            let first = group.gems.first();
+            group.source.as_deref() == Some(g.source.as_str())
+                && group.slot == g.slot
+                && first.is_some_and(|gem| {
+                    gem.skill_id.as_deref() == Some(g.skill_id.as_str())
+                        && (gem.level == g.level || Some(gem.level) == normalized)
+                })
+        });
+        let index = found.unwrap_or_else(|| {
+            groups.push(Group {
+                enabled: true,
+                source: Some(g.source.clone()),
+                slot: g.slot.clone(),
+                main_active_skill: 1,
+                main_active_skill_calcs: 1,
+                ..Group::default()
+            });
+            flags.push(GroupFlags::default());
+            marked.push(false);
+            groups.len() - 1
+        });
+        marked[index] = true;
+        let gem = granted_gem(ctx, groups[index].gems.first(), &g.skill_id, g.level);
+        groups[index].gems = vec![gem];
+        flags[index] = GroupFlags { no_supports: g.no_supports, from_item: g.from_item };
+    }
+    if !explode_sources.is_empty() {
+        let index = groups.iter().position(|g| g.source.as_deref() == Some("Explode"));
+        let index = index.unwrap_or_else(|| {
+            groups.push(Group {
+                enabled: true,
+                label: Some("On Kill Monster Explosion".into()),
+                source: Some("Explode".into()),
+                main_active_skill: 1,
+                main_active_skill_calcs: 1,
+                ..Group::default()
+            });
+            flags.push(GroupFlags::default());
+            marked.push(false);
+            groups.len() - 1
+        });
+        // Saved explosion gems don't keep their source, so each source gets a new gem.
+        let gems: Vec<Gem> =
+            explode_sources.iter().map(|_| granted_gem(ctx, None, "EnemyExplode", 1)).collect();
+        groups[index].gems = gems;
+        flags[index] = GroupFlags { no_supports: true, from_item: false };
+        marked[index] = true;
+    }
+    // Drop the granted groups nothing grants any more.
+    let keep: Vec<bool> =
+        groups.iter().zip(&marked).map(|(g, m)| g.source.is_none() || *m).collect();
+    let pairs = groups.into_iter().zip(flags).zip(keep).filter(|(_, k)| *k).map(|(gf, _)| gf);
+    pairs.unzip()
+}
 
 /// What the socket groups add to a calculation.
 #[derive(Debug, Default)]
@@ -234,9 +358,49 @@ fn add_best_support<'a>(support: SkillEffect<'a>, list: &mut Vec<SkillEffect<'a>
     list.push(support);
 }
 
-/// The groups' slot without " Swap" (PoB's `slotName`).
+/// The supports offered to a group's active skills: its own list; for a granted skill, every
+/// group's list in its slot too; and the lists of slots cross-linked to its slot ("Supports
+/// from ... also support ..."). Only groups in use have lists. PoB walks the slot's lists in
+/// hash order; this walks them in group order.
+fn applied_supports<'a>(
+    gi: usize,
+    groups: &[Group],
+    cfgs: &[ModCfg],
+    supports: &[Vec<SkillEffect<'a>>],
+    cross_linked: &[(String, String)],
+) -> Vec<SkillEffect<'a>> {
+    let mut list = supports[gi].clone();
+    let slot = cfgs[gi].slot_name.as_deref();
+    let add_slot = |from: &str, list: &mut Vec<SkillEffect<'a>>| {
+        for (gj, cfg) in cfgs.iter().enumerate() {
+            if cfg.slot_name.as_deref() == Some(from) {
+                for s in &supports[gj] {
+                    add_best_support(s.clone(), list);
+                }
+            }
+        }
+    };
+    if let (Some(_), Some(slot)) = (&groups[gi].source, slot) {
+        add_slot(slot, &mut list);
+    }
+    for (from, to) in cross_linked {
+        if Some(to.as_str()) == slot {
+            add_slot(from, &mut list);
+        }
+    }
+    list
+}
+
+/// The group's slot without " Swap" (PoB's `slotName`); "Passive Tree" for a skill granted by a
+/// passive.
 fn slot_name(group: &Group) -> Option<String> {
-    group.slot.as_deref().map(|s| s.replace(" Swap", ""))
+    match &group.slot {
+        Some(s) => Some(s.replace(" Swap", "")),
+        None if group.source.as_deref().is_some_and(|s| s.to_lowercase().contains("tree")) => {
+            Some("Passive Tree".into())
+        }
+        None => None,
+    }
 }
 
 /// PoB's `getMatchingSocketQuality`: bonus quality for a gem in a socket of its colour, on an
@@ -387,6 +551,7 @@ fn socket_mods(
 
 /// The skill part of PoB's `calcs.initEnv` (see the file comment). Adds the `SocketProperty`
 /// and `GroupProperty` mods to `db`.
+#[allow(clippy::too_many_arguments)]
 pub fn setup_skills<'a>(
     build: &Build,
     ctx: &'a LoadContext<'_>,
@@ -394,6 +559,8 @@ pub fn setup_skills<'a>(
     gear: &ItemSetup,
     actor: &SkillActor,
     quality_bonus: f64,
+    granted: &[GrantedSkill],
+    explode_sources: &[String],
 ) -> SkillSetup<'a> {
     let c = Ctx {
         skills: &ctx.skills,
@@ -402,15 +569,45 @@ pub fn setup_skills<'a>(
         shared: &ctx.game.skill_stat_map,
         quality_bonus,
     };
-    let groups: &[Group] = build
+    let saved: &[Group] = build
         .skills
         .sets
         .iter()
         .find(|s| s.id == build.skills.active_skill_set)
         .map(|s| s.groups.as_slice())
         .unwrap_or_default();
-    // TODO: skills granted by items and passives, which PoB adds as socket groups here, and
-    // explosions.
+    // Granted skills that need items of an influence are dropped without enough of them.
+    let granted: Vec<GrantedSkill> = granted
+        .iter()
+        .filter(|g| {
+            g.item_requirement.as_ref().is_none_or(|r| {
+                gear.db.multipliers.get(&r.multiplier).copied().unwrap_or(0.0) >= f64::from(r.count)
+            })
+        })
+        .cloned()
+        .collect();
+    let (groups, group_flags) = groups_in_use(ctx, saved, &granted, explode_sources);
+    // Imbued supports by slot (PoB's `skillsTab.imbuedSupportBySlot`), from the saved groups.
+    let mut imbued: BTreeMap<String, &'a RawGem> = BTreeMap::new();
+    for g in saved {
+        if let (Some(slot), Some(name)) = (&g.slot, &g.imbued_support)
+            && let Some(gem) = pob_build::model::find_imbued_support_gem(name, &ctx.skills)
+        {
+            imbued.insert(slot.clone(), gem);
+        }
+    }
+    // Cross-linked supports: the slots whose supports also apply to another slot's skills
+    // (PoB's `env.crossLinkedSupportGroups`, from `LinkedSupport` mods).
+    let mut cross_linked: Vec<(String, String)> = Vec::new();
+    for row in ModQuery::new(&*db).tabulate(Some(ModType::List), None, &names(&["LinkedSupport"])) {
+        if let ModValue::List(l) = &row.value
+            && let ListValue::LinkedSupport(link) = l.as_ref()
+            && let Some(from) = &row.m.source_slot
+        {
+            cross_linked.push((from.clone(), link.target_slot_name.clone()));
+        }
+    }
+    let groups: &[Group] = &groups;
     // PoB's `m_min(m_max(#groups, 1), mainSocketGroup)`: 0 picks no group.
     let main_group = build.main_socket_group.min(groups.len().max(1));
     let use_second = build
@@ -495,7 +692,21 @@ pub fn setup_skills<'a>(
                 add_best_support(effect, &mut supports[gi]);
             }
         }
-        // TODO: the imbued support of the group's slot.
+        // The slot's imbued support, at level 1, for the group that picked it. PoB keys the
+        // imbued supports by the group's own slot but looks them up without " Swap".
+        let imbued_gem = cfgs[gi].slot_name.as_deref().and_then(|s| imbued.get(s));
+        if let (Some(gem), true) = (imbued_gem, group.imbued_support.is_some()) {
+            let ids =
+                std::iter::once(&gem.granted_effect_id).chain(&gem.secondary_granted_effect_id);
+            for (n, id) in ids.enumerate() {
+                let Some(skill) = ctx.skills.skills.get(id) else { continue };
+                // The second effect counts only when it is a support too.
+                if n > 0 && skill.support != Some(true) {
+                    continue;
+                }
+                add_best_support(SkillEffect::new(id, skill, 1, 0.0), &mut supports[gi]);
+            }
+        }
         let supports_disabled =
             ModQuery::new(&*db).flag(Some(&cfgs[gi]), &names(&["SocketedSupportGemsHaveNoEffect"]));
         for (i, gem) in group.gems.iter().enumerate() {
@@ -580,7 +791,7 @@ pub fn setup_skills<'a>(
                 }
                 let mut req = None;
                 let si = socket_index.get(&(gi, i)).copied();
-                let effect = gem_effect(
+                let mut effect = gem_effect(
                     &c,
                     db,
                     &cfgs[gi],
@@ -592,6 +803,7 @@ pub fn setup_skills<'a>(
                     skill,
                     &mut req,
                 );
+                effect.src_from_item = group_flags[gi].from_item;
                 if let Some(d) = data {
                     req_override.insert((gi, i), req);
                     if processed.insert((gi, i)) {
@@ -600,9 +812,12 @@ pub fn setup_skills<'a>(
                         socket_mods(db, &mut cfgs[gi], d, i + 1, name.as_deref());
                     }
                 }
-                // TODO: supports from other groups in the slot for granted skills, and
-                // cross-linked supports.
-                let mut skill = create_active_skill_for(effect, &supports[gi], actor);
+                let applied = if group_flags[gi].no_supports {
+                    Vec::new()
+                } else {
+                    applied_supports(gi, groups, &cfgs, &supports, &cross_linked)
+                };
+                let mut skill = create_active_skill_for(effect, &applied, actor);
                 if data.is_some() {
                     skill.slot_name = cfgs[gi].slot_name.clone();
                 }

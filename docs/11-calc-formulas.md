@@ -8,8 +8,8 @@ two side by side. Everything here is checked against PoB by the `calc_output` te
 The page covers what is ported so far: the start of `calcs.perform`, the defence pass, the
 damage estimates, offence (skill setup, durations, costs, hit chance, speed, crits, the
 damage passes, leech, ailments, damage over time, self hits and combined DPS), and the output
-step after it. For builds with passives, items, jewels, flasks and gems (but no timeless
-jewels, granted skills, buffs or minions), the whole output table matches PoB.
+step after it. For builds with passives, items, jewels, flasks, gems and granted skills (but
+no timeless jewels, buffs or minions), the whole output table matches PoB.
 
 ## 0. Notation
 
@@ -110,6 +110,19 @@ PoB: the skill part of `calcs.initEnv`. Rust: `skills.rs`.
 - Main skill: the main group's `mainActiveSkill`-th skill (0 picks none); without one, Default
   Attack at level 1.
 - Gems add their attribute requirements.
+- Granted skills (passives first, then items in slot order, then curses from the config tab
+  that need influenced items) get groups of their own: a saved group with the same source,
+  slot, skill and level is reused, otherwise a new group goes at the end; groups whose source
+  grants nothing any more are dropped. A granted skill has no gem data, takes the supports of
+  every group in its slot (unless "no supports"), and supports from items skip it. Granted
+  skills that need influenced items count only with enough of them.
+- Kills that can explode (items and passives with `CanExplode`) add one "On Kill Monster
+  Explosion" gem per source to an `Explode` group.
+- A group's imbued support (saved with the group) adds a level 1 support for the group's slot.
+  `LinkedSupport` ("Socketed Support Gems can also support Skills from your Main Hand") adds the
+  supports of the item's slot to the target slot's skills.
+- The gems of a slot's enabled groups count for the item's socket multipliers
+  (`SocketedGemsIn<slot>`, per colour, skill gems, empty sockets).
 
 ### Flasks and tinctures (`mergeFlasks`, `mergeTinctures`)
 
@@ -140,6 +153,22 @@ PoB: the flask part of `calcs.perform`. Rust: `flasks.rs`.
   to ranged weapons.
 - "Gain maximum Life instead of maximum Energy Shield from equipped Armour items": each armour
   piece's energy shield becomes `Life` (Rust `perform::armour_es_to_life`).
+
+### The active skills in perform
+
+PoB: the loop over `env.player.activeSkillList` at the start of `calcs.perform`. Rust:
+`perform::per_skill_effects`.
+
+- Brands: `attachedBrandCount` (the configured count, at most the attach limit) and the
+  `ActiveBrand`, `BrandsAttachedToEnemy` and enemy `BrandsAttached` multipliers.
+- Totems: `ActiveTotemLimit` from the main skill's limit, `TotemsSummoned`.
+- Hexes get `CurseEffect` from Doom (`HexDoomStack`, at most `MaxDoom`).
+- Shock Ground and Vaal Lightning Trap: `ShockOverride` on Shocked Ground.
+- Bonechill (`HasBonechill`), Skitterbots' shock, chill and scorch, and skills that always
+  chill: the enemy is chilled, and after buffs each such skill sets
+  `ChillOverride = 10 × mod(EnemyChillEffect)`.
+- Rallying Cry and Seismic Cry bonuses once; skills triggered on death.
+- Each ailment's maximum is the highest among the active skills.
 
 ### Warcry power and loot
 

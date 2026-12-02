@@ -30,7 +30,6 @@ fn root() -> PathBuf {
 
 /// Whether the build has nothing the port doesn't calculate yet:
 /// - no timeless jewels (which conquer nodes);
-/// - no skills granted by items or passives (PoB adds socket groups for them);
 /// - no group counted in the full DPS (PoB calculates every such skill);
 /// - no skill with buffs (auras, Arcane Surge, Cyclone's) or minions.
 fn supported(build: &Build, env: &pob_calc::Env<'_>) -> bool {
@@ -42,10 +41,9 @@ fn supported(build: &Build, env: &pob_calc::Env<'_>) -> bool {
             .all(|item| !item.base_name.as_deref().is_some_and(|b| b.starts_with("Timeless Jewel")))
     });
     let groups = || build.skills.sets.iter().flat_map(|s| &s.groups);
-    let no_granted = groups().all(|g| g.source.is_none());
     let no_full_dps = groups().all(|g| g.include_in_full_dps != Some(true));
     let plain_skills = env.active_skills.iter().all(|s| s.buffs.is_empty() && s.minion.is_none());
-    no_timeless && no_granted && no_full_dps && plain_skills
+    no_timeless && no_full_dps && plain_skills
 }
 
 #[test]

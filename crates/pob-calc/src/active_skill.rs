@@ -115,6 +115,9 @@ pub struct SkillEffect<'a> {
     pub from_item: bool,
     /// The item's support also applies to skills granted by items (Pearl of Tsoatha).
     pub applies_to_granted_skills: bool,
+    /// The skill's gem comes from an item (PoB's `srcInstance.fromItem`): supports from items
+    /// don't apply to it.
+    pub src_from_item: bool,
     /// Bonus quality from a socket of the gem's colour (included in `quality`).
     pub socket_quality: f64,
     /// What gem properties from items added, as the skill records them: `Gem<Global|Item>Level`
@@ -141,6 +144,7 @@ impl<'a> SkillEffect<'a> {
             socket_num: None,
             from_item: false,
             applies_to_granted_skills: false,
+            src_from_item: false,
             socket_quality: 0.0,
             gem_property_mods: Vec::new(),
         }
@@ -288,8 +292,8 @@ pub fn create_active_skill_for<'a>(
             minion_types: out.minion_types.clone(),
             weapon_types: weapon_types.clone(),
             all_one_hand,
+            source_from_item: out.effects[0].src_from_item,
             actor_is_not_player: actor.minion_level.is_some(),
-            ..Default::default()
         };
         s.skill.support == Some(true)
             && pob_skills::can_support(s.skill, s.from_item, &view, s.applies_to_granted_skills)

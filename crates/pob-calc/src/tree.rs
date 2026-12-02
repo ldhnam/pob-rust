@@ -7,8 +7,10 @@
 //! and a cluster jewel node its own. Radius jewels change the nodes in their radius in two
 //! passes, look at unallocated nodes there too, and can add mods once every node is done.
 //!
-//! Not ported yet, marked with a TODO where it belongs: timeless jewels (which conquer nodes),
-//! and skills or explosions granted by nodes.
+//! Nodes can also grant skills and let kills explode; the skill setup ([`crate::skills`]) turns
+//! those into socket groups.
+//!
+//! Not ported yet, marked with a TODO where it belongs: timeless jewels (which conquer nodes).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -36,6 +38,11 @@ pub struct TreeMods {
     pub mastery_types: BTreeMap<String, u32>,
     /// Allocated tattooed nodes per tattoo type (`overrideType`).
     pub tattoo_types: BTreeMap<String, u32>,
+    /// The skills the nodes grant (PoB's `env.grantedSkillsNodes`). PoB walks the nodes in hash
+    /// order; this walks them by id.
+    pub granted_skills: Vec<crate::skills::GrantedSkill>,
+    /// Nodes whose kills can explode (part of PoB's `env.explodeSources`).
+    pub explode_nodes: Vec<u32>,
 }
 
 /// A tattoo on a node (PoB's `hashOverrides` entry): its mods replace the node's.
@@ -292,8 +299,39 @@ fn node_mod_list(
             ml.add_list(replaced);
         }
     }
-    // TODO: skills (`ExtraSkill`) and explosions (`CanExplode`) granted by nodes.
+    // Skills (`ExtraSkill`) and explosions (`CanExplode`) are read from the result by
+    // `tree_mods`.
     ml.mods
+}
+
+/// The skills a node grants (PoB's `node.grantedSkills`) and whether its kills can explode,
+/// from its final mod list.
+fn node_grants(id: u32, mods: &[Mod], out: &mut TreeMods) {
+    for m in mods {
+        match (m.name.as_str(), &m.value) {
+            ("ExtraSkill", ModValue::List(l)) => {
+                if let ListValue::Skill(s) = l.as_ref()
+                    && let Some(skill_id) = &s.skill_id
+                {
+                    out.granted_skills.push(crate::skills::GrantedSkill {
+                        skill_id: skill_id.clone(),
+                        level: s.level.unwrap_or(1),
+                        no_supports: s.no_supports,
+                        triggered: s.triggered,
+                        source: format!("Tree:{id}"),
+                        slot: None,
+                        from_item: false,
+                        item_requirement: s.item_requirement.clone(),
+                    });
+                }
+            }
+            // Once per node.
+            ("CanExplode", ModValue::Bool(true)) if out.explode_nodes.last() != Some(&id) => {
+                out.explode_nodes.push(id);
+            }
+            _ => {}
+        }
+    }
 }
 
 /// The tree part of PoB's `calcs.initEnv` (`calcs.buildModListForNodeList`): the allocated
@@ -333,7 +371,9 @@ pub fn tree_mods(
     // Nodes granted by items count as allocated too.
     let granted_only = granted.iter().filter(|id| !view.allocated(**id));
     for id in view.spec.spec.alloc.iter().chain(granted_only) {
-        out.mods.extend(node_mod_list(view, *id, true, &running));
+        let mods = node_mod_list(view, *id, true, &running);
+        node_grants(*id, &mods, &mut out);
+        out.mods.extend(mods);
     }
     // Unallocated nodes near conversion and threshold jewels: only the jewels see them.
     for id in extra_nodes {
