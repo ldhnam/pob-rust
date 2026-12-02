@@ -400,12 +400,14 @@ instead of as a wrong final number.
   - Clean: less clutter; secondary controls tucked away, clear grouping and alignment.
   - Break down when reached: list the current screens' pain points, agree on a short design with mockups (in `docs/`), then one sub-task per screen.
   - Done when: the agreed design is in place on every screen, every existing feature is still reachable, and each screen is checked with the GUI debug hooks (`POB_GUI_SCREENSHOT`, `POB_GUI_TAB`).
-- [ ] **T10.5** Atlas passive tree (requested 2026-12-02): a tab to view the atlas tree, allocate nodes, save the allocation with the build, and import/export tree links.
+- [ ] **T10.5** Atlas passive tree (requested 2026-12-02): plan atlas trees as **atlas plans**, separate from character builds. In the game the atlas tree belongs to the account within a league and is shared by its characters, so a plan isn't stored in any build (decided 2026-12-02).
+  - An atlas plan has a name, an allocation and a tree link. Plans are listed, created, renamed, deleted and saved on their own (their own file, next to builds), and open in an atlas tree view.
+  - Import/export of atlas tree links.
+  - Build files don't change, so PoB can always open them. Later, a build may refer to a plan by name, without copying it.
   - PoB has no atlas tree, so there is no PoB result to check against. First choose the data source (e.g. GGG's published atlas tree data, if there is one) and export it with `pob-export` into `data/poe1/`.
   - Reuse the passive tree renderer and allocation code (`pob-tree`, the Tree tab).
   - Atlas nodes don't affect the character's calculation.
-  - Store the allocation so PoB can still open the build file (check how PoB treats unknown XML elements).
-  - Done when: the tree renders, nodes can be allocated and saved, and a build file with an atlas allocation loads in PoB and round-trips here.
+  - Done when: the atlas tree renders, a plan can be created, allocated, saved, reopened and exported/imported as a tree link, on desktop and web, and no build file changes.
 - [ ] **T10.6** Hints for custom modifiers (requested 2026-12-02): the Configuration tab's "Custom Modifiers" box is free text, so new players don't know what they can type. Help them write lines the calculation understands:
   - Show example lines (placeholder text and a short help note) when the box is empty.
   - Suggest lines while typing, from the mod lines the ModParser knows (the ModCache lines and stat descriptions), with numbers left for the player to fill in.
