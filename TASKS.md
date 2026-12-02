@@ -407,12 +407,14 @@ instead of as a wrong final number.
   - Done when: builds can be organised in folders and opened from the list, on desktop and web, and PoB opens the saved files.
 - [ ] **T10.6** League farming strategies (requested 2026-12-02): a **strategy** is a plan for farming in a league, kept in the league's folder next to the characters (e.g. `3.30/`). It is separate from character builds: in the game the atlas tree belongs to the account within a league and is shared by its characters, so it isn't stored in any build (decided 2026-12-02). Needs T10.5.
   - A strategy has a name, an atlas tree (allocation and tree link), the scarabs and map device setup, the mechanics it farms, and free-text notes.
-  - Strategies show in the build list next to builds (marked as strategies); they can be created, renamed, copied, deleted and moved like builds, and are saved in their own file.
+  - Strategies show in the build list next to builds (marked as strategies); they can be created, renamed, copied, deleted and moved like builds, and are saved in their own file. A strategy can be planned on its own, before any character.
+  - A **Strategy tab** in the build screen (next to Tree, Skills, Items) links the character to a strategy: pick one from the same league folder, or create one there. The tab shows and edits the linked strategy. Several characters can link the same strategy; a change made from any of them is saved to the one strategy file.
+  - The link is stored in the strategy file (the builds it belongs to), not in the build file, so PoB can still open and save the builds. Renaming or moving a build in the library keeps its links.
   - An atlas tree view to allocate nodes, with import/export of atlas tree links. Reuse the passive tree renderer and allocation code (`pob-tree`, the Tree tab).
   - Share a strategy as a code or link, like a build.
   - PoB has no atlas tree or strategies, so there is no PoB result to check against. First choose the atlas tree data source (e.g. GGG's published atlas tree data, if there is one) and export it with `pob-export` into `data/poe1/`.
   - Out of scope: profit per hour, prices and a public strategy list (they need a server, live prices and run tracking). Atlas nodes don't affect any character's calculation. Build files don't change, so PoB can always open them.
-  - Done when: in a league folder, a strategy can be created with an atlas tree, scarabs, map device setup and notes, saved, reopened, and shared as a code, on desktop and web.
+  - Done when: in a league folder, a strategy can be created with an atlas tree, scarabs, map device setup and notes, saved, reopened, and shared as a code; two characters in that folder can link it from their Strategy tab and see the same strategy; on desktop and web.
 - [ ] **T10.7** Hints for custom modifiers (requested 2026-12-02): the Configuration tab's "Custom Modifiers" box is free text, so new players don't know what they can type. Help them write lines the calculation understands:
   - Show example lines (placeholder text and a short help note) when the box is empty.
   - Suggest lines while typing, from the mod lines the ModParser knows (the ModCache lines and stat descriptions), with numbers left for the player to fill in.
