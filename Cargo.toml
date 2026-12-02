@@ -92,11 +92,17 @@ print_stdout = "allow"
 [profile.release]
 debug = "line-tables-only"
 
+# The tests replay large PoB fixtures (every active skill, every item, the whole ModCache), so
+# unoptimized code made the suite take about 16 s. Light optimization of our own crates brings
+# it to about 5 s; a full rebuild takes about a minute once, and rebuilding after a change
+# takes a few seconds, as before.
+[profile.dev]
+opt-level = 1
+
+# Dependencies change rarely, so they get more optimization.
 [profile.dev.package."*"]
 opt-level = 2
 
-# Nearly every test loads the game data, which takes about a second per test binary
-# unoptimized. Optimizing the loader cuts the test suite by about a quarter; it only costs a
-# slower rebuild when pob-data itself changes.
+# Nearly every test loads the game data, so the loader gets the same as the dependencies.
 [profile.dev.package.pob-data]
 opt-level = 2

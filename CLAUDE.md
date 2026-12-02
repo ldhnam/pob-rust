@@ -31,7 +31,9 @@ cargo run -q --release -p pob-export -- codegen --check   # generated code is up
 ```
 
 `cargo nextest` (install: `cargo install --locked cargo-nextest`) runs every test binary at once,
-so the suite takes about 15 s instead of 40 s with `cargo test --workspace` (which still works).
+so the suite takes about 5 s instead of 13 s with `cargo test --workspace` (which still works).
+Our crates build with `opt-level = 1` in the dev profile (see `Cargo.toml`), which keeps the
+fixture tests fast.
 It doesn't run doc tests. The workspace has none; if you add one, also run `cargo test --doc`.
 
 Run part of the test suite:
