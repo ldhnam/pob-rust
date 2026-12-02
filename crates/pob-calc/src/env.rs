@@ -95,6 +95,10 @@ pub struct Env<'a> {
     pub config_placeholder: BTreeMap<String, ConfigValue>,
     /// The main skill (PoB's `env.player.mainSkill`).
     pub main_skill: Option<ActiveSkill<'a>>,
+    /// The tree's keystones by name, with their mods (PoB's `tree.keystoneMap`).
+    pub keystones: BTreeMap<String, Vec<pob_mods::Mod>>,
+    /// Keystones whose mods have been merged (PoB's `env.keystonesAdded`).
+    pub keystones_added: std::collections::BTreeSet<String>,
 }
 
 /// An actor as mod queries see it (PoB's `modDB.actor`): its mod database, and its enemy for

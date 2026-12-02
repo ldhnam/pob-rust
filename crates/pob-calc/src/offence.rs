@@ -903,8 +903,11 @@ fn damage_passes(env: &Env<'_>, skill: &ActiveSkill<'_>) -> Vec<Pass> {
 /// How often the skill hits: accuracy and hit chance against the enemy (evasion and block),
 /// attack or cast speed, and hit time, per pass; then the hands merged for attacks.
 fn hit_rate(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<String, Value>) {
-    // TODO: `PreciseTechnique` comes from merged keystones (`env.keystonesAdded`).
     let is_attack = skill.flags.contains("attack");
+    // PoB sets this from the merged keystones; a missing keystone leaves it unset (nil).
+    if is_attack && env.keystones_added.contains("Precise Technique") {
+        env.player.set_bool("PreciseTechnique", true);
+    }
     let passes = damage_passes(env, skill);
     let tick = misc(tables, "ServerTickRate");
     let mut stored_accuracy: Option<(f64, f64)> = None;

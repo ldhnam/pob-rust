@@ -289,10 +289,13 @@ fn block(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         let enemy = Q::enemy(env);
         // TODO: maximum block from the parent (minions) or party members.
         let block_max = q.sum(ModType::Base, &["BlockChanceMax"]).min(cap);
-        // TODO: base block from the shield in Weapon 2/3 (T6.2). With Necromantic Aegis, PoB
-        // skips `ReplaceShieldBlock` for the player (keystones are merged with the tree).
+        // TODO: base block from the shield in Weapon 2/3 (T6.2).
         let shield_block = 0.0;
-        let base_block = q.override_number("ReplaceShieldBlock").unwrap_or(shield_block);
+        // With Necromantic Aegis the shield's block goes to minions, so the player's own
+        // `ReplaceShieldBlock` doesn't apply.
+        let aegis = env.keystones_added.contains("Necromantic Aegis");
+        let replace = if aegis { None } else { q.override_number("ReplaceShieldBlock") };
+        let base_block = replace.unwrap_or(shield_block);
         let inc = q.sum(ModType::Inc, &["BlockChance"]);
         let more = q.more("BlockChance");
         let (mut block, block_over_cap) = if q.flag("MaxBlockIfNotBlockedRecently") {

@@ -3133,7 +3133,11 @@ return { characterLevel = build.characterLevel, enemyLevel = tab.enemyLevel, inp
 /// The player and enemy mod databases after PoB's base setup in `calcs.initEnv` (base stats,
 /// `initModDB`, level, bandit, Pantheon, config mods), for every committed build file.
 fn export_calc_setup(vm: &UpstreamVm) -> Result<ExportedFiles> {
-    set_build_files(vm)?;
+    // The committed builds, plus the calc test builds (passive trees made in PoB, config tab
+    // modifiers).
+    let mut dirs = BUILD_LOAD_DIRS.to_vec();
+    dirs.push("crates/pob-calc/tests/fixtures/builds");
+    set_build_files_from(vm, &dirs)?;
     let raw: Table = vm.eval("calc setup fixture", CALC_SETUP_LUA)?;
     let v = json::table_to_json(&raw)?;
     eprintln!("  calc setup fixture: {} builds", v["builds"].as_array().map_or(0, Vec::len));
@@ -3148,23 +3152,35 @@ local function baseSource(src)
         or src:match("^Jewel") or src:match("^Socket") or src:match("^Gem")
         or src == "Quality" or src == "Unlinked Item Sockets")
 end
+-- The tree's counts, which PoB adds without a source.
+local TREE_COUNTS = { ["Multiplier:AllocatedNotable"] = true, ["Multiplier:AllocatedKeystone"] = true,
+    ["Multiplier:AllocatedMastery"] = true, ["Multiplier:AllocatedMasteryType"] = true,
+    ["Multiplier:AllocatedLifeMastery"] = true }
+local function treeSource(src)
+    return type(src) == "string" and src:match("^Tree") ~= nil
+end
 local function dumpDB(db)
     local names = {}
     for name, list in pairs(db.mods) do names[#names + 1] = name end
     table.sort(names)
-    local out = {}
+    -- `mods`: the base setup's; `tree`: the passive tree's (nodes and counts).
+    local out, tree = {}, {}
     for _, name in ipairs(names) do
-        local list = {}
+        local list, treeList = {}, {}
         for _, m in ipairs(db.mods[name]) do
-            -- The tree's notable count is added later too, without a source.
-            if baseSource(m.source) and name ~= "Multiplier:AllocatedNotable" then list[#list + 1] = m end
+            if TREE_COUNTS[name] or treeSource(m.source) then
+                treeList[#treeList + 1] = m
+            elseif baseSource(m.source) then
+                list[#list + 1] = m
+            end
         end
         if #list > 0 then out[name] = list end
+        if #treeList > 0 then tree[name] = treeList end
     end
     local mult, cond = {}, {}
     for k, v in pairs(db.multipliers) do mult[k] = v end
     for k, v in pairs(db.conditions) do cond[k] = v end
-    return { mods = out, multipliers = mult, conditions = cond }
+    return { mods = out, tree = tree, multipliers = mult, conditions = cond }
 end
 local builds = {}
 for _, file in ipairs(BUILD_FILES) do

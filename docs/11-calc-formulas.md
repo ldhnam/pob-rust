@@ -43,6 +43,18 @@ change outputs (quirk Q46). The port copies those changes and leaves out the res
 
 PoB: `calcs.perform` (`CalcPerform.lua`). Rust: `perform::perform`.
 
+### The passive tree (setup)
+
+PoB: `calcs.initEnv` and `calcs.buildModListForNode` (`CalcSetup.lua`). Rust: `tree.rs`.
+
+- Each allocated node gives its mods (a mastery, its selected effect's; a keystone, a
+  `Keystone` list mod). A node with "has no effect" loses its mods; `PassiveSkillEffect` scales
+  them by `mod(PassiveSkillEffect)`.
+- Counts: `Multiplier:AllocatedNotable`, `…Keystone`, `…Mastery`, `…MasteryType` and
+  `…LifeMastery`.
+- At the start of perform, each named keystone adds its mods once (`modLib.mergeKeystones`).
+  A keystone from an item gets the item's source.
+
 ### Warcry power and loot
 
 - `WarcryPower = override(WarcryPower) or base(WarcryPower)`, also set as the multiplier

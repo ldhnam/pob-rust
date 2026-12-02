@@ -31,6 +31,7 @@ mod pools;
 pub mod setup;
 pub mod skill_stats;
 mod tools;
+pub mod tree;
 
 pub use env::{Actor, Env};
 pub use output::build_output;

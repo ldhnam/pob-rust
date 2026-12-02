@@ -7,9 +7,11 @@
 //! - level-based life, mana and accuracy, and other base values,
 //! - the bandit choice and the Pantheon gods,
 //! - the enemy's base accuracy,
-//! - the config tab's player and enemy mods.
+//! - the config tab's player and enemy mods,
+//! - the passive tree: the allocation counts and the allocated nodes' mods ([`crate::tree`]),
+//!   and the tree's keystones for `perform` to merge.
 //!
-//! The tree, items and skills come later.
+//! Items and socket groups come later; the player uses Default Attack, unarmed.
 
 use pob_build::model::{Build, ConfigValue, LoadContext};
 use pob_modparser::dsl::md;
@@ -610,6 +612,34 @@ pub fn init_env<'c>(build: &Build, ctx: &'c LoadContext<'_>) -> Env<'c> {
     // The config tab's mods.
     db.add_list(build.config_mods.mods.mods.iter().cloned());
     enemy.add_list(build.config_mods.mods.enemy_mods.iter().cloned());
+    // TODO: the party tab's mods.
+
+    // The passive tree: counts first (PoB adds them before the items), then, after the items,
+    // the allocated nodes' mods.
+    let tree = spec.and_then(|s| Some((s, ctx.tree(&s.tree_version)?)));
+    let tree_mods = tree.as_ref().map(|(s, t)| crate::tree::tree_mods(t, s));
+    if let Some(t) = &tree_mods {
+        // PoB adds these without a source.
+        let count = |db: &mut ModDb, name: &str, n: u32| {
+            if n > 0 {
+                db.add_mod(Mod::new(name, pob_types::ModType::Base, f64::from(n)));
+            }
+        };
+        count(&mut db, "Multiplier:AllocatedNotable", t.notables);
+        count(&mut db, "Multiplier:AllocatedKeystone", t.keystones);
+        count(&mut db, "Multiplier:AllocatedMastery", t.masteries);
+        count(&mut db, "Multiplier:AllocatedMasteryType", t.mastery_types.len() as u32);
+        let life = t.mastery_types.get("Life Mastery").copied().unwrap_or(0);
+        count(&mut db, "Multiplier:AllocatedLifeMastery", life);
+        // TODO: tattoo counts by type (`env.modDB.multipliers[type]`).
+    }
+    // TODO: items (T6.2b), then granted passives and ascendancy nodes.
+    if let Some(t) = tree_mods {
+        db.add_list(t.mods);
+    }
+    if let Some((_, t)) = &tree {
+        env.keystones = crate::tree::keystone_map(t);
+    }
 
     env.player.mod_db = db;
     env.enemy.mod_db = enemy;

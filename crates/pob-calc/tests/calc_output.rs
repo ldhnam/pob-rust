@@ -5,9 +5,9 @@
 //! a new build and of every committed build. Regenerate it with `cargo run -p pob-export --
 //! export --only calc_output`.
 //!
-//! The port doesn't merge tree nodes, items or socket groups into the calculation yet, so only
-//! builds without them are compared. For those, the output tables must match PoB's in full:
-//! every output PoB has, with the same value, and no other.
+//! The port doesn't merge items, socket groups or tree jewels into the calculation yet, so only
+//! builds without them are compared (passive trees are fine). For those, the output tables must
+//! match PoB's in full: every output PoB has, with the same value, and no other.
 
 use std::collections::BTreeSet;
 use std::io::Read;
@@ -28,13 +28,15 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// Whether the build has nothing the port doesn't calculate yet: no passives beyond the class
-/// start, no items and no socket groups.
+/// Whether the build has nothing the port doesn't calculate yet: no items, no socket groups,
+/// and a tree without socketed jewels, tattoos or cluster jewel nodes.
 fn supported(build: &Build) -> bool {
     let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
-    let no_nodes = spec.is_none_or(|s| s.spec.alloc.len() <= 1);
+    let plain_tree = spec.is_none_or(|s| {
+        s.jewels.is_empty() && s.overrides.is_empty() && s.spec.subgraph_nodes.is_empty()
+    });
     let no_groups = build.skills.sets.iter().all(|s| s.groups.is_empty());
-    no_nodes && build.items.items.is_empty() && no_groups
+    plain_tree && build.items.items.is_empty() && no_groups
 }
 
 #[test]
@@ -81,8 +83,14 @@ fn calc_output_matches_pob() {
             // ...and every output the port computes must equal PoB's.
             for (field, ours) in &actor.output {
                 let theirs = &pob[side][field];
+                // The exporter writes infinity as "inf" / "-inf".
+                let theirs_num = match theirs.as_str() {
+                    Some("inf") => Some(f64::INFINITY),
+                    Some("-inf") => Some(f64::NEG_INFINITY),
+                    _ => theirs.as_f64(),
+                };
                 let same = match ours {
-                    OutputValue::Num(a) => theirs.as_f64().is_some_and(|b| same_number(*a, b)),
+                    OutputValue::Num(a) => theirs_num.is_some_and(|b| same_number(*a, b)),
                     OutputValue::Bool(a) => theirs.as_bool() == Some(*a),
                 };
                 if !same {

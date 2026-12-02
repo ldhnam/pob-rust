@@ -52,6 +52,19 @@ pub struct LoadContext<'a> {
 pub struct TreeData {
     pub raw: RawTree,
     pub graph: TreeGraph,
+    /// Every node's parsed stats, built on first use (parsing all nodes takes a moment).
+    node_stats: OnceLock<BTreeMap<u32, pob_tree::stats::NodeStats>>,
+}
+
+impl TreeData {
+    pub fn new(raw: RawTree) -> TreeData {
+        TreeData { graph: TreeGraph::from_raw(&raw), raw, node_stats: OnceLock::new() }
+    }
+
+    /// Every node's parsed stats (PoB's `node.modList` and `node.keystoneMod`), by node id.
+    pub fn node_stats(&self) -> &BTreeMap<u32, pob_tree::stats::NodeStats> {
+        self.node_stats.get_or_init(|| pob_tree::stats::tree_node_stats(&self.raw))
+    }
 }
 
 /// One config tab option (from PoB's `ConfigOptions.lua`, without its functions).
@@ -214,7 +227,7 @@ impl<'a> LoadContext<'a> {
             Some(raw) => raw.clone(),
             None => pob_data::old_tree_in(self.old_trees_text(), version)?.ok()?,
         };
-        let data = Arc::new(TreeData { graph: TreeGraph::from_raw(&raw), raw });
+        let data = Arc::new(TreeData::new(raw));
         cache.insert(version.to_string(), data.clone());
         Some(data)
     }

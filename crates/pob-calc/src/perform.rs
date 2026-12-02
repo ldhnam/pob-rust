@@ -2,22 +2,23 @@
 //!
 //! PoB's `perform` runs its steps in a fixed order, and this file keeps that order. Ported so
 //! far:
-//! - the start: Alchemist's Genius, banners, warcry power, enemy modifiers, the "only one
-//!   minion" condition, Bisco's loot outputs, and the conversions from Breach rings (damage to
-//!   aura effect) and Rigwald's Hunt (minion life to player life);
+//! - the start: keystone merging (`modLib.mergeKeystones`), Alchemist's Genius, banners, warcry
+//!   power, enemy modifiers, the "only one minion" condition, Bisco's loot outputs, and the
+//!   conversions from Breach rings (damage to aura effect) and Rigwald's Hunt (minion life to
+//!   player life);
+//! - flask and tincture outputs, attribute requirement strings;
 //! - `doActorAttribsConditions`: weapon and skill conditions, shrines, exposure, attributes
 //!   (with Omniscience) and the bonuses they give;
 //! - `doActorLifeMana`: maximum life and mana;
 //! - `doActorLifeManaReservation`: reserved and unreserved life and mana;
 //! - `doActorCharges`: charge limits and counts, for the player and the enemy;
-//! - then the defence pass ([`crate::defence`]).
+//! - the curse limit, the enemy's impale stacks and non-damaging ailments;
+//! - then defence ([`crate::defence`]), the damage estimates and offence.
 //!
 //! Not ported yet, each marked with a TODO where it belongs:
-//! - keystone merging (needs the tree's keystones);
 //! - per-skill effects (brands, totems, hexes, Bonechill, Skitterbots, minion counts);
 //! - minions, flasks, tinctures and Mageblood;
-//! - skills' reservations, buffs, auras, curses, `doActorMisc`, ailments, defence and
-//!   offence.
+//! - skills' reservations, buffs, auras, curses, `doActorMisc`, triggers and mirages.
 //!
 //! PoB also builds breakdown text for its calcs tab. Only the numbers are ported here.
 
@@ -37,7 +38,9 @@ use crate::tools::{Q, add, converted_tags, misc, names, new_mod, replace_mod, ro
 ///
 /// `tables` are the game data's JSON tables (`data.misc` is read from them).
 pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
-    // TODO: `modLib.mergeKeystones` needs the tree's keystones (see TASKS.md, T6.2).
+    // Keystones from the tree and items add their mods once.
+    env.keystones_added.clear();
+    crate::tree::merge_keystones(&mut env.player.mod_db, &env.keystones, &mut env.keystones_added);
     env.player.output.clear();
     env.enemy.output.clear();
 
@@ -117,7 +120,7 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     damage_to_aura_effect(env);
     minion_life_to_player(env);
     flask_and_tincture_outputs(env);
-    // TODO: Mageblood, flasks and tinctures, and merging keystones again after them (T6.2).
+    // TODO: Mageblood, flasks and tinctures, and merging keystones again after them (T6.2d).
 
     attributes_and_conditions(env, tables);
     life_and_mana(&mut env.player, &env.enemy, tables);
@@ -166,7 +169,7 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     env.player.set_bool("GuardSkillActive", guard.unwrap_or(false));
     impale_stacks(env);
     // TODO: `defenceForConditionals`, `doActorMisc` (T6.4). PoB counts the player's charges
-    // again here.
+    // again here, and merges keystones again (buffs can grant them).
     enemy_ailments(env);
 
     // The enemy's charges.
