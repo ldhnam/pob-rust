@@ -394,6 +394,15 @@ instead of as a wrong final number.
 - [ ] **T10.1** Hover deltas + node power heatmap.
 - [ ] **T10.2** Item DB + crafting, cluster/timeless jewel UI.
 - [ ] **T10.3** Account import (OAuth + PKCE, tokens in OS keychain, log redaction, host allowlist; docs/10 §2.2), notes, party tab, undo/redo, multiple sets, compare tab.
+- [ ] **T10.4** UI revamp for ease of use (requested 2026-12-02): rework the GUI so common tasks take fewer steps and are easier to find, moving away from PoB's exact layout (M9b) where that helps. Calculations and build files don't change.
+  - Break down when reached: list the current screens' pain points, agree on a short design (in `docs/`), then one sub-task per screen.
+  - Done when: the agreed design is in place, every existing feature is still reachable, and each screen is checked with the GUI debug hooks (`POB_GUI_SCREENSHOT`, `POB_GUI_TAB`).
+- [ ] **T10.5** Atlas passive tree (requested 2026-12-02): a tab to view the atlas tree, allocate nodes, save the allocation with the build, and import/export tree links.
+  - PoB has no atlas tree, so there is no PoB result to check against. First choose the data source (e.g. GGG's published atlas tree data, if there is one) and export it with `pob-export` into `data/poe1/`.
+  - Reuse the passive tree renderer and allocation code (`pob-tree`, the Tree tab).
+  - Atlas nodes don't affect the character's calculation.
+  - Store the allocation so PoB can still open the build file (check how PoB treats unknown XML elements).
+  - Done when: the tree renders, nodes can be allocated and saved, and a build file with an atlas allocation loads in PoB and round-trips here.
 
 ## M11 · Sustain *(ongoing)*
 
