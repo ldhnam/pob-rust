@@ -400,15 +400,20 @@ instead of as a wrong final number.
   - Clean: less clutter; secondary controls tucked away, clear grouping and alignment.
   - Break down when reached: list the current screens' pain points, agree on a short design with mockups (in `docs/`), then one sub-task per screen.
   - Done when: the agreed design is in place on every screen, every existing feature is still reachable, and each screen is checked with the GUI debug hooks (`POB_GUI_SCREENSHOT`, `POB_GUI_TAB`).
-- [ ] **T10.5** Atlas passive tree (requested 2026-12-02): plan atlas trees as **atlas plans**, separate from character builds. In the game the atlas tree belongs to the account within a league and is shared by its characters, so a plan isn't stored in any build (decided 2026-12-02).
-  - An atlas plan has a name, an allocation and a tree link. Plans are listed, created, renamed, deleted and saved on their own (their own file, next to builds), and open in an atlas tree view.
-  - Import/export of atlas tree links.
-  - Build files don't change, so PoB can always open them. Later, a build may refer to a plan by name, without copying it.
-  - PoB has no atlas tree, so there is no PoB result to check against. First choose the data source (e.g. GGG's published atlas tree data, if there is one) and export it with `pob-export` into `data/poe1/`.
-  - Reuse the passive tree renderer and allocation code (`pob-tree`, the Tree tab).
-  - Atlas nodes don't affect the character's calculation.
-  - Done when: the atlas tree renders, a plan can be created, allocated, saved, reopened and exported/imported as a tree link, on desktop and web, and no build file changes.
-- [ ] **T10.6** Hints for custom modifiers (requested 2026-12-02): the Configuration tab's "Custom Modifiers" box is free text, so new players don't know what they can type. Help them write lines the calculation understands:
+- [ ] **T10.5** Build library with folders (requested 2026-12-02), as planned in docs/05 §9 and like PoB's build list: a builds folder in the OS documents folder, with subfolders. Players organise by league, e.g. a `3.30` folder with the characters they plan for it.
+  - List, open, create, rename, copy, delete and move builds; create, rename and delete folders; the "Back" button opens the list.
+  - Uses PoB's build file format, so the folder can be shared with PoB.
+  - On the web build, the library lives in the browser's storage.
+  - Done when: builds can be organised in folders and opened from the list, on desktop and web, and PoB opens the saved files.
+- [ ] **T10.6** League farming strategies (requested 2026-12-02): a **strategy** is a plan for farming in a league, kept in the league's folder next to the characters (e.g. `3.30/`). It is separate from character builds: in the game the atlas tree belongs to the account within a league and is shared by its characters, so it isn't stored in any build (decided 2026-12-02). Needs T10.5.
+  - A strategy has a name, an atlas tree (allocation and tree link), the scarabs and map device setup, the mechanics it farms, and free-text notes.
+  - Strategies show in the build list next to builds (marked as strategies); they can be created, renamed, copied, deleted and moved like builds, and are saved in their own file.
+  - An atlas tree view to allocate nodes, with import/export of atlas tree links. Reuse the passive tree renderer and allocation code (`pob-tree`, the Tree tab).
+  - Share a strategy as a code or link, like a build.
+  - PoB has no atlas tree or strategies, so there is no PoB result to check against. First choose the atlas tree data source (e.g. GGG's published atlas tree data, if there is one) and export it with `pob-export` into `data/poe1/`.
+  - Out of scope: profit per hour, prices and a public strategy list (they need a server, live prices and run tracking). Atlas nodes don't affect any character's calculation. Build files don't change, so PoB can always open them.
+  - Done when: in a league folder, a strategy can be created with an atlas tree, scarabs, map device setup and notes, saved, reopened, and shared as a code, on desktop and web.
+- [ ] **T10.7** Hints for custom modifiers (requested 2026-12-02): the Configuration tab's "Custom Modifiers" box is free text, so new players don't know what they can type. Help them write lines the calculation understands:
   - Show example lines (placeholder text and a short help note) when the box is empty.
   - Suggest lines while typing, from the mod lines the ModParser knows (the ModCache lines and stat descriptions), with numbers left for the player to fill in.
   - Mark each line as understood or not, and show what it does (the mods it turns into, in plain words).
