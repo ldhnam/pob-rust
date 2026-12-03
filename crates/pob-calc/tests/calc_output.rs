@@ -271,41 +271,40 @@ fn compare_calcs_tab(
     pob: &Value,
     failures: &mut Vec<String>,
 ) {
-    use pob_calc::calc_sections::{calc_sections, check_flag, format_calc_str};
+    use pob_calc::calc_sections::{calc_sections, view};
     let sections = calc_sections(tables);
+    let views = view(&sections, env);
     let theirs = pob["calcs"].as_array().unwrap();
     assert_eq!(sections.len(), theirs.len(), "section count");
     let mut diffs = Vec::new();
-    for (section, t) in sections.iter().zip(theirs) {
+    for ((section, ours_section), t) in sections.iter().zip(&views).zip(theirs) {
         let id = &section.id;
-        if check_flag(&section.shown(), env) != t["shown"].as_bool().unwrap() {
-            diffs.push(format!("{id}: shown ours {}", !t["shown"].as_bool().unwrap()));
+        if ours_section.shown != t["shown"].as_bool().unwrap() {
+            diffs.push(format!("{id}: shown ours {}", ours_section.shown));
         }
-        for (si, (sub, ts)) in
-            section.subsections.iter().zip(t["subs"].as_array().unwrap()).enumerate()
+        for (si, ((sub, ours_sub), ts)) in section
+            .subsections
+            .iter()
+            .zip(&ours_section.subsections)
+            .zip(t["subs"].as_array().unwrap())
+            .enumerate()
         {
-            let extra = sub.extra.as_ref().map(|e| format_calc_str(e, env, None));
-            if extra.as_deref() != ts["extra"].as_str() {
-                diffs.push(format!("{id}/{si} extra ours {extra:?} pob {}", ts["extra"]));
+            if ours_sub.extra.as_deref() != ts["extra"].as_str() {
+                diffs
+                    .push(format!("{id}/{si} extra ours {:?} pob {}", ours_sub.extra, ts["extra"]));
             }
-            // The shown rows, with their cells' texts (`false` for a hidden cell).
-            let ours: Vec<(u64, Vec<Value>)> = sub
+            // The shown rows (numbered from 1, as PoB's fixture has them), with their cells'
+            // texts (`false` for a hidden cell).
+            let ours: Vec<(u64, Vec<Value>)> = ours_sub
                 .rows
                 .iter()
-                .enumerate()
-                .filter(|(_, r)| check_flag(&r.shown, env))
-                .map(|(k, r)| {
+                .map(|r| {
                     let cells = r
-                        .cols
+                        .cells
                         .iter()
-                        .map(|c| match &c.format {
-                            Some(f) if check_flag(&c.shown, env) => {
-                                Value::String(format_calc_str(f, env, Some(c)))
-                            }
-                            _ => Value::Bool(false),
-                        })
+                        .map(|c| c.clone().map_or(Value::Bool(false), Value::String))
                         .collect();
-                    (k as u64 + 1, cells)
+                    (r.index as u64 + 1, cells)
                 })
                 .collect();
             let theirs: Vec<(u64, Vec<Value>)> = ts["rows"]

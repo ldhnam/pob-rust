@@ -229,6 +229,64 @@ fn mod_total(env: &Env<'_>, cell: &Cell, indices: &[usize]) -> Option<f64> {
     Some(if more { (total - 1.0) * 100.0 } else { total })
 }
 
+/// What a section shows for a calculated build.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SectionView {
+    /// The section's condition holds (PoB still hides it when no row shows).
+    pub shown: bool,
+    pub subsections: Vec<SubSectionView>,
+}
+
+/// What a subsection shows: its summary and its shown rows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SubSectionView {
+    pub extra: Option<String>,
+    pub rows: Vec<RowView>,
+}
+
+/// A shown row: its index in the subsection, and each cell's text (`None` for a hidden cell).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RowView {
+    pub index: usize,
+    pub cells: Vec<Option<String>>,
+}
+
+/// The texts of every section for a calculated build (the Calcs tab's calculation).
+pub fn view(sections: &[CalcSection], env: &Env<'_>) -> Vec<SectionView> {
+    sections
+        .iter()
+        .map(|section| SectionView {
+            shown: check_flag(&section.shown(), env),
+            subsections: section
+                .subsections
+                .iter()
+                .map(|sub| SubSectionView {
+                    extra: sub.extra.as_ref().map(|e| format_calc_str(e, env, None)),
+                    rows: sub
+                        .rows
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, r)| check_flag(&r.shown, env))
+                        .map(|(index, r)| RowView {
+                            index,
+                            cells: r
+                                .cols
+                                .iter()
+                                .map(|c| match &c.format {
+                                    Some(f) if check_flag(&c.shown, env) => {
+                                        Some(format_calc_str(f, env, Some(c)))
+                                    }
+                                    _ => None,
+                                })
+                                .collect(),
+                        })
+                        .collect(),
+                })
+                .collect(),
+        })
+        .collect()
+}
+
 /// A cell's text, or a subsection's summary (PoB's `formatCalcStr`, for the player).
 pub fn format_calc_str(text: &str, env: &Env<'_>, cell: Option<&Cell>) -> String {
     use pob_lua_pattern::{Capture, Replacement, gsub};

@@ -210,7 +210,8 @@ setup matches for every active skill. The rest of offence is next. The formulas 
 | `mirages.rs` | `CalcMirages.lua` | Mirage Archer, General's Cry, Saviour… |
 | `tools.rs` | `CalcTools.lua` | `calc_val`, `calc_mod`, `skill_cfg`, damage-type helpers |
 | `breakdown.rs` | `CalcBreakdown.lua` | breakdown structures for the Calcs tab |
-| `sections.rs` | `CalcSections.lua` | **data** (generated) describing Calcs tab rows |
+| `calc_sections.rs` | `CalcSections.lua`, `CalcFormat.lua`, `CalcsTab:CheckFlag` | **built:** the Calcs tab's sections (exported to `calc_sections.json`), which rows show and each cell's text (`formatCalcStr`), checked cell by cell against PoB's Calcs tab calculation (`CalcMode::Calcs`, PoB's `CALCS` mode: the tab's own socket group, skill choices and buff mode) |
+| `config_view.rs` | `ConfigVisibility.lua`, `calcs.buildOutput` | **built:** the Configuration tab's options and which ones a build makes relevant |
 | `config.rs` (in `pob-build`) | `ConfigOptions.lua` | option definitions (generated) + `apply` functions (hand-ported) |
 | `sidebar.rs` | `BuildDisplayStats.lua`, `Build.lua` | **built:** the sidebar's stat rows (PoB's `displayStats`, `AddDisplayStatList`, `FormatStat`, `formatNumSep`) and warnings, checked row by row against PoB |
 

@@ -154,6 +154,9 @@ pub struct App {
     /// Whether the pending import makes a new build (PoB's "Import to a new build").
     import_new: bool,
     config_tab: tabs::config::ConfigTab,
+    calcs_tab: tabs::calcs::CalcsTab,
+    /// PoB's Calcs tab sections, read once from the game data.
+    calc_sections: Vec<pob_calc::calc_sections::CalcSection>,
     /// PoB's config options, read once from the game data.
     config_entries: Vec<pob_calc::config_view::ConfigEntry>,
     /// When the program started, and the time it took to draw the first frame.
@@ -179,6 +182,8 @@ struct Calculated {
     /// The values number boxes show in grey when empty (PoB's config placeholders, some set
     /// by the calculation, such as the enemy's level).
     placeholders: BTreeMap<String, pob_build::model::ConfigValue>,
+    /// The Calcs tab's texts, from its own calculation (made when the tab is first shown).
+    calcs: Option<Vec<pob_calc::calc_sections::SectionView>>,
 }
 
 impl App {
@@ -215,6 +220,7 @@ impl App {
         let tab =
             std::env::var("POB_GUI_TAB").ok().and_then(|t| Tab::from_name(&t)).unwrap_or(Tab::Tree);
         let config_entries = pob_calc::config_view::config_entries(&data.tables);
+        let calc_sections = pob_calc::calc_sections::calc_sections(&data.tables);
         let mut app = Self {
             data,
             graphs,
@@ -234,6 +240,8 @@ impl App {
             import_new: true,
             config_tab: Default::default(),
             config_entries,
+            calcs_tab: Default::default(),
+            calc_sections,
             started,
             startup: None,
             debug: DebugHooks::from_env(),
@@ -426,7 +434,24 @@ impl App {
         if std::env::var_os("POB_GUI_SCREENSHOT").is_some() {
             println!("calculated in {} ms", started.elapsed().as_millis());
         }
-        self.calculated = Some(Calculated { xml, sidebar, relevant, placeholders });
+        self.calculated = Some(Calculated { xml, sidebar, relevant, placeholders, calcs: None });
+    }
+
+    /// Makes the Calcs tab's texts for the current calculation if they aren't made yet: the
+    /// build calculated again the way PoB's Calcs tab does (`CALCS` mode).
+    fn calcs_view(&mut self) {
+        let (Some(calc), Some(ctx)) = (&mut self.calculated, &self.load_ctx) else { return };
+        if calc.calcs.is_some() {
+            return;
+        }
+        let sections = &self.calc_sections;
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let build = pob_build::model::load_build(&calc.xml, ctx).ok()?;
+            let env = pob_calc::calculate_mode(&build, ctx, pob_calc::CalcMode::Calcs);
+            Some(pob_calc::calc_sections::view(sections, &env))
+        }));
+        // Nothing to show if it failed; the sidebar already reports a broken build.
+        calc.calcs = Some(result.ok().flatten().unwrap_or_default());
     }
 
     /// Draws the stat box and the warnings count below it, like PoB's sidebar.
@@ -1067,7 +1092,11 @@ impl App {
                 self.calculated.as_ref().map(|c| &c.placeholders),
                 &mut self.build.config,
             ),
-            other => tabs::padded(ui, |ui| tabs::placeholder(ui, other)),
+            Tab::Calcs => {
+                self.calcs_view();
+                let view = self.calculated.as_ref().and_then(|c| c.calcs.as_deref());
+                self.calcs_tab.ui(ui, &self.calc_sections, view);
+            }
         }
     }
 }
