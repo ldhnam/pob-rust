@@ -226,7 +226,7 @@ pub(crate) fn skill_duration_of(
 
 /// The config for one weapon's attacks (PoB's `weapon1Cfg`/`weapon2Cfg`): the skill's config
 /// with the weapon's flags, and the `MainHandAttack`/`OffHandAttack` condition.
-fn weapon_cfg(skill: &ActiveSkill<'_>, main_hand: bool) -> Option<ModCfg> {
+pub(crate) fn weapon_cfg(skill: &ActiveSkill<'_>, main_hand: bool) -> Option<ModCfg> {
     let flags = if main_hand { skill.weapon1_flags } else { skill.weapon2_flags };
     let attack = if main_hand { "weapon1Attack" } else { "weapon2Attack" };
     if !skill.flags.contains(attack) {
@@ -323,6 +323,16 @@ fn offence_for(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap
     explosions(env, skill, tables);
     hit_rate(env, skill, tables);
     let info = damage::damage(env, skill, tables);
+    if env.mode == crate::env::CalcMode::Calcs {
+        // The Calcs tab's summary of the skill's damage.
+        let (value, what) = if data_true(&skill.skill_data, "showAverage") {
+            (env.player.out("AverageDamage"), "average damage")
+        } else {
+            (env.player.out("TotalDPS"), "DPS")
+        };
+        let number = crate::sidebar::format_num_sep(&format!("{value:.1}"), &Default::default());
+        env.player.set_str("DisplayDamage", &format!("{number} {what}"));
+    }
     ailments::ailments(env, skill, &info, tables);
     finish::finish(env, skill, &info, tables);
 }

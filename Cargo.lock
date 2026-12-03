@@ -2885,6 +2885,7 @@ dependencies = [
  "pob-skills",
  "pob-tree",
  "pob-types",
+ "serde",
  "serde_json",
 ]
 

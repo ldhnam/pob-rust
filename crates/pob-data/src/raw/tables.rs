@@ -24,6 +24,7 @@ pub const JSON_TABLES: &[&str] = &[
     "config_options.json",
     "data_misc.json",
     "curse_priority.json",
+    "calc_sections.json",
     "misc.json",
     "mods/map.json",
 ];

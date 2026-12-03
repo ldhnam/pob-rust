@@ -28,7 +28,7 @@ use crate::active_skill::{
     SkillActor, SkillContext, SkillEffect, WeaponData, build_active_skill_mod_list,
     create_active_skill,
 };
-use crate::env::{Actor, Env};
+use crate::env::{Actor, CalcMode, Env};
 
 /// A tag from its PoB form, e.g. `json!({ "type": "Condition", "var": "Maimed" })`.
 fn tag(v: Value) -> Tag {
@@ -456,14 +456,20 @@ fn weapons(env: &Env<'_>, gear: &crate::items::ItemSetup) -> SkillActor {
 /// PoB's `calcs.initEnv(build, "MAIN")`: the player and enemy with their base mods, the config
 /// tab's mods, the passive tree and the items (see the file comment).
 pub fn init_env<'c>(build: &Build, ctx: &'c LoadContext<'_>) -> Env<'c> {
-    init_env_with(build, ctx, None)
+    init_env_with(build, ctx, CalcMode::Main, None)
 }
 
-/// [`init_env`], with the `ExtraJewelFunc` mods a first pass found (PoB's
+/// [`init_env`] for one of PoB's calculations: the main one, or the Calcs tab's (`CALCS`).
+pub fn init_env_mode<'c>(build: &Build, ctx: &'c LoadContext<'_>, mode: CalcMode) -> Env<'c> {
+    init_env_with(build, ctx, mode, None)
+}
+
+/// [`init_env_mode`], with the `ExtraJewelFunc` mods a first pass found (PoB's
 /// `override.extraJewelFuncs`).
 fn init_env_with<'c>(
     build: &Build,
     ctx: &'c LoadContext<'_>,
+    mode: CalcMode,
     extra_jewel_funcs: Option<&pob_mods::ModList>,
 ) -> Env<'c> {
     let tables = &ctx.game.tables;
@@ -474,7 +480,16 @@ fn init_env_with<'c>(
     } else {
         f64::from(level).min(k.misc("MaxEnemyLevel"))
     };
-    // `MAIN` mode uses the `EFFECTIVE` buff mode: all three on.
+    // The buff mode: `MAIN` uses `EFFECTIVE` (all three on); the Calcs tab picks its own.
+    let calcs_input = crate::env::CalcsInput::from_build(build);
+    let buff_mode =
+        if mode == CalcMode::Calcs { calcs_input.buff_mode.as_str() } else { "EFFECTIVE" };
+    let (mode_buffs, mode_combat, mode_effective) = match buff_mode {
+        "EFFECTIVE" => (true, true, true),
+        "COMBAT" => (true, true, false),
+        "BUFFED" => (true, false, false),
+        _ => (false, false, false),
+    };
     let active_set = build.config.sets.get(&build.config.active_config_set);
     let inputs = active_set.map(|s| s.input.clone()).unwrap_or_default();
     let placeholders = active_set.map(|s| s.placeholder.clone()).unwrap_or_default();
@@ -482,9 +497,11 @@ fn init_env_with<'c>(
         player: Actor { mod_db: ModDb::new(), level, ..Actor::default() },
         enemy: Actor { mod_db: ModDb::new(), level: enemy_level as u32, ..Actor::default() },
         enemy_level,
-        mode_buffs: true,
-        mode_combat: true,
-        mode_effective: true,
+        mode,
+        calcs_input,
+        mode_buffs,
+        mode_combat,
+        mode_effective,
         config_input: inputs,
         config_placeholder: placeholders,
         ..Env::default()
@@ -839,7 +856,7 @@ fn init_env_with<'c>(
         if !rows.is_empty() {
             let mut list = pob_mods::ModList::new();
             list.add_list(rows.into_iter().map(|r| r.m.clone()).collect::<Vec<_>>());
-            return init_env_with(build, ctx, Some(&list));
+            return init_env_with(build, ctx, mode, Some(&list));
         }
     }
 
@@ -863,6 +880,7 @@ fn init_env_with<'c>(
         bonus,
         &granted_skills,
         &explode_sources,
+        (env.mode == CalcMode::Calcs).then_some(env.calcs_input.skill_number),
     );
     env.active_skills = setup.skills;
     env.gem_requirements = setup.requirements;

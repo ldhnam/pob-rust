@@ -90,12 +90,65 @@ impl Actor {
     }
 }
 
+/// Which of PoB's calculations this is: the main one (sidebar, `MAIN`), or the Calcs tab's
+/// (`CALCS`), which uses the tab's own socket group, skill choices and buff mode.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CalcMode {
+    #[default]
+    Main,
+    Calcs,
+}
+
+/// The Calcs tab's inputs (PoB's `calcsTab.input`, saved under `<Calcs>`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CalcsInput {
+    /// The socket group the tab shows, counted from 1.
+    pub skill_number: usize,
+    /// `EFFECTIVE`, `COMBAT`, `BUFFED` or `UNBUFFED`.
+    pub buff_mode: String,
+}
+
+impl Default for CalcsInput {
+    fn default() -> Self {
+        CalcsInput { skill_number: 1, buff_mode: "EFFECTIVE".into() }
+    }
+}
+
+impl CalcsInput {
+    /// The inputs saved in a build's `<Calcs>` section, with PoB's defaults for missing ones.
+    pub fn from_build(build: &pob_build::model::Build) -> CalcsInput {
+        let mut out = CalcsInput::default();
+        let section = build.kept_sections.iter().find(|e| e.name == "Calcs");
+        for input in section.into_iter().flat_map(|s| s.elements()).filter(|e| e.name == "Input") {
+            match input.attr("name") {
+                Some("skill_number") => {
+                    if let Some(n) = input.attr("number").and_then(|n| n.trim().parse::<f64>().ok())
+                    {
+                        out.skill_number = n.max(0.0) as usize;
+                    }
+                }
+                Some("misc_buffMode") => {
+                    if let Some(s) = input.attr("string") {
+                        out.buff_mode = s.to_string();
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+}
+
 /// Everything one calculation of a build works on. `'a` is the game data's lifetime: skills
 /// borrow their data from it.
 #[derive(Debug, Clone, Default)]
 pub struct Env<'a> {
     pub player: Actor,
     pub enemy: Actor,
+    /// The main calculation or the Calcs tab's.
+    pub mode: CalcMode,
+    /// The Calcs tab's inputs (used in [`CalcMode::Calcs`]).
+    pub calcs_input: CalcsInput,
     /// The enemy's level: the config tab's, else the character's (capped).
     pub enemy_level: f64,
     /// What the calculation assumes (PoB's buff mode; `EFFECTIVE` turns all three on):
@@ -127,6 +180,12 @@ pub struct Env<'a> {
     /// The gems' attribute requirements, each with the index in `active_skills` of the gem's
     /// skill, whose requirement multiplier applies (PoB's `env.requirementsTableGems`).
     pub gem_requirements: Vec<(crate::items::Requirement, Option<usize>)>,
+    /// The names of the buffs applied to the player (PoB's `env.buffs`, guards included), of
+    /// the debuffs on the enemy with their stack counts (`env.debuffs`), and of the curses in
+    /// the enemy's curse slots (`env.curseSlots`), for the Calcs tab's lists.
+    pub buff_names: Vec<String>,
+    pub debuff_names: Vec<(String, f64)>,
+    pub curse_slot_names: Vec<String>,
     /// The name of the item or gem with the highest requirement of each attribute (`Str`,
     /// `Dex`, `Int`, `Omni`); PoB's `output.Req<attr>Item`, a table there.
     pub requirement_sources: BTreeMap<String, String>,

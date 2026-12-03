@@ -24,6 +24,7 @@
 pub mod active_skill;
 mod actor_misc;
 mod buffs;
+pub mod calc_sections;
 pub mod config_view;
 pub mod defence;
 pub mod env;
@@ -41,7 +42,8 @@ pub mod skills;
 mod tools;
 pub mod tree;
 
+pub use env::CalcMode;
 pub use env::{Actor, Env};
-pub use output::{build_output, calculate, output_json};
+pub use output::{build_output, calculate, calculate_mode, output_json};
 pub use perform::perform;
 pub use setup::init_env;

@@ -177,6 +177,9 @@ fn calc_output_matches_pob() {
         }
         compare_sidebar(name, &env, &game.tables, pob, &mut failures);
         compare_config_shown(name, &env, &game.tables, pob, &mut failures);
+        // The Calcs tab shows its own calculation (PoB's `CALCS` mode).
+        let calcs_env = pob_calc::calculate_mode(&build, &ctx, pob_calc::CalcMode::Calcs);
+        compare_calcs_tab(name, &calcs_env, &game.tables, pob, &mut failures);
     }
     eprintln!(
         "{checked} of {} builds checked in full, {reservation_checked} for reservation only",
@@ -256,6 +259,84 @@ fn compare_config_shown(
         let missing: Vec<String> = theirs.difference(&ours).map(var).collect();
         let extra: Vec<String> = ours.difference(&theirs).map(var).collect();
         failures.push(format!("{name}: config options missing {missing:?} extra {extra:?}"));
+    }
+}
+
+/// The Calcs tab must show PoB's sections, rows and cell texts (`formatCalcStr` on PoB's Calcs
+/// tab calculation), and each subsection's summary.
+fn compare_calcs_tab(
+    name: &str,
+    env: &pob_calc::Env<'_>,
+    tables: &std::collections::BTreeMap<String, Value>,
+    pob: &Value,
+    failures: &mut Vec<String>,
+) {
+    use pob_calc::calc_sections::{calc_sections, check_flag, format_calc_str};
+    let sections = calc_sections(tables);
+    let theirs = pob["calcs"].as_array().unwrap();
+    assert_eq!(sections.len(), theirs.len(), "section count");
+    let mut diffs = Vec::new();
+    for (section, t) in sections.iter().zip(theirs) {
+        let id = &section.id;
+        if check_flag(&section.shown(), env) != t["shown"].as_bool().unwrap() {
+            diffs.push(format!("{id}: shown ours {}", !t["shown"].as_bool().unwrap()));
+        }
+        for (si, (sub, ts)) in
+            section.subsections.iter().zip(t["subs"].as_array().unwrap()).enumerate()
+        {
+            let extra = sub.extra.as_ref().map(|e| format_calc_str(e, env, None));
+            if extra.as_deref() != ts["extra"].as_str() {
+                diffs.push(format!("{id}/{si} extra ours {extra:?} pob {}", ts["extra"]));
+            }
+            // The shown rows, with their cells' texts (`false` for a hidden cell).
+            let ours: Vec<(u64, Vec<Value>)> = sub
+                .rows
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| check_flag(&r.shown, env))
+                .map(|(k, r)| {
+                    let cells = r
+                        .cols
+                        .iter()
+                        .map(|c| match &c.format {
+                            Some(f) if check_flag(&c.shown, env) => {
+                                Value::String(format_calc_str(f, env, Some(c)))
+                            }
+                            _ => Value::Bool(false),
+                        })
+                        .collect();
+                    (k as u64 + 1, cells)
+                })
+                .collect();
+            let theirs: Vec<(u64, Vec<Value>)> = ts["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| (r["row"].as_u64().unwrap(), r["cells"].as_array().unwrap().clone()))
+                .collect();
+            if ours != theirs {
+                let label = |k: u64| sub.rows[k as usize - 1].label.clone().unwrap_or_default();
+                let o: std::collections::BTreeMap<u64, &Vec<Value>> =
+                    ours.iter().map(|(k, c)| (*k, c)).collect();
+                let th: std::collections::BTreeMap<u64, &Vec<Value>> =
+                    theirs.iter().map(|(k, c)| (*k, c)).collect();
+                for k in o.keys().chain(th.keys()).collect::<BTreeSet<_>>() {
+                    if o.get(k) != th.get(k) {
+                        diffs.push(format!(
+                            "{id}/{si} row {k} {:?}: ours {:?} pob {:?}",
+                            label(*k),
+                            o.get(k),
+                            th.get(k)
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    if !diffs.is_empty() {
+        let n = diffs.len();
+        diffs.truncate(15);
+        failures.push(format!("{name}: {n} Calcs tab differences:\n  {}", diffs.join("\n  ")));
     }
 }
 

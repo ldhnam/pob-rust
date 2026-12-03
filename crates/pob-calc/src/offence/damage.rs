@@ -1338,7 +1338,10 @@ fn hit_damage(
                     min *= eff_mult;
                     max *= eff_mult;
                     avg *= eff_mult;
-                    // PoB writes `<type>EffMult` only in its calcs tab mode.
+                    // PoB writes `<type>EffMult` only in its Calcs tab's calculation.
+                    if env.mode == crate::env::CalcMode::Calcs {
+                        out.push((format!("{ty}EffMult"), eff_mult));
+                    }
                 }
                 // Leech from this type.
                 let enemy_self =
@@ -1407,7 +1410,11 @@ fn hit_damage(
                 out.push((format!("{ty}CritAverage"), avg));
                 totals.crit_avg += avg;
             } else {
-                // PoB writes `<type>Min`/`<type>Max` only in its calcs tab mode.
+                // PoB writes `<type>Min`/`<type>Max` only in its Calcs tab's calculation.
+                if env.mode == crate::env::CalcMode::Calcs {
+                    out.push((format!("{ty}Min"), min));
+                    out.push((format!("{ty}Max"), max));
+                }
                 out.push((format!("{ty}HitAverage"), avg));
                 totals.hit_avg += avg;
                 totals.hit_min += min;

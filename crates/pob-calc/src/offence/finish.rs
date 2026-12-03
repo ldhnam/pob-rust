@@ -75,6 +75,7 @@ fn decay(
         keyword_flags: (skill.cfg.keyword_flags - KeywordFlags::Hit) | KeywordFlags::ChaosDot,
         ..dot_cfg_base(skill)
     };
+    skill.named_cfgs.insert("decay".into(), cfg.clone());
     let mut out: Vec<(&str, f64)> = Vec::new();
     {
         let q = SkillQ::new(env, &skill.mods);
@@ -180,6 +181,7 @@ fn skill_dot(
     if data_true(data, "dotIsSpell") {
         taken_cfg.flags -= ModFlags::Spell;
     }
+    skill.named_cfgs.insert("dot".into(), dot_cfg.clone());
     let cap = misc(tables, "DotDpsCap");
     // TODO: the skill's `preDotFunc` (Lua code in PoB's skill data).
     let mut instance = 0.0;
@@ -195,6 +197,7 @@ fn skill_dot(
                 KeywordFlags::from_name(&format!("{ty}Dot")).unwrap_or(KeywordFlags::empty());
             let type_cfg =
                 ModCfg { keyword_flags: dot_cfg.keyword_flags | keyword, ..dot_cfg.clone() };
+            skill.named_cfgs.insert(format!("dot{ty}"), type_cfg.clone());
             let c = Some(&type_cfg);
             let base = if info.can_deal[i] {
                 data_num(data, &format!("{ty}Dot")).unwrap_or(0.0)

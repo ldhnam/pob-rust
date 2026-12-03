@@ -3,6 +3,7 @@
   "files": {
     "bases.json": {"bytes":902025,"sha256":"b6f4bdae1a7354e5adaaabbfe88db04a410b314f10df193323313663d51ac8ab"},
     "bosses.json": {"bytes":1415,"sha256":"3fbac47727c7255ef1b8a54788b99af0089530273730278335e9c206e4bd7871"},
+    "calc_sections.json": {"bytes":328035,"sha256":"5a4f2332e220732788b57287ab4b3d6d4a93be95cb8f3bb084be1818ecbc004e"},
     "cluster_jewels.json": {"bytes":36360,"sha256":"52758a255479fbffd8cee1cb74bcdeebc235e0b20d0dbbf99363e4e261ed6f6f"},
     "config_options.json": {"bytes":179562,"sha256":"9f3e99c00d762c9811c9cde49b4286798090c58f88b2db4a983b223c67f534e9"},
     "costs.json": {"bytes":1658,"sha256":"b36ccafb98d70393e0decec28ff24176607b5ccca085ef6014784477ef763a5d"},

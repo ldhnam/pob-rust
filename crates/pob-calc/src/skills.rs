@@ -436,6 +436,8 @@ struct Ctx<'a, 'b> {
     names: GemNames<'a>,
     shared: &'a BTreeMap<String, pob_data::raw::RawStatMapEntry>,
     quality_bonus: f64,
+    /// The Calcs tab's calculation, which uses the gems' `...Calcs` choices.
+    calcs: bool,
 }
 
 /// A gem's gem data (PoB's `gemData`); `None` for a skill granted by an item.
@@ -468,8 +470,10 @@ fn gem_effect<'a>(
         src_quality: Some(gem.quality.unwrap_or(0.0)),
         skill_part: gem.skill_part.map(|p| p as usize),
         skill_minion: gem.skill_minion.clone(),
-        stage_count: gem.skill_stage_count,
-        mine_count: gem.skill_mine_count,
+        skill_part_calcs: gem.skill_part_calcs.map(|p| p as usize),
+        // The Calcs tab's calculation uses its own stage and mine counts for every skill.
+        stage_count: if c.calcs { gem.skill_stage_count_calcs } else { gem.skill_stage_count },
+        mine_count: if c.calcs { gem.skill_mine_count_calcs } else { gem.skill_mine_count },
         gem: data.map(gem_info),
         socket_quality: bonus,
         ..SkillEffect::new(skill_id, skill, gem.level, quality)
@@ -566,6 +570,7 @@ pub fn setup_skills<'a>(
     quality_bonus: f64,
     granted: &[GrantedSkill],
     explode_sources: &[String],
+    calcs_group: Option<usize>,
 ) -> SkillSetup<'a> {
     let c = Ctx {
         skills: &ctx.skills,
@@ -573,6 +578,7 @@ pub fn setup_skills<'a>(
         names: GemNames::new(&ctx.skills.gems, &ctx.skills.skills),
         shared: &ctx.game.skill_stat_map,
         quality_bonus,
+        calcs: calcs_group.is_some(),
     };
     let saved: &[Group] = build
         .skills
@@ -613,8 +619,9 @@ pub fn setup_skills<'a>(
         }
     }
     let groups: &[Group] = &groups;
-    // PoB's `m_min(m_max(#groups, 1), mainSocketGroup)`: 0 picks no group.
-    let main_group = build.main_socket_group.min(groups.len().max(1));
+    // PoB's `m_min(m_max(#groups, 1), mainSocketGroup)`: 0 picks no group. The Calcs tab's
+    // calculation uses the tab's group (`calcsInput.skill_number`).
+    let main_group = calcs_group.unwrap_or(build.main_socket_group).min(groups.len().max(1));
     let use_second = build
         .items
         .item_sets
@@ -864,9 +871,17 @@ pub fn setup_skills<'a>(
         let source = cfgs[gi].slot_name.clone().unwrap_or_default();
         add_property_mods(db, &cfgs[gi], "GroupProperty", &source);
         if gi + 1 == main_group && !group_skills[gi].is_empty() {
-            // PoB's `m_min(#skills, mainActiveSkill)`: 0 picks no skill.
-            let pick = group.main_active_skill.min(group_skills[gi].len());
+            // PoB's `m_min(#skills, mainActiveSkill)`: 0 picks no skill. The Calcs tab has its
+            // own choice (`mainActiveSkillCalcs`), and its main skill uses the tab's part.
+            let chosen =
+                if c.calcs { group.main_active_skill_calcs } else { group.main_active_skill };
+            let pick = chosen.min(group_skills[gi].len());
             out.main = pick.checked_sub(1).map(|p| group_skills[gi][p]);
+            if c.calcs
+                && let Some(effect) = out.main.and_then(|m| out.skills[m].effects.first_mut())
+            {
+                effect.skill_part = effect.skill_part_calcs;
+            }
         }
         // TODO: Energy Blade, which makes PoB set up the calculation again.
     }

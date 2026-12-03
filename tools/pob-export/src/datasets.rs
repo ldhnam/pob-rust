@@ -200,6 +200,10 @@ const SIMPLE_TABLES: &[SimpleTable] = &[
     // `data.cursePriority` (Data.lua): which curse wins a curse slot, by curse, gem socket, item
     // slot and source.
     plain("curse_priority.json", "data.cursePriority", "data.cursePriority"),
+    // The Calcs tab's sections (`Modules/CalcSections.lua`): each section's width, id, group
+    // and colour, its subsections, their rows and cells (formats like `{2:output:Life}`, and
+    // the mod lookups a `{0:mod:1,2}` cell adds up).
+    plain("calc_sections.json", CALC_SECTIONS_LUA, CALC_SECTIONS_LUA),
     // Tattoo passives by name (`dn`): what a tattoo turns a tree node into. Build files store
     // tattoos by name.
     plain(
@@ -253,6 +257,57 @@ const CONFIG_OPTIONS_LUA: &str = r#"(function()
         e.inactiveText = v.inactiveText
         if type(v.tooltip) == "string" then e.tooltip = v.tooltip end
         out[i] = e
+    end
+    return out
+end)()"#;
+
+/// `Modules/CalcSections.lua` with its mixed tables split into named fields: a row's cells and
+/// a cell's mod lookups are lists (`cols`, `entries`), a mod name is always a list.
+const CALC_SECTIONS_LUA: &str = r#"(function()
+    local function list(t)
+        if t == nil then return nil end
+        if type(t) ~= "table" then return { t } end
+        local out = {}
+        for i, v in ipairs(t) do out[i] = v end
+        return out
+    end
+    local function flags(src, dst)
+        dst.flag = src.flag
+        dst.flagList = list(src.flagList)
+        dst.playerFlag = src.playerFlag
+        dst.notFlag = src.notFlag
+        dst.notFlagList = list(src.notFlagList)
+        dst.haveOutput = src.haveOutput
+        return dst
+    end
+    local out = {}
+    for i, section in ipairs(LoadModule("Modules/CalcSections")) do
+        local subs = {}
+        for j, sub in ipairs(section[5]) do
+            local data = sub.data
+            local rows = {}
+            for k, row in ipairs(data) do
+                local cols = {}
+                for c, col in ipairs(row) do
+                    local entries = {}
+                    for e, entry in ipairs(col) do
+                        entries[e] = { modName = list(entry.modName), modType = entry.modType,
+                            cfg = entry.cfg, enemy = entry.enemy, actor = entry.actor,
+                            modSource = entry.modSource, label = entry.label,
+                            breakdown = entry.breakdown }
+                    end
+                    cols[c] = flags(col, { format = col.format, breakdown = col.breakdown,
+                        entries = entries })
+                end
+                rows[k] = flags(row, { label = row.label, color = row.color, bgCol = row.bgCol,
+                    textSize = row.textSize, cols = cols })
+            end
+            subs[j] = { label = sub.label, defaultCollapsed = sub.defaultCollapsed or false,
+                extra = data.extra, colWidth = data.colWidth, flag = data.flag,
+                notFlag = data.notFlag, rows = rows }
+        end
+        out[i] = { width = section[1], id = section[2], group = section[3], colour = section[4],
+            subsections = subs }
     end
     return out
 end)()"#;
@@ -3780,10 +3835,40 @@ for _, file in ipairs(files) do
             configShown[#configShown + 1] = i
         end
     end
+    -- The Calcs tab, from its own calculation (`calcsEnv`): per section whether it shows, and
+    -- per subsection its summary and the shown rows' cell texts (`nil` for a hidden cell).
+    local calcsTab = build.calcsTab
+    local actor = calcsTab.calcsEnv.player
+    local calcs = {}
+    for i, section in ipairs(LoadModule("Modules/CalcSections")) do
+        local first = section[5][1].data
+        local s = { id = section[2],
+            shown = calcsTab:CheckFlag({ flag = first.flag, notFlag = first.notFlag }) and true or false,
+            subs = {} }
+        for j, sub in ipairs(section[5]) do
+            local rows = {}
+            for k, row in ipairs(sub.data) do
+                if calcsTab:CheckFlag(row) then
+                    local cells = {}
+                    for c, col in ipairs(row) do
+                        if col.format and calcsTab:CheckFlag(col) then
+                            cells[c] = formatCalcStr(col.format, actor, col)
+                        else
+                            cells[c] = false
+                        end
+                    end
+                    rows[#rows + 1] = { row = k, cells = cells }
+                end
+            end
+            s.subs[j] = { extra = sub.data.extra and formatCalcStr(sub.data.extra, actor) or nil,
+                rows = rows }
+        end
+        calcs[i] = s
+    end
     builds[#builds + 1] = { file = file.name, player = plain(env.player.output),
         enemy = plain(env.enemy.output), conditions = plain(env.player.modDB.conditions),
         mainSkill = env.player.mainSkill.activeEffect.grantedEffect.id,
-        sidebar = sidebar, warnings = warnings, configShown = configShown }
+        sidebar = sidebar, warnings = warnings, configShown = configShown, calcs = calcs }
 end
 return { builds = builds }
 "##;

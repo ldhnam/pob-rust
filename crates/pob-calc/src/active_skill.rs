@@ -103,7 +103,11 @@ pub struct SkillEffect<'a> {
     /// The chosen skill part (1-based) and minion (`srcInstance.skillPart`, `skillMinion`).
     pub skill_part: Option<usize>,
     pub skill_minion: Option<String>,
-    /// The chosen stage and mine counts (`srcInstance.skillStageCount`, `skillMineCount`).
+    /// The part the Calcs tab chose (`srcInstance.skillPartCalcs`), used for the main skill of
+    /// the Calcs tab's calculation.
+    pub skill_part_calcs: Option<usize>,
+    /// The chosen stage and mine counts (`srcInstance.skillStageCount`, `skillMineCount`; the
+    /// Calcs tab's own in its calculation).
     pub stage_count: Option<f64>,
     pub mine_count: Option<f64>,
     /// The gem's name and tags (PoB's `gemData`), which the skill's mod config carries for mods
@@ -141,6 +145,7 @@ impl<'a> SkillEffect<'a> {
             src_quality: None,
             skill_part: None,
             skill_minion: None,
+            skill_part_calcs: None,
             stage_count: None,
             mine_count: None,
             gem: None,
@@ -226,6 +231,10 @@ pub struct ActiveSkill<'a> {
     /// A note the sidebar shows above the stats (PoB's `activeSkill.infoMessage`), like
     /// "DPS for 1 attached Brand".
     pub info_message: Option<String>,
+    /// The configs offence made for damage over time, by PoB's name without `Cfg`: `dot`,
+    /// `dotFire`, ..., `bleed`, `poison`, `ignite` (`OHbleed`, ... for the off hand), `decay`.
+    /// PoB keeps them on the skill (`activeSkill.bleedCfg`); the Calcs tab's mod cells use them.
+    pub named_cfgs: BTreeMap<String, ModCfg>,
     /// The slot of the item a gem skill is socketed in (PoB's `activeSkill.slotName`).
     pub slot_name: Option<String>,
     /// Mines out at once, for a mine skill (PoB's `activeMineCount`).
@@ -320,6 +329,7 @@ pub fn create_active_skill_for<'a>(
         minion: None,
         disable_reason: None,
         info_message: None,
+        named_cfgs: BTreeMap::new(),
         slot_name: None,
         active_mine_count: None,
         active_stage_count: None,

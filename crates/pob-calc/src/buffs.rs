@@ -863,6 +863,22 @@ pub(crate) fn apply_buffs(env: &mut Env<'_>, state: BuffState, curse_limit: f64)
         env.player.cond(&format!("AffectedBy{}", compact(&name)), true);
         merge_buff(&mods, &mut buffs, &name);
     }
+    env.buff_names = buffs.iter().map(|(name, _)| name.clone()).collect();
+    env.debuff_names = debuffs
+        .iter()
+        .map(|(name, mods)| {
+            // PoB's `debuffs[name]:Sum("BASE", nil, "Multiplier:<name>Stack")`.
+            let mut list = pob_mods::ModList::new();
+            list.add_list(mods.clone());
+            let stacks = pob_mods::ModQuery::new(&list).sum(
+                pob_types::ModType::Base,
+                None,
+                &crate::tools::names(&[&format!("Multiplier:{name}Stack")]),
+            );
+            (name.clone(), stacks)
+        })
+        .collect();
+    env.curse_slot_names = cursed.iter().map(|c| c.name.clone()).collect();
     for (name, mods) in buffs {
         env.player.mod_db.add_list(mods);
         if !not_buffs.contains(&name) {

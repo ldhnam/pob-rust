@@ -464,6 +464,12 @@ fn inflict_chances(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &mut Pa
     skill.mods.add_list(new);
 }
 
+/// The name PoB keeps an ailment's config under on the skill: `bleed`, or `OHbleed` for the
+/// off hand's pass.
+fn cfg_name(pass: &Pass, name: &str) -> String {
+    if pass.label == "Off Hand" { format!("OH{name}") } else { name.to_string() }
+}
+
 /// An ailment's config (PoB's `bleedCfg`, `poisonCfg`, `igniteCfg`): damage over time from an
 /// ailment, with the pass's weapon flags. Its conditions fall back to the skill's and the
 /// pass's, and it starts as a crit.
@@ -609,6 +615,7 @@ fn bleed(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx)
     }
     let mut dot_cfg =
         ailment_cfg(skill, &pass.cfg, KeywordFlags::Bleed | KeywordFlags::PhysicalDot);
+    skill.named_cfgs.insert(cfg_name(pass, "bleed"), dot_cfg.clone());
     let cfg = Some(&pass.cfg);
     let tables = ctx.tables;
     let mut out: Vec<(&str, f64)> = Vec::new();
@@ -792,6 +799,7 @@ fn poison(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx
         return;
     }
     let mut dot_cfg = ailment_cfg(skill, &pass.cfg, KeywordFlags::Poison | KeywordFlags::ChaosDot);
+    skill.named_cfgs.insert(cfg_name(pass, "poison"), dot_cfg.clone());
     let cfg = Some(&pass.cfg);
     let tables = ctx.tables;
     let mut out: Vec<(&str, f64)> = Vec::new();
@@ -1013,6 +1021,7 @@ fn ignite(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx
         return;
     }
     let mut dot_cfg = ailment_cfg(skill, &pass.cfg, KeywordFlags::Ignite | KeywordFlags::FireDot);
+    skill.named_cfgs.insert(cfg_name(pass, "ignite"), dot_cfg.clone());
     let cfg = Some(&pass.cfg);
     let tables = ctx.tables;
     let can_stack = skill.flags.contains("igniteCanStack");
