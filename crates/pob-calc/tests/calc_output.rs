@@ -7,7 +7,8 @@
 //!
 //! Builds with something the port doesn't calculate yet are skipped (see [`supported`]). For the
 //! others, the output tables must match PoB's in full: every output PoB has, with the same value,
-//! and no other.
+//! and no other. Builds skipped for their buffs or minions still get their reservation outputs
+//! checked ([`RESERVATION_KEYS`]), which PoB works out before buffs.
 
 use std::collections::BTreeSet;
 use std::io::Read;
@@ -33,18 +34,41 @@ fn root() -> PathBuf {
 /// - no group counted in the full DPS (PoB calculates every such skill);
 /// - no skill with buffs (auras, Arcane Surge, Cyclone's) or minions.
 fn supported(build: &Build, env: &pob_calc::Env<'_>) -> bool {
+    let groups = || build.skills.sets.iter().flat_map(|s| &s.groups);
+    let no_full_dps = groups().all(|g| g.include_in_full_dps != Some(true));
+    let plain_skills = env.active_skills.iter().all(|s| s.buffs.is_empty() && s.minion.is_none());
+    no_timeless(build) && no_full_dps && plain_skills
+}
+
+/// Whether the build's tree has no timeless jewels (which conquer nodes).
+fn no_timeless(build: &Build) -> bool {
     let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
-    let no_timeless = spec.is_none_or(|s| {
+    spec.is_none_or(|s| {
         s.jewels
             .values()
             .filter_map(|id| build.items.items.get(id))
             .all(|item| !item.base_name.as_deref().is_some_and(|b| b.starts_with("Timeless Jewel")))
-    });
-    let groups = || build.skills.sets.iter().flat_map(|s| &s.groups);
-    let no_full_dps = groups().all(|g| g.include_in_full_dps != Some(true));
-    let plain_skills = env.active_skills.iter().all(|s| s.buffs.is_empty() && s.minion.is_none());
-    no_timeless && no_full_dps && plain_skills
+    })
 }
+
+/// The reservation outputs, which PoB works out before buffs apply: they are checked on builds
+/// that are otherwise skipped for their buffs or minions.
+const RESERVATION_KEYS: [&str; 14] = [
+    "LifeReserved",
+    "LifeReservedPercent",
+    "LifeUnreserved",
+    "LifeUnreservedPercent",
+    "LifeUncancellableReservation",
+    "LifeCancellableReservation",
+    "LifeReservationEfficiency",
+    "ManaReserved",
+    "ManaReservedPercent",
+    "ManaUnreserved",
+    "ManaUnreservedPercent",
+    "ManaUncancellableReservation",
+    "ManaCancellableReservation",
+    "ManaReservationEfficiency",
+];
 
 #[test]
 fn calc_output_matches_pob() {
@@ -58,6 +82,7 @@ fn calc_output_matches_pob() {
     let ctx = LoadContext::new(&game);
 
     let mut checked = 0;
+    let mut reservation_checked = 0;
     let mut failures = Vec::new();
     for pob in fixture["builds"].as_array().unwrap() {
         let name = pob["file"].as_str().unwrap();
@@ -69,6 +94,22 @@ fn calc_output_matches_pob() {
         let build = load_build(&xml, &ctx).unwrap();
         let mut env = init_env(&build, &ctx);
         if !supported(&build, &env) {
+            // Only the reservation outputs, for builds whose skills reserve.
+            if no_timeless(&build) {
+                perform(&mut env, &game.tables);
+                for key in RESERVATION_KEYS {
+                    let ours = env.player.get(key);
+                    let theirs = pob["player"][key].as_f64();
+                    let same = match (ours, theirs) {
+                        (Some(a), Some(b)) => same_number(a, b),
+                        (a, b) => a.is_none() && b.is_none(),
+                    };
+                    if !same {
+                        failures.push(format!("{name}: {key} ours {ours:?} pob {theirs:?}"));
+                    }
+                }
+                reservation_checked += 1;
+            }
             continue;
         }
         checked += 1;
@@ -129,7 +170,10 @@ fn calc_output_matches_pob() {
             failures.push(format!("{name}: conditions missing {missing:?} extra {extra:?}"));
         }
     }
-    eprintln!("{checked} of {} builds checked", fixture["builds"].as_array().unwrap().len());
+    eprintln!(
+        "{checked} of {} builds checked in full, {reservation_checked} for reservation only",
+        fixture["builds"].as_array().unwrap().len()
+    );
     assert!(checked >= 3, "only {checked} builds checked");
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
 }

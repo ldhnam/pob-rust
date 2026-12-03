@@ -12,7 +12,8 @@
 //! - `doActorAttribsConditions`: weapon and skill conditions, shrines, exposure, attributes
 //!   (with Omniscience) and the bonuses they give;
 //! - `doActorLifeMana`: maximum life and mana;
-//! - `doActorLifeManaReservation`: reserved and unreserved life and mana;
+//! - each skill's reservation and `doActorLifeManaReservation`: reserved and unreserved life
+//!   and mana; heralds and auras affecting the player;
 //! - `doActorCharges`: charge limits and counts, for the player and the enemy;
 //! - the curse limit, the enemy's impale stacks and non-damaging ailments;
 //! - then defence ([`crate::defence`]), the damage estimates and offence;
@@ -20,11 +21,11 @@
 //!
 //! Not ported yet, each marked with a TODO where it belongs:
 //! - minions (counting them, and flasks that apply to them);
-//! - skills' reservations, buffs, auras, curses, `doActorMisc`, triggers and mirages.
+//! - buffs, auras, curses, `doActorMisc`, triggers and mirages.
 //!
 //! PoB also builds breakdown text for its calcs tab. Only the numbers are ported here.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use pob_build::model::ConfigValue;
 use pob_mods::{
@@ -140,7 +141,6 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     // TODO: minions' attributes (T7.2).
 
     // Life and mana reserved by skills.
-    // TODO: each skill's reservation, which needs the skill list (T6.4).
     let (extra_life, extra_mana, life_efficiency, mana_efficiency) = {
         let q = Q::player(env);
         (
@@ -150,7 +150,7 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
             q.sum(ModType::Inc, &["ManaReservationEfficiency", "ReservationEfficiency"]),
         )
     };
-    let reserved = Reserved {
+    let mut reserved = Reserved {
         life_percent: extra_life,
         life_uncancellable: extra_life,
         mana_uncancellable: extra_mana,
@@ -158,6 +158,7 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     };
     env.player.set("LifeReservationEfficiency", life_efficiency);
     env.player.set("ManaReservationEfficiency", mana_efficiency);
+    skill_reservations(env, &mut reserved);
     let grant_auras = !Q::player(env).flag("ManaIncreasedByOvercappedLightningRes");
     life_mana_reservation(&mut env.player, &env.enemy, &reserved, grant_auras, tables);
     if env.mode_combat {
@@ -166,7 +167,10 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     }
     attribute_requirements(env);
 
-    // TODO: heralds and auras affecting the player (T6.4).
+    if env.mode_buffs {
+        heralds_and_auras(env);
+    }
+    mana_to_shock_effect(env);
     // PoB counts charges early, so stats that depend on them work, and again after buffs.
     charges(&mut env.player, &env.enemy, true);
     // TODO: buffs, debuffs, curses and auras (T6.4).
@@ -357,6 +361,223 @@ fn armour_es_to_life(env: &mut Env<'_>) {
             );
         }
     }
+}
+
+/// Copies the main skill again from its entry in `active_skills`, after a step changed the
+/// skills (PoB's main skill is the same table as its entry).
+fn sync_main_skill(env: &mut Env<'_>) {
+    if let Some(i) = env.main_skill_index {
+        env.main_skill = env.active_skills.get(i).cloned();
+    }
+}
+
+/// What one skill reserves from one pool.
+#[derive(Debug, Default)]
+struct PoolReservation {
+    flat: f64,
+    percent: f64,
+}
+
+/// PoB's reservation stages: each multiplier is applied to a whole number, dropping the
+/// fraction (`m_modf`), then efficiency divides and the result is rounded.
+fn reserve(
+    base: f64,
+    inc: f64,
+    resource_more: f64,
+    generic_more: f64,
+    eff: f64,
+    eff_more: f64,
+) -> f64 {
+    if base == 0.0 {
+        return 0.0;
+    }
+    let mut v = base + (base * inc / 100.0).trunc();
+    v += (v * (resource_more - 1.0)).trunc();
+    v += (v * (generic_more - 1.0)).trunc();
+    round(v / (1.0 + eff / 100.0) / eff_more).max(0.0)
+}
+
+/// Each skill's life and mana reservation (the skill loop before PoB's
+/// `doActorLifeManaReservation`): flat and percent, scaled by the supports' multiplier, the
+/// increased and more reserved mods and reservation efficiency, moved to life by Blood Magic.
+/// The skill keeps `<Pool>ReservedBase` and `<Pool>ReservedPercent`; the totals go into
+/// `reserved`.
+fn skill_reservations(env: &mut Env<'_>, reserved: &mut Reserved) {
+    let mana = env.player.out("Mana");
+    for i in 0..env.active_skills.len() {
+        let skill = &env.active_skills[i];
+        let data_true = |k: &str| {
+            !matches!(skill.skill_data.get(k), None | Some(pob_mods::DataValue::Bool(false)))
+        };
+        if data_true("requiresManaReservation") && mana == 0.0 {
+            let skill = &mut env.active_skills[i];
+            skill.flags.insert("disable".into());
+            skill.disable_reason = Some("This skill requires reserving Mana".into());
+            continue;
+        }
+        let reserves = (skill.skill_types.contains("HasReservation")
+            || data_true("triggeredByAutoexertion"))
+            && !skill.skill_types.contains("ReservationBecomesCost")
+            && !skill.flags.contains("disable");
+        if !reserves {
+            continue;
+        }
+        let q = ModQuery::new(&skill.mods).with_parent(&env.player.mod_db);
+        let cfg = Some(&skill.cfg);
+        let more = |list: &[&str]| q.more(cfg, &names(list));
+        let sum = |ty: ModType, list: &[&str]| q.sum(ty, cfg, &names(list));
+        let flag = |n: &str| q.flag(cfg, &names(&[n]));
+        let num = |k: &str| match skill.skill_data.get(k) {
+            Some(pob_mods::DataValue::Number(n)) => Some(*n),
+            _ => None,
+        };
+        let active = &skill.effects[0];
+        let level = active.skill.levels.iter().find(|l| l.level == active.level);
+        let mult = crate::tools::floor_dec(more(&["SupportManaMultiplier"]), 4);
+        let mut mana_flat = num("manaReservationFlat")
+            .or(level.and_then(|l| l.mana_reservation_flat))
+            .unwrap_or(0.0);
+        let cost = level.map(|l| &l.cost).filter(|c| !c.is_empty());
+        if flag("ManaCostGainAsReservation")
+            && let Some(cost) = cost
+        {
+            mana_flat = sum(ModType::Base, &["ManaCostBase"]) + cost.get("Mana").unwrap_or(&0.0);
+        }
+        let mut mana_percent = num("manaReservationPercent")
+            .or(level.and_then(|l| l.mana_reservation_percent))
+            .unwrap_or(0.0);
+        let mut life_flat = num("lifeReservationFlat").unwrap_or(0.0);
+        if flag("LifeCostGainAsReservation")
+            && let Some(cost) = cost
+        {
+            life_flat = sum(ModType::Base, &["LifeCostBase"]) + cost.get("Life").unwrap_or(&0.0);
+        }
+        let mut life_percent = num("lifeReservationPercent")
+            .or(level.and_then(|l| l.life_reservation_percent))
+            .unwrap_or(0.0);
+        // Forced values (PoB's `<Pool>Reservation<Flat|Percent>Forced` skill data).
+        let mut forced: BTreeMap<String, Option<f64>> = BTreeMap::new();
+        for k in [
+            "ManaReservationFlatForced",
+            "ManaReservationPercentForced",
+            "LifeReservationFlatForced",
+            "LifeReservationPercentForced",
+        ] {
+            forced.insert(k.into(), num(k));
+        }
+        let blood_magic = flag("BloodMagicReserved") && !data_true("requiresManaReservation");
+        if blood_magic {
+            life_flat += mana_flat;
+            mana_flat = 0.0;
+            life_percent += mana_percent;
+            mana_percent = 0.0;
+            let mana_forced_flat = forced.insert("ManaReservationFlatForced".into(), None);
+            forced.insert("LifeReservationFlatForced".into(), mana_forced_flat.flatten());
+            let mana_forced_percent = forced.insert("ManaReservationPercentForced".into(), None);
+            forced.insert("LifeReservationPercentForced".into(), mana_forced_percent.flatten());
+        }
+        let uncancellable = flag("HasUncancellableReservation");
+        let is_blood_sacrament = skill.cfg.skill_name.as_deref() == Some("Blood Sacrament");
+        let mut results: Vec<(&str, PoolReservation)> = Vec::new();
+        for (pool, base_flat, base_percent) in
+            [("Mana", mana_flat, mana_percent), ("Life", life_flat, life_percent)]
+        {
+            let resource_more = more(&[&format!("{pool}Reserved")]);
+            let generic_more = more(&["Reserved"]);
+            let inc = sum(ModType::Inc, &[&format!("{pool}Reserved"), "Reserved"]);
+            let eff_names =
+                [format!("{pool}ReservationEfficiency"), "ReservationEfficiency".into()];
+            let eff_list: Vec<&str> = eff_names.iter().map(String::as_str).collect();
+            let eff = sum(ModType::Inc, &eff_list).max(-100.0);
+            let eff_more = more(&eff_list);
+            let flat = match forced[&format!("{pool}ReservationFlatForced")] {
+                Some(v) => v,
+                None => {
+                    let base = (base_flat * mult).trunc();
+                    reserve(base, inc, resource_more, generic_more, eff, eff_more)
+                }
+            };
+            let percent = match forced[&format!("{pool}ReservationPercentForced")] {
+                Some(v) => v,
+                None => {
+                    let base = (base_percent * 100.0 * mult).trunc();
+                    reserve(base, inc, resource_more, generic_more, eff, eff_more) / 100.0
+                }
+            };
+            let mut res = PoolReservation { flat, percent };
+            if let Some(n) = skill.active_mine_count {
+                res.flat *= n;
+                res.percent *= n;
+            }
+            // Blood Sacrament reserves more per stage channelled.
+            if is_blood_sacrament && let Some(stages) = skill.active_stage_count {
+                res.flat *= stages + 1.0;
+                res.percent *= stages + 1.0;
+            }
+            results.push((pool, res));
+        }
+        let skill = &mut env.active_skills[i];
+        for (pool, res) in results {
+            let max = env.player.out(pool);
+            let (base_total, percent_total, uncancellable_total) = match pool {
+                "Mana" => (
+                    &mut reserved.mana_base,
+                    &mut reserved.mana_percent,
+                    &mut reserved.mana_uncancellable,
+                ),
+                _ => (
+                    &mut reserved.life_base,
+                    &mut reserved.life_percent,
+                    &mut reserved.life_uncancellable,
+                ),
+            };
+            let data = |n: f64| pob_mods::DataValue::Number(n);
+            if res.flat != 0.0 {
+                skill.skill_data.insert(format!("{pool}ReservedBase"), data(res.flat));
+                *base_total += res.flat;
+            }
+            if res.percent != 0.0 {
+                skill.skill_data.insert(format!("{pool}ReservedPercent"), data(res.percent));
+                let base = res.flat + (max * res.percent / 100.0).ceil();
+                skill.skill_data.insert(format!("{pool}ReservedBase"), data(base));
+                *percent_total += res.percent;
+            }
+            if uncancellable {
+                *uncancellable_total += res.percent;
+            }
+        }
+        // Blood Magic moves the forced values to life on the skill too.
+        if blood_magic {
+            for (k, v) in &forced {
+                match v {
+                    Some(v) => skill.skill_data.insert(k.clone(), pob_mods::DataValue::Number(*v)),
+                    None => skill.skill_data.remove(k),
+                };
+            }
+        }
+    }
+    // The reserving skills with buffs, for stats like "per 1% of mana reserved by this aura".
+    env.player.reserving_skills = env
+        .active_skills
+        .iter()
+        .filter(|s| {
+            s.skill_types.contains("HasReservation")
+                && !s.flags.contains("disable")
+                && !s.buffs.is_empty()
+        })
+        .map(|s| {
+            let num = |k: &str| match s.skill_data.get(k) {
+                Some(pob_mods::DataValue::Number(n)) => *n,
+                _ => 0.0,
+            };
+            crate::env::ReservingSkill {
+                buff_names: s.buffs.iter().map(|b| b.name.clone()).collect(),
+                mana_base: num("ManaReservedBase"),
+                life_base: num("LifeReservedBase"),
+            }
+        })
+        .collect();
+    sync_main_skill(env);
 }
 
 /// What the per-skill loop leaves for later steps of perform.
@@ -968,6 +1189,70 @@ fn converted_mod(from: &Mod, name: &str, value: f64, keyword: KeywordFlags, mult
     m.source = from.source.clone();
     m.tags = converted_tags(&from.tags, mult, true);
     m
+}
+
+/// Heralds and auras affecting the player, each skill name once: `Multiplier:Herald` with the
+/// `AffectedByHerald` condition, and `Multiplier:AuraAffectingSelf` for auras that reach the
+/// player.
+fn heralds_and_auras(env: &mut Env<'_>) {
+    let mut heralds: BTreeSet<String> = BTreeSet::new();
+    let mut auras: BTreeSet<String> = BTreeSet::new();
+    for skill in &env.active_skills {
+        let name = skill.cfg.skill_name.clone().unwrap_or_default();
+        let types = |t: &str| skill.skill_types.contains(t);
+        let cannot_affect_self = !matches!(
+            skill.skill_data.get("auraCannotAffectSelf"),
+            None | Some(pob_mods::DataValue::Bool(false))
+        );
+        if types("Herald") && !heralds.contains(&name) {
+            heralds.insert(name);
+        } else if types("Aura")
+            && !types("AuraAffectsEnemies")
+            && !cannot_affect_self
+            && !auras.contains(&name)
+        {
+            auras.insert(name);
+        }
+    }
+    let db = &mut env.player.mod_db;
+    let mut add = |key: &str, n: usize| {
+        let entry = db.multipliers.entry(Var::new(key)).or_insert(0.0);
+        *entry += n as f64;
+    };
+    if !heralds.is_empty() {
+        add("Herald", heralds.len());
+    }
+    if !auras.is_empty() {
+        add("AuraAffectingSelf", auras.len());
+    }
+    if !heralds.is_empty() {
+        env.player.cond("AffectedByHerald", true);
+    }
+}
+
+/// Lightning Mastery: increased and reduced maximum mana also applies to shock effect.
+fn mana_to_shock_effect(env: &mut Env<'_>) {
+    let new_mods: Vec<Mod> = {
+        let q = Q::player(env);
+        if !q.flag("ManaAppliesToShockEffect") {
+            return;
+        }
+        let multiplier = q.max("ImprovedManaAppliesToShockEffect").unwrap_or(100.0) / 100.0;
+        let rows = q.q().tabulate(Some(ModType::Inc), None, &names(&["Mana"]));
+        rows.into_iter()
+            .filter_map(|row| {
+                let value = row.value.as_number()?;
+                let mut m =
+                    Mod::new("EnemyShockEffect", ModType::Inc, (value * multiplier).floor())
+                        .with_flags(row.m.flags)
+                        .with_keyword_flags(row.m.keyword_flags);
+                m.source = row.m.source.clone();
+                m.tags = converted_tags(&row.m.tags, multiplier, false);
+                Some(m)
+            })
+            .collect()
+    };
+    env.player.mod_db.add_list(new_mods);
 }
 
 /// Rigwald's Hunt: increased and reduced minion life also applies to the player.

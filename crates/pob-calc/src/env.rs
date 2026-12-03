@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use pob_build::model::ConfigValue;
-use pob_mods::{ActorRef, ModDb, ModQuery};
+use pob_mods::{ActorRef, ModCfg, ModDb, ModQuery};
 use pob_types::StatKey;
 
 use crate::active_skill::{ActiveSkill, SkillActor};
@@ -32,6 +32,18 @@ pub struct Actor {
     pub hands: [Output; 2],
     /// Melee physical damage from Strength (PoB's `actor.strDmgBonus`).
     pub str_dmg_bonus: f64,
+    /// The actor's skills that reserve life or mana and grant buffs, for the stats that read
+    /// them (PoB's `GetStat` cases for `ManaReservedPercent` and `LifeReservedPercent`).
+    pub reserving_skills: Vec<ReservingSkill>,
+}
+
+/// A skill that reserves life or mana and grants buffs: its buffs' names and what it reserves
+/// (`ManaReservedBase`, `LifeReservedBase`).
+#[derive(Debug, Clone, Default)]
+pub struct ReservingSkill {
+    pub buff_names: Vec<String>,
+    pub mana_base: f64,
+    pub life_base: f64,
 }
 
 impl Actor {
@@ -126,19 +138,38 @@ pub struct CalcActor<'e> {
     /// The actor's outputs, for tags that read a stat (`PerStat`, `StatThreshold`).
     pub output: Option<&'e Output>,
     pub enemy: Option<Box<CalcActor<'e>>>,
+    /// The actor's reserving skills, for `GetStat`'s reservation cases.
+    pub reserving: &'e [ReservingSkill],
 }
 
 impl<'e> CalcActor<'e> {
     /// An actor from its mod database only (no outputs yet), linked to its enemy's database.
     pub fn player(db: &'e ModDb, enemy_db: &'e ModDb) -> CalcActor<'e> {
-        let enemy = CalcActor { db: enemy_db, output: None, enemy: None };
-        CalcActor { db, output: None, enemy: Some(Box::new(enemy)) }
+        let enemy = CalcActor { db: enemy_db, output: None, enemy: None, reserving: &[] };
+        CalcActor { db, output: None, enemy: Some(Box::new(enemy)), reserving: &[] }
     }
 
     /// An actor with its outputs, linked to its enemy.
     pub fn of(actor: &'e Actor, enemy: &'e Actor) -> CalcActor<'e> {
-        let enemy = CalcActor { db: &enemy.mod_db, output: Some(&enemy.output), enemy: None };
-        CalcActor { db: &actor.mod_db, output: Some(&actor.output), enemy: Some(Box::new(enemy)) }
+        let enemy = CalcActor {
+            db: &enemy.mod_db,
+            output: Some(&enemy.output),
+            enemy: None,
+            reserving: &enemy.reserving_skills,
+        };
+        CalcActor {
+            db: &actor.mod_db,
+            output: Some(&actor.output),
+            enemy: Some(Box::new(enemy)),
+            reserving: &actor.reserving_skills,
+        }
+    }
+
+    fn num(&self, stat: &str) -> Option<f64> {
+        match self.output?.get(stat)? {
+            OutputValue::Num(n) => Some(*n),
+            _ => None,
+        }
     }
 }
 
@@ -160,5 +191,81 @@ impl pob_mods::Actor for CalcActor<'_> {
             OutputValue::Num(n) => Some(*n),
             OutputValue::Bool(_) | OutputValue::Str(_) => None,
         }
+    }
+
+    /// PoB's `GetStat` cases: the share of life or mana that the asking buff's skill reserves
+    /// (at most 100%), and unreserved mana that is never below 0 or NaN.
+    fn special_stat(&self, stat: StatKey, cfg: Option<&ModCfg>) -> Option<f64> {
+        // The reserving skill whose buffs include the asking skill (or its summoning skill).
+        let skill_for = |cfg: Option<&ModCfg>| {
+            let cfg = cfg?;
+            let names = [cfg.skill_name.as_deref(), cfg.summon_skill_name.as_deref()];
+            self.reserving
+                .iter()
+                .find(|s| s.buff_names.iter().any(|b| names.contains(&Some(b.as_str()))))
+        };
+        match stat.as_str() {
+            "ManaReservedPercent" => {
+                let total = self.num("Mana").unwrap_or(0.0);
+                if total == 0.0 {
+                    return Some(0.0);
+                }
+                let base = skill_for(cfg).map_or(0.0, |s| s.mana_base);
+                Some((base / total * 100.0).floor().min(100.0))
+            }
+            "LifeReservedPercent" => {
+                let total = self.num("Life").unwrap_or(0.0);
+                if total == 0.0 {
+                    return Some(0.0);
+                }
+                // Not asked for a reserving skill: the total life reserved (the output).
+                let s = skill_for(cfg)?;
+                Some((s.life_base / total * 100.0).floor().min(100.0))
+            }
+            "ManaUnreserved" => {
+                let v = self.num("ManaUnreserved")?;
+                if v.is_nan() {
+                    self.num("Mana")
+                } else if v < 0.0 {
+                    Some(0.0)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pob_mods::Actor as _;
+
+    /// PoB's `GetStat` reservation cases: the asking buff's skill's share of the pool (at most
+    /// 100%), total life reserved when no reserving skill asks, and unreserved mana floored at 0.
+    #[test]
+    fn get_stat_reservation_cases() {
+        let mut player = Actor::default();
+        player.set("Mana", 400.0);
+        player.set("Life", 1000.0);
+        player.set("LifeReservedPercent", 35.0);
+        player.set("ManaUnreserved", -20.0);
+        player.reserving_skills = vec![ReservingSkill {
+            buff_names: vec!["Hatred".into()],
+            mana_base: 150.0,
+            life_base: 0.0,
+        }];
+        let enemy = Actor::default();
+        let actor = CalcActor::of(&player, &enemy);
+        let cfg = |name: &str| ModCfg { skill_name: Some(name.into()), ..ModCfg::default() };
+        let stat = |s: &str, c: Option<&ModCfg>| actor.special_stat(StatKey::new(s), c);
+        // 150 of 400 mana: 37.5%, rounded down.
+        assert_eq!(stat("ManaReservedPercent", Some(&cfg("Hatred"))), Some(37.0));
+        // Another skill asking: 0.
+        assert_eq!(stat("ManaReservedPercent", Some(&cfg("Grace"))), Some(0.0));
+        // Life asked by a skill that reserves none of it falls back to the output.
+        assert_eq!(stat("LifeReservedPercent", Some(&cfg("Grace"))), None);
+        assert_eq!(stat("ManaUnreserved", None), Some(0.0));
     }
 }

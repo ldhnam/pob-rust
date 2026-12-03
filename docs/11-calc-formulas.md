@@ -226,8 +226,28 @@ reserved           = reservedBase + ceil(max × reservedPercent / 100)
 <Pool>UnreservedPercent = (max − reserved) / max × 100
 ```
 
-`Low<Pool>` is set when the unreserved share is at or below the low threshold. Skills don't
-reserve anything yet; only `ExtraLifeReserved` counts.
+`Low<Pool>` is set when the unreserved share is at or below the low threshold.
+
+Each reserving skill (Rust `perform::skill_reservations`) adds to `reservedBase` and
+`reservedPercent`, on top of `ExtraLifeReserved`:
+
+```text
+mult     = floor(more(SupportManaMultiplier), 4 decimals)
+base     = trunc(baseFlat × mult)          (percent: trunc(basePercent × 100 × mult))
+v        = base + trunc(base × inc(<Pool>Reserved, Reserved) / 100)
+v        = v + trunc(v × (more(<Pool>Reserved) − 1))
+v        = v + trunc(v × (more(Reserved) − 1))
+reserved = max(round(v / (1 + efficiency / 100) / more(efficiency)), 0)   (percent: / 100)
+```
+
+`efficiency` is `inc(<Pool>ReservationEfficiency, ReservationEfficiency)`, at least −100.
+Blood Magic ("reserves life instead") moves the mana values to life; forced values replace
+the result; mine counts and Blood Sacrament's stages multiply it. The skill keeps
+`<Pool>ReservedBase` (flat plus `ceil(max × percent / 100)`) and `<Pool>ReservedPercent`.
+A skill that needs reserved mana is disabled without mana. Stats like "per 1% of mana
+reserved" read the reserving skill's share of the pool (`GetStat`, Rust
+`CalcActor::special_stat`). Heralds and auras affecting the player count as
+`Multiplier:Herald` and `Multiplier:AuraAffectingSelf`.
 
 ### Charges (`doActorCharges`, Rust `perform::charges`)
 

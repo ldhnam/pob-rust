@@ -465,6 +465,8 @@ fn gem_effect<'a>(
         src_quality: Some(gem.quality.unwrap_or(0.0)),
         skill_part: gem.skill_part.map(|p| p as usize),
         skill_minion: gem.skill_minion.clone(),
+        stage_count: gem.skill_stage_count,
+        mine_count: gem.skill_mine_count,
         gem: data.map(gem_info),
         socket_quality: bonus,
         ..SkillEffect::new(skill_id, skill, gem.level, quality)

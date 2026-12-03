@@ -902,6 +902,14 @@ fn init_env_with<'c>(
             build_active_skill_mod_list(&sctx, &env.weapons, skill);
         }
     }
+    // The most mines out at once among the skills.
+    for skill in &env.active_skills {
+        if let Some(n) = skill.active_mine_count.filter(|n| *n > 0.0) {
+            let key = pob_types::Var::new("ActiveMineCount");
+            let old = env.enemy.mod_db.multipliers.get(&key).copied().unwrap_or(0.0);
+            env.enemy.mod_db.multipliers.insert(key, old.max(n));
+        }
+    }
     env.main_skill = main.and_then(|i| env.active_skills.get(i).cloned());
     env.main_skill_index = main;
     env

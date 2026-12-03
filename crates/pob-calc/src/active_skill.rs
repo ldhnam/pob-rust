@@ -103,6 +103,9 @@ pub struct SkillEffect<'a> {
     /// The chosen skill part (1-based) and minion (`srcInstance.skillPart`, `skillMinion`).
     pub skill_part: Option<usize>,
     pub skill_minion: Option<String>,
+    /// The chosen stage and mine counts (`srcInstance.skillStageCount`, `skillMineCount`).
+    pub stage_count: Option<f64>,
+    pub mine_count: Option<f64>,
     /// The gem's name and tags (PoB's `gemData`), which the skill's mod config carries for mods
     /// that check the gem (`skillCfg.skillGem`).
     pub gem: Option<pob_mods::GemInfo>,
@@ -138,6 +141,8 @@ impl<'a> SkillEffect<'a> {
             src_quality: None,
             skill_part: None,
             skill_minion: None,
+            stage_count: None,
+            mine_count: None,
             gem: None,
             slot_name: None,
             socket_color: None,
@@ -204,6 +209,10 @@ pub struct ActiveSkill<'a> {
     pub disable_reason: Option<String>,
     /// The slot of the item a gem skill is socketed in (PoB's `activeSkill.slotName`).
     pub slot_name: Option<String>,
+    /// Mines out at once, for a mine skill (PoB's `activeMineCount`).
+    pub active_mine_count: Option<f64>,
+    /// Stages after the first, for a skill with stages (PoB's `activeStageCount`).
+    pub active_stage_count: Option<f64>,
 }
 
 /// What building an active skill needs from the calculation environment.
@@ -280,6 +289,8 @@ pub fn create_active_skill_for<'a>(
         minion: None,
         disable_reason: None,
         slot_name: None,
+        active_mine_count: None,
+        active_stage_count: None,
     };
     let weapon_types: Vec<String> =
         [&actor.weapon_data1, &actor.weapon_data2].iter().filter_map(|w| w.ty.clone()).collect();
@@ -794,6 +805,14 @@ pub fn build_active_skill_mod_list(
         })
         .collect();
     skill.mods.add_list(extra_mods);
+    // Active mines: the count chosen for the gem (the enemy's `ActiveMineCount` multiplier is
+    // set by setup, which owns the enemy).
+    if flags.contains("mine") {
+        skill.active_mine_count = active.mine_count;
+        if let Some(n) = active.mine_count.filter(|n| *n > 0.0) {
+            skill.mods.add_mod(new_mod("Multiplier:ActiveMineCount", ModType::Base, n, "Base"));
+        }
+    }
     // Stages.
     let base = granted.name.replace(char::is_whitespace, "");
     let sum = |list: &ModList, cfg: &ModCfg, name: &str| {
@@ -805,7 +824,8 @@ pub fn build_active_skill_mod_list(
         flags.insert("multiStage".into());
         let min_stage =
             1.0 + sum(&skill.mods, &skill.cfg, &format!("Multiplier:{base}MinimumStage"));
-        let count = limit.max(min_stage);
+        // The stage count chosen for the gem, else the maximum.
+        let count = active.stage_count.unwrap_or(limit).max(min_stage);
         if count > 0.0 {
             skill.mods.add_mod(new_mod(
                 &format!("Multiplier:{base}Stage"),
@@ -819,6 +839,8 @@ pub fn build_active_skill_mod_list(
                 (limit - 1.0).min(count - 1.0),
                 "Base",
             ));
+            // PoB keeps the stages after the first (`activeStageCount`).
+            skill.active_stage_count = Some(count - 1.0);
         }
     }
     // Skill data from the actor's mods, then the skill's.
