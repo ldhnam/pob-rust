@@ -74,6 +74,8 @@ pub(super) fn run(
 /// The port of each skill's function, by granted effect id.
 fn lookup(skill_id: &str, func: SkillFunc) -> Option<Func> {
     use SkillFunc::*;
+    // A closure that captures nothing converts to a plain function pointer (`Func`), so the
+    // shared functions can take extra arguments (the mod source, a stage name) this way.
     let f: Func = match (func, skill_id) {
         (Initial, "Cyclone" | "VaalCyclone") => |e, s, _, _| cyclone(e, s, "Skill:Cyclone"),
         (Initial, "CycloneAltX") => |e, s, _, _| cyclone(e, s, "Skill:CycloneAltX"),
