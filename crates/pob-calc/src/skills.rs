@@ -243,7 +243,7 @@ fn gem_for_base_name(
 
 /// Gem lookups for `GemProperty` keywords that name a gem: a transfigured gem matches its base
 /// gem's name (PoB's `calcLib.isGemIdSame`, comparing game ids, a Vaal gem as its base gem).
-struct GemNames<'d> {
+pub(crate) struct GemNames<'d> {
     gems: &'d BTreeMap<String, RawGem>,
     by_base_name: BTreeMap<String, String>,
     /// A Vaal gem's base gem (PoB's `data.gemVaalGemIdForBaseGemId`).
@@ -251,7 +251,10 @@ struct GemNames<'d> {
 }
 
 impl<'d> GemNames<'d> {
-    fn new(gems: &'d BTreeMap<String, RawGem>, skills: &BTreeMap<String, RawSkill>) -> Self {
+    pub(crate) fn new(
+        gems: &'d BTreeMap<String, RawGem>,
+        skills: &BTreeMap<String, RawSkill>,
+    ) -> Self {
         let mut vaal_base = BTreeMap::new();
         for (id, gem) in gems.iter().filter(|(_, g)| g.vaal_gem == Some(true)) {
             let Some(second) = &gem.secondary_granted_effect_id else { continue };
@@ -263,7 +266,7 @@ impl<'d> GemNames<'d> {
     }
 
     /// PoB's `calcLib.getGameIdFromGemName(name, true)`.
-    fn game_id(&self, name: &str) -> Option<&str> {
+    pub(crate) fn game_id(&self, name: &str) -> Option<&str> {
         let id = self.by_base_name.get(&name.to_lowercase())?;
         let gem = self.gems.get(id)?;
         let gem = match self.vaal_base.get(id) {

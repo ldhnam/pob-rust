@@ -10,6 +10,8 @@
 //! - `POB_GUI_TREE_URL=<tree link>`: start with that tree allocated.
 //! - `POB_GUI_HOVER_NODE=<node id>`: draw the tree as if that node were hovered.
 //! - `POB_GUI_TREE_VIEW=<x>,<y>,<zoom>`: start the tree view centred on a tree position.
+//! - `POB_GUI_CONFIG=<name>=<value>[,<name>=<value>...]`: set Configuration tab inputs after
+//!   the build opens, as if typed (`true`/`false`, a number, or text).
 //!
 //! [`DebugHooks`] handles the screenshot and bench hooks. The others are read where they apply
 //! (in `app.rs` and the tab modules).

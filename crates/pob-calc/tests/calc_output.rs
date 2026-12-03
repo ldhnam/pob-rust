@@ -176,6 +176,7 @@ fn calc_output_matches_pob() {
             failures.push(format!("{name}: conditions missing {missing:?} extra {extra:?}"));
         }
         compare_sidebar(name, &env, &game.tables, pob, &mut failures);
+        compare_config_shown(name, &env, &game.tables, pob, &mut failures);
     }
     eprintln!(
         "{checked} of {} builds checked in full, {reservation_checked} for reservation only",
@@ -227,6 +228,34 @@ fn compare_sidebar(
         .collect();
     if ours.warnings != theirs {
         failures.push(format!("{name}: warnings ours {:?} pob {theirs:?}", ours.warnings));
+    }
+}
+
+/// The Configuration tab's relevant options (by position in PoB's list) must be PoB's
+/// (`ConfigVisibility.isRelevantForBuild`).
+fn compare_config_shown(
+    name: &str,
+    env: &pob_calc::Env<'_>,
+    tables: &std::collections::BTreeMap<String, Value>,
+    pob: &Value,
+    failures: &mut Vec<String>,
+) {
+    use pob_calc::config_view::{config_entries, is_relevant, usage};
+    let entries = config_entries(tables);
+    let used = usage(env);
+    let ours: BTreeSet<u64> = entries
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.var.is_some() && is_relevant(e, env, &used, &env.config_input))
+        .map(|(i, _)| i as u64 + 1)
+        .collect();
+    let theirs: BTreeSet<u64> =
+        pob["configShown"].as_array().unwrap().iter().filter_map(Value::as_u64).collect();
+    if ours != theirs {
+        let var = |i: &u64| entries[*i as usize - 1].var.clone().unwrap_or_default();
+        let missing: Vec<String> = theirs.difference(&ours).map(var).collect();
+        let extra: Vec<String> = ours.difference(&theirs).map(var).collect();
+        failures.push(format!("{name}: config options missing {missing:?} extra {extra:?}"));
     }
 }
 

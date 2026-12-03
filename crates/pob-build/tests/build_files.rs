@@ -80,6 +80,33 @@ fn every_build_loads_and_round_trips() {
     }
 }
 
+/// Config inputs edited in the app are written back: changed in place, removed, or added, in
+/// the active config set (or directly under <Config> in old files), keeping other elements.
+#[test]
+fn config_inputs_are_written_back() {
+    use pob_build::model::ConfigValue;
+    for name in [
+        "crates/pob-build/tests/fixtures/load/08-legacy-layout.xml",
+        "crates/pob-calc/tests/fixtures/builds/18-curses-witch.xml",
+    ] {
+        let path = root().join(name);
+        let (mut file, mut build) = load(&path);
+        // Remove one input where there is one (build 18's config set has none yet).
+        if let Some(first) = build.config.keys().next().cloned() {
+            build.config.remove(&first);
+        }
+        build.config.insert("conditionOnslaught".into(), ConfigValue::Bool(true));
+        build.config.insert("enemyLevel".into(), ConfigValue::Number(83.0));
+        let saved = file.to_xml(&build, data());
+        let (_, again) = BuildFile::parse(&saved, data()).unwrap();
+        assert_eq!(again.config, build.config, "{name}");
+        // Placeholders and other config children stay.
+        let count = |xml: &str, tag: &str| xml.matches(tag).count();
+        let before = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(count(&saved, "<Placeholder"), count(&before, "<Placeholder"), "{name}");
+    }
+}
+
 #[test]
 fn corpus_contents() {
     let (_, cyclone) = load(&root().join("tests/corpus/hand/02-cyclone-melee.xml"));

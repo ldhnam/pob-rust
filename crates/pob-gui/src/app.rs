@@ -97,6 +97,8 @@ pub struct Build {
     /// Index of the main socket group. PoB's `mainSocketGroup` counts from 1; we count from 0.
     pub main_socket_group: usize,
     pub items: tabs::items::BuildItems,
+    /// The Configuration tab's inputs (the active config set's).
+    pub config: BTreeMap<String, pob_build::model::ConfigValue>,
 }
 
 impl Build {
@@ -112,6 +114,7 @@ impl Build {
             skills: SkillSet { id: 1, ..Default::default() },
             main_socket_group: 0,
             items: Default::default(),
+            config: BTreeMap::new(),
         }
     }
 }
@@ -150,8 +153,9 @@ pub struct App {
     level_auto: bool,
     /// Whether the pending import makes a new build (PoB's "Import to a new build").
     import_new: bool,
-    /// Configuration tab search text.
-    config_search: String,
+    config_tab: tabs::config::ConfigTab,
+    /// PoB's config options, read once from the game data.
+    config_entries: Vec<pob_calc::config_view::ConfigEntry>,
     /// When the program started, and the time it took to draw the first frame.
     started: Instant,
     startup: Option<Duration>,
@@ -170,6 +174,11 @@ struct Calculated {
     /// The build file it was made from: when the build's file text changes, it is redone.
     xml: String,
     sidebar: pob_calc::sidebar::Sidebar,
+    /// Per config entry, whether the build makes the option relevant.
+    relevant: Vec<bool>,
+    /// The values number boxes show in grey when empty (PoB's config placeholders, some set
+    /// by the calculation, such as the enemy's level).
+    placeholders: BTreeMap<String, pob_build::model::ConfigValue>,
 }
 
 impl App {
@@ -205,6 +214,7 @@ impl App {
         let items_tab = tabs::items::ItemsTab::new(&data);
         let tab =
             std::env::var("POB_GUI_TAB").ok().and_then(|t| Tab::from_name(&t)).unwrap_or(Tab::Tree);
+        let config_entries = pob_calc::config_view::config_entries(&data.tables);
         let mut app = Self {
             data,
             graphs,
@@ -222,7 +232,8 @@ impl App {
             level_text: String::new(),
             level_auto: false,
             import_new: true,
-            config_search: String::new(),
+            config_tab: Default::default(),
+            config_entries,
             started,
             startup: None,
             debug: DebugHooks::from_env(),
@@ -238,6 +249,21 @@ impl App {
         if let Ok(text) = std::env::var("POB_GUI_IMPORT") {
             app.import_export.set_code(&text);
             app.import_text(&text);
+        }
+        // Debug hook (see debug.rs): set config inputs, as if typed on the Configuration tab.
+        if let Ok(pairs) = std::env::var("POB_GUI_CONFIG") {
+            use pob_build::model::ConfigValue;
+            for pair in pairs.split(',') {
+                let Some((name, value)) = pair.split_once('=') else { continue };
+                let value = match value {
+                    "true" => ConfigValue::Bool(true),
+                    "false" => ConfigValue::Bool(false),
+                    v => v
+                        .parse()
+                        .map_or_else(|_| ConfigValue::String(v.into()), ConfigValue::Number),
+                };
+                app.build.config.insert(name.trim().to_string(), value);
+            }
         }
         // Debug hook: POB_GUI_TAB wins over the tab an opened or imported build picks.
         if let Some(tab) = std::env::var("POB_GUI_TAB").ok().and_then(|t| Tab::from_name(&t)) {
@@ -285,6 +311,7 @@ impl App {
             skills: data.skills,
             main_socket_group: data.main_socket_group.saturating_sub(1),
             items: tabs::items::BuildItems { items: data.items, set: data.item_set },
+            config: data.config,
         };
         self.file = file;
         // A new build starts with a fresh, centred tree view, as in PoB.
@@ -333,6 +360,7 @@ impl App {
             items: self.build.items.items.clone(),
             item_set: self.build.items.set.clone(),
             notes: self.build.notes.clone(),
+            config: self.build.config.clone(),
         }
     }
 
@@ -360,7 +388,9 @@ impl App {
         let (used, ascendancy) = graph.map_or((0, 0), |g| self.build.spec.count_alloc(g));
         // A bug in the engine shouldn't take the whole app down: `catch_unwind` turns a panic
         // into an error (`AssertUnwindSafe` says nothing half-changed is used afterwards).
+        let entries = &self.config_entries;
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            use pob_calc::config_view::{is_relevant, usage};
             let build = pob_build::model::load_build(&xml, ctx).map_err(|e| e.to_string())?;
             let env = pob_calc::calculate(&build, ctx);
             let number_format = pob_calc::sidebar::NumberFormat::default();
@@ -371,23 +401,32 @@ impl App {
                     sidebar.warnings.push(line);
                 }
             }
-            Ok::<_, String>(sidebar)
+            let used = usage(&env);
+            let relevant =
+                entries.iter().map(|e| is_relevant(e, &env, &used, &env.config_input)).collect();
+            Ok::<_, String>((sidebar, relevant, env.config_placeholder.clone()))
         }));
-        let sidebar = match result {
-            Ok(Ok(sidebar)) => sidebar,
-            Ok(Err(e)) => pob_calc::sidebar::Sidebar {
-                lines: Vec::new(),
-                warnings: vec![format!("The build couldn't be calculated: {e}")],
-            },
-            Err(_) => pob_calc::sidebar::Sidebar {
-                lines: Vec::new(),
-                warnings: vec!["The calculation failed (a bug in pob-rust).".into()],
-            },
+        let failed = |message: String| pob_calc::sidebar::Sidebar {
+            lines: Vec::new(),
+            warnings: vec![message],
+        };
+        let (sidebar, relevant, placeholders) = match result {
+            Ok(Ok(done)) => done,
+            Ok(Err(e)) => (
+                failed(format!("The build couldn't be calculated: {e}")),
+                Vec::new(),
+                BTreeMap::new(),
+            ),
+            Err(_) => (
+                failed("The calculation failed (a bug in pob-rust).".into()),
+                Vec::new(),
+                BTreeMap::new(),
+            ),
         };
         if std::env::var_os("POB_GUI_SCREENSHOT").is_some() {
             println!("calculated in {} ms", started.elapsed().as_millis());
         }
-        self.calculated = Some(Calculated { xml, sidebar });
+        self.calculated = Some(Calculated { xml, sidebar, relevant, placeholders });
     }
 
     /// Draws the stat box and the warnings count below it, like PoB's sidebar.
@@ -1017,7 +1056,17 @@ impl App {
                     self.handle_import_export(a, ui.ctx());
                 }
             }
-            Tab::Config => tabs::config::ui(ui, &mut self.config_search),
+            Tab::Config => self.config_tab.ui(
+                ui,
+                &self.config_entries,
+                // Before a calculation (or after a failed one) nothing counts as relevant.
+                self.calculated
+                    .as_ref()
+                    .map(|c| c.relevant.as_slice())
+                    .filter(|r| r.len() == self.config_entries.len()),
+                self.calculated.as_ref().map(|c| &c.placeholders),
+                &mut self.build.config,
+            ),
             other => tabs::padded(ui, |ui| tabs::placeholder(ui, other)),
         }
     }

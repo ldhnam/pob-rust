@@ -1,9 +1,9 @@
 //! Build files: Path of Building's build XML and share codes.
 //!
 //! A PoB build is an XML document. [`BuildFile`] keeps the whole document, and [`BuildData`] is
-//! the part the app edits (level, class, tree, skills, items, notes). Saving writes `BuildData`
-//! back into the kept document, so sections and attributes we don't model yet (calcs, config,
-//! party, ...) survive untouched. The [`xml`] module is the small XML tree, and [`code`] turns
+//! the part the app edits (level, class, tree, skills, items, notes, config inputs). Saving
+//! writes `BuildData` back into the kept document, so sections and attributes we don't model
+//! yet (calcs, config placeholders, party, ...) survive untouched. The [`xml`] module is the small XML tree, and [`code`] turns
 //! XML into a share code and back.
 
 pub mod code;
@@ -55,6 +55,9 @@ pub struct BuildData {
     pub items: Vec<Item>,
     pub item_set: ItemSet,
     pub notes: String,
+    /// The active config set's inputs as the file has them (`<Input>` elements: name and a
+    /// number, text or true/false). Options without an input take PoB's defaults.
+    pub config: BTreeMap<String, model::ConfigValue>,
 }
 
 /// The active passive tree spec.
@@ -192,6 +195,7 @@ impl BuildFile {
         }
 
         out.notes = root.child("Notes").map(|n| n.text().trim().to_string()).unwrap_or_default();
+        out.config = config_inputs(config_set(root));
         Ok(out)
     }
 
@@ -297,6 +301,81 @@ impl BuildFile {
         }
 
         root.child_or_insert("Notes").set_text(&build.notes);
+
+        // Config: only when the inputs changed, so an untouched file keeps its exact layout.
+        // Existing <Input>s are updated or removed in place; new ones go at the end.
+        if config_inputs(config_set(root)) != build.config {
+            let config = root.child_or_insert("Config");
+            let has_sets = config.elements().any(|e| e.name == "ConfigSet");
+            let set = if has_sets {
+                active_child_mut(config, "activeConfigSet", "ConfigSet")
+            } else {
+                // Old files keep their inputs directly under <Config>.
+                config
+            };
+            let mut written = std::collections::BTreeSet::new();
+            set.children.retain_mut(|child| {
+                let xml::Node::Element(e) = child else { return true };
+                if e.name != "Input" {
+                    return true;
+                }
+                let name = e.attr("name").unwrap_or_default().to_string();
+                match build.config.get(&name) {
+                    Some(value) if written.insert(name) => {
+                        set_input_value(e, value);
+                        true
+                    }
+                    _ => false,
+                }
+            });
+            for (name, value) in &build.config {
+                if !written.contains(name) {
+                    let mut e = Element::new("Input");
+                    e.set_attr("name", name);
+                    set_input_value(&mut e, value);
+                    set.children.push(xml::Node::Element(e));
+                }
+            }
+        }
+    }
+}
+
+/// The element holding the active config set's inputs: the active `<ConfigSet>`, or `<Config>`
+/// itself in old files.
+fn config_set(root: &Element) -> Option<&Element> {
+    let config = root.child("Config")?;
+    active_child(Some(config), "activeConfigSet", "ConfigSet").or(Some(config))
+}
+
+/// The `<Input>` values under `set`, as written (PoB fixes some old values when it loads them;
+/// the calculation's loader does that).
+fn config_inputs(set: Option<&Element>) -> BTreeMap<String, model::ConfigValue> {
+    use model::ConfigValue;
+    let mut out = BTreeMap::new();
+    for e in set.into_iter().flat_map(Element::elements).filter(|e| e.name == "Input") {
+        let Some(name) = e.attr("name") else { continue };
+        let value = if let Some(n) = e.attr("number") {
+            n.trim().parse().ok().map(ConfigValue::Number)
+        } else if let Some(s) = e.attr("string") {
+            Some(ConfigValue::String(s.to_string()))
+        } else {
+            e.attr("boolean").map(|b| ConfigValue::Bool(b == "true"))
+        };
+        if let Some(v) = value {
+            out.insert(name.to_string(), v);
+        }
+    }
+    out
+}
+
+/// Sets an `<Input>`'s value attribute (`number`, `string` or `boolean`), dropping the others.
+fn set_input_value(e: &mut Element, value: &model::ConfigValue) {
+    use model::ConfigValue;
+    e.attrs.retain(|(k, _)| !matches!(k.as_str(), "number" | "string" | "boolean"));
+    match value {
+        ConfigValue::Number(n) => e.set_attr("number", pob_modparser::lua_rt::fmt_num(*n)),
+        ConfigValue::String(s) => e.set_attr("string", s),
+        ConfigValue::Bool(b) => e.set_attr("boolean", b.to_string()),
     }
 }
 

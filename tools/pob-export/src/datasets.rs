@@ -190,9 +190,10 @@ const SIMPLE_TABLES: &[SimpleTable] = &[
     plain("foulborn_map.json", "data.foulbornMap", "data.foulbornMap"),
     // Uniques crafted like rares: affix limits, and each allowed mod id's affix name.
     plain("rare_like_uniques.json", RARE_LIKE_UNIQUES_LUA, RARE_LIKE_UNIQUES_LUA),
-    // The config tab's options in PoB's order: name, type, defaults and list choices. Their
-    // `apply` functions (which turn a value into mods) are ported separately; `hasApply` marks
-    // the options that have one.
+    // The config tab's options in PoB's order: name, type, label, defaults, list choices, the
+    // conditions that make an option relevant (`ifCond`, `ifSkill`, ...) and string tooltips.
+    // Their `apply` functions (which turn a value into mods) are ported separately; `hasApply`
+    // marks the options that have one.
     plain("config_options.json", CONFIG_OPTIONS_LUA, CONFIG_OPTIONS_LUA),
     // `data.misc` (built in Data.lua): game constants such as `MaxEnemyLevel`.
     plain("data_misc.json", "data.misc", "data.misc"),
@@ -231,6 +232,26 @@ const CONFIG_OPTIONS_LUA: &str = r#"(function()
             e.list = {}
             for j, item in ipairs(v.list) do e.list[j] = { val = item.val, label = item.label } end
         end
+        -- What decides whether the Configuration tab shows the option (PoB's
+        -- `ConfigVisibility`): each is a name or a list of names.
+        for _, key in ipairs({ "ifCond", "ifMinionCond", "ifEnemyCond", "ifMult", "ifEnemyMult",
+                "ifEnemyStat", "ifTagType", "ifMod", "ifNode", "ifOption", "ifCondTrue", "ifStat",
+                "ifFlag", "ifSkill", "ifSkillFlag", "ifSkillData", "implyCond", "implyCondList",
+                "implyMinionCond", "implyEnemyCond" }) do
+            local x = v[key]
+            if type(x) == "table" then
+                local list = {}
+                for j, name in ipairs(x) do list[j] = name end
+                e[key] = list
+            elseif x ~= nil then
+                e[key] = { x }
+            end
+        end
+        e.includeTransfigured = v.includeTransfigured
+        e.legacy = v.legacy
+        e.col = v.col
+        e.inactiveText = v.inactiveText
+        if type(v.tooltip) == "string" then e.tooltip = v.tooltip end
         out[i] = e
     end
     return out
@@ -3751,10 +3772,18 @@ for _, file in ipairs(files) do
             i = i + 1
         end
     end
+    -- The Configuration tab's relevant options, by position in PoB's option list.
+    local visibility = require("Modules.ConfigVisibility")
+    local configShown = {}
+    for i, varData in ipairs(require("Modules.ConfigOptions")) do
+        if varData.var and visibility.isRelevantForBuild(varData, build) then
+            configShown[#configShown + 1] = i
+        end
+    end
     builds[#builds + 1] = { file = file.name, player = plain(env.player.output),
         enemy = plain(env.enemy.output), conditions = plain(env.player.modDB.conditions),
         mainSkill = env.player.mainSkill.activeEffect.grantedEffect.id,
-        sidebar = sidebar, warnings = warnings }
+        sidebar = sidebar, warnings = warnings, configShown = configShown }
 end
 return { builds = builds }
 "##;

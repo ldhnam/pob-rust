@@ -4,7 +4,7 @@
     "bases.json": {"bytes":902025,"sha256":"b6f4bdae1a7354e5adaaabbfe88db04a410b314f10df193323313663d51ac8ab"},
     "bosses.json": {"bytes":1415,"sha256":"3fbac47727c7255ef1b8a54788b99af0089530273730278335e9c206e4bd7871"},
     "cluster_jewels.json": {"bytes":36360,"sha256":"52758a255479fbffd8cee1cb74bcdeebc235e0b20d0dbbf99363e4e261ed6f6f"},
-    "config_options.json": {"bytes":98794,"sha256":"92d9264106a66c2da24b993a9bf57894982119e02b7ea1210b6c127c52e3836f"},
+    "config_options.json": {"bytes":179562,"sha256":"9f3e99c00d762c9811c9cde49b4286798090c58f88b2db4a983b223c67f534e9"},
     "costs.json": {"bytes":1658,"sha256":"b36ccafb98d70393e0decec28ff24176607b5ccca085ef6014784477ef763a5d"},
     "crucible_tag_uniques.json": {"bytes":1166,"sha256":"b0202710353d0ce802f24fe268195a42f89acee45a2a55e1686e5e000128825c"},
     "curse_priority.json": {"bytes":559,"sha256":"9bde1c338acb692a97d926dc844b87c14e735c60b12c75680dd75ccee9c91b73"},
