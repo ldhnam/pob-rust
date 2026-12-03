@@ -196,6 +196,9 @@ const SIMPLE_TABLES: &[SimpleTable] = &[
     plain("config_options.json", CONFIG_OPTIONS_LUA, CONFIG_OPTIONS_LUA),
     // `data.misc` (built in Data.lua): game constants such as `MaxEnemyLevel`.
     plain("data_misc.json", "data.misc", "data.misc"),
+    // `data.cursePriority` (Data.lua): which curse wins a curse slot, by curse, gem socket, item
+    // slot and source.
+    plain("curse_priority.json", "data.cursePriority", "data.cursePriority"),
     // Tattoo passives by name (`dn`): what a tattoo turns a tree node into. Build files store
     // tattoos by name.
     plain(

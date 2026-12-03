@@ -9,7 +9,7 @@ The page covers what is ported so far: the start of `calcs.perform`, the defence
 damage estimates, offence (skill setup, durations, costs, hit chance, speed, crits, the
 damage passes, leech, ailments, damage over time, self hits and combined DPS), and the output
 step after it. For builds with passives, items, jewels, flasks, gems and granted skills (but
-no timeless jewels, debuffs, curses or minions), the whole output table matches PoB.
+no timeless jewels or minions), the whole output table matches PoB.
 
 ## 0. Notation
 
@@ -170,7 +170,7 @@ PoB: the loop over `env.player.activeSkillList` at the start of `calcs.perform`.
 - Rallying Cry and Seismic Cry bonuses once; skills triggered on death.
 - Each ailment's maximum is the highest among the active skills.
 
-### Buffs and auras on the player
+### Buffs, auras, debuffs and curses
 
 PoB: the buff loop of `calcs.perform`. Rust: `buffs.rs`.
 
@@ -189,6 +189,20 @@ PoB: the buff loop of `calcs.perform`. Rust: `buffs.rs`.
   SkillAuraEffectOnSelf) / 100) × more(...)`; `AffectedByAura` and `AffectedBy<Name>`. A totem
   main skill gets `Totem` copies of the defences and resistances; with "auras affect enemies",
   enemies get the aura as a debuff.
+- `Debuff` and `AuraDebuff` (effective mode): on the enemy, scaled by
+  `mod(DebuffEffect)` (an aura's debuff by `mod(AuraEffect, BuffEffect, DebuffEffect)`, with
+  the extra aura debuff mods) times its stacks; `AffectedBy<Name>` on both.
+- `Curse` and `CurseBuff`: scaled by `(1 + (inc(CurseEffect) + enemy inc(CurseEffectOnSelf)
+  [+ inc(AuraEffect) for curse auras]) / 100) × more(CurseEffect) × enemy
+  more(CurseEffectOnSelf)` (marks skip the enemy's more). Hexproof enemies need "curses ignore
+  hexproof". `ExtraCurse` mods add curses (or curse the player). Each curse's priority adds
+  its own, its gem's socket (× 100), its item slot and whether it comes from an aura or
+  equipment (`data.cursePriority`); curses fill `EnemyCurseLimit` slots by priority, one mark
+  at most, then curses that ignore the limit. The slotted curses set `Cursed`, `Marked` and
+  `Multiplier:CurseOnEnemy`.
+- After the enemy's ailments: the `ChillEffect`/`ShockEffect` multipliers; each element's
+  lowest exposure (plus extra exposure, times exposure effect, at least `ExposureMin`) lowers
+  the enemy's resistance; Consecrated Ground raises its damage taken.
 - After the loop: the buffs apply (each counting for `Multiplier:BuffOnSelf`), then the extra
   auras one at a time, scaled by `1 + inc(BuffEffectOnSelf, AuraEffectOnSelf) / 100` (times
   more), each a buff too; then keystones again and The Dancing Dervish.

@@ -823,6 +823,15 @@ pub fn setup_skills<'a>(
                 if data.is_some() {
                     skill.slot_name = cfgs[gi].slot_name.clone();
                 }
+                skill.group = Some(crate::active_skill::SkillGroup {
+                    source: group.source.clone(),
+                    slot: group.slot.clone(),
+                    gem_names: group
+                        .gems
+                        .iter()
+                        .map(|g| gem_data(&c, g).map(|d| d.name.clone()))
+                        .collect(),
+                });
                 gem_skill.get_or_insert(out.skills.len());
                 group_skills[gi].push(out.skills.len());
                 out.skills.push(skill);

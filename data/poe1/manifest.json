@@ -7,6 +7,7 @@
     "config_options.json": {"bytes":98794,"sha256":"92d9264106a66c2da24b993a9bf57894982119e02b7ea1210b6c127c52e3836f"},
     "costs.json": {"bytes":1658,"sha256":"b36ccafb98d70393e0decec28ff24176607b5ccca085ef6014784477ef763a5d"},
     "crucible_tag_uniques.json": {"bytes":1166,"sha256":"b0202710353d0ce802f24fe268195a42f89acee45a2a55e1686e5e000128825c"},
+    "curse_priority.json": {"bytes":559,"sha256":"9bde1c338acb692a97d926dc844b87c14e735c60b12c75680dd75ccee9c91b73"},
     "data_misc.json": {"bytes":1779,"sha256":"c3cbfd01fa495b4de6c7eec1aef144a8296910d3cc7cc2d7e8932e7676b014b0"},
     "enchantments.json": {"bytes":125680,"sha256":"87ff4343c0825ddac66cedb16ad2ef7ec1f2bc271d5f91ca030b3629fcfbd3d0"},
     "essences.json": {"bytes":128570,"sha256":"26078ab30d75e314bb5ceaa04e3bdaba3c2d7e1cd1a38f174e2a88b41012362c"},

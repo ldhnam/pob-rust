@@ -23,6 +23,7 @@ pub const JSON_TABLES: &[&str] = &[
     "tattoo_passives.json",
     "config_options.json",
     "data_misc.json",
+    "curse_priority.json",
     "misc.json",
     "mods/map.json",
 ];

@@ -13,8 +13,8 @@
 //! and their differences are counted by reason instead of failing the test:
 //! - skill functions written in Lua (`initialFunc` and others), not run yet;
 //! - trigger rates and hit times set by PoB's `calcs.triggers`, not ported yet;
-//! - debuffs, curses and links, which apply in `perform` (not ported yet): a skill with buffs
-//!   is excused only when one of them is of such a kind;
+//! - links, which apply to minions and party members in `perform` (not ported yet): a skill
+//!   with buffs is excused only when one of them is of such a kind;
 //! - minions, whose auras reach the player (e.g. Summon Elemental Relic's Anger).
 
 use std::io::Read;
@@ -29,7 +29,8 @@ use pob_calc::{init_env, perform};
 use serde_json::Value;
 
 /// The kinds of skill buffs the port applies so far.
-const BUFFS_PORTED: [&str; 5] = ["GlobalDB", "Buff", "Guard", "Warcry", "Aura"];
+const BUFFS_PORTED: [&str; 9] =
+    ["GlobalDB", "Buff", "Guard", "Warcry", "Aura", "Debuff", "AuraDebuff", "Curse", "CurseBuff"];
 
 /// Why a skill may differ for now, from the fixture's markers, or `None` when it must match.
 /// A skill with buffs is excused only when one of them is of a kind not ported yet.
@@ -43,7 +44,7 @@ fn known_gap(pob: &Value, env: &pob_calc::Env<'_>) -> Option<&'static str> {
     } else if pob["triggers"].as_bool() == Some(true) {
         Some("calcs.triggers")
     } else if pob["buffs"].as_bool() == Some(true) && unported_buffs {
-        Some("debuffs, curses and links in perform")
+        Some("links in perform")
     } else if pob["minion"].as_bool() == Some(true) {
         Some("minions and their auras")
     } else {

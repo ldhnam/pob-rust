@@ -29,12 +29,13 @@ done. M6 (the calc engine) is in progress.
   PoB, with every config option.
 - **Calc engine, first part** (`pob-calc`). Setup, skills, attributes, life, mana, defences and
   the damage estimates (effective health, maximum hit) match PoB for builds with passives,
-  items, jewels, flasks, gems in socket groups, granted skills, auras and buffs (but no
-  timeless jewels, debuffs, curses or minions), and so does offence, up to the
+  items, jewels, flasks, gems in socket groups, granted skills, auras, buffs and curses (but no
+  timeless jewels or minions), and so does offence, up to the
   combined DPS, checked for every active skill. For such builds the whole output table matches
   PoB. The formulas are in [11-calc-formulas.md](11-calc-formulas.md).
 
-**Not built yet:** timeless jewels, debuffs and curses, minions, triggers, and full DPS.
+**Not built yet:** timeless jewels, `doActorMisc` (fortification, onslaught, rage), minions,
+triggers, and full DPS.
 
 Each doc says which parts are built and which are still planned.
 

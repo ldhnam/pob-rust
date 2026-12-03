@@ -229,6 +229,18 @@ pub struct ActiveSkill<'a> {
     pub active_mine_count: Option<f64>,
     /// Stages after the first, for a skill with stages (PoB's `activeStageCount`).
     pub active_stage_count: Option<f64>,
+    /// The socket group the skill comes from (PoB's `activeSkill.socketGroup`), if any.
+    pub group: Option<SkillGroup>,
+}
+
+/// What a skill knows of its socket group: where it is and its gems' names.
+#[derive(Debug, Clone, Default)]
+pub struct SkillGroup {
+    /// Where a granted skill's group comes from (`Item:...`, `Tree:...`).
+    pub source: Option<String>,
+    pub slot: Option<String>,
+    /// Each gem's name, `None` for a gem without gem data.
+    pub gem_names: Vec<Option<String>>,
 }
 
 /// What building an active skill needs from the calculation environment.
@@ -307,6 +319,7 @@ pub fn create_active_skill_for<'a>(
         slot_name: None,
         active_mine_count: None,
         active_stage_count: None,
+        group: None,
     };
     let weapon_types: Vec<String> =
         [&actor.weapon_data1, &actor.weapon_data2].iter().filter_map(|w| w.ty.clone()).collect();

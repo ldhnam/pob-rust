@@ -846,8 +846,11 @@ fn init_env_with<'c>(
     env.player.mod_db = db;
     env.enemy.mod_db = enemy;
     env.class_id = spec.map_or(0, |s| s.spec.class_id);
+    env.tree_version = spec.map_or_else(|| ctx.latest_tree.clone(), |s| s.tree_version.clone());
 
     env.weapons = weapons(&env, &gear);
+    env.skill_data = Some(&ctx.skills);
+    env.shared_stat_map = Some(&ctx.game.skill_stat_map);
     env.gear = gear;
     // The skills from the socket groups.
     let bonus = crate::tools::misc(tables, "MatchingSocketQualityBonus");

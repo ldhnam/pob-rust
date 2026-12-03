@@ -21,9 +21,10 @@
 //!
 //! Not ported yet, each marked with a TODO where it belongs:
 //! - minions (counting them, and flasks that apply to them);
-//! - debuffs, curses, `doActorMisc`, triggers and mirages.
+//! - `doActorMisc`, triggers and mirages.
 //!
-//! Buffs and auras on the player are in [`crate::buffs`].
+//! Buffs, auras, debuffs and curses are in [`crate::buffs`]; exposures and consecrated ground
+//! on the enemy come after its ailments.
 //!
 //! PoB also builds breakdown text for its calcs tab. Only the numbers are ported here.
 
@@ -175,13 +176,13 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     mana_to_shock_effect(env);
     // PoB counts charges early, so stats that depend on them work, and again after buffs.
     charges(&mut env.player, &env.enemy, true);
-    let buff_state = crate::buffs::collect_buffs(env, tables);
+    let mut buff_state = crate::buffs::collect_buffs(env, tables);
     // TODO: the party tab's buffs, auras, warcries and links.
     if env.mode_combat {
         flasks::merge_flasks(env, &flask_effects, true);
         alternate_charges(env);
     }
-    // TODO: extra curses (`ExtraCurse`).
+    crate::buffs::extra_curses(env, &mut buff_state, tables);
     let curse_limit = {
         let q = Q::player(env);
         if q.flag("CurseLimitIsMaximumPowerCharges") {
@@ -191,8 +192,8 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         }
     };
     env.player.set("EnemyCurseLimit", curse_limit);
-    // TODO: assigning curses to the curse slots.
-    crate::buffs::apply_buffs(env, buff_state);
+    // The guards and buffs apply, and the curses take their slots.
+    crate::buffs::apply_buffs(env, buff_state, curse_limit);
     let guard = env.player.mod_db.conditions.get(&Var::new("AffectedByGuardSkill")).copied();
     env.player.set_bool("GuardSkillActive", guard.unwrap_or(false));
     guaranteed_chills(env, &skill_effects.guaranteed_chill);
@@ -206,10 +207,14 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     defence_for_conditionals(env);
     // TODO: `doActorMisc` (T6.4), after counting the player's charges again.
     enemy_ailments(env, skill_effects.guaranteed_bonechill);
+    chill_and_shock_multipliers(env);
 
     // The enemy's charges.
     charges(&mut env.enemy, &env.player, false);
-    // TODO: `doActorMisc` for the enemy, exposures, consecrated ground and allies' life (T6.4).
+    // TODO: `doActorMisc` for the enemy (T6.4).
+    exposures(env);
+    consecrated_ground_on_enemy(env);
+    // TODO: allies' life, for life taken by allies.
 
     crate::defence::defence(env, tables);
     crate::estimates::defence_estimations(env, tables);
@@ -1200,6 +1205,95 @@ fn converted_mod(from: &Mod, name: &str, value: f64, keyword: KeywordFlags, mult
     m.source = from.source.clone();
     m.tags = converted_tags(&from.tags, mult, true);
     m
+}
+
+/// The enemy's `ChillEffect` and `ShockEffect` multipliers raised to the current chill and
+/// shock, for mods that count them.
+fn chill_and_shock_multipliers(env: &mut Env<'_>) {
+    for (ailment, mult) in
+        [("Chill", "Multiplier:ChillEffect"), ("Shock", "Multiplier:ShockEffect")]
+    {
+        let Some(current) = env.player.get(&format!("Current{ailment}")) else { continue };
+        let have = Q::enemy(env).sum(ModType::Base, &[mult]);
+        if have < current {
+            add(&mut env.enemy, mult, ModType::Base, current - have, "");
+        }
+    }
+}
+
+/// Exposures: of each element's exposures on the enemy, the lowest applies (made stronger by
+/// "extra exposure" and exposure effect), at least the exposure minimum. Elemental
+/// Equilibrium (from 3.16 trees) stops an exposure of an element the enemy was hit by.
+fn exposures(env: &mut Env<'_>) {
+    let old_tree =
+        env.tree_version.split('_').map(|p| p.parse::<u32>().unwrap_or(0)).collect::<Vec<_>>();
+    let (major, minor) =
+        (old_tree.first().copied().unwrap_or(0), old_tree.get(1).copied().unwrap_or(0));
+    for element in ["Fire", "Cold", "Lightning"] {
+        let mut player_mods = Vec::new();
+        let mut enemy_mods = Vec::new();
+        {
+            let player = Q::player(env);
+            let enemy = Q::enemy(env);
+            let applies = (major <= 3 && minor <= 15)
+                || !player.flag("ElementalEquilibrium")
+                || !enemy.flag(&format!("Condition:HitBy{element}Damage"));
+            if !applies {
+                continue;
+            }
+            let rows = enemy.q().tabulate(
+                Some(ModType::Base),
+                None,
+                &names(&[&format!("{element}Exposure")]),
+            );
+            let mut lowest: Option<(f64, ModSource)> = None;
+            for row in rows {
+                let Some(v) = row.value.as_number() else { continue };
+                if lowest.as_ref().is_none_or(|(min, _)| v < *min) {
+                    lowest = Some((v, row.m.source.clone()));
+                }
+            }
+            let Some((mut value, source)) = lowest else { continue };
+            let extra = player.q().tabulate(
+                Some(ModType::Base),
+                None,
+                &names(&["ExtraExposure", &format!("Extra{element}Exposure")]),
+            );
+            for row in extra {
+                value += row.value.as_number().unwrap_or(0.0);
+            }
+            let inc =
+                player.sum(ModType::Inc, &["ExposureEffect", &format!("{element}ExposureEffect")]);
+            if inc != 0.0 {
+                value *= 1.0 + inc / 100.0;
+            }
+            if let Some(min) = player.override_number("ExposureMin") {
+                value = value.min(min);
+            }
+            let flag = |n: &str| Mod::new(n, ModType::Flag, true).with_source("");
+            enemy_mods.push(flag(&format!("Condition:Has{element}Exposure")));
+            let mut resist = Mod::new(format!("{element}Resist").as_str(), ModType::Base, value);
+            resist.source = source;
+            enemy_mods.push(resist);
+            player_mods.push(flag("Condition:AppliedExposureRecently"));
+        }
+        env.enemy.mod_db.add_list(enemy_mods);
+        env.player.mod_db.add_list(player_mods);
+    }
+}
+
+/// Consecrated Ground on the enemy raises its damage taken, made stronger by the player's
+/// consecrated ground effect.
+fn consecrated_ground_on_enemy(env: &mut Env<'_>) {
+    let value = {
+        let enemy = Q::enemy(env);
+        if !enemy.flag("Condition:OnConsecratedGround") {
+            return;
+        }
+        let effect = 1.0 + Q::player(env).sum(ModType::Inc, &["ConsecratedGroundEffect"]) / 100.0;
+        (enemy.sum(ModType::Inc, &["DamageTakenConsecratedGround"]) * effect).floor()
+    };
+    add(&mut env.enemy, "DamageTaken", ModType::Inc, value, "Consecrated Ground");
 }
 
 /// Heralds and auras affecting the player, each skill name once: `Multiplier:Herald` with the

@@ -1,4 +1,4 @@
-//! Buffs and auras on the player: a port of the player side of PoB's buff loop in
+//! Buffs, auras, debuffs and curses: a port of the player's side of PoB's buff loop in
 //! `calcs.perform` (`CalcPerform.lua`, "Combine buffs/debuffs" to "Process misc
 //! buffs/modifiers").
 //!
@@ -11,14 +11,17 @@
 //! - `Warcry`: warcry buffs, scaled by warcry power and by how long they last against their
 //!   cooldown, plus exerted attack counts;
 //! - `Aura`: auras on the player (scaled by aura effect, with extra aura mods), on totems when
-//!   the main skill is a totem, and on enemies with "auras affect enemies".
+//!   the main skill is a totem, and on enemies with "auras affect enemies";
+//! - `Debuff` and `AuraDebuff`: debuffs on the enemy, scaled by debuff effect and stacks;
+//! - `Curse` and `CurseBuff`: curses, scaled by curse effect; they compete for curse slots by
+//!   priority (`determineCursePriority`), with `ExtraCurse` mods adding more.
 //!
-//! After the loop the collected buffs apply, then the extra auras (`ExtraAura`, which includes
-//! life or mana reserved granted as an aura), keystones granted by buffs, and The Dancing
-//! Dervish's weapon.
+//! After the loop the collected buffs, debuffs and slotted curses apply, then the extra auras
+//! (`ExtraAura`, which includes life or mana reserved granted as an aura), keystones granted by
+//! buffs, and The Dancing Dervish's weapon.
 //!
-//! Not ported yet, marked with a TODO where it belongs: debuffs and curses on the enemy, links,
-//! buffs on minions, the party tab's buffs, and minions' own buffs.
+//! Not ported yet, marked with a TODO where it belongs: links, buffs and curses on minions and
+//! from them, and the party tab's buffs and curses.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -40,8 +43,26 @@ pub(crate) struct BuffState {
     not_buffs: BTreeSet<String>,
     /// Guard skill buffs, in the order first seen.
     guards: Buffs,
-    /// Debuffs on the enemy by name (here: auras that affect enemies).
+    /// Debuffs on the enemy by name.
     debuffs: Buffs,
+    /// The player's curses, before they are assigned to curse slots.
+    curses: Vec<Curse>,
+}
+
+/// A curse the player applies (PoB's `curse` table): it takes a curse slot by priority.
+#[derive(Debug, Clone, Default)]
+struct Curse {
+    name: String,
+    priority: f64,
+    is_mark: bool,
+    /// Doesn't take one of the limited curse slots ("curses ignore the hex limit").
+    ignore_hex_limit: bool,
+    /// Counts against the limit for curses socketed in an item (`SocketedCursesHexLimitValue`).
+    socketed_hex_limit: bool,
+    /// The mods on the enemy.
+    mods: Vec<Mod>,
+    /// A curse that grants the player a buff (`CurseBuff`): the buff's mods.
+    buff_mods: Vec<Mod>,
 }
 
 /// A skill's name without spaces, for its `AffectedBy<name>` condition.
@@ -86,6 +107,9 @@ pub(crate) fn collect_buffs(env: &mut Env<'_>, tables: &BTreeMap<String, Value>)
         let mut conditions: Vec<String> = Vec::new();
         let mut player_mods: Vec<Mod> = Vec::new();
         let mut enemy_mods: Vec<Mod> = Vec::new();
+        let mut enemy_conditions: Vec<String> = Vec::new();
+        // Conditions that can be set to false (`SelfCast<curse>`).
+        let mut player_flags: Vec<(String, bool)> = Vec::new();
         // Conditions set on the main skill's own mod list (auras on totems).
         let mut main_skill_conditions: Vec<String> = Vec::new();
         for buff in &skill.buffs {
@@ -117,8 +141,19 @@ pub(crate) fn collect_buffs(env: &mut Env<'_>, tables: &BTreeMap<String, Value>)
                     &mut main_skill_conditions,
                     &mut state,
                 ),
-                // TODO: debuffs, aura debuffs and curses on the enemy, and links (to minions
-                // and party members).
+                "Debuff" | "AuraDebuff" => {
+                    debuff(env, skill, buff, &mut conditions, &mut enemy_conditions, &mut state)
+                }
+                "Curse" | "CurseBuff" => {
+                    let types = |t: &str| skill.skill_types.contains(t);
+                    // A curse the player casts (not triggered, not an aura).
+                    let self_cast = !(types("Triggered") || types("Aura"));
+                    player_flags.push((format!("SelfCast{}", compact(&buff.name)), self_cast));
+                    if let Some(c) = curse(env, skill, buff, tables) {
+                        state.curses.push(c);
+                    }
+                }
+                // TODO: links (to minions and party members).
                 _ => {}
             }
         }
@@ -164,6 +199,12 @@ pub(crate) fn collect_buffs(env: &mut Env<'_>, tables: &BTreeMap<String, Value>)
         // TODO: buffs from minions' own skills.
         for c in conditions {
             env.player.cond(&c, true);
+        }
+        for (c, on) in player_flags {
+            env.player.cond(&c, on);
+        }
+        for c in enemy_conditions {
+            env.enemy.cond(&c, true);
         }
         env.player.mod_db.add_list(player_mods);
         env.enemy.mod_db.add_list(enemy_mods);
@@ -428,6 +469,348 @@ fn aura_buff(
     }
 }
 
+/// A `Debuff` or `AuraDebuff` on the enemy (with the effective mode), scaled by debuff effect
+/// (and aura effect for an aura's debuff, with the player's extra aura debuff mods), times its
+/// stacks.
+fn debuff(
+    env: &Env<'_>,
+    skill: &ActiveSkill<'_>,
+    buff: &SkillBuff,
+    conditions: &mut Vec<String>,
+    enemy_conditions: &mut Vec<String>,
+    state: &mut BuffState,
+) {
+    let cfg = Some(&skill.cfg);
+    let skill_q = ModQuery::new(&skill.mods).with_parent(&env.player.mod_db);
+    let stacks = match buff.stack_var {
+        Some(var) => {
+            let n = skill_q.sum(ModType::Base, cfg, &names(&[&format!("Multiplier:{var}")]));
+            buff.stack_limit.map_or(n, |limit| n.min(limit))
+        }
+        None => match skill.skill_data.get("stackCount") {
+            Some(DataValue::Number(n)) => *n,
+            _ => 1.0,
+        },
+    };
+    if !env.mode_effective || stacks <= 0.0 {
+        return;
+    }
+    let affected = format!("AffectedBy{}", compact(&buff.name));
+    enemy_conditions.push(affected.clone());
+    conditions.push(affected);
+    let effect = |list: &[&str]| {
+        let n = names(list);
+        (1.0 + skill_q.sum(ModType::Inc, cfg, &n) / 100.0) * skill_q.more(cfg, &n)
+    };
+    let (mult, extra) = if buff.ty == "AuraDebuff" {
+        let extra = extra_effect_mods(env, &skill.cfg, "ExtraAuraDebuffEffect");
+        let only_you =
+            ModQuery::new(&env.player.mod_db).flag(None, &names(&["SelfAurasOnlyAffectYou"]));
+        // TODO: a stronger copy from the party tab replaces it.
+        let mult =
+            if only_you { 0.0 } else { effect(&["AuraEffect", "BuffEffect", "DebuffEffect"]) };
+        (mult, extra)
+    } else {
+        (effect(&["DebuffEffect"]), Vec::new())
+    };
+    let mut src = scaled(&buff.mods, mult * stacks);
+    src.extend(scaled(&extra, mult * stacks));
+    let has_stack_count = skill.skill_data.contains_key("stackCount");
+    if has_stack_count || buff.stack_var.is_some() {
+        // PoB names it with the buff's name as it is, spaces included.
+        let name = format!("Multiplier:{}Stack", buff.name);
+        src.push(Mod::new(name.as_str(), ModType::Base, stacks).with_source(&buff.name));
+    }
+    merge_buff(&src, &mut state.debuffs, &buff.name);
+}
+
+/// PoB's `determineCursePriority`: a curse's own priority, plus its gem's socket in the group
+/// (at most the 8th), the group's item slot, and whether it comes from an aura or equipment.
+fn curse_priority(
+    name: &str,
+    skill: Option<&ActiveSkill<'_>>,
+    tables: &BTreeMap<String, Value>,
+) -> f64 {
+    let table = tables.get("curse_priority.json");
+    let prio = |k: &str| table.and_then(|t| t.get(k)).and_then(Value::as_f64);
+    let group = skill.and_then(|s| s.group.as_ref());
+    let source = group.and_then(|g| g.source.clone()).unwrap_or_default();
+    let slot = group.and_then(|g| g.slot.clone()).unwrap_or_default();
+    let socket = group
+        .and_then(|g| g.gem_names.iter().position(|n| n.as_deref() == Some(name)))
+        .map_or(1.0, |i| (i as f64 + 1.0).min(8.0));
+    let base = prio(name).unwrap_or(0.0);
+    let socket_priority = socket * prio("SocketPriorityBase").unwrap_or(0.0);
+    // PoB's pattern " (Swap)" has a capture group, not brackets: it drops " Swap".
+    let mut slot_priority = prio(&slot.replace(" Swap", "")).unwrap_or(0.0);
+    let from_aura = skill.is_some_and(|s| s.skill_types.contains("Aura"));
+    let source_priority = if from_aura {
+        prio("CurseFromAura").unwrap_or(0.0)
+    } else if !source.is_empty() {
+        prio("CurseFromEquipment").unwrap_or(0.0)
+    } else {
+        0.0
+    };
+    // Curses from rings have one priority, whichever ring; only gems care about the ring.
+    let ring = |k: &str| prio(k).is_some_and(|p| p == slot_priority);
+    if !source.is_empty() && (ring("Ring 2") || ring("Ring 3")) {
+        slot_priority = prio("Ring 1").unwrap_or(0.0);
+    }
+    base + socket_priority + slot_priority + source_priority
+}
+
+/// A `Curse` or `CurseBuff` the player applies, with the effective mode (marks always), unless
+/// the enemy is hexproof (and the curse doesn't ignore that) or the config tab says the curse
+/// is self-only (Balance of Terror). Scaled by curse effect on the enemy; a curse aura that only
+/// affects the player has no effect.
+fn curse(
+    env: &Env<'_>,
+    skill: &ActiveSkill<'_>,
+    buff: &SkillBuff,
+    tables: &BTreeMap<String, Value>,
+) -> Option<Curse> {
+    let types = |t: &str| skill.skill_types.contains(t);
+    let mark = types("Mark");
+    let config_var = format!("balanceOfTerrorSelfCast{}", compact(&buff.name));
+    let self_only = !matches!(
+        env.config_input.get(&config_var),
+        None | Some(pob_build::model::ConfigValue::Bool(false))
+    );
+    if self_only && !mark {
+        return None;
+    }
+    let cfg = Some(&skill.cfg);
+    let skill_q = ModQuery::new(&skill.mods).with_parent(&env.player.mod_db);
+    let player = ModQuery::new(&env.player.mod_db);
+    let enemy = ModQuery::new(&env.enemy.mod_db);
+    let pflag = |c: Option<&ModCfg>, n: &str| player.flag(c, &names(&[n]));
+    let data = |k: &str| data_true(&skill.skill_data, k);
+    let hexproof = enemy.flag(None, &names(&["Hexproof"]));
+    let effective = env.mode_effective
+        && (!hexproof
+            || pflag(None, "CursesIgnoreHexproof")
+            || data("ignoreHexLimit")
+            || data("ignoreHexproof"));
+    if !(effective || mark) {
+        return None;
+    }
+    let mut out = Curse {
+        name: buff.name.clone(),
+        priority: curse_priority(&buff.name, Some(skill), tables),
+        is_mark: mark,
+        ignore_hex_limit: (pflag(cfg, "CursesIgnoreHexLimit") || data("ignoreHexLimit")) && !mark,
+        socketed_hex_limit: pflag(cfg, "SocketedCursesAdditionalLimit"),
+        ..Curse::default()
+    };
+    let on_self = names(&["CurseEffectOnSelf"]);
+    let mut inc = skill_q.sum(ModType::Inc, cfg, &names(&["CurseEffect"]))
+        + enemy.sum(ModType::Inc, None, &on_self);
+    if types("Aura") && !types("RemoteMined") {
+        inc += skill_q.sum(ModType::Inc, cfg, &names(&["AuraEffect"]));
+    }
+    let mut more = skill_q.more(cfg, &names(&["CurseEffect"]));
+    if !mark {
+        more *= enemy.more(None, &on_self);
+    }
+    let only_you = pflag(None, "SelfAurasOnlyAffectYou")
+        || skill_q.flag(cfg, &names(&["SelfAurasAffectYouAndLinkedTarget"]));
+    let mult = if only_you && types("Aura") { 0.0 } else { (1.0 + inc / 100.0) * more };
+    if buff.ty == "Curse" {
+        out.mods = scaled(&buff.mods, mult);
+        // TODO: the party tab's exports.
+    } else {
+        // A curse that grants a buff: scaled by curse effect, then by buff effect on the player.
+        let temp = scaled(&buff.mods, mult);
+        let self_names = names(&["BuffEffectOnSelf"]);
+        let buff_mult = (1.0 + player.sum(ModType::Inc, cfg, &self_names) / 100.0)
+            * player.more(cfg, &self_names);
+        out.buff_mods = scaled(&temp, buff_mult);
+        // TODO: the buff on minions.
+    }
+    Some(out)
+}
+
+/// PoB's "Check for extra curses": Consecrated Ground lowers curse effect on the player, and
+/// `ExtraCurse` mods (curses from items and passives) curse the player or the enemy.
+pub(crate) fn extra_curses(
+    env: &mut Env<'_>,
+    state: &mut BuffState,
+    tables: &BTreeMap<String, Value>,
+) {
+    if env.mode_combat
+        && ModQuery::new(&env.player.mod_db).flag(None, &names(&["Condition:OnConsecratedGround"]))
+    {
+        let inc = ModQuery::new(&env.player.mod_db).sum(
+            ModType::Inc,
+            None,
+            &names(&["ConsecratedGroundEffect"]),
+        );
+        let m = Mod::new("CurseEffectOnSelf", ModType::Inc, -50.0 * (1.0 + inc / 100.0))
+            .with_source("Consecrated Ground");
+        env.player.mod_db.add_mod(m);
+    }
+    let grants: Vec<pob_mods::SkillGrant> = ModQuery::new(&env.player.mod_db)
+        .list(None, &names(&["ExtraCurse"]))
+        .into_iter()
+        .filter_map(|v| match v {
+            ModValue::List(l) => match *l {
+                ListValue::Skill(s) => Some(s),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    let constants = &tables["misc.json"]["gameConstants"];
+    for grant in grants {
+        let Some(id) = grant.skill_id.as_deref() else { continue };
+        let Some(skill) = env.skill_data.and_then(|d| d.skills.get(id)) else { continue };
+        let inst = crate::skill_stats::SkillInstance {
+            skill_id: id,
+            skill,
+            level: grant.level.unwrap_or(1),
+            quality: 0.0,
+            actor_level: None,
+        };
+        let shared = env.shared_stat_map.expect("set by setup");
+        let gem_mods =
+            crate::skill_stats::merge_skill_instance_mods_with(&inst, shared, constants, &[]);
+        let curse_mods: Vec<Mod> = gem_mods
+            .iter()
+            .filter(|m| {
+                m.tags.iter().any(|t| matches!(t, Tag::GlobalEffect { effect_type, .. } if effect_type == "Curse"))
+            })
+            .cloned()
+            .collect();
+        let player = ModQuery::new(&env.player.mod_db);
+        let enemy = ModQuery::new(&env.enemy.mod_db);
+        if grant.apply_to_player {
+            // Curses on the player don't care about curse slots.
+            if player.sum(ModType::Base, None, &names(&["AvoidCurse"])) >= 100.0 {
+                continue;
+            }
+            let cfg = ModCfg { skill_name: Some(skill.name.clone()), ..ModCfg::default() };
+            let mut gem_list = pob_mods::ModList::new();
+            gem_list.add_list(gem_mods.iter().cloned());
+            let gem_q = ModQuery::new(&gem_list);
+            let on_self = names(&["CurseEffectOnSelf"]);
+            let against = names(&["CurseEffectAgainstPlayer"]);
+            let inc = player.sum(ModType::Inc, Some(&cfg), &on_self)
+                + gem_q.sum(ModType::Inc, None, &against);
+            let more = player.more(Some(&cfg), &on_self) * gem_q.more(None, &against);
+            let mult = ((1.0 + inc / 100.0) * more).max(0.0);
+            let name = skill.name.clone();
+            env.player.cond("Cursed", true);
+            *env.player.mod_db.multipliers.entry(Var::new("CurseOnSelf")).or_insert(0.0) += 1.0;
+            env.player.cond(&format!("AffectedBy{}", compact(&name)), true);
+            env.player.mod_db.scale_add_list(curse_mods, mult, false);
+        } else if !enemy.flag(None, &names(&["Hexproof"]))
+            || player.flag(None, &names(&["CursesIgnoreHexproof"]))
+        {
+            let on_self = names(&["CurseEffectOnSelf"]);
+            let mult = (1.0 + enemy.sum(ModType::Inc, None, &on_self) / 100.0)
+                * enemy.more(None, &on_self);
+            state.curses.push(Curse {
+                name: skill.name.clone(),
+                priority: curse_priority(&skill.name, None, tables),
+                mods: scaled(&curse_mods, mult),
+                ..Curse::default()
+            });
+        }
+    }
+    // TODO: minions' extra curses and the party tab's curses.
+}
+
+/// PoB's curse slots: each curse takes a free slot (up to the curse limit), or the slot of a
+/// lower-priority curse; one mark at most. Curses that ignore the limit come after, and curses
+/// counted against the socketed curse limit up to that limit.
+fn curse_slots(env: &Env<'_>, curses: Vec<Curse>, limit: f64) -> Vec<Curse> {
+    let player = ModQuery::new(&env.player.mod_db);
+    let main_cfg = env.main_skill.as_ref().map(|m| &m.cfg);
+    let mut slots: Vec<Curse> = Vec::new();
+    let mut mark_slotted = false;
+    let limit = limit.max(0.0) as usize;
+    for curse in curses.iter().filter(|c| !c.ignore_hex_limit && !c.socketed_hex_limit) {
+        // A curse aura that only affects the player takes no slot.
+        let mut skip = false;
+        for skill in &env.active_skills {
+            if skill.buffs.first().is_some_and(|b| b.name == curse.name)
+                && skill.skill_types.contains("Aura")
+            {
+                let q = ModQuery::new(&skill.mods).with_parent(&env.player.mod_db);
+                skip = player.flag(None, &names(&["SelfAurasOnlyAffectYou"]))
+                    || q.flag(main_cfg, &names(&["SelfAurasAffectYouAndLinkedTarget"]));
+                break;
+            }
+        }
+        let mut slot = None;
+        for i in 0..limit {
+            if curse.is_mark && mark_slotted {
+                slot = None;
+                break;
+            }
+            match slots.get(i) {
+                None => {
+                    slot = Some(i);
+                    break;
+                }
+                Some(s) if s.name == curse.name => {
+                    slot = (s.priority < curse.priority).then_some(i);
+                    break;
+                }
+                Some(s) if s.priority < curse.priority => slot = Some(i),
+                Some(_) => {}
+            }
+        }
+        if let Some(i) = slot {
+            if slots.get(i).is_some_and(|s| s.is_mark) {
+                mark_slotted = false;
+            }
+            if !skip {
+                if i < slots.len() {
+                    slots[i] = curse.clone();
+                } else {
+                    slots.push(curse.clone());
+                }
+            }
+            if curse.is_mark {
+                mark_slotted = true;
+            }
+        }
+    }
+    let socketed_limit = player.sum(ModType::Base, None, &names(&["SocketedCursesHexLimitValue"]));
+    for curse in &curses {
+        if curse.ignore_hex_limit {
+            match slots.iter().position(|s| s.name == curse.name) {
+                Some(i) => {
+                    if slots[i].priority < curse.priority {
+                        slots[i] = curse.clone();
+                    }
+                }
+                None => slots.push(curse.clone()),
+            }
+        }
+        if curse.socketed_hex_limit {
+            let mut skip = false;
+            for (i, slot) in slots.iter_mut().enumerate() {
+                if slot.name == curse.name {
+                    if slot.priority < curse.priority {
+                        *slot = curse.clone();
+                    }
+                    skip = true;
+                    break;
+                }
+                if (i + 1) as f64 >= socketed_limit {
+                    skip = true;
+                }
+            }
+            if !skip {
+                slots.push(curse.clone());
+            }
+        }
+    }
+    slots
+}
+
 /// PoB's scaling of a totem's copy of an aura mod: whole numbers are rounded to 2 decimals and
 /// truncated, other values are scaled as they are.
 fn scale_totem_value(value: &mut ModValue, scale: f64) {
@@ -454,8 +837,9 @@ fn scale_totem_value(value: &mut ModValue, scale: f64) {
 /// Applies what the loop collected: the guards that can be up together (every Vaal guard plus
 /// one other, or Vaal Molten Shell alone), the player's buffs (each counting for `BuffOnSelf`
 /// unless it isn't a buff) and the debuffs on the enemy.
-pub(crate) fn apply_buffs(env: &mut Env<'_>, state: BuffState) {
-    let BuffState { mut buffs, not_buffs, guards, debuffs } = state;
+pub(crate) fn apply_buffs(env: &mut Env<'_>, state: BuffState, curse_limit: f64) {
+    let BuffState { mut buffs, not_buffs, guards, debuffs, curses } = state;
+    let cursed = curse_slots(env, curses, curse_limit);
     let mut slots: Vec<(String, Vec<Mod>)> = Vec::new();
     let mut non_vaal = false;
     for (name, mods) in guards {
@@ -490,7 +874,17 @@ pub(crate) fn apply_buffs(env: &mut Env<'_>, state: BuffState) {
     for (_, mods) in debuffs {
         env.enemy.mod_db.add_list(mods);
     }
-    // TODO: curse slots (`CurseOnEnemy`, `Cursed`, `Marked`).
+    // The curses in their slots.
+    env.player.mod_db.multipliers.insert(Var::new("CurseOnEnemy"), cursed.len() as f64);
+    for slot in cursed {
+        env.enemy.cond("Cursed", true);
+        if slot.is_mark {
+            env.enemy.cond("Marked", true);
+        }
+        env.enemy.mod_db.add_list(slot.mods);
+        env.player.mod_db.add_list(slot.buff_mods);
+        // TODO: a curse's buff on minions.
+    }
 }
 
 fn add_multiplier(env: &mut Env<'_>, name: &str, value: f64) {

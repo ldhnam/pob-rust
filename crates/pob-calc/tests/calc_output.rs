@@ -32,7 +32,7 @@ fn root() -> PathBuf {
 /// Whether the build has nothing the port doesn't calculate yet:
 /// - no timeless jewels (which conquer nodes);
 /// - no group counted in the full DPS (PoB calculates every such skill);
-/// - no skill with debuffs, curses or links, or with minions.
+/// - no skill with links, or with minions.
 fn supported(build: &Build, env: &pob_calc::Env<'_>) -> bool {
     let groups = || build.skills.sets.iter().flat_map(|s| &s.groups);
     let no_full_dps = groups().all(|g| g.include_in_full_dps != Some(true));
@@ -43,7 +43,8 @@ fn supported(build: &Build, env: &pob_calc::Env<'_>) -> bool {
 }
 
 /// The kinds of skill buffs the port applies so far.
-const BUFFS_PORTED: [&str; 5] = ["GlobalDB", "Buff", "Guard", "Warcry", "Aura"];
+const BUFFS_PORTED: [&str; 9] =
+    ["GlobalDB", "Buff", "Guard", "Warcry", "Aura", "Debuff", "AuraDebuff", "Curse", "CurseBuff"];
 
 /// Whether the build's tree has no timeless jewels (which conquer nodes).
 fn no_timeless(build: &Build) -> bool {
@@ -57,7 +58,7 @@ fn no_timeless(build: &Build) -> bool {
 }
 
 /// The reservation outputs, which PoB works out before buffs apply: they are checked on builds
-/// that are otherwise skipped for their skills (debuffs, curses, minions).
+/// that are otherwise skipped for their skills (links, minions).
 const RESERVATION_KEYS: [&str; 14] = [
     "LifeReserved",
     "LifeReservedPercent",

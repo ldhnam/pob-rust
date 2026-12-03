@@ -102,6 +102,8 @@ pub struct Env<'a> {
     pub mode_effective: bool,
     /// The character class (index into the tree's classes).
     pub class_id: u8,
+    /// The passive tree's version, e.g. `3_25` (PoB's `env.spec.treeVersion`).
+    pub tree_version: String,
     /// The class's base Strength, Dexterity and Intelligence (Omniscience keeps these).
     pub class_base: [f64; 3],
     /// The player's weapons and equipped weapon types.
@@ -129,6 +131,10 @@ pub struct Env<'a> {
     /// The equipped items (PoB's `env.player.itemList`, flasks, tinctures, requirements). Its
     /// mod database has been merged into the player's.
     pub gear: crate::items::ItemSetup,
+    /// The game's gems and skills, and the shared skill stat map, for skills perform makes
+    /// itself (extra curses). Set by setup.
+    pub skill_data: Option<&'a pob_skills::SkillData>,
+    pub shared_stat_map: Option<&'a BTreeMap<String, pob_data::raw::RawStatMapEntry>>,
 }
 
 /// An actor as mod queries see it (PoB's `modDB.actor`): its mod database, and its enemy for
