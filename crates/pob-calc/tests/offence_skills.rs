@@ -234,10 +234,6 @@ fn offence_matches_pob_for_every_skill() {
 
 /// Supports that differ for a reason the fixture doesn't mark, each with that reason.
 const KNOWN_SUPPORT_GAPS: &[(&str, &str)] = &[
-    // PoB sets the Cruelty multiplier (up to 40% more damage over time) in `doActorMisc`.
-    ("SupportCruelty", "doActorMisc in perform"),
-    // Arcane Surge's buff only sets a condition; PoB adds its effect in `doActorMisc`.
-    ("SupportArcaneSurge", "doActorMisc in perform"),
     // Mirage Archer's damage comes from PoB's `calcs.mirages`.
     ("SupportMirageArcher", "calcs.mirages"),
 ];

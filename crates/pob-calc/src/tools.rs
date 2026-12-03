@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use pob_mods::{ActorRef, Mod, ModCfg, ModDb, ModQuery, ModStorage, ModValue, Tag};
+use pob_mods::{ActorRef, Mod, ModCfg, ModQuery, ModStorage, ModValue, Tag};
 use pob_types::{ModFlags, ModName, ModType};
 use serde_json::Value;
 
@@ -68,11 +68,6 @@ impl<'e> Q<'e> {
     /// An actor's queries, with its outputs (for stat tags) and its enemy.
     pub(crate) fn new(actor: &'e Actor, enemy: &'e Actor) -> Q<'e> {
         Q { actor: CalcActor::of(actor, enemy) }
-    }
-
-    /// Queries on bare mod databases, without outputs.
-    pub(crate) fn dbs(db: &'e ModDb, enemy: &'e ModDb) -> Q<'e> {
-        Q { actor: CalcActor::player(db, enemy) }
     }
 
     /// The player's queries.

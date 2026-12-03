@@ -35,6 +35,9 @@ pub struct Actor {
     /// The actor's skills that reserve life or mana and grant buffs, for the stats that read
     /// them (PoB's `GetStat` cases for `ManaReservedPercent` and `LifeReservedPercent`).
     pub reserving_skills: Vec<ReservingSkill>,
+    /// Which of the actor's `EnemyModifier` mods (by position in their list) have gone to its
+    /// enemy (PoB's `actor.appliedEnemyModifiers`).
+    pub applied_enemy_mods: std::collections::BTreeSet<usize>,
 }
 
 /// A skill that reserves life or mana and grants buffs: its buffs' names and what it reserves

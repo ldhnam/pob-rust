@@ -208,6 +208,29 @@ PoB: the buff loop of `calcs.perform`. Rust: `buffs.rs`.
   more), each a buff too; then keystones again and The Dancing Dervish.
 - `buildOutput` flags `<Cost>Warning` when the main skill's pool can't pay its cost.
 
+### States after buffs (`doActorMisc`)
+
+PoB: `doActorMisc`. Rust: `actor_misc.rs`. For the player (after counting charges again)
+and the enemy, with the combat mode:
+
+- Cruelty sets `Multiplier:Cruelty` (40 unless overridden); minimum rage raises
+  `Multiplier:Rage`.
+- Fortification: `stacks = min(override or (fortified ? max : min), max)` with `max` from
+  `MaximumFortification`; `DamageTakenWhenHit` less by the stacks; outputs
+  `FortificationStacks`, `FortifyDuration = 6 × (1 + inc(FortifyDuration) / 100)` and more.
+- Onslaught: `floor(20 × (1 + inc(OnslaughtEffect, BuffEffectOnSelf) / 100 [+ the best Silver
+  Flask's effect]))` increased attack, cast and movement speed.
+- Arcane Surge: mana regeneration (30%) and cast speed (20%), times `1 + inc(ArcaneSurgeEffect,
+  BuffEffectOnSelf) / 100` (plus flask effect with the right mod).
+- Fanaticism, spirit infusion, Unholy Might, Shepherd of Souls, Chaotic Might, Tailwind,
+  Adrenaline, Wild Savagery, Convergence, Her Embrace, consecrated ground, Phantasmal Might,
+  Elusive (its average effect over its duration), wither, Excommunicated, blind, and chill,
+  shock, scorch and freeze on the actor itself.
+- Rage: `stacks = max(min(configured, max), minimum)`, `RageEffect = floor(stacks ×
+  mod(RageEffect))` as more attack (or spell) damage.
+- Mana burn, Covered in Ash and Frost, Malediction, the presences, Soul Eater.
+- Last, the actor's enemy modifiers not applied yet (from buffs) go to its enemy.
+
 ### Warcry power and loot
 
 - `WarcryPower = override(WarcryPower) or base(WarcryPower)`, also set as the multiplier

@@ -21,19 +21,18 @@
 //!
 //! Not ported yet, each marked with a TODO where it belongs:
 //! - minions (counting them, and flasks that apply to them);
-//! - `doActorMisc`, triggers and mirages.
+//! - triggers and mirages.
 //!
-//! Buffs, auras, debuffs and curses are in [`crate::buffs`]; exposures and consecrated ground
-//! on the enemy come after its ailments.
+//! Buffs, auras, debuffs and curses are in [`crate::buffs`], and `doActorMisc` (the states after
+//! buffs) in [`crate::actor_misc`]; exposures and consecrated ground on the enemy come after its
+//! ailments.
 //!
 //! PoB also builds breakdown text for its calcs tab. Only the numbers are ported here.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use pob_build::model::ConfigValue;
-use pob_mods::{
-    ListValue, Mod, ModCfg, ModDb, ModQuery, ModSource, ModStorage, ModValue, SkillGrant,
-};
+use pob_mods::{ListValue, Mod, ModCfg, ModQuery, ModSource, ModStorage, ModValue, SkillGrant};
 use pob_types::{KeywordFlags, ModFlags, ModName, ModType, Var};
 use serde_json::Value;
 
@@ -95,10 +94,8 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     // The player's enemy modifiers go to the enemy, then the enemy's to the player.
     // TODO: minions' enemy modifiers, once minions are set up (T7.2). That includes the active
     // Animated Guardian's items, enemy modifiers and scorch (`ScorchOverride`) on the player.
-    let to_enemy = enemy_modifiers(&env.player.mod_db, &env.enemy.mod_db);
-    env.enemy.mod_db.add_list(to_enemy);
-    let to_player = enemy_modifiers(&env.enemy.mod_db, &env.player.mod_db);
-    env.player.mod_db.add_list(to_player);
+    crate::actor_misc::apply_enemy_modifiers_for(env, true, true);
+    crate::actor_misc::apply_enemy_modifiers_for(env, false, true);
 
     let skill_effects = per_skill_effects(env);
     let summoned_minions = skill_effects.summoned_minions;
@@ -205,13 +202,16 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     crate::tree::merge_keystones(&mut env.player.mod_db, &env.keystones, &mut env.keystones_added);
     crate::buffs::dancing_dervish(env);
     defence_for_conditionals(env);
-    // TODO: `doActorMisc` (T6.4), after counting the player's charges again.
+    // Charges again (buffs can change them), then the player's states.
+    charges(&mut env.player, &env.enemy, true);
+    crate::actor_misc::do_actor_misc(env, true, tables);
+    // TODO: minions' charges and states.
     enemy_ailments(env, skill_effects.guaranteed_bonechill);
     chill_and_shock_multipliers(env);
 
-    // The enemy's charges.
+    // The enemy's charges and states.
     charges(&mut env.enemy, &env.player, false);
-    // TODO: `doActorMisc` for the enemy (T6.4).
+    crate::actor_misc::do_actor_misc(env, false, tables);
     exposures(env);
     consecrated_ground_on_enemy(env);
     // TODO: allies' life, for life taken by allies.
@@ -1131,27 +1131,6 @@ fn mirage_replaces_offence(env: &Env<'_>) -> bool {
     // TODO: General's Cry can return early to stop recursion; that comes with the mirage
     // calculations.
     name == "Reflection" || name == "Tawhoa's Chosen" || data_true("triggeredByGeneralsCry")
-}
-
-/// PoB's `applyEnemyModifiers`: the nested mods of `db`'s `EnemyModifier` mods, to add to its
-/// enemy. Each gets the outer mod's source when it has none of its own.
-fn enemy_modifiers(db: &ModDb, enemy: &ModDb) -> Vec<Mod> {
-    let q = Q::dbs(db, enemy);
-    let rows = q.q().tabulate(None, None, &[ModName::new("EnemyModifier")]);
-    rows.into_iter()
-        .filter_map(|row| {
-            let ModValue::List(list) = row.value else { return None };
-            let ListValue::Mod(payload) = *list else { return None };
-            let mut m = *payload.inner;
-            let source = match m.source {
-                ModSource::Unset => row.m.source.clone(),
-                ref s => s.clone(),
-            };
-            // PoB's `modLib.setSource`.
-            m.set_source(source);
-            Some(m)
-        })
-        .collect()
 }
 
 /// Breach rings: increased damage of an element also applies to that element's auras.

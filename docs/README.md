@@ -34,8 +34,7 @@ done. M6 (the calc engine) is in progress.
   combined DPS, checked for every active skill. For such builds the whole output table matches
   PoB. The formulas are in [11-calc-formulas.md](11-calc-formulas.md).
 
-**Not built yet:** timeless jewels, `doActorMisc` (fortification, onslaught, rage), minions,
-triggers, and full DPS.
+**Not built yet:** timeless jewels, minions, triggers and mirages, the party tab, and full DPS.
 
 Each doc says which parts are built and which are still planned.
 
