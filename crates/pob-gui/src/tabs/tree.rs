@@ -227,7 +227,9 @@ impl TreeView {
             )
         };
         w::checkbox(ui, heat_rect, "Show Node Power:", &mut self.node_power, false)
-            .on_disabled_hover_text("Node power needs the calculation engine (milestone M6).");
+            .on_disabled_hover_text(
+                "Node power needs a quick recalculation of the build for each node, which isn't available yet.",
+            );
         let depth =
             Rect::from_min_size(pos2(heat_rect.right() + 8.0, heat_rect.top()), vec2(55.0, 20.0));
         w::dropdown(

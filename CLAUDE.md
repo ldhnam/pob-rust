@@ -13,12 +13,13 @@ headless in an embedded LuaJIT and acts as the "oracle".
 Progress lives in `TASKS.md`:
 - Done: the data export, the GUI (desktop and wasm), the mod system, the ModParser, and build
   load/save.
-- In progress: the calc engine (M6). For builds with passives, items, jewels, flasks, gems,
-  granted skills, auras, buffs, debuffs, curses and states like fortification, onslaught and
-  rage (but no timeless jewels or minions), the whole output table (defences, effective health,
-  offence up to the combined DPS) matches PoB, and so does every support gem's effect on a
-  skill. `pob calc` and `parity compare` show it per build. Next: the calc engine in the GUI.
-  Formulas: `docs/11-calc-formulas.md`.
+- The calc engine (M6 done, M7 in progress). For builds with passives, items, jewels, flasks,
+  gems, granted skills, auras, buffs, debuffs, curses, skill Lua functions and states like
+  fortification, onslaught and rage (but no timeless jewels, minions or triggers), the whole
+  output table (defences, effective health, offence up to the combined DPS) matches PoB, and so
+  does every support gem's effect on a skill. The GUI shows it: the sidebar, the Configuration
+  tab and the Calcs tab match PoB's text for those builds. `pob calc` and `parity compare` show
+  it per build. Next: M7 (minions, triggers, full DPS). Formulas: `docs/11-calc-formulas.md`.
 
 ## Commands
 

@@ -190,7 +190,9 @@ impl SkillsTab {
         // A throwaway value: the check box is disabled, so this just draws it unticked.
         let mut sort_dps = false;
         w::checkbox(ui, opt(70.0, 20.0), "Sort gems by DPS:", &mut sort_dps, false)
-            .on_disabled_hover_text("Sorting by DPS needs the calculation engine (milestone M6).");
+            .on_disabled_hover_text(
+                "Sorting by DPS needs a quick recalculation of the build for each gem, which isn't available yet.",
+            );
         w::dropdown(
             ui,
             at(220.0, options_y + 70.0, 140.0, 20.0),
