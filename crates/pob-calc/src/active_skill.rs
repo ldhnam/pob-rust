@@ -172,12 +172,28 @@ pub struct SkillActor {
     pub weapon_range2: Option<f64>,
 }
 
-/// A buff or debuff a skill grants (PoB's `buffList` entry).
+/// A buff or debuff a skill grants (PoB's `buffList` entry), from the `GlobalEffect` tags of the
+/// skill's mods.
 #[derive(Debug, Clone, Default)]
 pub struct SkillBuff {
+    /// `Buff`, `Aura`, `Debuff`, `AuraDebuff`, `Curse`, `Guard`, `Warcry`, `Link`, ...
     pub ty: String,
     pub name: String,
     pub mods: Vec<Mod>,
+    /// Applies only while this skill condition holds (`effectCond`).
+    pub cond: Option<pob_types::Var>,
+    /// A debuff stacks with this multiplier, up to the limit (`effectStackVar`/`Limit`).
+    pub stack_var: Option<pob_types::Var>,
+    pub stack_limit: Option<f64>,
+    /// A totem's buff still applies (`allowTotemBuff`).
+    pub allow_totem_buff: bool,
+    /// The buff doesn't reach the player, or reaches minions or allies.
+    pub apply_not_player: bool,
+    pub apply_minions: bool,
+    pub apply_allies: bool,
+    /// The buff comes from the skill's own mods, so its effect is read from the skill's mod
+    /// list and config (`activeSkillBuff`).
+    pub active_skill_buff: bool,
 }
 
 /// The minion a skill summons (type and level so far).
@@ -922,14 +938,28 @@ pub fn build_active_skill_mod_list(
     // Buffs: mods with a `GlobalEffect` tag leave the skill's list for a buff.
     let mut kept = Vec::new();
     let cond_query = skill.mods.clone();
+    let data_true = |data: &BTreeMap<String, DataValue>, k: &str| {
+        !matches!(data.get(k), None | Some(DataValue::Bool(false)))
+    };
+    let skill_source = format!("Skill:{}", active.skill_id);
     for m in std::mem::take(&mut skill.mods.mods) {
         let tag = m.tags.iter().find_map(|t| match t {
-            Tag::GlobalEffect { effect_type, effect_name, mod_cond, .. } => {
-                Some((effect_type.clone(), effect_name.clone(), *mod_cond))
-            }
+            Tag::GlobalEffect { .. } => Some(t.clone()),
             _ => None,
         });
-        let Some((ty, name, cond)) = tag else {
+        let Some(Tag::GlobalEffect {
+            effect_type: ty,
+            effect_name: name,
+            mod_cond: cond,
+            effect_cond,
+            effect_stack_var,
+            effect_stack_limit,
+            allow_totem_buff,
+            apply_not_player,
+            apply_minions,
+            ..
+        }) = tag
+        else {
             kept.push(m);
             continue;
         };
@@ -943,7 +973,27 @@ pub fn build_active_skill_mod_list(
         let buff = match pos {
             Some(i) => &mut skill.buffs[i],
             None => {
-                skill.buffs.push(SkillBuff { ty, name, mods: Vec::new() });
+                let mut buff = SkillBuff {
+                    ty,
+                    name,
+                    cond: effect_cond,
+                    stack_var: effect_stack_var,
+                    stack_limit: effect_stack_limit,
+                    allow_totem_buff,
+                    apply_not_player,
+                    apply_minions,
+                    ..SkillBuff::default()
+                };
+                // A buff made from the skill's own mod takes the skill's buff settings.
+                if m.source.to_string() == skill_source {
+                    let data = &skill.skill_data;
+                    buff.active_skill_buff = true;
+                    buff.apply_not_player |= data_true(data, "buffNotPlayer");
+                    buff.apply_minions |= data_true(data, "buffMinions");
+                    buff.apply_allies = data_true(data, "buffAllies");
+                    buff.allow_totem_buff = data_true(data, "allowTotemBuff");
+                }
+                skill.buffs.push(buff);
                 skill.buffs.last_mut().expect("just pushed")
             }
         };

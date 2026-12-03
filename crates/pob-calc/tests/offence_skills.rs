@@ -13,7 +13,8 @@
 //! and their differences are counted by reason instead of failing the test:
 //! - skill functions written in Lua (`initialFunc` and others), not run yet;
 //! - trigger rates and hit times set by PoB's `calcs.triggers`, not ported yet;
-//! - buffs, auras and curses, which apply in `perform` (not ported yet);
+//! - debuffs, curses and links, which apply in `perform` (not ported yet): a skill with buffs
+//!   is excused only when one of them is of such a kind;
 //! - minions, whose auras reach the player (e.g. Summon Elemental Relic's Anger).
 
 use std::io::Read;
@@ -27,14 +28,22 @@ use pob_calc::env::OutputValue;
 use pob_calc::{init_env, perform};
 use serde_json::Value;
 
+/// The kinds of skill buffs the port applies so far.
+const BUFFS_PORTED: [&str; 5] = ["GlobalDB", "Buff", "Guard", "Warcry", "Aura"];
+
 /// Why a skill may differ for now, from the fixture's markers, or `None` when it must match.
-fn known_gap(pob: &Value) -> Option<&'static str> {
+/// A skill with buffs is excused only when one of them is of a kind not ported yet.
+fn known_gap(pob: &Value, env: &pob_calc::Env<'_>) -> Option<&'static str> {
+    let unported_buffs = env
+        .main_skill
+        .as_ref()
+        .is_some_and(|s| s.buffs.iter().any(|b| !BUFFS_PORTED.contains(&b.ty.as_str())));
     if pob["funcs"].as_array().is_some_and(|f| !f.is_empty()) {
         Some("Lua skill functions")
     } else if pob["triggers"].as_bool() == Some(true) {
         Some("calcs.triggers")
-    } else if pob["buffs"].as_bool() == Some(true) {
-        Some("buffs, auras and curses in perform")
+    } else if pob["buffs"].as_bool() == Some(true) && unported_buffs {
+        Some("debuffs, curses and links in perform")
     } else if pob["minion"].as_bool() == Some(true) {
         Some("minions and their auras")
     } else {
@@ -204,7 +213,7 @@ fn offence_matches_pob_for_every_skill() {
         checked += 1;
         if !diffs.is_empty() {
             let line = format!("{id}: {}", diffs.join(", "));
-            match known_gap(pob) {
+            match known_gap(pob, &env) {
                 Some(reason) => gaps.entry(reason).or_default().push(line),
                 None => failures.push(line),
             }
@@ -226,6 +235,8 @@ fn offence_matches_pob_for_every_skill() {
 const KNOWN_SUPPORT_GAPS: &[(&str, &str)] = &[
     // PoB sets the Cruelty multiplier (up to 40% more damage over time) in `doActorMisc`.
     ("SupportCruelty", "doActorMisc in perform"),
+    // Arcane Surge's buff only sets a condition; PoB adds its effect in `doActorMisc`.
+    ("SupportArcaneSurge", "doActorMisc in perform"),
     // Mirage Archer's damage comes from PoB's `calcs.mirages`.
     ("SupportMirageArcher", "calcs.mirages"),
 ];
@@ -259,7 +270,7 @@ fn offence_matches_pob_for_every_support() {
         if !diffs.is_empty() {
             let line = format!("{support} on {active}: {}", diffs.join(", "));
             let listed = KNOWN_SUPPORT_GAPS.iter().find(|(id, _)| *id == support);
-            match known_gap(pob).or(listed.map(|(_, reason)| *reason)) {
+            match known_gap(pob, &env).or(listed.map(|(_, reason)| *reason)) {
                 Some(reason) => gaps.entry(reason).or_default().push(line),
                 None => failures.push(line),
             }

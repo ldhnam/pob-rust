@@ -13,11 +13,11 @@ headless in an embedded LuaJIT and acts as the "oracle".
 Progress lives in `TASKS.md`:
 - Done: the data export, the GUI (desktop and wasm), the mod system, the ModParser, and build
   load/save.
-- In progress: the calc engine (M6). For builds with passives, items, jewels, flasks, gems
-  and granted skills (but no timeless jewels, buffs or minions), the whole output table
-  (defences, effective health, offence up to the combined DPS) matches PoB, and so does every
-  support gem's effect on a skill. Next: buffs, auras and curses. Formulas:
-  `docs/11-calc-formulas.md`.
+- In progress: the calc engine (M6). For builds with passives, items, jewels, flasks, gems,
+  granted skills, auras and buffs (but no timeless jewels, debuffs, curses or minions), the
+  whole output table (defences, effective health, offence up to the combined DPS) matches PoB,
+  and so does every support gem's effect on a skill. Next: debuffs and curses, then
+  `doActorMisc`. Formulas: `docs/11-calc-formulas.md`.
 
 ## Commands
 

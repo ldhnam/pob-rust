@@ -7,7 +7,7 @@
 //!
 //! Builds with something the port doesn't calculate yet are skipped (see [`supported`]). For the
 //! others, the output tables must match PoB's in full: every output PoB has, with the same value,
-//! and no other. Builds skipped for their buffs or minions still get their reservation outputs
+//! and no other. Builds skipped for their skills still get their reservation outputs
 //! checked ([`RESERVATION_KEYS`]), which PoB works out before buffs.
 
 use std::collections::BTreeSet;
@@ -32,13 +32,18 @@ fn root() -> PathBuf {
 /// Whether the build has nothing the port doesn't calculate yet:
 /// - no timeless jewels (which conquer nodes);
 /// - no group counted in the full DPS (PoB calculates every such skill);
-/// - no skill with buffs (auras, Arcane Surge, Cyclone's) or minions.
+/// - no skill with debuffs, curses or links, or with minions.
 fn supported(build: &Build, env: &pob_calc::Env<'_>) -> bool {
     let groups = || build.skills.sets.iter().flat_map(|s| &s.groups);
     let no_full_dps = groups().all(|g| g.include_in_full_dps != Some(true));
-    let plain_skills = env.active_skills.iter().all(|s| s.buffs.is_empty() && s.minion.is_none());
+    let plain_skills = env.active_skills.iter().all(|s| {
+        s.minion.is_none() && s.buffs.iter().all(|b| BUFFS_PORTED.contains(&b.ty.as_str()))
+    });
     no_timeless(build) && no_full_dps && plain_skills
 }
+
+/// The kinds of skill buffs the port applies so far.
+const BUFFS_PORTED: [&str; 5] = ["GlobalDB", "Buff", "Guard", "Warcry", "Aura"];
 
 /// Whether the build's tree has no timeless jewels (which conquer nodes).
 fn no_timeless(build: &Build) -> bool {
@@ -52,7 +57,7 @@ fn no_timeless(build: &Build) -> bool {
 }
 
 /// The reservation outputs, which PoB works out before buffs apply: they are checked on builds
-/// that are otherwise skipped for their buffs or minions.
+/// that are otherwise skipped for their skills (debuffs, curses, minions).
 const RESERVATION_KEYS: [&str; 14] = [
     "LifeReserved",
     "LifeReservedPercent",

@@ -214,6 +214,16 @@ fn skill_duration(
     duration
 }
 
+/// [`skill_duration`] for a skill, for code outside offence (warcry uptime in perform).
+pub(crate) fn skill_duration_of(
+    env: &Env<'_>,
+    skill: &ActiveSkill<'_>,
+    tables: &BTreeMap<String, Value>,
+) -> f64 {
+    let q = SkillQ::new(env, &skill.mods);
+    skill_duration(env, &q, &skill.cfg, &skill.skill_data, tables)
+}
+
 /// The config for one weapon's attacks (PoB's `weapon1Cfg`/`weapon2Cfg`): the skill's config
 /// with the weapon's flags, and the `MainHandAttack`/`OffHandAttack` condition.
 fn weapon_cfg(skill: &ActiveSkill<'_>, main_hand: bool) -> Option<ModCfg> {

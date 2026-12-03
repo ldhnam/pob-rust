@@ -9,7 +9,7 @@ The page covers what is ported so far: the start of `calcs.perform`, the defence
 damage estimates, offence (skill setup, durations, costs, hit chance, speed, crits, the
 damage passes, leech, ailments, damage over time, self hits and combined DPS), and the output
 step after it. For builds with passives, items, jewels, flasks, gems and granted skills (but
-no timeless jewels, buffs or minions), the whole output table matches PoB.
+no timeless jewels, debuffs, curses or minions), the whole output table matches PoB.
 
 ## 0. Notation
 
@@ -169,6 +169,30 @@ PoB: the loop over `env.player.activeSkillList` at the start of `calcs.perform`.
   `ChillOverride = 10 × mod(EnemyChillEffect)`.
 - Rallying Cry and Seismic Cry bonuses once; skills triggered on death.
 - Each ailment's maximum is the highest among the active skills.
+
+### Buffs and auras on the player
+
+PoB: the buff loop of `calcs.perform`. Rust: `buffs.rs`.
+
+- Each skill's buffs (mods with a `GlobalEffect` tag) are scaled and collected by name; two
+  buffs of one name don't stack, the higher value of each mod wins.
+- `Buff`: `mult = (1 + (inc(BuffEffect, BuffEffectOnSelf, BuffEffectOnPlayer) +
+  inc(<Name>Effect)) / 100) × more(BuffEffect, BuffEffectOnSelf)`, read from the skill's own
+  mods when the buff is the skill's own, else from the player's. Sets `AffectedBy<Name>`.
+- `Guard`: the same without `<Name>Effect`; every Vaal guard and one other apply (Vaal Molten
+  Shell alone).
+- `Warcry`: exerted attacks (`Num<Warcry>Exerts`); the buff is scaled by buff effect, by
+  `floor(min(power, limit) / div)` for mods tied to warcry power, and by its uptime
+  `min(duration / cooldown, 1)`.
+- `Aura`: on the player unless it can't affect them, with the player's extra aura mods,
+  `mult = (1 + inc(AuraEffect, BuffEffect, BuffEffectOnSelf, AuraEffectOnSelf, AuraBuffEffect,
+  SkillAuraEffectOnSelf) / 100) × more(...)`; `AffectedByAura` and `AffectedBy<Name>`. A totem
+  main skill gets `Totem` copies of the defences and resistances; with "auras affect enemies",
+  enemies get the aura as a debuff.
+- After the loop: the buffs apply (each counting for `Multiplier:BuffOnSelf`), then the extra
+  auras one at a time, scaled by `1 + inc(BuffEffectOnSelf, AuraEffectOnSelf) / 100` (times
+  more), each a buff too; then keystones again and The Dancing Dervish.
+- `buildOutput` flags `<Cost>Warning` when the main skill's pool can't pay its cost.
 
 ### Warcry power and loot
 

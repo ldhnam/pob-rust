@@ -21,7 +21,9 @@
 //!
 //! Not ported yet, each marked with a TODO where it belongs:
 //! - minions (counting them, and flasks that apply to them);
-//! - buffs, auras, curses, `doActorMisc`, triggers and mirages.
+//! - debuffs, curses, `doActorMisc`, triggers and mirages.
+//!
+//! Buffs and auras on the player are in [`crate::buffs`].
 //!
 //! PoB also builds breakdown text for its calcs tab. Only the numbers are ported here.
 
@@ -173,11 +175,13 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     mana_to_shock_effect(env);
     // PoB counts charges early, so stats that depend on them work, and again after buffs.
     charges(&mut env.player, &env.enemy, true);
-    // TODO: buffs, debuffs, curses and auras (T6.4).
+    let buff_state = crate::buffs::collect_buffs(env, tables);
+    // TODO: the party tab's buffs, auras, warcries and links.
     if env.mode_combat {
         flasks::merge_flasks(env, &flask_effects, true);
         alternate_charges(env);
     }
+    // TODO: extra curses (`ExtraCurse`).
     let curse_limit = {
         let q = Q::player(env);
         if q.flag("CurseLimitIsMaximumPowerCharges") {
@@ -187,13 +191,20 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         }
     };
     env.player.set("EnemyCurseLimit", curse_limit);
+    // TODO: assigning curses to the curse slots.
+    crate::buffs::apply_buffs(env, buff_state);
     let guard = env.player.mod_db.conditions.get(&Var::new("AffectedByGuardSkill")).copied();
     env.player.set_bool("GuardSkillActive", guard.unwrap_or(false));
     guaranteed_chills(env, &skill_effects.guaranteed_chill);
     impale_stacks(env);
+    // TODO: Foulborn Choir of the Storm (mana from overcapped lightning resistance).
+    crate::buffs::extra_auras(env);
+    // PoB reads `AffectedByAuraMod` here, but its table of affected actors is never filled.
+    // Buffs can grant keystones.
+    crate::tree::merge_keystones(&mut env.player.mod_db, &env.keystones, &mut env.keystones_added);
+    crate::buffs::dancing_dervish(env);
     defence_for_conditionals(env);
-    // TODO: `doActorMisc` (T6.4). PoB counts the player's charges again here, and merges
-    // keystones again (buffs can grant them).
+    // TODO: `doActorMisc` (T6.4), after counting the player's charges again.
     enemy_ailments(env, skill_effects.guaranteed_bonechill);
 
     // The enemy's charges.
@@ -365,7 +376,7 @@ fn armour_es_to_life(env: &mut Env<'_>) {
 
 /// Copies the main skill again from its entry in `active_skills`, after a step changed the
 /// skills (PoB's main skill is the same table as its entry).
-fn sync_main_skill(env: &mut Env<'_>) {
+pub(crate) fn sync_main_skill(env: &mut Env<'_>) {
     if let Some(i) = env.main_skill_index {
         env.main_skill = env.active_skills.get(i).cloned();
     }

@@ -22,6 +22,7 @@
 //! Each stage is checked against PoB with a fixture of its own output.
 
 pub mod active_skill;
+mod buffs;
 pub mod defence;
 pub mod env;
 pub mod estimates;

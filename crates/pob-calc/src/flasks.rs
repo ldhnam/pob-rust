@@ -37,7 +37,7 @@ pub(crate) struct FlaskEffects {
 }
 
 /// Buff groups by key, in the order they were first made (PoB's tables of mod lists).
-type Buffs = Vec<(String, Vec<Mod>)>;
+pub(crate) type Buffs = Vec<(String, Vec<Mod>)>;
 
 /// The `{ actor = "player" }` config PoB reads flask and tincture effect with.
 fn player_cfg() -> ModCfg {
@@ -135,7 +135,7 @@ pub(crate) fn flask_effects(env: &Env<'_>) -> FlaskEffects {
 
 /// PoB's `mergeBuff`: adds `src` to the group `key`. A mod (other than a list) with the same
 /// name, type, flags and tags as one already in the group isn't added; the higher number wins.
-fn merge_buff(src: &[Mod], dest: &mut Buffs, key: &str) {
+pub(crate) fn merge_buff(src: &[Mod], dest: &mut Buffs, key: &str) {
     let index = match dest.iter().position(|(k, _)| k == key) {
         Some(i) => i,
         None => {
@@ -164,7 +164,7 @@ fn merge_buff(src: &[Mod], dest: &mut Buffs, key: &str) {
 }
 
 /// The mods scaled by an effect multiplier (PoB's `ScaleAddList` into a new list).
-fn scaled(mods: &[Mod], scale: f64) -> Vec<Mod> {
+pub(crate) fn scaled(mods: &[Mod], scale: f64) -> Vec<Mod> {
     let mut list = ModList::new();
     list.scale_add_list(mods.iter().cloned(), scale, false);
     list.mods
