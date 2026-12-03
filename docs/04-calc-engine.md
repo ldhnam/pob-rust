@@ -211,7 +211,7 @@ setup matches for every active skill. The rest of offence is next. The formulas 
 | `breakdown.rs` | `CalcBreakdown.lua` | breakdown structures for the Calcs tab |
 | `sections.rs` | `CalcSections.lua` | **data** (generated) describing Calcs tab rows |
 | `config.rs` (in `pob-build`) | `ConfigOptions.lua` | option definitions (generated) + `apply` functions (hand-ported) |
-| `display_stats.rs` | `BuildDisplayStats.lua` | sidebar stat list (data) + formatting |
+| `sidebar.rs` | `BuildDisplayStats.lua`, `Build.lua` | **built:** the sidebar's stat rows (PoB's `displayStats`, `AddDisplayStatList`, `FormatStat`, `formatNumSep`) and warnings, checked row by row against PoB |
 
 ### C.2 Env model
 

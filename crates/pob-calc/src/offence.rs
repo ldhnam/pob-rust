@@ -307,6 +307,19 @@ fn offence_for(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap
     costs(env, skill, tables);
     after_costs(env, skill);
     // TODO: the skill's `preDamageFunc` (Lua code in PoB's skill data).
+    if skill.skill_types.contains("Brand") {
+        // The note above the sidebar's stats.
+        let label = if data_true(&skill.skill_data, "countsAttachedBrandsInDamage") {
+            "Average Damage"
+        } else {
+            "DPS"
+        };
+        let count = env.player.out("AttachedBrandCount");
+        let plural = if count == 1.0 { "" } else { "s" };
+        // Lua's `%d` drops the fraction.
+        skill.info_message =
+            Some(format!("{label} for {} attached Brand{plural}", count.trunc() as i64));
+    }
     explosions(env, skill, tables);
     hit_rate(env, skill, tables);
     let info = damage::damage(env, skill, tables);

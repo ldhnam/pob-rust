@@ -223,6 +223,9 @@ pub struct ActiveSkill<'a> {
     pub buffs: Vec<SkillBuff>,
     pub minion: Option<SkillMinion>,
     pub disable_reason: Option<String>,
+    /// A note the sidebar shows above the stats (PoB's `activeSkill.infoMessage`), like
+    /// "DPS for 1 attached Brand".
+    pub info_message: Option<String>,
     /// The slot of the item a gem skill is socketed in (PoB's `activeSkill.slotName`).
     pub slot_name: Option<String>,
     /// Mines out at once, for a mine skill (PoB's `activeMineCount`).
@@ -316,6 +319,7 @@ pub fn create_active_skill_for<'a>(
         buffs: Vec::new(),
         minion: None,
         disable_reason: None,
+        info_message: None,
         slot_name: None,
         active_mine_count: None,
         active_stage_count: None,

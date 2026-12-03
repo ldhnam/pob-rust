@@ -156,6 +156,20 @@ pub struct App {
     started: Instant,
     startup: Option<Duration>,
     debug: DebugHooks,
+    /// The game data prepared for loading builds into the calculation engine (made on the
+    /// first calculation).
+    load_ctx: Option<pob_build::model::LoadContext<'static>>,
+    /// The open build's calculated sidebar, and the build file it was calculated from.
+    calculated: Option<Calculated>,
+    /// How far the stat box is scrolled, in pixels.
+    stat_scroll: f32,
+}
+
+/// A calculation of the open build.
+struct Calculated {
+    /// The build file it was made from: when the build's file text changes, it is redone.
+    xml: String,
+    sidebar: pob_calc::sidebar::Sidebar,
 }
 
 impl App {
@@ -212,6 +226,9 @@ impl App {
             started,
             startup: None,
             debug: DebugHooks::from_env(),
+            load_ctx: None,
+            calculated: None,
+            stat_scroll: 0.0,
         };
         if let Some(path) = open_path {
             app.import_export.set_path(&path);
@@ -316,6 +333,116 @@ impl App {
             items: self.build.items.items.clone(),
             item_set: self.build.items.set.clone(),
             notes: self.build.notes.clone(),
+        }
+    }
+
+    /// Calculates the build again if it changed since the last calculation.
+    ///
+    /// The build is written as a build file and loaded by the calculation engine, the same way
+    /// a saved build would be, so the numbers are those of the file Save would write.
+    fn recalculate(&mut self) {
+        let mut data = self.build_data();
+        // The open tab is saved in the file but doesn't change any number.
+        data.view_mode = "TREE".into();
+        let xml = self.file.to_xml(&data, &self.data);
+        if self.calculated.as_ref().is_some_and(|c| c.xml == xml) {
+            return;
+        }
+        let started = Instant::now();
+        // `LoadContext` borrows the game data for as long as it lives. The app keeps both, so
+        // the context gets a reference that lives for the whole program: `Box::leak` turns a
+        // heap copy of the `Arc` (a cheap handle) into a `&'static` that is never freed.
+        let ctx = self.load_ctx.get_or_insert_with(|| {
+            let game: &'static Arc<GameData> = Box::leak(Box::new(Arc::clone(&self.data)));
+            pob_build::model::LoadContext::new(game)
+        });
+        let graph = self.graphs.get(&self.build.tree_version);
+        let (used, ascendancy) = graph.map_or((0, 0), |g| self.build.spec.count_alloc(g));
+        // A bug in the engine shouldn't take the whole app down: `catch_unwind` turns a panic
+        // into an error (`AssertUnwindSafe` says nothing half-changed is used afterwards).
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let build = pob_build::model::load_build(&xml, ctx).map_err(|e| e.to_string())?;
+            let env = pob_calc::calculate(&build, ctx);
+            let number_format = pob_calc::sidebar::NumberFormat::default();
+            let mut sidebar = pob_calc::sidebar::sidebar(&env, &ctx.game.tables, &number_format);
+            let extra = env.player.out("ExtraPoints");
+            for line in pob_calc::sidebar::point_warnings(used, ascendancy, 0, extra) {
+                if !sidebar.warnings.contains(&line) {
+                    sidebar.warnings.push(line);
+                }
+            }
+            Ok::<_, String>(sidebar)
+        }));
+        let sidebar = match result {
+            Ok(Ok(sidebar)) => sidebar,
+            Ok(Err(e)) => pob_calc::sidebar::Sidebar {
+                lines: Vec::new(),
+                warnings: vec![format!("The build couldn't be calculated: {e}")],
+            },
+            Err(_) => pob_calc::sidebar::Sidebar {
+                lines: Vec::new(),
+                warnings: vec!["The calculation failed (a bug in pob-rust).".into()],
+            },
+        };
+        if std::env::var_os("POB_GUI_SCREENSHOT").is_some() {
+            println!("calculated in {} ms", started.elapsed().as_millis());
+        }
+        self.calculated = Some(Calculated { xml, sidebar });
+    }
+
+    /// Draws the stat box and the warnings count below it, like PoB's sidebar.
+    ///
+    /// `rect` is the space from the box's top to the bottom of the window.
+    fn stat_box(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        use crate::ui::{style, widgets as w};
+        let Some(calc) = &self.calculated else { return };
+        let warnings = &calc.sidebar.warnings;
+        let warn_h = if warnings.is_empty() { 0.0 } else { 18.0 };
+        let bx = Rect::from_min_max(rect.min, egui::pos2(rect.max.x, rect.max.y - 4.0 - warn_h));
+        w::frame_box(ui, bx, Color32::from_gray(168), Color32::from_gray(13));
+        // PoB's columns: labels end at x 170, values start at 174, notes are centred on 140.
+        let inner =
+            Rect::from_min_max(bx.min + egui::vec2(2.0, 2.0), bx.max - egui::vec2(2.0, 2.0));
+        let content: f32 = calc.sidebar.lines.iter().map(|l| l.height as f32).sum();
+        let resp = ui.interact(bx, ui.scope_id().with("stat_box"), egui::Sense::hover());
+        if resp.hovered() {
+            self.stat_scroll -= ui.input(|i| i.smooth_scroll_delta.y);
+        }
+        self.stat_scroll = self.stat_scroll.clamp(0.0, (content - inner.height()).max(0.0));
+        let mut y = inner.top() - self.stat_scroll;
+        for line in &calc.sidebar.lines {
+            let h = line.height as f32;
+            // PoB's text is as tall as the row; our font looks the same at 13/16 of that.
+            let size = h * style::TEXT_SIZE / 16.0;
+            let mid = y + h / 2.0;
+            if let Some(label) = &line.label {
+                let x = if line.centred {
+                    inner.left() + 140.0 - w::coded_text_width(ui, label, size) / 2.0
+                } else {
+                    inner.left() + 170.0 - w::coded_text_width(ui, label, size)
+                };
+                w::coded_text(ui, egui::pos2(x, mid), label, size, inner);
+            }
+            if let Some(value) = &line.value {
+                w::coded_text(ui, egui::pos2(inner.left() + 174.0, mid), value, size, inner);
+            }
+            y += h;
+        }
+        if !warnings.is_empty() {
+            // PoB writes "<n> Warnings" in red in its fixed-width font.
+            let text = format!("{} Warnings", warnings.len());
+            let pos = egui::pos2(bx.left(), bx.bottom() + 2.0);
+            let font = egui::FontId::monospace(style::TEXT_SIZE);
+            let width = w::text_width(ui, &text, font.clone()) + 8.0;
+            ui.painter().text(pos, egui::Align2::LEFT_TOP, &text, font, style::NEGATIVE);
+            let area = Rect::from_min_size(pos, egui::vec2(width, 18.0));
+            ui.interact(area, ui.scope_id().with("warnings"), egui::Sense::hover()).on_hover_ui(
+                |ui| {
+                    for line in warnings {
+                        ui.label(line);
+                    }
+                },
+            );
         }
     }
 
@@ -753,15 +880,9 @@ impl App {
             }
         }
 
-        // Stats box: needs the calculation engine, so it shows a note for now.
-        let stats = at(0.0, 142.0, 300.0, 0.0);
-        let mut y = stats.top();
-        for line in
-            ["^8Stats need the calculation engine,", "^8which isn't written yet (milestone M6)."]
-        {
-            w::label(ui, egui::pos2(stats.left(), y), line, crate::ui::style::TEXT_SIZE);
-            y += 18.0;
-        }
+        // The stat box, down to the bottom of the window.
+        let top = at(0.0, 142.0, 300.0, 0.0);
+        self.stat_box(ui, Rect::from_min_max(top.min, egui::pos2(top.max.x, screen.max.y)));
     }
 }
 
@@ -834,6 +955,7 @@ impl eframe::App for App {
             style::RULE,
         );
         let top = self.top_bar(ui, screen);
+        self.recalculate();
         self.sidebar(ui, screen, top);
         self.debug.frame(ui.ctx());
     }

@@ -277,6 +277,8 @@ fn attribute_requirements(env: &mut Env<'_>) {
     for attr in attributes {
         let shown = if omni.is_some() { "Omni" } else { attr };
         let mut highest = 0.0_f64;
+        // The first source with the highest requirement (a later one must be higher).
+        let mut source: Option<&str> = None;
         for (req, req_mult) in &requirements {
             let value = match *attr {
                 "Str" => req.str_,
@@ -291,8 +293,12 @@ fn attribute_requirements(env: &mut Env<'_>) {
             if let Some(omni_mult) = omni {
                 need = (need * (1.0 / (omni_mult - 1.0))).floor();
             }
-            highest = highest.max(need);
+            if need > highest {
+                highest = need;
+                source = Some(&req.name);
+            }
         }
+        let source = source.map(str::to_string);
         if ignore {
             highest = 0.0;
         }
@@ -306,7 +312,9 @@ fn attribute_requirements(env: &mut Env<'_>) {
             } else {
                 env.player.set(&format!("Req{shown}String"), highest);
             }
-            // TODO: `Req<attr>Item`, the item or gem with the requirement (a table in PoB).
+            if let Some(source) = source {
+                env.requirement_sources.insert(shown.to_string(), source);
+            }
         }
     }
 }

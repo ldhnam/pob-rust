@@ -842,6 +842,7 @@ pub fn setup_skills<'a>(
                 out.requirements.push((
                     Requirement {
                         slot: "Gem".into(),
+                        name: gem.name_spec.clone(),
                         str_: value(gem.req_str),
                         dex: value(gem.req_dex),
                         int: value(gem.req_int),

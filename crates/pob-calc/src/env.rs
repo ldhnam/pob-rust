@@ -127,6 +127,9 @@ pub struct Env<'a> {
     /// The gems' attribute requirements, each with the index in `active_skills` of the gem's
     /// skill, whose requirement multiplier applies (PoB's `env.requirementsTableGems`).
     pub gem_requirements: Vec<(crate::items::Requirement, Option<usize>)>,
+    /// The name of the item or gem with the highest requirement of each attribute (`Str`,
+    /// `Dex`, `Int`, `Omni`); PoB's `output.Req<attr>Item`, a table there.
+    pub requirement_sources: BTreeMap<String, String>,
     /// The tree's keystones by name, with their mods (PoB's `tree.keystoneMap`).
     pub keystones: BTreeMap<String, Vec<pob_mods::Mod>>,
     /// Keystones whose mods have been merged (PoB's `env.keystonesAdded`).

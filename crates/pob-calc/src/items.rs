@@ -146,6 +146,9 @@ fn tree_sockets(tree: &pob_build::model::TreeData) -> Vec<u32> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Requirement {
     pub slot: String,
+    /// The item's name, or the gem's (PoB's `sourceItem.name` / `sourceGem.nameSpec`), for
+    /// the sidebar's "You do not meet the ... requirement of" warnings.
+    pub name: String,
     pub str_: f64,
     pub dex: f64,
     pub int: f64,
@@ -202,6 +205,61 @@ pub struct ItemSetup {
     /// Unallocated nodes in the radius of conversion and threshold jewels
     /// (`env.extraRadiusNodeList`).
     pub extra_radius_nodes: BTreeSet<u32>,
+    /// The labels of slots whose item can take more anoints, like "Amulet" or
+    /// "Amulet (2 missing)" (PoB's `env.itemWarnings.missingAnointWarning`).
+    pub missing_anoints: Vec<String>,
+    /// Jewels left out for their limit, by limit name (`jewelLimitWarning`).
+    pub jewel_limit_warnings: Vec<String>,
+    /// Slots with more gems socketed than sockets (`socketLimitWarning`).
+    pub socket_limit_warnings: Vec<String>,
+}
+
+/// How many more anoints an item can take (PoB's `ItemsTab:getMissingAnointCount`): amulets
+/// and items that "can be anointed" take one, or up to four with extra enchantments.
+fn missing_anoints(ctx: &LoadContext<'_>, item: &ParsedItem) -> usize {
+    let Some(base) = ctx.items.bases.get(base_name(item)) else { return 0 };
+    let anointable = base.cannot_be_anointed != Some(true)
+        && base.sub_type.as_deref() != Some("Talisman")
+        && (item.can_be_anointed == Some(true) || base.item_type == "Amulet");
+    if !anointable {
+        return 0;
+    }
+    let max = if item.can_have_four_enchants == Some(true) {
+        4
+    } else if item.can_have_three_enchants == Some(true) {
+        3
+    } else if item.can_have_two_enchants == Some(true) {
+        2
+    } else {
+        1
+    };
+    // PoB's `getAnoint`: lines with "Allocates <name>", or a Putrid Seed's grown passives.
+    let blightcore = base.sub_type.as_deref() == Some("Blightcore");
+    let anoints = [
+        &item.enchant_mod_lines,
+        &item.scourge_mod_lines,
+        &item.implicit_mod_lines,
+        &item.explicit_mod_lines,
+        &item.crucible_mod_lines,
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|m| {
+        // Lua's `line:find("Allocates ([a-zA-Z ]+)")`: "Allocates " and a letter or space.
+        let allocates = m.line.match_indices("Allocates ").any(|(i, s)| {
+            m.line[i + s.len()..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphabetic() || c == ' ')
+        });
+        allocates
+            || (blightcore && {
+                let lower = m.line.to_lowercase();
+                lower.strip_prefix("1 added passive skill is ").is_some_and(|rest| !rest.is_empty())
+            })
+    })
+    .count();
+    max - anoints.min(max)
 }
 
 /// The skills an item grants (PoB's `item.grantedSkills`, into `env.grantedSkillsItems`), and
@@ -375,6 +433,20 @@ pub fn equip_items(
         out.db.multipliers.insert(Var::new("LifeFlaskRecovery"), v);
     }
     disable_items(build, &slots, initial_nodes, &mut items);
+    // Slots whose item can take more anoints (PoB's `itemWarnings.missingAnointWarning`). A
+    // swap slot's label is its main slot's name.
+    for slot in &slots {
+        if let Some(item) = items.get(&slot.name) {
+            let missing = missing_anoints(ctx, item);
+            if missing > 0 {
+                let mut label = slot.name.trim_end_matches(" Swap").to_string();
+                if missing > 1 {
+                    label = format!("{label} ({missing} missing)");
+                }
+                out.missing_anoints.push(label);
+            }
+        }
+    }
 
     // Gloves and boots bonus effects count passives, the config tab's mods and Wickerman items.
     let mut bonus_db = ModDb::new();
@@ -472,6 +544,7 @@ pub fn equip_items(
         if let Some(mods) = &item.mods {
             out.requirements.push(Requirement {
                 slot: name.to_string(),
+                name: item.name.clone(),
                 str_: mods.str_mod,
                 dex: mods.dex_mod,
                 int: mods.int_mod,
@@ -514,7 +587,9 @@ pub fn equip_items(
                 .filter(|gem| gem.enabled)
                 .filter_map(|gem| gem.gem_id.as_deref().and_then(|id| ctx.skills.gems.get(id)))
                 .collect();
-            item_counts(&mut out.db, &item, name, &gems);
+            if item_counts(&mut out.db, &item, name, &gems) {
+                out.socket_limit_warnings.push(name.to_string());
+            }
         }
     }
     // The config tab can set the empty socket counts.
@@ -593,8 +668,9 @@ fn socket_jewel(
         } else {
             item.title.clone().unwrap_or_default()
         };
-        let count = limits.entry(key).or_insert(0.0);
+        let count = limits.entry(key.clone()).or_insert(0.0);
         if *count >= limit {
+            out.jewel_limit_warnings.push(key);
             return false;
         }
         *count += 1.0;
@@ -769,7 +845,14 @@ fn abyss_counts(db: &mut ModDb, item: &ParsedItem, slot: &Slot) {
 }
 
 /// PoB's item counts: rarity, influences, the item type and ring bases, and sockets.
-fn item_counts(db: &mut ModDb, item: &ParsedItem, slot: &str, gems: &[&pob_data::raw::RawGem]) {
+///
+/// Returns whether more gems are socketed than the item has sockets for.
+fn item_counts(
+    db: &mut ModDb,
+    item: &ParsedItem,
+    slot: &str,
+    gems: &[&pob_data::raw::RawGem],
+) -> bool {
     let key = match item.rarity.as_str() {
         "UNIQUE" | "RELIC" => {
             if item.foulborn {
@@ -838,6 +921,7 @@ fn item_counts(db: &mut ModDb, item: &ParsedItem, slot: &str, gems: &[&pob_data:
     for (color, name) in [("R", "Red"), ("G", "Green"), ("B", "Blue"), ("W", "White")] {
         add_multiplier(db, &format!("Empty{name}SocketsInAnySlot"), empty[color]);
     }
+    socketed_gems > gem_sockets
 }
 
 /// Influence and corruption counts: multiplier → the item property.

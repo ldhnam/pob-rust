@@ -86,8 +86,8 @@ Each doc says which parts are built and which are still planned.
 6. **The core is a pure library.** Engine crates do no file, network or GUI work and compile to
    wasm. The CLI, GUI and network import are separate crates on top.
 7. **GUI uses `egui`/`eframe`** (desktop and web). *Changed:* the GUI was built before the
-   calculation engine (decided 2026-11-22), so the stats sidebar and Calcs tab are placeholders
-   until M6.
+   calculation engine (decided 2026-11-22). The stats sidebar now shows the engine's numbers;
+   the Calcs and Configuration tabs follow.
 
 ## The Lua reference copy
 

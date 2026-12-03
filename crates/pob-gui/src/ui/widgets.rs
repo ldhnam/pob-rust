@@ -365,6 +365,14 @@ pub fn coded_text(ui: &Ui, pos: egui::Pos2, text: &str, size: f32, clip: Rect) {
     }
 }
 
+/// The width of colour-coded text (the codes themselves take no space).
+pub fn coded_text_width(ui: &Ui, text: &str, size: f32) -> f32 {
+    crate::text::parse(text)
+        .into_iter()
+        .map(|(_, run)| text_width(ui, &run, FontId::proportional(size)))
+        .sum()
+}
+
 /// What happened in a [`list`] this frame.
 /// Row indices are `None` when nothing happened on a row.
 pub struct ListResult {

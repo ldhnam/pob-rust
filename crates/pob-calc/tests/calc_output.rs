@@ -175,6 +175,7 @@ fn calc_output_matches_pob() {
             let extra: Vec<_> = ours.difference(&theirs).collect();
             failures.push(format!("{name}: conditions missing {missing:?} extra {extra:?}"));
         }
+        compare_sidebar(name, &env, &game.tables, pob, &mut failures);
     }
     eprintln!(
         "{checked} of {} builds checked in full, {reservation_checked} for reservation only",
@@ -182,6 +183,51 @@ fn calc_output_matches_pob() {
     );
     assert!(checked >= 3, "only {checked} builds checked");
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
+}
+
+/// The sidebar's rows (height, centring, label and value text with colour codes) and warnings
+/// must equal PoB's (`statBox.list` and `warnings.lines`), with PoB's default number format.
+fn compare_sidebar(
+    name: &str,
+    env: &pob_calc::Env<'_>,
+    tables: &std::collections::BTreeMap<String, Value>,
+    pob: &Value,
+    failures: &mut Vec<String>,
+) {
+    use pob_calc::sidebar::{NumberFormat, sidebar};
+    let ours = sidebar(env, tables, &NumberFormat::default());
+    let theirs = pob["sidebar"].as_array().unwrap();
+    let text = |v: &Value| v.as_str().map(str::to_string);
+    for i in 0..ours.lines.len().max(theirs.len()) {
+        let o = ours.lines.get(i);
+        let t = theirs.get(i);
+        let same = match (o, t) {
+            (Some(o), Some(t)) => {
+                Some(u64::from(o.height)) == t["height"].as_u64()
+                    && o.centred == (t["align"].as_str() == Some("CENTER_X"))
+                    && o.label == text(&t["label"])
+                    && o.value == text(&t["value"])
+            }
+            _ => false,
+        };
+        if !same {
+            failures.push(format!("{name}: sidebar row {i} ours {o:?} pob {t:?}"));
+            break;
+        }
+    }
+    // Left out for now: PoB's lists of skills that cost more than the build has ("You do not
+    // have enough Mana to use: ..."), which need every skill calculated, as for full DPS.
+    let cost_list = |w: &str| w.starts_with("You do not have enough ") && w.contains(" to use: ");
+    let theirs: Vec<String> = pob["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(text)
+        .filter(|w| !cost_list(w))
+        .collect();
+    if ours.warnings != theirs {
+        failures.push(format!("{name}: warnings ours {:?} pob {theirs:?}", ours.warnings));
+    }
 }
 
 /// Every committed build calculates without failing, including the ones the comparison above

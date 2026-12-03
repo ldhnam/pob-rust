@@ -3727,9 +3727,34 @@ for _, file in ipairs(files) do
         newBuild()
     end
     local env = build.calcsTab.mainEnv
+    -- The sidebar's stat lines (`statBox.list`: height, label and value text with colour
+    -- codes, alignment) and the warnings under it.
+    local sidebar = {}
+    for i, line in ipairs(build.controls.statBox.list) do
+        sidebar[i] = { height = line.height, align = line.align, label = line[1], value = line[2] }
+    end
+    -- PoB adds the "You do not have enough <pool> to use: ..." lines by `pairs` over small
+    -- tables, whose order LuaJIT varies from run to run (it randomises string hashes). Each
+    -- run of such lines is sorted, so the fixture stays the same; other lines keep their order.
+    local warnings = {}
+    local function isCost(w) return w:match("^You do not have enough .* to use: ") ~= nil end
+    local lines = build.controls.warnings.lines
+    local i = 1
+    while lines[i] do
+        if isCost(lines[i]) then
+            local run = {}
+            while lines[i] and isCost(lines[i]) do run[#run + 1] = lines[i]; i = i + 1 end
+            table.sort(run)
+            for _, w in ipairs(run) do warnings[#warnings + 1] = w end
+        else
+            warnings[#warnings + 1] = lines[i]
+            i = i + 1
+        end
+    end
     builds[#builds + 1] = { file = file.name, player = plain(env.player.output),
         enemy = plain(env.enemy.output), conditions = plain(env.player.modDB.conditions),
-        mainSkill = env.player.mainSkill.activeEffect.grantedEffect.id }
+        mainSkill = env.player.mainSkill.activeEffect.grantedEffect.id,
+        sidebar = sidebar, warnings = warnings }
 end
 return { builds = builds }
 "##;
