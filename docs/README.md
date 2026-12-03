@@ -64,6 +64,7 @@ Each doc says which parts are built and which are still planned.
 | 9 | [09-decisions-and-risks.md](09-decisions-and-risks.md) | Decision log (ADRs), open questions, risks |
 | 10 | [10-security.md](10-security.md) | Threats, mitigations, and security rules per component |
 | 11 | [11-calc-formulas.md](11-calc-formulas.md) | The calc formulas, each with its PoB and Rust function |
+| 12 | [12-ui-revamp.md](12-ui-revamp.md) | The agreed UI revamp: pain points, design system, mockups per screen |
 | — | [upstream-quirks.md](upstream-quirks.md) | Oddities in PoB that we reproduce on purpose |
 
 ## The plan in one page
