@@ -204,6 +204,7 @@ setup matches for every active skill. The rest of offence is next. The formulas 
 | `skills.rs` | `CalcSetup.lua` | the active skills from the socket groups: supports per group, gem properties, socket mods, main skill |
 | `active_skill.rs` | `CalcActiveSkill.lua` | `create_active_skill`, `build_active_skill_mod_list`, support compatibility, skill flags |
 | `offence.rs` | `CalcOffence.lua` | hit damage, conversion, crit, accuracy, speed, DoT, ailments, impale, DPS |
+| `offence/skill_funcs.rs` | `Data/Skills/*.lua` | the skills' Lua functions (`initialFunc`, `preDamageFunc`, ...), ported by hand |
 | `defence.rs` | `CalcDefence.lua` | resists, armour/evasion/ES/ward, block/suppression, recovery, EHP, max hit |
 | `triggers.rs` | `CalcTriggers.lua` | trigger rates (CoC, CwC, totems, Mjolner…) |
 | `mirages.rs` | `CalcMirages.lua` | Mirage Archer, General's Cry, Saviour… |

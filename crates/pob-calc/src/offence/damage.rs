@@ -15,6 +15,7 @@ use pob_mods::{
 use pob_types::{ModFlags, ModName, ModType, Var};
 use serde_json::Value;
 
+use super::skill_funcs::{self, SkillFunc};
 use super::{
     ActiveSkill, DAMAGE_TYPES, Pass, PassTarget, SkillQ, area_of_effect, config_str, data_num,
     data_true, skill_cooldown, skill_duration,
@@ -75,11 +76,11 @@ pub(super) fn damage(
         let conversion = conversion_table(&SkillQ::new(env, &skill.mods), &pass.cfg);
         warcries_and_exerts(env, skill, &pass, tables);
         ruthless_and_fist_of_war(env, skill, &pass);
-        // TODO: Explosive Arrow's fuses come from a Lua skill function (`explosiveArrowFunc`).
+        skill_funcs::run(SkillFunc::ExplosiveArrow, env, skill, pass.target, tables);
         crit_chance(env, skill, &pass);
         crit_multiplier(env, skill, &pass);
         let hit_rate = scaled_damage(env, skill, &pass);
-        // TODO: the skill's `postCritFunc` (Lua code in PoB's skill data).
+        skill_funcs::run(SkillFunc::PostCrit, env, skill, pass.target, tables);
         added_damage_redirection(env, skill, &pass);
         base_damage(env, skill, &pass);
         let totals = hit_damage(env, skill, &mut pass, &conversion, can_deal, tables);

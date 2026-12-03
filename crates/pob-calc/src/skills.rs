@@ -816,6 +816,10 @@ pub fn setup_skills<'a>(
                     &mut req,
                 );
                 effect.src_from_item = group_flags[gi].from_item;
+                // The explosion group has one gem per source, in the sources' order.
+                if group.source.as_deref() == Some("Explode") {
+                    effect.explode_source = explode_sources.get(i).cloned();
+                }
                 if let Some(d) = data {
                     req_override.insert((gi, i), req);
                     if processed.insert((gi, i)) {
@@ -834,6 +838,7 @@ pub fn setup_skills<'a>(
                     skill.slot_name = cfgs[gi].slot_name.clone();
                 }
                 skill.group = Some(crate::active_skill::SkillGroup {
+                    index: Some(gi),
                     source: group.source.clone(),
                     slot: group.slot.clone(),
                     gem_names: group

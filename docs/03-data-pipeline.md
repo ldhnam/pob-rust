@@ -48,7 +48,8 @@ How `export` works:
 3. **Functions in data.** Lua functions can't be stored as data. Where PoB has them (e.g.
    `preDamageFunc` on some skills, `apply` in map mods), the exporter writes a marker naming the
    source lines, e.g. `"<function Data/Skills/act_dex.lua:1234-1250>"`. They must be ported by
-   hand in the calc engine. A function in any other dataset fails the export.
+   hand in the calc engine (the skills' functions are in `pob-calc`'s `offence/skill_funcs.rs`).
+   A function in any other dataset fails the export.
 4. **Write stable JSON.** Output has a fixed layout, so re-exporting gives zero diff and
    `git diff` across PoB versions is readable.
 5. **Write the manifest.** `data/poe1/manifest.json` records the PoB tag and commit, the export

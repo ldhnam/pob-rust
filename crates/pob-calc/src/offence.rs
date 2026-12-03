@@ -17,12 +17,13 @@
 //! - in [`ailments`] (`offence/ailments.rs`): leech rates, then each pass's ailments (bleed,
 //!   poison, ignite, non-damaging ailments), knockback, stun and impale;
 //! - in [`finish`] (`offence/finish.rs`): Decay, burning ground, the skill's damage over time,
-//!   per-second costs, self hits and the combined DPS.
+//!   per-second costs, self hits and the combined DPS;
+//! - in [`skill_funcs`] (`offence/skill_funcs.rs`): the skills' own Lua functions from PoB's
+//!   skill data (`initialFunc`, `preDamageFunc`, ...), run at the points PoB runs them.
 //!
-//! Not ported yet, marked with a TODO where it belongs: skill functions written in Lua
-//! (`initialFunc`, `preSkillTypeFunc`, ...), mods that need equipped items (Energy Blade,
-//! Battlemage, Spellblade) or minions, warcries and Pacts from other skills, and the mirage's
-//! damage.
+//! Not ported yet, marked with a TODO where it belongs: mods that need equipped items (Energy
+//! Blade, Battlemage, Spellblade) or minions, warcries and Pacts from other skills, and the
+//! mirage's damage.
 
 use std::collections::BTreeMap;
 
@@ -44,6 +45,9 @@ use crate::tools::{Q, converted_tags, misc, names, replace_mod, round_symmetric}
 mod ailments;
 mod damage;
 mod finish;
+pub mod skill_funcs;
+
+use skill_funcs::SkillFunc;
 
 /// PoB's `dmgTypeList`, in conversion order.
 const DAMAGE_TYPES: [&str; 5] = ["Physical", "Lightning", "Cold", "Fire", "Chaos"];
@@ -279,8 +283,7 @@ fn offence_for(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap
         env.player.set("CombinedDPS", 0.0);
         return;
     }
-    // TODO: the skill's `initialFunc` (Lua code in PoB's skill data), once skill functions are
-    // ported. Default Attack has none.
+    skill_funcs::run(SkillFunc::Initial, env, skill, PassTarget::Main, tables);
     let triggered = data_true(&skill.skill_data, "triggered");
     skill.cfg.skill_cond.insert(Var::new("SkillIsTriggered"), triggered);
     if triggered {
@@ -300,13 +303,13 @@ fn offence_for(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap
     seals(env, skill);
     random_physical(env, skill);
     momentum(env, skill);
-    // TODO: the skill's `preSkillTypeFunc` (Lua code in PoB's skill data).
+    skill_funcs::run(SkillFunc::PreSkillType, env, skill, PassTarget::Main, tables);
     skill_type_stats(env, skill, tables);
     durations(env, skill, tables);
     uptime(env, skill);
     costs(env, skill, tables);
     after_costs(env, skill);
-    // TODO: the skill's `preDamageFunc` (Lua code in PoB's skill data).
+    skill_funcs::run(SkillFunc::PreDamage, env, skill, PassTarget::Main, tables);
     if skill.skill_types.contains("Brand") {
         // The note above the sidebar's stats.
         let label = if data_true(&skill.skill_data, "countsAttachedBrandsInDamage") {
@@ -1286,7 +1289,15 @@ fn after_hit_rate(
     let mut dps_mult = data_num(&skill.skill_data, "dpsMultiplier").unwrap_or(1.0)
         * (1.0 + dps_inc / 100.0)
         * dps_more;
-    // TODO: brands multiply by the attached brand count from `perform` (T6.4).
+    // A brand's DPS counts every attached brand, unless its damage already does.
+    if skill.skill_types.contains("Brand")
+        && !data_true(&skill.skill_data, "countsAttachedBrandsInDamage")
+        && let Some(count) = env.player.get("AttachedBrandCount")
+    {
+        dps_mult *= count;
+        let shown = env.player.get("SkillDPSMultiplier").unwrap_or(1.0) * count;
+        env.player.set("SkillDPSMultiplier", shown);
+    }
     if config_str(env, "repeatMode") == Some("FINAL") || only_final {
         dps_mult /= env.player.get("Repeats").unwrap_or(1.0);
     }
@@ -2596,6 +2607,17 @@ fn skill_type_stats(
                 ("TotemArmour".into(), sum(&["TotemArmour"])),
             ]);
         }
+        if t("Brand") {
+            let range =
+                misc(tables, "BrandAttachmentRangeBase") * q.modv(cfg, &["BrandAttachmentRange"]);
+            out.push(("BrandAttachmentRange".into(), range));
+            out.push(("BrandAttachmentRangeMetre".into(), range / 10.0));
+            out.push(("ActiveBrandLimit".into(), sum(&["ActiveBrandLimit"])));
+            // Perform counts the attached brands into the skill data.
+            if let Some(count) = data_num(&skill.skill_data, "attachedBrandCount") {
+                out.push(("AttachedBrandCount".into(), count));
+            }
+        }
         if f("warcry") {
             let base_speed = 1.0 / sum(&["WarcryCastTime"]);
             let mut speed = base_speed * q.modv(cfg, &["WarcrySpeed"]) * action_speed;
@@ -2724,17 +2746,10 @@ fn area_of_effect(
             molten_strike_tertiary_radius(base3, deadzone, area3, speed)
         } else if let Some(margin) = data_num(skill_data, "radiusTertiaryBaseMargin") {
             // Explosive Trap's smaller explosions: the base radius varies by up to `margin`%.
-            let m = margin / 100.0;
             let width = margin * 2.0 + 1.0;
-            let mut occurrences: BTreeMap<i64, f64> = BTreeMap::new();
-            let mut deviation = 1.0 - m;
-            // PoB's `for deviation = 1 - margin, 1 + margin + 0.01, 0.01`.
-            while deviation <= 1.0 + m + 0.01 {
-                *occurrences.entry((base3 * deviation).floor() as i64).or_default() += 1.0;
-                deviation += 0.01;
-            }
-            let total: f64 =
-                occurrences.iter().map(|(r, n)| radius(*r as f64, area3, radius_mod) * n).sum();
+            let occurrences =
+                skill_funcs::tertiary_radius_occurrences(base3, margin, area3, radius_mod);
+            let total: f64 = occurrences.iter().map(|(r, n)| *r as f64 * n).sum();
             total / width
         } else {
             radius(base3, area3, radius_mod)

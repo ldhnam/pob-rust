@@ -130,6 +130,9 @@ pub struct SkillEffect<'a> {
     /// What gem properties from items added, as the skill records them: `Gem<Global|Item>Level`
     /// and `...Quality` mods (PoB's `gemPropertyInfo`).
     pub gem_property_mods: Vec<Mod>,
+    /// For a monster explosion skill: the mod source of the item or passive whose explosion it
+    /// is (PoB's `srcInstance.explodeSource`, as `modSource` or `Tree:<id>`).
+    pub explode_source: Option<String>,
 }
 
 impl<'a> SkillEffect<'a> {
@@ -157,6 +160,7 @@ impl<'a> SkillEffect<'a> {
             src_from_item: false,
             socket_quality: 0.0,
             gem_property_mods: Vec::new(),
+            explode_source: None,
         }
     }
 }
@@ -248,6 +252,9 @@ pub struct ActiveSkill<'a> {
 /// What a skill knows of its socket group: where it is and its gems' names.
 #[derive(Debug, Clone, Default)]
 pub struct SkillGroup {
+    /// The group's place in the skill set's list of groups in use, which tells groups apart
+    /// (PoB compares the group tables themselves).
+    pub index: Option<usize>,
     /// Where a granted skill's group comes from (`Item:...`, `Tree:...`).
     pub source: Option<String>,
     pub slot: Option<String>,

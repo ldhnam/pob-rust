@@ -13,8 +13,10 @@ use serde_json::Value;
 
 use super::ailments::debuff_duration_mult;
 use super::damage::{DamageInfo, is_elemental, resist_for_type};
+use super::skill_funcs::{self, SkillFunc};
 use super::{
-    ActiveSkill, COST_ORDER, DAMAGE_TYPES, SkillQ, data_num, data_true, monster_life, new_cost,
+    ActiveSkill, COST_ORDER, DAMAGE_TYPES, PassTarget, SkillQ, data_num, data_true, monster_life,
+    new_cost,
 };
 use crate::env::Env;
 use crate::tools::{Q, misc, names, round};
@@ -183,7 +185,9 @@ fn skill_dot(
     }
     skill.named_cfgs.insert("dot".into(), dot_cfg.clone());
     let cap = misc(tables, "DotDpsCap");
-    // TODO: the skill's `preDotFunc` (Lua code in PoB's skill data).
+    // No skill in PoB's data has a `preDotFunc` today; the hook stays for when one does.
+    skill_funcs::run(SkillFunc::PreDot, env, skill, PassTarget::Main, tables);
+    let data = &skill.skill_data;
     let mut instance = 0.0;
     let mut out: Vec<(String, f64)> = Vec::new();
     let mut has_dot = false;
@@ -306,7 +310,7 @@ fn skill_dot(
         if as_totems && skill.flags.contains("totem") {
             skill.flags.insert("DotCanStack".into());
         }
-        // TODO: the attached brand count comes from `perform` (T6.4); 1 until then.
+        // Each attached brand's damage over time counts.
         let counts_brands = skill.skill_types.contains("Brand")
             && !data_true(&skill.skill_data, "countsAttachedBrandsInDamage");
         let brands = if counts_brands { p.get("AttachedBrandCount").unwrap_or(1.0) } else { 1.0 };

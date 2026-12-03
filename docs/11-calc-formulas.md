@@ -674,6 +674,32 @@ Blood Magic and Lifetap move mana costs to life, Whispers of Infinity to energy 
 Hateforge souls to rage. Petrified Blood and the life/mana mastery add a share of the mana cost
 as life.
 
+### Skill functions
+
+About 130 skills carry small Lua functions in PoB's skill data, which offence runs at fixed
+points (Rust: `offence/skill_funcs.rs`, ported by hand, looked up by granted effect id):
+
+| PoB name | When | What they do (examples) |
+|----------|------|-------------------------|
+| `initialFunc` | start of offence | Cyclone's melee range as `Multiplier:AdditionalMeleeRange`; Blood Sacrament's life per stage |
+| `preSkillTypeFunc` | before the skill type stats | Bane counts the curses in its group; Rage Vortex the rage it sacrifices |
+| `preDamageFunc` | after the costs | hit rates (`hitTimeOverride`: brands, orbs, Tornado; `hitTimeMultiplier`: channelled releases), DPS multipliers (`dpsMultiplier`: projectiles that all hit, traps out at once, overlapping areas), added damage from life, mana or a flask, extra mods (distance ramps, per-duration damage) |
+| `explosiveArrowFunc` | each damage pass, before crits | Explosive Arrow's sustainable fuses and explosion rate |
+| `postCritFunc` | each damage pass, after crits | Kinetic Fusillade's wasted attacks; Lightning Tendrils' average pulse |
+| `preDotFunc` | before the skill's damage over time | (no skill has one now) |
+
+The trap and area functions share one formula for the chance that an area landing at random
+in a larger one reaches the enemy:
+
+```text
+chance = min((area radius + enemy radius − 1)² / spread radius², 1)
+```
+
+A function's DPS multiplier other than 1 multiplies both `skillData.dpsMultiplier` and the
+`SkillDPSMultiplier` output. `postCritFunc` gets the main output even inside an attack's
+per-hand pass (quirk Q50). Brands multiply their DPS (and the damage over time of each brand)
+by the attached brand count unless their damage already counts it.
+
 ### Accuracy and hit chance
 
 ```text
@@ -928,3 +954,4 @@ PoB's formulas have a few oddities we copy on purpose. They are listed in
 - Q47: every non-damaging ailment is applied to the enemy in perform, even at 0.
 - Q48: Forbidden Rite's self damage never reaches `SelfHitDamage`.
 - Q49: socket and group property mods change the item mod's own source.
+- Q50: a skill's `postCritFunc` gets the main output, even in an attack hand's pass.

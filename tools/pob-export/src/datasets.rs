@@ -70,6 +70,7 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "active_skills", export: export_active_skills },
     Dataset { name: "offence_skills", export: export_offence_skills },
     Dataset { name: "offence_supports", export: export_offence_supports },
+    Dataset { name: "offence_parts", export: export_offence_parts },
     Dataset { name: "calc_output", export: export_calc_output },
 ];
 
@@ -3631,11 +3632,15 @@ for _, k in ipairs({
     "WithImpaleDPS", "ImpaleDPS", "TotalDotDPS", "showTotalDotDPS", "CullingDPS", "ReservationDPS",
     -- Set by Forbidden Rite's Lua function; kept to pin that it never reaches SelfHitDamage.
     "FRDamageTaken",
+    -- Set by other skills' Lua functions.
+    "OverlapChance", "SmallExplosionsPerTrap", "AverageActiveTraps", "WavePulseRate",
+    "PulsesPerTrap", "NormalHitsPerCast", "SkillDPSMultiplier", "KineticFusilladeAvgMoreMult",
+    "KineticFusilladeMaxEffectiveAPS", "MaxExplosiveArrowFuseCalculated", "ExplodeChance",
 }) do
     KEYS[#KEYS + 1] = k
 end
--- Skill functions written in Lua, which the port doesn't run yet.
-local FUNCS = { "initialFunc", "preSkillTypeFunc", "preDamageFunc", "postCritFunc", "explosiveArrowFunc" }
+-- The skill functions written in Lua that offence runs (the port has each by hand).
+local FUNCS = { "initialFunc", "preSkillTypeFunc", "preDamageFunc", "postCritFunc", "preDotFunc", "explosiveArrowFunc" }
 local gemFor = {}
 for gemId, gem in pairs(data.gems) do
     if not gemFor[gem.grantedEffectId] or gemId < gemFor[gem.grantedEffectId] then gemFor[gem.grantedEffectId] = gemId end
@@ -3661,11 +3666,26 @@ local function calcMain(env, skill)
     local TRIGGER_DATA = { "triggered", "triggerRate", "triggerTime", "hitTimeOverride", "hitTimeMultiplier" }
     local before = {}
     for _, k in ipairs(TRIGGER_DATA) do before[k] = skill.skillData[k] end
-    calcs.perform(env)
     local triggers = false
-    for _, k in ipairs(TRIGGER_DATA) do
-        if skill.skillData[k] ~= before[k] then triggers = true end
+    local function compare()
+        for _, k in ipairs(TRIGGER_DATA) do
+            if skill.skillData[k] ~= before[k] then triggers = true end
+        end
     end
+    -- Compared when offence starts on the skill, after `calcs.triggers`: the skill's own Lua
+    -- functions inside offence also set `hitTimeOverride` and the like.
+    local offence, compared = calcs.offence, false
+    calcs.offence = function(e, actor, activeSkill)
+        if activeSkill == skill and not compared then
+            compared = true
+            compare()
+        end
+        return offence(e, actor, activeSkill)
+    end
+    local ok, err = pcall(calcs.perform, env)
+    calcs.offence = offence
+    if not ok then error(err, 0) end
+    if not compared then compare() end
     local out = {}
     for _, k in ipairs(KEYS) do
         local v = env.player.output[k]
@@ -3768,6 +3788,85 @@ for _, sid in ipairs(supports) do
     end
 end
 return { cases = cases }
+"##;
+
+/// Every active skill with a Lua skill function, once per skill part, as the main skill of a
+/// new build holding a weapon the skill can use (the first of a few bases where the skill isn't
+/// disabled): the same outputs as `offence_skills`. The bases' build XML goes into the fixture
+/// too, so the test loads the same builds.
+fn export_offence_parts(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    let lua = format!("{OFFENCE_PRELUDE_LUA}{OFFENCE_PARTS_LUA}");
+    let raw: Table = vm.eval("offence parts fixture", &lua)?;
+    let v = json::table_to_json(&raw)?;
+    eprintln!("  offence parts fixture: {} cases", v["cases"].as_array().map_or(0, Vec::len));
+    Ok(vec![("crates/pob-calc/tests/fixtures/offence_parts.json.gz".into(), v)])
+}
+
+const OFFENCE_PARTS_LUA: &str = r##"
+local function weapon(base)
+    return "Rarity: RARE\nTest Weapon\n" .. base .. "\nImplicits: 0\nAdds 10 to 25 Physical Damage"
+end
+local BASES = {
+    { name = "Unarmed" },
+    { name = "Bow", item = weapon("Crude Bow") },
+    { name = "Wand", item = weapon("Driftwood Wand") },
+    { name = "One Handed Sword", item = weapon("Rusted Sword") },
+    { name = "Two Handed Axe", item = weapon("Stone Axe") },
+}
+local ids = {}
+for id, ge in pairs(data.skills) do
+    if not ge.support and next(ge.levels) and next(funcsOf(ge)) then ids[#ids + 1] = id end
+end
+table.sort(ids)
+-- A level 20 skill effect with a skill part.
+local function effectWithPart(id, part)
+    local effect = effectFor(id)
+    effect.srcInstance.skillPart = part
+    return effect
+end
+local bases, cases, done = {}, {}, {}
+for b, base in ipairs(BASES) do
+    newBuild()
+    if base.item then
+        local item = new("Item"):Item(base.item)
+        item:NormaliseQuality()
+        build.itemsTab:AddItem(item, true)
+        build.itemsTab.slots["Weapon 1"]:SetSelItemId(item.id)
+        build.itemsTab:PopulateSlots()
+    end
+    build.buildFlag = true
+    runCallback("OnFrame")
+    bases[b] = { name = base.name, xml = build:SaveDB("x") }
+    for _, id in ipairs(ids) do
+        local ge = data.skills[id]
+        local ok, disabled = pcall(function()
+            local env = calcs.initEnv(build, "MAIN")
+            local skill = calcs.createActiveSkill(effectWithPart(id, 1), {}, env.player)
+            calcs.buildActiveSkillModList(env, skill)
+            return skill.skillFlags.disable
+        end)
+        -- The first base where the skill works, or the last one.
+        if not done[id] and ((ok and not disabled) or b == #BASES) then
+            done[id] = true
+            local parts = ge.parts and #ge.parts > 1 and #ge.parts or 1
+            for part = 1, parts do
+                local ok, err = pcall(function()
+                    local env = calcs.initEnv(build, "MAIN")
+                    local skill = calcs.createActiveSkill(effectWithPart(id, part), {}, env.player)
+                    calcs.buildActiveSkillModList(env, skill)
+                    local out, triggers = calcMain(env, skill)
+                    cases[#cases + 1] = { id = id, part = part, base = b, funcs = funcsOf(ge),
+                        disabled = skill.skillFlags.disable or nil, buffs = skill.buffList[1] ~= nil,
+                        triggers = triggers, minion = skill.minion ~= nil, output = out }
+                end)
+                if not ok then
+                    cases[#cases + 1] = { id = id, part = part, base = b, funcs = funcsOf(ge), error = tostring(err) }
+                end
+            end
+        end
+    end
+end
+return { bases = bases, cases = cases }
 "##;
 
 /// PoB's calculated output tables (player and enemy, `MAIN` mode) for every committed build

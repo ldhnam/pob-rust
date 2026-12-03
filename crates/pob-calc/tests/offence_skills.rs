@@ -11,7 +11,6 @@
 //!
 //! Some skills differ for reasons outside the offence code ported so far. The fixture marks them,
 //! and their differences are counted by reason instead of failing the test:
-//! - skill functions written in Lua (`initialFunc` and others), not run yet;
 //! - trigger rates and hit times set by PoB's `calcs.triggers`, not ported yet;
 //! - links, which apply to minions and party members in `perform` (not ported yet): a skill
 //!   with buffs is excused only when one of them is of such a kind;
@@ -39,9 +38,7 @@ fn known_gap(pob: &Value, env: &pob_calc::Env<'_>) -> Option<&'static str> {
         .main_skill
         .as_ref()
         .is_some_and(|s| s.buffs.iter().any(|b| !BUFFS_PORTED.contains(&b.ty.as_str())));
-    if pob["funcs"].as_array().is_some_and(|f| !f.is_empty()) {
-        Some("Lua skill functions")
-    } else if pob["triggers"].as_bool() == Some(true) {
+    if pob["triggers"].as_bool() == Some(true) {
         Some("calcs.triggers")
     } else if pob["buffs"].as_bool() == Some(true) && unported_buffs {
         Some("links in perform")
@@ -82,6 +79,21 @@ fn calc_supported_skill<'g>(
     skill_data: &'g pob_skills::SkillData,
     id: &str,
     supports: &[&str],
+    player_mods: &[pob_mods::Mod],
+) -> pob_calc::Env<'g> {
+    calc_skill_part(game, ctx, build, skill_data, id, supports, None, player_mods)
+}
+
+/// [`calc_supported_skill`] with a skill part (PoB's `srcInstance.skillPart`).
+#[allow(clippy::too_many_arguments)]
+fn calc_skill_part<'g>(
+    game: &'g pob_data::GameData,
+    ctx: &'g LoadContext<'g>,
+    build: &pob_build::model::Build,
+    skill_data: &'g pob_skills::SkillData,
+    id: &str,
+    supports: &[&str],
+    part: Option<usize>,
     player_mods: &[pob_mods::Mod],
 ) -> pob_calc::Env<'g> {
     let set = &build.config.sets[&build.config.active_config_set];
@@ -126,7 +138,8 @@ fn calc_supported_skill<'g>(
         };
         let support_effects: Vec<SkillEffect<'_>> =
             supports.iter().map(|s| effect_for(s)).collect();
-        let mut skill = create_active_skill_for(effect_for(id), &support_effects, &env.weapons);
+        let active = SkillEffect { skill_part: part, ..effect_for(id) };
+        let mut skill = create_active_skill_for(active, &support_effects, &env.weapons);
         build_active_skill_mod_list(&sctx, &env.weapons, &mut skill);
         skill
     };
@@ -238,10 +251,35 @@ const KNOWN_SUPPORT_GAPS: &[(&str, &str)] = &[
     ("SupportMirageArcher", "calcs.mirages"),
 ];
 
+/// Every Lua function the fixture finds in PoB's skill data (`funcs`: `initialFunc`,
+/// `preDamageFunc`, ...) has a Rust port.
+#[test]
+fn every_skill_function_is_ported() {
+    use pob_calc::offence::skill_funcs::{SkillFunc, has_skill_func};
+    let fixture = load_fixture("offence_skills.json.gz");
+    let mut count = 0;
+    for pob in fixture["skills"].as_array().unwrap() {
+        let id = pob["id"].as_str().unwrap();
+        for f in pob["funcs"].as_array().into_iter().flatten() {
+            let func = match f.as_str().unwrap() {
+                "initialFunc" => SkillFunc::Initial,
+                "preSkillTypeFunc" => SkillFunc::PreSkillType,
+                "preDamageFunc" => SkillFunc::PreDamage,
+                "postCritFunc" => SkillFunc::PostCrit,
+                "preDotFunc" => SkillFunc::PreDot,
+                "explosiveArrowFunc" => SkillFunc::ExplosiveArrow,
+                other => panic!("{id}: unknown skill function {other}"),
+            };
+            assert!(has_skill_func(id, func), "{id}: {f} is not ported");
+            count += 1;
+        }
+    }
+    assert!(count > 130, "only {count} skill functions in the fixture");
+}
+
 /// Every support gem on an active skill it supports (the fixture
 /// `tests/fixtures/offence_supports.json.gz`, from `pob-export export --only offence_supports`):
-/// the same outputs must match, with the same known reasons counted apart. Skill functions
-/// written in Lua count for the support as well as for the active skill.
+/// the same outputs must match, with the same known reasons counted apart.
 #[test]
 fn offence_matches_pob_for_every_support() {
     let fixture = load_fixture("offence_supports.json.gz");
@@ -282,6 +320,96 @@ fn offence_matches_pob_for_every_support() {
     eprintln!("{checked} supports checked; {} differ without a known reason", failures.len());
     assert!(checked > 250, "only {checked} supports checked");
     assert!(failures.is_empty(), "{} supports differ", failures.len());
+}
+
+/// Skill parts that differ for a reason the fixture doesn't mark, each with that reason.
+const KNOWN_PART_GAPS: &[(&str, usize, &str)] = &[
+    // PoB's `perform` sets its stages from a cached calculation of the skill
+    // (`getCachedOutputValue`), not ported yet.
+    ("PenanceBrandAltX", 2, "stages from cached skill outputs"),
+];
+
+/// Every active skill with a Lua skill function, in each of its skill parts, holding a weapon it
+/// can use (the fixture `tests/fixtures/offence_parts.json.gz`, from
+/// `pob-export export --only offence_parts`, which also holds the weapon builds): the same
+/// outputs must match, with the same known reasons counted apart.
+#[test]
+fn offence_matches_pob_for_every_skill_part() {
+    let fixture = load_fixture("offence_parts.json.gz");
+    let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
+    let ctx = LoadContext::new(&game);
+    let skill_data = pob_skills::SkillData::from_game_data(&game);
+    let bases: Vec<pob_build::model::Build> = fixture["bases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| load_build(b["xml"].as_str().unwrap(), &ctx).unwrap())
+        .collect();
+    let cases = fixture["cases"].as_array().unwrap();
+    let keys = output_keys(cases);
+    let mut checked = 0;
+    let mut failures = Vec::new();
+    let mut gaps: std::collections::BTreeMap<&str, Vec<String>> = Default::default();
+    for pob in cases {
+        // PoB itself fails on a few skills (minion skills without their summoner, Frozen
+        // Sweep without Frozen Legion).
+        if pob.get("error").is_some() {
+            continue;
+        }
+        let id = pob["id"].as_str().unwrap();
+        let part = pob["part"].as_u64().unwrap() as usize;
+        // The fixture's base numbers count from 1, like Lua.
+        let build = &bases[pob["base"].as_u64().unwrap() as usize - 1];
+        let env = calc_skill_part(&game, &ctx, build, &skill_data, id, &[], Some(part), &[]);
+        let diffs = output_diffs(&env, &pob["output"], &keys);
+        checked += 1;
+        if !diffs.is_empty() {
+            let line = format!("{id} part {part}: {}", diffs.join(", "));
+            let listed = KNOWN_PART_GAPS.iter().find(|(i, p, _)| *i == id && *p == part);
+            match known_gap(pob, &env).or(listed.map(|(_, _, reason)| *reason)) {
+                Some(reason) => gaps.entry(reason).or_default().push(line),
+                None => failures.push(line),
+            }
+        }
+    }
+    for f in failures.iter().take(20) {
+        eprintln!("{f}");
+    }
+    for (reason, lines) in &gaps {
+        eprintln!("{} skill parts differ because of {reason}, e.g. {}", lines.len(), lines[0]);
+    }
+    eprintln!("{checked} skill parts checked; {} differ without a known reason", failures.len());
+    assert!(checked > 200, "only {checked} skill parts checked");
+    assert!(failures.is_empty(), "{} skill parts differ", failures.len());
+}
+
+/// PoB's `runSkillFunc` passes the outputs it captured when `calcs.offence` started, so a
+/// `postCritFunc` gets the main output even inside an attack's per-hand pass: Kinetic
+/// Fusillade (a wand attack) reads the main output's duration modifier and writes its maximum
+/// attack rate there, never per hand (see docs/upstream-quirks.md, Q50).
+#[test]
+fn post_crit_functions_get_the_main_output() {
+    let fixture = load_fixture("offence_parts.json.gz");
+    let pob = fixture["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "KineticFusillade" && c["part"] == 1)
+        .expect("Kinetic Fusillade is in the fixture");
+    assert!(pob["disabled"].is_null(), "Kinetic Fusillade has its wand");
+    assert!(pob["output"]["KineticFusilladeMaxEffectiveAPS"].as_f64().is_some());
+    assert!(pob["output"]["MainHand.KineticFusilladeMaxEffectiveAPS"].is_null());
+    assert!(pob["output"]["MainHand.Speed"].as_f64().is_some());
+
+    let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
+    let ctx = LoadContext::new(&game);
+    let skill_data = pob_skills::SkillData::from_game_data(&game);
+    let base = &fixture["bases"][pob["base"].as_u64().unwrap() as usize - 1]["xml"];
+    let build = load_build(base.as_str().unwrap(), &ctx).unwrap();
+    let id = "KineticFusillade";
+    let env = calc_skill_part(&game, &ctx, &build, &skill_data, id, &[], Some(1), &[]);
+    assert!(env.player.output.contains_key("KineticFusilladeMaxEffectiveAPS"));
+    assert!(!env.player.hands[0].contains_key("KineticFusilladeMaxEffectiveAPS"));
 }
 
 /// PoB reads "more accuracy" with `More("MORE", cfg, ...)`: the string "MORE" is the config, so
