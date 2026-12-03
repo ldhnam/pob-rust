@@ -231,6 +231,31 @@ and the enemy, with the combat mode:
 - Mana burn, Covered in Ash and Frost, Malediction, the presences, Soul Eater.
 - Last, the actor's enemy modifiers not applied yet (from buffs) go to its enemy.
 
+### The main skill's minion (`initMinionModDB`, Rust `minion::setup_minion`)
+
+- The skill's minion (`buildActiveSkillModList`): the gem's chosen type from the skill's list
+  (supports add theirs), its level (`minionLevel`, the enemy's or the player's level, a support's
+  level requirement, else the skill's), and its weapon: the monster's attack with
+  `PhysicalMin/Max = round(damageTable[level] × damage × attackTime × (1 ∓ damageSpread))`
+  (ally damage table, or the monster table for spectres), or the player's weapon when the
+  minion uses it.
+- Its skills (`createMinionSkills`): the monster's skill list plus `ExtraMinionSkill`s, each at
+  the highest level the minion's level allows, supported by the summoning skill's supports
+  (their flags don't apply), with `minion`, `minionSkill`, `haveMinion` and
+  `damageEffectiveness = 1 + minionDamageEffectiveness / 100`.
+- Its mod database: the base mods every actor gets, `Life = floor(lifeTable[level] × life)`,
+  armour and evasion from the monster tables, the monster's resistances, crit multiplier 130%,
+  the charge bonuses of `monsterConstants`, the monster's own mods, the skill's `ExtraSkillMod`s,
+  Necromantic Aegis's and The Iron Mass's mods, and `StrengthAddedToMinions`.
+- Then `perform` calculates it with the player's code (Rust `minion::with_minion` puts it in the
+  player's place): its enemy modifiers, the summoning skill's `MinionModifier`s and keystones,
+  attributes, life and mana, charges (no inspiration charges) and `doActorMisc`, defence (with a
+  second life and mana pass and an empty reservation), damage estimates and offence.
+- The player counts each skill's minions: `<limit> = floor(override or val(limit) ×
+  more(ActiveMinionLimit))`, one for skills without a limit, summed into
+  `Multiplier:SummonedMinion` (in combat); offence sets `ActiveMinionLimit` and
+  `SummonedMinionsPerCast = floor(val(MinionPerCastCount))`, at least 1.
+
 ### Warcry power and loot
 
 - `WarcryPower = override(WarcryPower) or base(WarcryPower)`, also set as the multiplier

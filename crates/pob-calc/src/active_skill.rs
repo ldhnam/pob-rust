@@ -103,6 +103,9 @@ pub struct SkillEffect<'a> {
     /// The chosen skill part (1-based) and minion (`srcInstance.skillPart`, `skillMinion`).
     pub skill_part: Option<usize>,
     pub skill_minion: Option<String>,
+    /// Which of the minion's skills is its main one, counted from 1 (`skillMinionSkill`; the
+    /// Calcs tab's own in its calculation).
+    pub skill_minion_skill: Option<f64>,
     /// The part the Calcs tab chose (`srcInstance.skillPartCalcs`), used for the main skill of
     /// the Calcs tab's calculation.
     pub skill_part_calcs: Option<usize>,
@@ -148,6 +151,7 @@ impl<'a> SkillEffect<'a> {
             src_quality: None,
             skill_part: None,
             skill_minion: None,
+            skill_minion_skill: None,
             skill_part_calcs: None,
             stage_count: None,
             mine_count: None,
@@ -175,6 +179,8 @@ pub struct SkillActor {
     pub weapon2_type: Option<String>,
     /// The actor is a minion (PoB's `actor.minionData`), at this level.
     pub minion_level: Option<u32>,
+    /// The minion's `damageFixup` (its data's damage correction for attacks), if it has one.
+    pub minion_damage_fixup: Option<f64>,
     /// Each hand's melee range for the main skill (PoB's `actor.weaponRange1`/`2`), set by the
     /// offence code.
     pub weapon_range1: Option<f64>,
@@ -205,11 +211,23 @@ pub struct SkillBuff {
     pub active_skill_buff: bool,
 }
 
-/// The minion a skill summons (type and level so far).
+/// The minion a skill summons (PoB's `activeSkill.minion` as `buildActiveSkillModList` sets it
+/// up): its type and level, and what it fights with.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SkillMinion {
     pub ty: String,
     pub level: f64,
+    /// Fights for the enemy (its parent is the enemy).
+    pub hostile: bool,
+    /// Raised from the build's spectre list.
+    pub is_spectre: bool,
+    /// The `misc.json` table its base life comes from (PoB's `minion.lifeTable`).
+    pub life_table: &'static str,
+    /// Item slots whose items it uses (PoB's `minionUses`).
+    pub uses: Vec<String>,
+    /// Its weapons (PoB's `minion.weaponData1`/`2`).
+    pub weapon_data1: WeaponData,
+    pub weapon_data2: WeaponData,
 }
 
 /// An active skill.
@@ -217,6 +235,17 @@ pub struct SkillMinion {
 pub struct ActiveSkill<'a> {
     /// The active effect first, then the supports that apply.
     pub effects: Vec<SkillEffect<'a>>,
+    /// For a minion's skill, the name of the skill that summons the minion (PoB's
+    /// `activeSkill.summonSkill`, and `summonSkillName` in the skill's config).
+    pub summon_skill_name: Option<String>,
+    /// The supports offered to the skill, compatible or not (PoB's `supportList`); a minion's
+    /// skills pick theirs from the summoning skill's.
+    pub support_list: Vec<SkillEffect<'a>>,
+    /// Mods `ExtraSkillMod` added to the skill (PoB's `extraSkillModList`); its minion gets
+    /// them too.
+    pub extra_skill_mods: Vec<Mod>,
+    /// The minion types the skill can summon (PoB's `minionList`, supports' included).
+    pub minion_list: Vec<String>,
     pub skill_types: BTreeSet<String>,
     pub minion_types: Option<BTreeSet<String>>,
     /// Skill flags that are set (PoB keeps only true ones).
@@ -280,6 +309,10 @@ pub struct SkillContext<'d> {
     pub minions: &'d BTreeMap<String, pob_data::raw::RawMonster>,
     /// The build's spectres, for skills with an empty minion list (Raise Spectre).
     pub spectres: &'d [String],
+    /// `misc.json`: the monster tables minions' damage comes from.
+    pub misc: &'d Value,
+    /// The Iron Mass is equipped (its skeletons use the player's main hand weapon).
+    pub iron_mass: bool,
 }
 
 fn names(types: &[String]) -> BTreeSet<String> {
@@ -311,6 +344,26 @@ pub fn create_active_skill_for<'a>(
     supports: &[SkillEffect<'a>],
     actor: &SkillActor,
 ) -> ActiveSkill<'a> {
+    create_skill(active, supports, actor, None)
+}
+
+/// A minion's skill (PoB's `createActiveSkill` with `summonSkill`): the summoning skill's
+/// supports apply, but their skill flags don't, and its name is in the skill's config.
+pub fn create_minion_skill<'a>(
+    active: SkillEffect<'a>,
+    supports: &[SkillEffect<'a>],
+    minion: &SkillActor,
+    summon_skill_name: &str,
+) -> ActiveSkill<'a> {
+    create_skill(active, supports, minion, Some(summon_skill_name.to_string()))
+}
+
+fn create_skill<'a>(
+    active: SkillEffect<'a>,
+    supports: &[SkillEffect<'a>],
+    actor: &SkillActor,
+    summon: Option<String>,
+) -> ActiveSkill<'a> {
     let skill = active.skill;
     let skill_types = names(&skill.skill_types);
     let minion_types =
@@ -322,6 +375,10 @@ pub fn create_active_skill_for<'a>(
     }
     let mut out = ActiveSkill {
         effects: vec![active],
+        summon_skill_name: summon,
+        support_list: Vec::new(),
+        extra_skill_mods: Vec::new(),
+        minion_list: Vec::new(),
         skill_types,
         minion_types,
         flags,
@@ -395,8 +452,12 @@ pub fn create_active_skill_for<'a>(
     // Pass 2: add every compatible support.
     for s in supports {
         if can(&out, s) {
-            out.flags
-                .extend(s.skill.add_flags.iter().filter(|(_, on)| **on).map(|(k, _)| k.clone()));
+            // A support's flags (Remote Mine's `mine`) don't go to a minion's skill.
+            if out.summon_skill_name.is_none() {
+                out.flags.extend(
+                    s.skill.add_flags.iter().filter(|(_, on)| **on).map(|(k, _)| k.clone()),
+                );
+            }
             out.effects.push(s.clone());
         }
     }
@@ -507,17 +568,19 @@ pub fn build_active_skill_mod_list(
         flags.insert("multiPart".into());
     }
     let has = |t: &str| skill.skill_types.contains(t);
+    // A minion's skill doesn't check the weapons it needs.
+    let summon = skill.summon_skill_name.is_some();
     if (has("RequiresShield") || flags.contains("shieldAttack"))
+        && !summon
         && actor.weapon2_type.as_deref() != Some("Shield")
     {
         flags.insert("disable".into());
         skill.disable_reason = Some("This skill requires a Shield".into());
     }
-    if has("RequiresStaff") && actor.weapon1_type.as_deref() != Some("Staff") {
+    if has("RequiresStaff") && !summon && actor.weapon1_type.as_deref() != Some("Staff") {
         flags.insert("disable".into());
         skill.disable_reason = Some("This skill requires a Staff".into());
     }
-    let summon = false;
     if flags.contains("shieldAttack") {
         flags.insert("weapon2Attack".into());
         skill.weapon2_flags = Some(ModFlags::empty());
@@ -534,11 +597,16 @@ pub fn build_active_skill_mod_list(
             }
         }
         let attack = flags.contains("attack") || flags.contains("dotFromAttack");
-        let (w1, w1_info) = if flags.contains("forceOffHand") {
+        let (mut w1, mut w1_info) = if flags.contains("forceOffHand") {
             (None, None)
         } else {
             weapon_flags(&actor.weapon_data1, &weapon_types)
         };
+        if w1.is_none() && summon {
+            // "Minion skills seem to ignore weapon types": they attack as unarmed.
+            let unarmed = WeaponData { ty: Some("None".into()), ..WeaponData::default() };
+            (w1, w1_info) = weapon_flags(&unarmed, &[]);
+        }
         if let Some(w) = w1 {
             if attack {
                 skill.weapon1_flags = Some(w);
@@ -690,6 +758,7 @@ pub fn build_active_skill_mod_list(
         flags: mod_flags | weapon,
         keyword_flags: kw,
         skill_name: Some(granted.name.strip_prefix("Vaal ").unwrap_or(&granted.name).to_string()),
+        summon_skill_name: skill.summon_skill_name.clone(),
         skill_types: Some(skill_type_set(&skill.skill_types)),
         skill_id: Some(active.skill_id.clone()),
         skill_part: skill.skill_part.map(|p| p as u32),
@@ -714,6 +783,14 @@ pub fn build_active_skill_mod_list(
         flags.clear();
         flags.insert("disable".into());
         return;
+    }
+    // A minion's damage correction for attacks (PoB's `damageFixup`).
+    if let Some(fixup) = actor.minion_damage_fixup {
+        let attack = |name: &str, value: f64| {
+            new_mod(name, ModType::More, value, "Damage Fixup").with_flags(ModFlags::Attack)
+        };
+        skill.mods.add_mod(attack("Damage", -100.0 * fixup));
+        skill.mods.add_mod(attack("Speed", 100.0 * fixup));
     }
     // Support mods.
     for e in skill.effects.iter().skip(1) {
@@ -854,6 +931,7 @@ pub fn build_active_skill_mod_list(
             _ => None,
         })
         .collect();
+    skill.extra_skill_mods = extra_mods.clone();
     skill.mods.add_list(extra_mods);
     // Active mines: the count chosen for the gem (the enemy's `ActiveMineCount` multiplier is
     // set by setup, which owns the enemy).
@@ -934,6 +1012,7 @@ pub fn build_active_skill_mod_list(
             }
         }
     }
+    skill.minion_list = minion_list.clone();
     if !minion_list.is_empty() && actor.minion_level.is_none() {
         let ty = active
             .skill_minion
@@ -966,7 +1045,85 @@ pub fn build_active_skill_mod_list(
                     .or(req)
                     .unwrap_or(1.0)
             };
-            skill.minion = Some(SkillMinion { ty, level: lvl.clamp(1.0, 100.0) });
+            let level = lvl.clamp(1.0, 100.0);
+            let data = &ctx.minions[&ty];
+            let hostile = data.hostile == Some(true);
+            let is_spectre = granted.minion_list.as_ref().is_some_and(Vec::is_empty);
+            let life_table = if hostile {
+                "monsterLifeTable"
+            } else {
+                match data.life_scaling.as_deref() {
+                    Some("AltLife1") => "monsterLifeTable2",
+                    Some("AltLife2") => "monsterLifeTable3",
+                    _ if is_spectre => "monsterLifeTable",
+                    _ => "monsterAllyLifeTable",
+                }
+            };
+            // Its own weapon: the monster's attack, scaled by the monster damage table.
+            let attack_time = data.attack_time.unwrap_or(1.0);
+            let table =
+                if is_spectre || hostile { "monsterDamageTable" } else { "monsterAllyDamageTable" };
+            let base = ctx.misc[table][(level as usize).saturating_sub(1)].as_f64().unwrap_or(0.0);
+            let mut damage = base * data.damage.unwrap_or(0.0);
+            if data.base_damage_ignores_attack_speed != Some(true) {
+                damage *= attack_time;
+            }
+            let round = |x: f64| (x + 0.5).floor();
+            let spread = data.damage_spread.unwrap_or(0.0);
+            let uses_player_weapon = (num("minionUseBowAndQuiver").is_some()
+                && actor.weapon_data1.ty.as_deref() == Some("Bow"))
+                || num("minionUseMainHandWeapon").is_some()
+                || (ctx.iron_mass && ty == "RaisedSkeleton");
+            let mut weapon_data1 = if uses_player_weapon {
+                actor.weapon_data1.clone()
+            } else {
+                WeaponData {
+                    ty: Some(data.weapon_type1.clone().unwrap_or_else(|| "None".into())),
+                    values: BTreeMap::from([
+                        ("AttackRate".into(), 1.0 / attack_time),
+                        ("CritChance".into(), 5.0),
+                        ("PhysicalMin".into(), round(damage * (1.0 - spread))),
+                        ("PhysicalMax".into(), round(damage * (1.0 + spread))),
+                        ("range".into(), data.attack_range.unwrap_or(0.0)),
+                    ]),
+                    ..WeaponData::default()
+                }
+            };
+            let mut weapon_data2 = WeaponData::default();
+            // Minions that use the player's weapons (Animated Guardian's item set comes with
+            // the guardian, TODO).
+            let uses: Vec<String> = granted
+                .minion_uses
+                .iter()
+                .filter(|(_, v)| !matches!(v, Value::Null | Value::Bool(false)))
+                .map(|(k, _)| k.clone())
+                .collect();
+            if uses.iter().any(|s| s == "Weapon 1") {
+                weapon_data1 = actor.weapon_data1.clone();
+            }
+            if uses.iter().any(|s| s == "Weapon 2") {
+                weapon_data2 = actor.weapon_data2.clone();
+            }
+            let parent_rate = actor.weapon_data1.values.get("AttackRate").copied().unwrap_or(0.0);
+            if !is_spectre
+                && parent_rate > 0.0
+                && query(&skill.mods, ctx, ca).flag(
+                    Some(&skill.cfg),
+                    &[ModName::new("NonSpectreMinionsUseParentMainHandAttackTime")],
+                )
+            {
+                weapon_data1.values.insert("AttackRate".into(), parent_rate);
+            }
+            skill.minion = Some(SkillMinion {
+                ty,
+                level,
+                hostile,
+                is_spectre,
+                life_table,
+                uses,
+                weapon_data1,
+                weapon_data2,
+            });
         }
     }
     // Buffs: mods with a `GlobalEffect` tag leave the skill's list for a buff.

@@ -3967,7 +3967,11 @@ for _, file in ipairs(files) do
     builds[#builds + 1] = { file = file.name, player = plain(env.player.output),
         enemy = plain(env.enemy.output), conditions = plain(env.player.modDB.conditions),
         mainSkill = env.player.mainSkill.activeEffect.grantedEffect.id,
-        sidebar = sidebar, warnings = warnings, configShown = configShown, calcs = calcs }
+        sidebar = sidebar, warnings = warnings, configShown = configShown, calcs = calcs,
+        -- The main skill's minion: its output table and conditions, and its main skill.
+        minion = env.minion and { output = plain(env.minion.output),
+            conditions = plain(env.minion.modDB.conditions),
+            mainSkill = env.minion.mainSkill and env.minion.mainSkill.activeEffect.grantedEffect.id } or nil }
 end
 return { builds = builds }
 "##;

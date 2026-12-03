@@ -31,6 +31,7 @@ pub mod env;
 pub mod estimates;
 mod flasks;
 pub mod items;
+pub mod minion;
 pub mod offence;
 pub mod output;
 pub mod perform;

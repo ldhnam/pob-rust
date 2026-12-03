@@ -37,7 +37,7 @@ impl Misc<'_, '_> {
     }
     fn calc_actor(&self) -> CalcActor<'_> {
         if self.player {
-            CalcActor::of(&self.env.player, &self.env.enemy)
+            CalcActor::for_env(self.env)
         } else {
             CalcActor::of(&self.env.enemy, &self.env.player)
         }

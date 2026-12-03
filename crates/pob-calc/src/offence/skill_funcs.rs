@@ -393,7 +393,7 @@ fn blood_sacrament(
 fn bane(env: &mut Env<'_>, s: &mut ActiveSkill<'_>, _: PassTarget, _: &BTreeMap<String, Value>) {
     let mut count = 0.0;
     let limit = env.player.get("EnemyCurseLimit");
-    let actor = CalcActor::of(&env.player, &env.enemy);
+    let actor = CalcActor::for_env(env);
     let same_group = |other: &ActiveSkill<'_>| {
         // PoB compares the socket group tables; two skills without a group compare equal.
         other.group.as_ref().map(|g| g.index) == s.group.as_ref().map(|g| g.index)

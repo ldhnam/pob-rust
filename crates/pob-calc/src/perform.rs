@@ -49,6 +49,9 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     crate::tree::merge_keystones(&mut env.player.mod_db, &env.keystones, &mut env.keystones_added);
     env.player.output.clear();
     env.enemy.output.clear();
+    // The main skill's minion: its skills and mod database.
+    // TODO: the other skills' minions (the Animated Guardian and minion life pools).
+    crate::minion::setup_minion(env, tables);
 
     let genius = {
         let q = Q::player(env);
@@ -92,9 +95,12 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     env.player.mod_db.multipliers.insert("WarcryPower".into(), power);
 
     // The player's enemy modifiers go to the enemy, then the enemy's to the player.
-    // TODO: minions' enemy modifiers, once minions are set up (T7.2). That includes the active
-    // Animated Guardian's items, enemy modifiers and scorch (`ScorchOverride`) on the player.
+    // TODO: the active Animated Guardian's items, enemy modifiers and scorch (`ScorchOverride`)
+    // on the player.
     crate::actor_misc::apply_enemy_modifiers_for(env, true, true);
+    crate::minion::with_minion(env, false, |env| {
+        crate::actor_misc::apply_enemy_modifiers_for(env, true, true);
+    });
     crate::actor_misc::apply_enemy_modifiers_for(env, false, true);
 
     let skill_effects = per_skill_effects(env);
@@ -138,7 +144,7 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
 
     attributes_and_conditions(env, tables);
     life_and_mana(&mut env.player, &env.enemy, tables);
-    // TODO: minions' attributes (T7.2).
+    minion_attributes(env, tables);
 
     // Life and mana reserved by skills.
     let (extra_life, extra_mana, life_efficiency, mana_efficiency) = {
@@ -202,10 +208,15 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     crate::tree::merge_keystones(&mut env.player.mod_db, &env.keystones, &mut env.keystones_added);
     crate::buffs::dancing_dervish(env);
     defence_for_conditionals(env);
-    // Charges again (buffs can change them), then the player's states.
+    crate::minion::with_minion(env, false, defence_for_conditionals);
+    // Charges again (buffs can change them), then the player's states, then the minion's.
     charges(&mut env.player, &env.enemy, true);
     crate::actor_misc::do_actor_misc(env, true, tables);
-    // TODO: minions' charges and states.
+    crate::minion::with_minion(env, false, |env| {
+        // Only the player gets its inspiration charges.
+        charges(&mut env.player, &env.enemy, false);
+        crate::actor_misc::do_actor_misc(env, true, tables);
+    });
     enemy_ailments(env, skill_effects.guaranteed_bonechill);
     chill_and_shock_multipliers(env);
 
@@ -218,12 +229,85 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
 
     crate::defence::defence(env, tables);
     crate::estimates::defence_estimations(env, tables);
-    // TODO: triggers (`calcs.triggers`), the mirage calculations themselves, and minions.
+    // TODO: triggers (`calcs.triggers`) and the mirage calculations themselves.
     if !mirage_replaces_offence(env) {
         crate::offence::offence(env, tables);
     }
+    // The minion: defence, damage estimates and offence for its main skill.
+    if env.minion.is_some() {
+        if Q::player(env).flag("MinionsGainYourSpellSuppressionChance") {
+            let chance = env.player.out("SpellSuppressionChance");
+            if let Some(m) = env.minion.as_mut() {
+                m.actor.mod_db.add_mod(
+                    Mod::new(ModName::new("SpellSuppressionChance"), ModType::Base, chance)
+                        .with_source("Player"),
+                );
+            }
+        }
+        crate::minion::with_minion(env, true, |env| {
+            crate::defence::defence(env, tables);
+            crate::estimates::defence_estimations(env, tables);
+            crate::offence::offence(env, tables);
+        });
+    }
     // TODO: the party tab's buff exports.
     main_gem_level_and_quality(env);
+}
+
+/// The minion's part of PoB's attributes step: a hostile minion gets the player's enemy
+/// modifiers; a friendly one the summoning skill's `MinionModifier`s and the keystones its mods
+/// name. Then its attributes, conditions, life and mana.
+fn minion_attributes(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
+    let Some(minion) = env.minion.as_ref() else { return };
+    if minion.hostile {
+        let mods: Vec<Mod> = ModQuery::new(&env.player.mod_db)
+            .tabulate(None, None, &names(&["EnemyModifier"]))
+            .into_iter()
+            .filter_map(|row| match &row.value {
+                ModValue::List(l) => match l.as_ref() {
+                    ListValue::Mod(p) => {
+                        let mut m = (*p.inner).clone();
+                        if m.source == ModSource::Unset {
+                            m.source = row.m.source.clone();
+                        }
+                        Some(m)
+                    }
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        if let Some(m) = env.minion.as_mut() {
+            m.actor.mod_db.add_list(mods);
+        }
+    } else {
+        if let Some(main) = env.main_skill.clone() {
+            crate::minion::add_minion_modifiers(env, &main.mods, &main.cfg);
+        }
+        let keystones = &env.keystones;
+        if let Some(m) = env.minion.as_mut() {
+            let names: Vec<String> = ModQuery::new(&m.actor.mod_db)
+                .list(None, &names(&["Keystone"]))
+                .into_iter()
+                .filter_map(|v| match v {
+                    ModValue::List(l) => match *l {
+                        ListValue::Str(name) => Some(name),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .collect();
+            for name in names {
+                if let Some(mods) = keystones.get(&name) {
+                    m.actor.mod_db.add_list(mods.iter().cloned());
+                }
+            }
+        }
+    }
+    crate::minion::with_minion(env, false, |env| {
+        attributes_and_conditions(env, tables);
+        life_and_mana(&mut env.player, &env.enemy, tables);
+    });
 }
 
 /// The main skill's gem level and quality (with what items, global mods, supports and the
@@ -613,6 +697,8 @@ struct SkillEffects {
     guaranteed_bonechill: bool,
     /// Minions summoned by the skills (PoB's `summonedMinions`).
     summoned_minions: f64,
+    /// The minions counted, by limit name (or skill and minion type for unlimited ones).
+    minion_counts: BTreeMap<String, MinionCount>,
 }
 
 /// PoB's loop over the active skills near the start of `calcs.perform`: attached brands,
@@ -760,8 +846,47 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
                 out.guaranteed_bonechill = true;
             }
         }
-        // TODO: counting the skills' minions (`Multiplier:SummonedMinion` and the minion
-        // limits), which needs minions (T7.2).
+        // The skill's minions: each type counts up to its limit (`<limit>` output), or one.
+        let mut minion_limits: Vec<(String, f64)> = Vec::new();
+        if !flag("disable")
+            && let Some(monsters) = env.monsters
+        {
+            for ty in &skill.minion_list {
+                let Some(data) = monsters.get(ty).filter(|d| d.hostile != Some(true)) else {
+                    continue;
+                };
+                let key = data
+                    .limit
+                    .clone()
+                    .unwrap_or_else(|| format!("{}:{ty}", skill.effects[0].skill_id));
+                let mut count = 1.0;
+                if let Some(limit) = &data.limit {
+                    // PoB's `calcLib.val(skillModList, limit)` (no config) times the skill's
+                    // `ActiveMinionLimit` more multiplier, unless overridden.
+                    let val = || {
+                        let l = names(&[limit.as_str()]);
+                        let base = q.sum(ModType::Base, None, &l);
+                        if base == 0.0 {
+                            return 0.0;
+                        }
+                        base * (1.0 + q.sum(ModType::Inc, None, &l) / 100.0) * q.more(None, &l)
+                    };
+                    count = Q::player(env)
+                        .override_number(limit)
+                        .unwrap_or_else(|| val() * q.more(cfg, &names(&["ActiveMinionLimit"])))
+                        .floor();
+                    minion_limits.push((limit.clone(), count));
+                }
+                let entry = out.minion_counts.entry(key).or_default();
+                entry.total = entry.total.max(count);
+                if !types("Vaal") {
+                    entry.non_vaal = Some(entry.non_vaal.unwrap_or(0.0).max(count));
+                }
+                if flag("permanentMinion") {
+                    entry.permanent = Some(entry.permanent.unwrap_or(0.0).max(count));
+                }
+            }
+        }
         if types("CreatesMinion") && !types("MinionsAreUndamagable") {
             player_mods.push(Mod::new("Condition:HaveDamageableMinion", ModType::Flag, true));
         }
@@ -815,11 +940,46 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
         for (k, v) in outputs {
             env.player.set(k, v);
         }
+        for (k, v) in minion_limits {
+            let old = env.player.get(&k).unwrap_or(0.0);
+            env.player.set(&k, v.max(old));
+        }
     }
     if let Some(i) = env.main_skill_index {
         env.main_skill = env.active_skills.get(i).cloned();
     }
+    // The minions summoned, in combat (PoB adds these with "Config" as source).
+    let in_combat = || -> pob_mods::Tag {
+        serde_json::from_value(serde_json::json!({ "type": "Condition", "var": "Combat" }))
+            .expect("a valid tag")
+    };
+    let mut mods = Vec::new();
+    for counts in out.minion_counts.values() {
+        out.summoned_minions += counts.total;
+        let mut add = |name: &str, value: f64| {
+            mods.push(
+                Mod::new(name, ModType::Base, value).with_source("Config").with_tag(in_combat()),
+            );
+        };
+        add("Multiplier:SummonedMinion", counts.total);
+        if let Some(n) = counts.non_vaal {
+            add("Multiplier:NonVaalSummonedMinion", n);
+        }
+        if let Some(n) = counts.permanent {
+            add("Multiplier:PermanentMinion", n);
+        }
+    }
+    env.player.mod_db.add_list(mods);
     out
+}
+
+/// How many minions of one kind the skills summon (PoB's `minionCounts` entry): the most any
+/// skill summons, and the most among non-Vaal skills and permanent minions.
+#[derive(Debug, Default)]
+struct MinionCount {
+    total: f64,
+    non_vaal: Option<f64>,
+    permanent: Option<f64>,
 }
 
 /// Guaranteed chills, worked out after buffs so chilling areas get the buffs' chill effect:

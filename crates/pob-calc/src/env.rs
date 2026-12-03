@@ -145,6 +145,11 @@ impl CalcsInput {
 pub struct Env<'a> {
     pub player: Actor,
     pub enemy: Actor,
+    /// The main skill's minion (PoB's `env.minion`), set up at the start of `perform`.
+    pub minion: Option<crate::minion::Minion<'a>>,
+    /// While the minion is being calculated it takes the player's place (`player`), and the
+    /// player waits here as its parent (PoB's `minion.parent`); `None` otherwise.
+    pub parent: Option<Box<Actor>>,
     /// The main calculation or the Calcs tab's.
     pub mode: CalcMode,
     /// The Calcs tab's inputs (used in [`CalcMode::Calcs`]).
@@ -199,6 +204,8 @@ pub struct Env<'a> {
     /// The game's gems and skills, and the shared skill stat map, for skills perform makes
     /// itself (extra curses). Set by setup.
     pub skill_data: Option<&'a pob_skills::SkillData>,
+    /// The monster data minions come from (PoB's `data.minions`). Set by setup.
+    pub monsters: Option<&'a BTreeMap<String, pob_data::raw::RawMonster>>,
     pub shared_stat_map: Option<&'a BTreeMap<String, pob_data::raw::RawStatMapEntry>>,
 }
 
@@ -209,6 +216,8 @@ pub struct CalcActor<'e> {
     /// The actor's outputs, for tags that read a stat (`PerStat`, `StatThreshold`).
     pub output: Option<&'e Output>,
     pub enemy: Option<Box<CalcActor<'e>>>,
+    /// A minion's parent (the player), for tags with `actor = "parent"`.
+    pub parent: Option<Box<CalcActor<'e>>>,
     /// The actor's reserving skills, for `GetStat`'s reservation cases.
     pub reserving: &'e [ReservingSkill],
 }
@@ -216,24 +225,36 @@ pub struct CalcActor<'e> {
 impl<'e> CalcActor<'e> {
     /// An actor from its mod database only (no outputs yet), linked to its enemy's database.
     pub fn player(db: &'e ModDb, enemy_db: &'e ModDb) -> CalcActor<'e> {
-        let enemy = CalcActor { db: enemy_db, output: None, enemy: None, reserving: &[] };
-        CalcActor { db, output: None, enemy: Some(Box::new(enemy)), reserving: &[] }
+        let enemy =
+            CalcActor { db: enemy_db, output: None, enemy: None, parent: None, reserving: &[] };
+        CalcActor { db, output: None, enemy: Some(Box::new(enemy)), parent: None, reserving: &[] }
     }
 
     /// An actor with its outputs, linked to its enemy.
     pub fn of(actor: &'e Actor, enemy: &'e Actor) -> CalcActor<'e> {
-        let enemy = CalcActor {
-            db: &enemy.mod_db,
-            output: Some(&enemy.output),
+        CalcActor::linked(actor, enemy, None)
+    }
+
+    /// An actor with its outputs, linked to its enemy and, for a minion, its parent.
+    pub fn linked(actor: &'e Actor, enemy: &'e Actor, parent: Option<&'e Actor>) -> CalcActor<'e> {
+        let plain = |a: &'e Actor| CalcActor {
+            db: &a.mod_db,
+            output: Some(&a.output),
             enemy: None,
-            reserving: &enemy.reserving_skills,
+            parent: None,
+            reserving: &a.reserving_skills,
         };
         CalcActor {
-            db: &actor.mod_db,
-            output: Some(&actor.output),
-            enemy: Some(Box::new(enemy)),
-            reserving: &actor.reserving_skills,
+            enemy: Some(Box::new(plain(enemy))),
+            parent: parent.map(|p| Box::new(plain(p))),
+            ..plain(actor)
         }
+    }
+
+    /// The current actor of a calculation (the player, or the minion while it is calculated,
+    /// with the player as its parent), linked to the enemy.
+    pub fn for_env(env: &'e Env<'_>) -> CalcActor<'e> {
+        CalcActor::linked(&env.player, &env.enemy, env.parent.as_deref())
     }
 
     fn num(&self, stat: &str) -> Option<f64> {
@@ -252,6 +273,7 @@ impl pob_mods::Actor for CalcActor<'_> {
     fn link(&self, which: ActorRef) -> Option<&dyn pob_mods::Actor> {
         match which {
             ActorRef::Enemy => self.enemy.as_deref().map(|e| e as &dyn pob_mods::Actor),
+            ActorRef::Parent => self.parent.as_deref().map(|p| p as &dyn pob_mods::Actor),
             _ => None,
         }
     }

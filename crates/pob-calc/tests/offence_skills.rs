@@ -120,6 +120,8 @@ fn calc_skill_part<'g>(
             game_constants: &game.tables["misc.json"]["gameConstants"],
             minions: &game.minions,
             spectres: &build.spectres,
+            misc: &game.tables["misc.json"],
+            iron_mass: false,
         };
         // Like the exporter's `effectFor`: level 20, from the skill's gem when it has one (the
         // gem with the lowest id, as the exporter picks it).

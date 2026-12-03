@@ -70,9 +70,9 @@ impl<'e> Q<'e> {
         Q { actor: CalcActor::of(actor, enemy) }
     }
 
-    /// The player's queries.
+    /// The player's queries (the minion's while it is calculated, with the player as parent).
     pub(crate) fn player(env: &'e Env<'_>) -> Q<'e> {
-        Q::new(&env.player, &env.enemy)
+        Q { actor: CalcActor::for_env(env) }
     }
 
     /// The enemy's queries (its enemy is the player).

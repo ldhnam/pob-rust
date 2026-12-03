@@ -262,12 +262,58 @@ pub fn hit_chance(evasion: f64, accuracy: f64) -> f64 {
     round(raw).clamp(5.0, 100.0)
 }
 
+/// Resistances the player gives the minion (`ResistanceAddedToMinions`): a share of each of the
+/// player's resistances, rounded down.
+fn resistances_added_to_minion(env: &mut Env<'_>) {
+    if env.minion.is_none() {
+        return;
+    }
+    let rows: Vec<(f64, pob_mods::ModSource)> = Q::player(env)
+        .q()
+        .tabulate(Some(ModType::Base), None, &names(&["ResistanceAddedToMinions"]))
+        .into_iter()
+        .map(|r| (r.value.as_number().unwrap_or(0.0), r.m.source.clone()))
+        .collect();
+    if rows.iter().map(|(v, _)| v).sum::<f64>() <= 0.0 {
+        return;
+    }
+    let mut mods = Vec::new();
+    for (value, source) in rows {
+        for element in ["Fire", "Cold", "Lightning", "Chaos"] {
+            let fin = env.player.out(&format!("{element}Resist"));
+            let mut m = pob_mods::Mod::new(
+                pob_types::ModName::new(&format!("{element}Resist")),
+                ModType::Base,
+                (fin * value / 100.0).floor(),
+            );
+            m.source = source.clone();
+            mods.push(m);
+        }
+    }
+    if let Some(minion) = env.minion.as_mut() {
+        minion.actor.mod_db.add_list(mods);
+    }
+}
+
 /// PoB's `calcs.defence` for the player (see the file comment).
 pub fn defence(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     let speed = action_speed_mod(&env.player, &env.enemy, tables);
     env.player.set("ActionSpeedMod", speed);
     resistances(&mut env.player, &env.enemy, tables);
-    // TODO: resistances added to minions, and Formless Inferno for minions (T7.2).
+    resistances_added_to_minion(env);
+    // A minion's life and mana again, then its (empty) reservation, now its resistances are
+    // known (PoB's "Formless Inferno" step).
+    if env.parent.is_some() {
+        crate::perform::life_and_mana(&mut env.player, &env.enemy, tables);
+        let reserved = crate::perform::Reserved::default();
+        crate::perform::life_mana_reservation(
+            &mut env.player,
+            &env.enemy,
+            &reserved,
+            false,
+            tables,
+        );
+    }
     block(env, tables);
     conversions_into_defences(env);
     primary_defences(env, tables);

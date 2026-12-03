@@ -127,31 +127,7 @@ fn calc_output_matches_pob() {
             failures.push(format!("{name}: main skill ours {main:?} pob {}", pob["mainSkill"]));
         }
         for (side, actor) in [("player", &env.player), ("enemy", &env.enemy)] {
-            // Every output PoB has must be there...
-            let theirs = pob[side].as_object().unwrap();
-            let missing: Vec<&String> =
-                theirs.keys().filter(|k| !actor.output.contains_key(k.as_str())).collect();
-            if !missing.is_empty() {
-                failures.push(format!("{name}: {side} missing {missing:?}"));
-            }
-            // ...and every output the port computes must equal PoB's.
-            for (field, ours) in &actor.output {
-                let theirs = &pob[side][field];
-                // The exporter writes infinity as "inf" / "-inf".
-                let theirs_num = match theirs.as_str() {
-                    Some("inf") => Some(f64::INFINITY),
-                    Some("-inf") => Some(f64::NEG_INFINITY),
-                    _ => theirs.as_f64(),
-                };
-                let same = match ours {
-                    OutputValue::Num(a) => theirs_num.is_some_and(|b| same_number(*a, b)),
-                    OutputValue::Bool(a) => theirs.as_bool() == Some(*a),
-                    OutputValue::Str(a) => theirs.as_str() == Some(a.as_str()),
-                };
-                if !same {
-                    failures.push(format!("{name}: {side} {field} ours {ours:?} pob {theirs}"));
-                }
-            }
+            compare_table(&format!("{name}: {side}"), actor, &pob[side], &mut failures);
         }
         let ours: BTreeSet<String> = env
             .player
@@ -187,6 +163,84 @@ fn calc_output_matches_pob() {
     );
     assert!(checked >= 3, "only {checked} builds checked");
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
+}
+
+/// An actor's whole output table against PoB's: every output PoB has must be there, with the
+/// same value, and no other.
+fn compare_table(what: &str, actor: &pob_calc::Actor, theirs: &Value, failures: &mut Vec<String>) {
+    let map = theirs.as_object().unwrap();
+    let missing: Vec<&String> =
+        map.keys().filter(|k| !actor.output.contains_key(k.as_str())).collect();
+    if !missing.is_empty() {
+        failures.push(format!("{what} missing {missing:?}"));
+    }
+    for (field, ours) in &actor.output {
+        let theirs = &theirs[field];
+        // The exporter writes infinity as "inf" / "-inf".
+        let theirs_num = match theirs.as_str() {
+            Some("inf") => Some(f64::INFINITY),
+            Some("-inf") => Some(f64::NEG_INFINITY),
+            _ => theirs.as_f64(),
+        };
+        let same = match ours {
+            OutputValue::Num(a) => theirs_num.is_some_and(|b| same_number(*a, b)),
+            OutputValue::Bool(a) => theirs.as_bool() == Some(*a),
+            OutputValue::Str(a) => theirs.as_str() == Some(a.as_str()),
+        };
+        if !same {
+            failures.push(format!("{what} {field} ours {ours:?} pob {theirs}"));
+        }
+    }
+}
+
+/// The builds whose minion is calculated in full so far: their player and minion output tables
+/// must match PoB's (the main test above still skips them for their other skills).
+const MINION_BUILDS: [&str; 2] = [
+    "tests/corpus/hand/05-raise-zombie-minion.xml",
+    "crates/pob-build/tests/fixtures/upstream_saved/05-raise-zombie-minion.xml",
+];
+
+#[test]
+fn minion_output_matches_pob() {
+    let file =
+        std::fs::File::open(root().join("crates/pob-calc/tests/fixtures/calc_output.json.gz"))
+            .unwrap();
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(file).read_to_string(&mut text).unwrap();
+    let fixture: Value = serde_json::from_str(&text).unwrap();
+    let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
+    let ctx = LoadContext::new(&game);
+    let mut failures = Vec::new();
+    for name in MINION_BUILDS {
+        let pob = fixture["builds"].as_array().unwrap().iter().find(|b| b["file"] == name);
+        let pob = pob.unwrap_or_else(|| panic!("{name} not in the fixture"));
+        let xml = std::fs::read_to_string(root().join(name)).unwrap();
+        let build = load_build(&xml, &ctx).unwrap();
+        let env = pob_calc::calculate(&build, &ctx);
+        compare_table(&format!("{name}: player"), &env.player, &pob["player"], &mut failures);
+        match &env.minion {
+            Some(m) => {
+                compare_table(
+                    &format!("{name}: minion"),
+                    &m.actor,
+                    &pob["minion"]["output"],
+                    &mut failures,
+                );
+                let main = m.main_skill.as_ref().map(|s| s.effects[0].skill_id.as_str());
+                if main != pob["minion"]["mainSkill"].as_str() {
+                    failures.push(format!("{name}: minion main skill ours {main:?}"));
+                }
+            }
+            None => failures.push(format!("{name}: no minion")),
+        }
+    }
+    let shown: Vec<&String> = failures.iter().take(60).collect();
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        shown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n")
+    );
 }
 
 /// The sidebar's rows (height, centring, label and value text with colour codes) and warnings

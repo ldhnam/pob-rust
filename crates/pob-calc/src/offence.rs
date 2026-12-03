@@ -62,7 +62,7 @@ struct SkillQ<'e> {
 
 impl<'e> SkillQ<'e> {
     fn new(env: &'e Env<'_>, list: &'e ModList) -> SkillQ<'e> {
-        SkillQ { list, parent: &env.player.mod_db, actor: CalcActor::of(&env.player, &env.enemy) }
+        SkillQ { list, parent: &env.player.mod_db, actor: CalcActor::for_env(env) }
     }
 
     fn q(&self) -> ModQuery<'_> {
@@ -2234,7 +2234,6 @@ fn skill_type_stats(
     skill: &mut ActiveSkill<'_>,
     tables: &BTreeMap<String, Value>,
 ) {
-    // TODO: minion limits and minions per cast need minions (T7.2).
     let mut out: Vec<(String, f64)> = Vec::new();
     let mut new: Vec<Mod> = Vec::new();
     let mut set_flags: Vec<&str> = Vec::new();
@@ -2250,6 +2249,23 @@ fn skill_type_stats(
         let sum = |list: &[&str]| q.sum(ModType::Base, cfg, list);
         let enemy = Q::enemy(env);
 
+        // A skill that summons minions: how many it may have out, and how many a cast summons.
+        if let Some(minion) = &skill.minion {
+            let limit = env.monsters.and_then(|m| m.get(&minion.ty)).and_then(|d| d.limit.clone());
+            if let Some(limit) = limit {
+                // PoB reads the override from the player's mods (`env.modDB`).
+                let player_db = ModQuery::new(&env.player.mod_db);
+                let count = player_db
+                    .override_number(None, &names(&[limit.as_str()]))
+                    .unwrap_or_else(|| q.val(&limit, cfg) * q.more(cfg, &["ActiveMinionLimit"]));
+                out.push(("ActiveMinionLimit".into(), count.floor()));
+            }
+            let per_cast = q.val("MinionPerCastCount", cfg).floor();
+            out.push((
+                "SummonedMinionsPerCast".into(),
+                if per_cast == 0.0 { 1.0 } else { per_cast },
+            ));
+        }
         if f("chaining") && !(q.flag(cfg, "CannotChain") || q.flag(cfg, "NoAdditionalChains")) {
             let mut max = if f("projectile") {
                 sum(&["ChainCountMax"])
