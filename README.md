@@ -20,8 +20,7 @@ and in the browser (wasm).
   follow. The mod text parser was converted from Lua to Rust by a code generator instead of by
   hand.
 - **PoB is the test oracle.** `tools/parity` runs the original PoB headless (in an embedded
-  LuaJIT) on a set of builds and saves its stats. Once the calc engine exists, our numbers must
-  match them.
+  LuaJIT) on a set of builds, saves its stats, and compares them with our calc engine's.
 - **Pure Rust repo.** No PoB Lua code is committed. A local clone of PoB, pinned to one commit in
   [`upstream.toml`](upstream.toml), is used only by dev tools.
 
@@ -43,6 +42,10 @@ cargo xtask fetch-upstream
 # Compute reference outputs with PoB
 cargo run -p parity -- oracle --new-build              # default level 1 character, printed as JSON
 cargo run -p parity -- oracle tests/corpus             # all corpus builds, cached in target/parity-cache/
+cargo run --release -p parity -- compare tests/corpus  # how many of PoB's outputs we match, per build
+
+# Our own numbers for a build (--json for the whole output table)
+cargo run -q -p pob-cli -- calc tests/corpus/hand/02-cyclone-melee.xml
 
 # Check that the committed game data and generated code match PoB (drop --check to rewrite them)
 cargo run -p pob-export -- export --check

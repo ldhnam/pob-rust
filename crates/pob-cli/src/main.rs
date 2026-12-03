@@ -4,10 +4,11 @@
 //! - `pob encode [FILE]`: build XML to a share code.
 //! - `pob inspect [FILE] [--json]`: load a build (XML or share code) like Path of Building and
 //!   print a summary, or the whole loaded build as JSON.
+//! - `pob calc [FILE] [--json]`: load a build and calculate it like Path of Building; print the
+//!   main stats, or the main skill and the player and enemy output tables as JSON.
 //! - `pob export-data OUT`: write the game data as one binary file (what the web app loads).
 //!
 //! Inputs come from a file, or from standard input when no file is given (or it is `-`).
-//! Later: running the calculations and printing the results.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -47,6 +48,15 @@ enum Command {
         /// The build file (standard input when left out).
         file: Option<PathBuf>,
         /// Print the whole loaded build as JSON (Path of Building's field names).
+        #[arg(long)]
+        json: bool,
+    },
+    /// Load a build (XML or share code) and calculate its stats like Path of Building.
+    Calc {
+        /// The build file (standard input when left out).
+        file: Option<PathBuf>,
+        /// Print every output as JSON: the main skill, and the player's and enemy's output
+        /// tables by PoB's output names.
         #[arg(long)]
         json: bool,
     },
@@ -129,6 +139,24 @@ fn main() -> Result<()> {
                 print!("{}", summary(&build, &ctx));
             }
         }
+        Command::Calc { file, json } => {
+            let xml = as_xml(&read_input(file.as_deref())?)?;
+            let game = load_game(cli.data)?;
+            let ctx = LoadContext::new(&game);
+            let build = load_build(&xml, &ctx).context("loading the build")?;
+            let env = pob_calc::calculate(&build, &ctx);
+            let main_skill = env.main_skill.as_ref().map(|s| s.effects[0].skill.name.clone());
+            if json {
+                let out = serde_json::json!({
+                    "mainSkill": main_skill,
+                    "player": pob_calc::output_json(&env.player),
+                    "enemy": pob_calc::output_json(&env.enemy),
+                });
+                println!("{}", serde_json::to_string_pretty(&out)?);
+            } else {
+                print!("{}", calc_summary(main_skill.as_deref(), &env.player));
+            }
+        }
         Command::ExportData { out } => {
             let game = load_game(cli.data)?;
             let bytes = game.encode().map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -137,6 +165,39 @@ fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The main numbers of a calculated build, like PoB's sidebar.
+fn calc_summary(main_skill: Option<&str>, player: &pob_calc::Actor) -> String {
+    use std::fmt::Write;
+    let mut s = String::new();
+    let _ = writeln!(s, "Main skill: {}", main_skill.unwrap_or("(none)"));
+    let rows: [(&str, &str); 16] = [
+        ("Combined DPS", "CombinedDPS"),
+        ("Total DPS", "TotalDPS"),
+        ("Average hit", "AverageHit"),
+        ("Hit rate", "Speed"),
+        ("Crit chance %", "CritChance"),
+        ("Life", "Life"),
+        ("Unreserved life", "LifeUnreserved"),
+        ("Energy shield", "EnergyShield"),
+        ("Mana", "Mana"),
+        ("Unreserved mana", "ManaUnreserved"),
+        ("Armour", "Armour"),
+        ("Evasion", "Evasion"),
+        ("Fire resistance", "FireResist"),
+        ("Cold resistance", "ColdResist"),
+        ("Lightning resistance", "LightningResist"),
+        ("Effective hit pool", "TotalEHP"),
+    ];
+    for (label, key) in rows {
+        // Attacks keep some numbers per hand only; skip what the build doesn't have.
+        if let Some(v) = player.get(key) {
+            let shown = if v.fract() == 0.0 { format!("{v}") } else { format!("{v:.2}") };
+            let _ = writeln!(s, "{label:<22} {shown}");
+        }
+    }
+    s
 }
 
 /// A short, readable description of a loaded build.

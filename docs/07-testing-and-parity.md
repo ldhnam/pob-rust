@@ -24,7 +24,7 @@ Terms used below:
 | Round trip | Build XML load → save → load, share codes, tree links | `crates/pob-build/tests/`, `crates/pob-tree/tests/` | **Built**. Item text: planned (M4) |
 | Performance | ModParser speed gate | `crates/pob-modparser/examples/throughput.rs` | **Built**. `criterion` benches for calcs: planned |
 | Fuzz | `cargo-fuzz` targets | `fuzz/` | **Built**: `lua_pattern`, `item_text`, `build_xml`, `share_code`, `tree_link` (run from `fuzz/` with `cargo +nightly fuzz run <target>`; on macOS arm64 add `--sanitizer none`, as AddressSanitizer hangs there) |
-| **Build parity** | Corpus builds, all main stats compared with the oracle | `tools/parity` | Planned (needs the calc engine, M6) |
+| **Build parity** | Corpus builds, every player output compared with the oracle | `tools/parity` (`compare`), `crates/pob-calc/tests/calc_output.rs` | **Built** (§4) |
 | Cross round trip | Our saved XML loads in PoB with identical results | `tools/parity` | Planned |
 | Ported PoB specs | PoB's `spec/System/Test*_spec.lua` cases as Rust tests | crate tests | Planned |
 
@@ -89,12 +89,16 @@ committed file is out of date.
    module, and a stubbed `lcurl` (no network).
 4. Boots PoB with our own copy of `HeadlessWrapper.lua`'s steps, kept as strings in
    `tools/pob-lua-host/src/driver.rs` (no `.lua` files in the repo). For each build it calls
-   `loadBuildFromXML` and reads the results.
+   `loadBuildFromXML` and reads the results. A build for an older game version (no
+   `targetVersion`) makes PoB open its "convert this build" popup and stop loading; the oracle
+   then presses the convert button, as a user would (our loader converts such builds too).
 
 Output per build: sorted JSON with the `player` and `minion` output tables (these include
-`FullDPS`). Results are cached in `target/parity-cache/<commit>/<build-hash>.json`. The hash
-covers the build XML and the oracle version, so results are recomputed only when the pin, the
-oracle or the build changes.
+`FullDPS`). Only plain values (numbers, flags, text) and the attack tables per hand (`MainHand`,
+`OffHand`) are kept: some outputs are PoB objects (`ReqStrItem` is the item or gem with an unmet
+requirement), and copying their links took gigabytes. Results are cached in
+`target/parity-cache/<commit>/<build-hash>.json`. The hash covers the build XML and the oracle
+version, so results are recomputed only when the pin, the oracle or the build changes.
 
 Usage: `oracle --new-build` (default new character), `oracle tests/corpus` (all builds),
 `--print`, `--no-cache`, `--verbose`.
@@ -114,9 +118,26 @@ causes faster), and the order in which PoB writes output stats (for `--explain`,
 Planned: tag builds by mechanic automatically from the oracle's skill flags, to report parity per
 mechanic. Today tags are written by hand in the corpus README.
 
-## 4. Diff report — planned
+## 4. Diff report
 
-`cargo run -p parity -- run [--filter tag=minion] [--build <file>]` will print something like:
+**Built:** `cargo run --release -p parity -- compare [--diffs N] [--no-cache] <builds>` computes
+each build with pob-calc and with the oracle (cached as above) and compares every player output
+PoB has that is a number, a flag or text, at 14 significant digits, plus each hand's
+(`MainHand.<key>`). It prints, per build, the share that match and how many differ, are PoB's
+only or are ours only, with up to `N` examples of each:
+
+```
+100.00%    765/765    02-cyclone-melee.xml  (0 differ, 0 missing, 0 extra)
+ 99.58%    705/708    05-raise-zombie-minion.xml  (0 differ, 3 missing, 0 extra)
+6 builds: 5 match fully; 4496 of 4499 outputs (99.93%) match; 0 failed
+```
+
+Today every calc test build and every committed build matches in full, apart from minions and
+full DPS (M7). `cargo run -q -p pob-cli -- calc build.xml [--json]` prints one build's numbers
+(`--json`: the main skill and the player and enemy output tables).
+
+**Planned:** `cargo run -p parity -- run [--filter tag=minion] [--build <file>]` will print a
+corpus summary like:
 
 ```
 corpus: 1,214 builds   PoB: 2f9c1a3   ours: 8e0d77b
@@ -129,7 +150,7 @@ per-mechanic parity: hit 98.7% | dot 88.1% | minion 79.4% | trigger 71.0% ...
   and the mod lists that differ.
 - Output: terminal, `parity-report.json`, and an HTML report from CI.
 
-None of `run`, `--explain` or `--cross` exists yet. Only `oracle` does.
+None of `run`, `--explain` or `--cross` exists yet. `oracle` and `compare` do.
 
 ## 5. Gates
 
@@ -138,8 +159,8 @@ None of `run`, `--explain` or `--cross` exists yet. Only `oracle` does.
 | ModCache conformance | 100% | M3 | **Enforced** by `modcache_conforms_fully` |
 | ModParser speed | ≥ 50k lines/s | M3 | **Enforced** by the throughput example (and a CI job) |
 | Round trip XML | 100% for the corpus | M5 | Corpus builds round-trip today; full gate at M5 |
-| Smoke parity subset (~50 builds) | 100% within tolerance for built slices | M6 | Planned |
-| No crashes on corpus | 0 | M6 | Planned |
+| Smoke parity subset (~50 builds) | 100% within tolerance for built slices | M6 | **Enforced** by `calc_output` (whole output table of every build the port covers: 34 of 37 today); `parity compare` for a report |
+| No crashes on corpus | 0 | M6 | **Enforced** by `every_committed_build_calculates` |
 | Full corpus parity | ≥ 95%, then ≥ 99% within tolerance | M7, then 1.0 | Planned |
 
 ## 6. Known-diff registry — planned

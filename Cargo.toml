@@ -55,6 +55,7 @@ pob-skills = { path = "crates/pob-skills" }
 pob-items = { path = "crates/pob-items" }
 pob-build = { path = "crates/pob-build" }
 pob-import = { path = "crates/pob-import" }
+pob-calc = { path = "crates/pob-calc" }
 pob-upstream = { path = "tools/pob-upstream" }
 pob-lua-host = { path = "tools/pob-lua-host" }
 aho-corasick = "1"

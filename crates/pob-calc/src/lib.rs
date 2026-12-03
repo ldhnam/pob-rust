@@ -40,6 +40,6 @@ mod tools;
 pub mod tree;
 
 pub use env::{Actor, Env};
-pub use output::build_output;
+pub use output::{build_output, calculate, output_json};
 pub use perform::perform;
 pub use setup::init_env;

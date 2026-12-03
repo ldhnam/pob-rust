@@ -183,3 +183,35 @@ fn calc_output_matches_pob() {
     assert!(checked >= 3, "only {checked} builds checked");
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
 }
+
+/// Every committed build calculates without failing, including the ones the comparison above
+/// skips (timeless jewels, minions, full DPS groups). A panic anywhere in the calculation fails
+/// this test.
+#[test]
+fn every_committed_build_calculates() {
+    let dirs = [
+        "crates/pob-build/tests/fixtures/load",
+        "crates/pob-build/tests/fixtures/upstream_saved",
+        "tests/corpus/hand",
+        "crates/pob-calc/tests/fixtures/builds",
+    ];
+    let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
+    let ctx = LoadContext::new(&game);
+    let mut count = 0;
+    for dir in dirs {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(root().join(dir))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|e| e == "xml"))
+            .collect();
+        files.sort();
+        for path in files {
+            let xml = std::fs::read_to_string(&path).unwrap();
+            let build = load_build(&xml, &ctx).unwrap();
+            let env = pob_calc::calculate(&build, &ctx);
+            assert!(env.player.output.contains_key("Life"), "{}: no Life", path.display());
+            count += 1;
+        }
+    }
+    assert!(count >= 30, "only {count} builds calculated");
+}

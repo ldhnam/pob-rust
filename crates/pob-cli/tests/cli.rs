@@ -1,5 +1,5 @@
 //! The `pob` binary end to end: every committed build file round-trips through `encode` and
-//! `decode`, and `inspect` loads it (as XML and as a share code).
+//! `decode`, and `inspect` loads it (as XML and as a share code); `calc` prints PoB's numbers.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -64,4 +64,19 @@ fn builds_round_trip_and_inspect() {
             });
         }
     });
+}
+
+#[test]
+fn calc_prints_pob_numbers() {
+    // The Cyclone build's life and skill, as Path of Building computes them.
+    let path = root().join("tests/corpus/hand/02-cyclone-melee.xml");
+    let xml = std::fs::read_to_string(&path).unwrap();
+    let json: serde_json::Value = serde_json::from_str(&pob(&["calc", "--json"], &xml)).unwrap();
+    assert_eq!(json["mainSkill"], "Cyclone");
+    assert_eq!(json["player"]["Life"], 414.0);
+    // PoB's enemy output table holds only its charges.
+    assert!(json["enemy"]["EnduranceChargesMax"].is_number());
+    let summary = pob(&["calc", path.to_str().unwrap()], "");
+    assert!(summary.starts_with("Main skill: Cyclone\n"), "{summary}");
+    assert!(summary.contains("Life                   414\n"), "{summary}");
 }

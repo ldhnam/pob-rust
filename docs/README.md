@@ -14,8 +14,8 @@ done. M6 (the calc engine) is in progress.
 
 **Built:**
 
-- **Oracle.** `tools/parity` runs the original Lua PoB headless and saves the stats it computes
-  for each test build.
+- **Oracle.** `tools/parity` runs the original Lua PoB headless, saves the stats it computes
+  for each test build, and compares them with pob-calc's (`parity compare`).
 - **Game data.** `tools/pob-export` exports PoB's data to JSON in `data/poe1/`. The `pob-data`
   crate loads it.
 - **Mod system** (`pob-mods`). Mods, their tags, mod storage and queries. Results match PoB on
@@ -76,7 +76,7 @@ Each doc says which parts are built and which are still planned.
    ModParser was not translated by hand. A tool converts its Lua functions into Rust
    automatically (see [04](04-calc-engine.md)).
 3. **PoB is the test oracle.** *Built:* `tools/parity` runs PoB headless on a set of builds and
-   caches the results. *Planned:* compare every stat with our engine once `pob-calc` exists. A CI
+   caches the results, and `parity compare` compares every output with our engine's. A CI
    workflow is written but paused.
 4. **Data comes from PoB's Lua data files.** *Built:* `pob-export` starts PoB inside an embedded
    LuaJIT (the `mlua` crate), reads the loaded tables, and writes typed, git-diffable JSON.

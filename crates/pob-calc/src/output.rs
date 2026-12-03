@@ -2,11 +2,45 @@
 //! the skills marked for it, and values the passive tree shows (extra points, increased life,
 //! mana and defences from the tree).
 
+use pob_build::model::{Build, LoadContext};
 use pob_mods::ModCfg;
 use pob_types::ModType;
+use serde_json::Value;
 
-use crate::env::Env;
+use crate::env::{Actor, Env, OutputValue};
 use crate::tools::{Q, names};
+
+/// The whole calculation of a build, as PoB's `calcs.buildOutput` in `MAIN` mode does it: setup,
+/// `perform`, then the outputs added after it. The player's and enemy's outputs are in the
+/// returned environment.
+pub fn calculate<'c>(build: &Build, ctx: &'c LoadContext<'_>) -> Env<'c> {
+    let mut env = crate::setup::init_env(build, ctx);
+    crate::perform::perform(&mut env, &ctx.game.tables);
+    build_output(&mut env);
+    env
+}
+
+/// An actor's output table as JSON, by output name: numbers, booleans and strings, with
+/// infinities written as `"inf"` and `"-inf"` (as the oracle's JSON does) and NaN as null.
+pub fn output_json(actor: &Actor) -> Value {
+    let map = actor
+        .output
+        .iter()
+        .map(|(k, v)| {
+            let value = match v {
+                OutputValue::Num(n) if n.is_nan() => Value::Null,
+                OutputValue::Num(n) if n.is_infinite() => {
+                    Value::String(if *n > 0.0 { "inf" } else { "-inf" }.into())
+                }
+                OutputValue::Num(n) => serde_json::json!(n),
+                OutputValue::Bool(b) => Value::Bool(*b),
+                OutputValue::Str(s) => Value::String(s.clone()),
+            };
+            (k.clone(), value)
+        })
+        .collect();
+    Value::Object(map)
+}
 
 /// The cost warnings for the main skill: `<Cost>Warning` when the pool it pays from (after
 /// reservation; mana with energy shield when energy shield protects mana) can't pay its cost.

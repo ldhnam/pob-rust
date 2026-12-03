@@ -7,7 +7,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use mlua::{Table, Value};
-use pob_lua_host::{UpstreamVm, json};
+use pob_lua_host::UpstreamVm;
 use serde_json::{Map, Value as Json};
 
 pub use pob_lua_host::absolute;
@@ -30,15 +30,32 @@ impl Oracle {
     }
 
     /// Loads a build from its XML text.
+    ///
+    /// A build for another game version (one with no `targetVersion` is for 2.6) makes PoB
+    /// open its "convert this build" popup and stop loading, which would leave the previous
+    /// build's state in place. Then we press the popup's convert button, as a user would; our
+    /// loader converts such builds too.
     pub fn load_xml(&self, xml: &str, name: &str) -> Result<()> {
         self.vm.call_global::<()>("loadBuildFromXML", (xml, name))?;
+        let build: Table = self.vm.lua().globals().get("build")?;
+        if build.get::<Value>("targetVersion")?.is_nil() {
+            // The last argument of `SetMode` reaches `Build:Init` as `convertBuild`.
+            let convert = r#"
+                local xml, name = ...
+                __mainObject__.main:ClosePopup()
+                __mainObject__.main:SetMode("BUILD", false, name, xml, true)
+                runCallback("OnFrame")
+            "#;
+            self.vm.lua().load(convert).call::<()>((xml, name))?;
+        }
         self.check_build_loaded()
     }
 
     /// Snapshot of the currently loaded build's computed outputs.
     ///
     /// Returns `{"player": ..., "minion": ...}`, copied from PoB's `build.calcsTab.mainEnv`.
-    /// `minion` is `null` when the build has no minion.
+    /// `minion` is `null` when the build has no minion. Only plain values (numbers, flags, text)
+    /// and the per-hand tables of attacks are kept (see [`output_to_json`]).
     pub fn outputs(&self) -> Result<Json> {
         let build: Table = self.vm.lua().globals().get("build")?;
         let calcs_tab: Table = build.get("calcsTab").context("build.calcsTab missing")?;
@@ -46,10 +63,10 @@ impl Oracle {
 
         let mut out = Map::new();
         let player: Table = main_env.get("player")?;
-        out.insert("player".into(), json::table_to_json(&player.get::<Table>("output")?)?);
+        out.insert("player".into(), output_to_json(&player.get::<Table>("output")?)?);
         let minion = match main_env.get::<Value>("minion")? {
             Value::Table(m) => match m.get::<Value>("output")? {
-                Value::Table(o) => json::table_to_json(&o)?,
+                Value::Table(o) => output_to_json(&o)?,
                 _ => Json::Null,
             },
             _ => Json::Null,
@@ -70,4 +87,44 @@ impl Oracle {
         }
         Ok(())
     }
+}
+
+/// An output table as JSON: its plain values, and the `MainHand` and `OffHand` tables' plain
+/// values. Other tables are left out: some outputs hold PoB objects (`ReqStrItem` is the item
+/// or gem with the requirement), whose links reach most of PoB's data, and copying those blew
+/// up to gigabytes for a build with an unmet requirement.
+fn output_to_json(output: &Table) -> Result<Json> {
+    fn plain(v: &Value) -> Option<Json> {
+        match v {
+            Value::Boolean(b) => Some(Json::Bool(*b)),
+            Value::Integer(i) => Some(Json::from(*i)),
+            Value::Number(n) if n.is_infinite() => {
+                Some(Json::String(if *n > 0.0 { "inf" } else { "-inf" }.into()))
+            }
+            Value::Number(n) => serde_json::Number::from_f64(*n).map(Json::Number),
+            Value::String(s) => Some(Json::String(s.to_string_lossy())),
+            _ => None,
+        }
+    }
+    let mut out = Map::new();
+    for pair in output.pairs::<Value, Value>() {
+        let (k, v) = pair?;
+        let Value::String(key) = k else { continue };
+        let key = key.to_string_lossy();
+        if let Value::Table(t) = &v {
+            if key == "MainHand" || key == "OffHand" {
+                let mut hand = Map::new();
+                for pair in t.pairs::<Value, Value>() {
+                    let (hk, hv) = pair?;
+                    if let (Value::String(hk), Some(j)) = (hk, plain(&hv)) {
+                        hand.insert(hk.to_string_lossy(), j);
+                    }
+                }
+                out.insert(key, Json::Object(hand));
+            }
+        } else if let Some(j) = plain(&v) {
+            out.insert(key, j);
+        }
+    }
+    Ok(Json::Object(out))
 }

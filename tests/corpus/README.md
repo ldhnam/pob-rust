@@ -26,6 +26,14 @@ Outputs are cached in `target/parity-cache/<upstream-commit>/<build-hash>.json` 
 build, the upstream pin, or the oracle version changes. Each file holds `player` and `minion` output
 tables (as upstream's `build.calcsTab.mainEnv.*.output`), which include `FullDPS`.
 
+## Comparing with pob-calc
+
+```sh
+cargo run --release -p parity -- compare tests/corpus             # match share per build
+cargo run --release -p parity -- compare --diffs 10 tests/corpus/local   # with differing outputs
+cargo run -q -p pob-cli -- calc tests/corpus/hand/02-cyclone-melee.xml   # our numbers for one build
+```
+
 ## Hand-made builds
 
 Minimal on purpose: latest tree (3.30) with no passives allocated, normal (white) items, default
@@ -48,4 +56,4 @@ from the oracle's skill flags. Until then, keep this table updated when adding a
 1. Save or export it from upstream PoB (or write a minimal XML like the ones in `hand/`).
 2. Strip personal data: account and character names in `<Import>`, and notes you don't want public.
 3. Name it `NN-short-description.xml` and add a row to the table above.
-4. Run the oracle on it and check that the numbers it reports make sense.
+4. Run the oracle on it and check that the numbers it reports make sense, then `parity compare`.

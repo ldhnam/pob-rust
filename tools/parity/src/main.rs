@@ -1,10 +1,11 @@
 //! Parity tool: runs the original Lua Path of Building (PoB) headless as an "oracle".
 //!
 //! The `oracle` subcommand loads build XML files into PoB and caches the computed stats as JSON
-//! (see [`cache`]). Later these outputs will be compared with pob-calc's.
-//! See docs/07-testing-and-parity.md.
+//! (see [`cache`]). The `compare` subcommand computes the same builds with pob-calc and reports
+//! how many of PoB's outputs we match (see [`compare`]). See docs/07-testing-and-parity.md.
 
 mod cache;
+mod compare;
 mod oracle;
 
 use std::path::{Path, PathBuf};
@@ -44,6 +45,18 @@ enum Command {
         /// Build XML files, or directories searched recursively for *.xml.
         builds: Vec<PathBuf>,
     },
+    /// Compare pob-calc's player outputs with PoB's for each build (PoB's are cached as by
+    /// `oracle`), and report how many match.
+    Compare {
+        /// Show up to this many differing outputs per build.
+        #[arg(long, default_value_t = 0)]
+        diffs: usize,
+        /// Recompute PoB's outputs even if a cached result exists.
+        #[arg(long)]
+        no_cache: bool,
+        /// Build XML files, or directories searched recursively for *.xml.
+        builds: Vec<PathBuf>,
+    },
 }
 
 fn main() -> Result<()> {
@@ -52,7 +65,96 @@ fn main() -> Result<()> {
         Command::Oracle { new_build, print, no_cache, builds } => {
             run_oracle(new_build, print, no_cache, &builds, cli.verbose)
         }
+        Command::Compare { diffs, no_cache, builds } => {
+            run_compare(diffs, no_cache, &builds, cli.verbose)
+        }
     }
+}
+
+fn run_compare(diffs: usize, no_cache: bool, inputs: &[PathBuf], verbose: bool) -> Result<()> {
+    if inputs.is_empty() {
+        bail!("pass one or more build XML files/directories");
+    }
+    let mut files = Vec::new();
+    for p in inputs {
+        collect_files(&oracle::absolute(p)?, "xml", &mut files)?;
+    }
+    let pin = pob_upstream::read_pin()?;
+    let upstream = pob_upstream::require_checkout()?;
+    let cache = Cache::new(&pin.commit);
+    let mut oracle: Option<Oracle> = None;
+    let mut ctx =
+        OracleCtx { pin: &pin, upstream: &upstream, cache: &cache, oracle: &mut oracle, verbose };
+    let game = pob_data::GameData::load(Path::new("data/poe1"))
+        .map_err(|e| anyhow::anyhow!("loading data/poe1 (run from the repo root): {e}"))?;
+    let load_ctx = pob_build::model::LoadContext::new(&game);
+
+    let (mut full, mut equal, mut total, mut failed) = (0, 0, 0, 0);
+    for path in &files {
+        let xml = std::fs::read_to_string(path)?;
+        let name = path.file_name().map(|s| s.to_string_lossy()).unwrap_or_default();
+        let theirs = match oracle_outputs(&mut ctx, path, &xml, no_cache) {
+            Ok((v, _)) => v,
+            Err(e) => {
+                failed += 1;
+                eprintln!("PoB FAILED {name}: {e:#}");
+                continue;
+            }
+        };
+        let build = match pob_build::model::load_build(&xml, &load_ctx) {
+            Ok(b) => b,
+            Err(e) => {
+                failed += 1;
+                eprintln!("LOAD FAILED {name}: {e}");
+                continue;
+            }
+        };
+        let env = pob_calc::calculate(&build, &load_ctx);
+        // Our player outputs, with each hand's as `MainHand.<key>` / `OffHand.<key>`.
+        let mut ours = match pob_calc::output_json(&env.player) {
+            Json::Object(m) => m,
+            _ => serde_json::Map::new(),
+        };
+        for (i, hand) in ["MainHand", "OffHand"].iter().enumerate() {
+            let actor =
+                pob_calc::Actor { output: env.player.hands[i].clone(), ..Default::default() };
+            if let Json::Object(m) = pob_calc::output_json(&actor) {
+                ours.extend(m.into_iter().map(|(k, v)| (format!("{hand}.{k}"), v)));
+            }
+        }
+        let empty = serde_json::Map::new();
+        let theirs = compare::flatten(theirs["player"].as_object().unwrap_or(&empty));
+        let r = compare::compare(&ours, &theirs);
+        println!(
+            "{:6.2}%  {:>5}/{:<5}  {name}  ({} differ, {} missing, {} extra)",
+            r.percent(),
+            r.equal,
+            r.total,
+            r.differ.len(),
+            r.missing.len(),
+            r.extra.len()
+        );
+        for (k, o, t) in r.differ.iter().take(diffs) {
+            println!("          {k}: ours {o} PoB {t}");
+        }
+        if diffs > 0 {
+            for k in r.missing.iter().take(diffs) {
+                println!("          {k}: PoB only");
+            }
+            for k in r.extra.iter().take(diffs) {
+                println!("          {k}: ours only");
+            }
+        }
+        full += usize::from(r.equal == r.total);
+        equal += r.equal;
+        total += r.total;
+    }
+    let share = if total == 0 { 100.0 } else { equal as f64 * 100.0 / total as f64 };
+    println!(
+        "{} builds: {full} match fully; {equal} of {total} outputs ({share:.2}%) match; {failed} failed",
+        files.len()
+    );
+    Ok(())
 }
 
 fn run_oracle(
@@ -87,34 +189,23 @@ fn run_oracle(
     }
 
     let (mut computed, mut cached, mut failed) = (0, 0, 0);
+    let mut ctx =
+        OracleCtx { pin: &pin, upstream: &upstream, cache: &cache, oracle: &mut oracle, verbose };
     for path in &files {
         let xml = std::fs::read_to_string(path)?;
-        let (value, status) = match cache.get(&xml).filter(|_| !no_cache) {
-            Some(v) => {
+        let (value, status) = match oracle_outputs(&mut ctx, path, &xml, no_cache) {
+            Ok((v, true)) => {
                 cached += 1;
                 (v, "cached")
             }
-            None => {
-                let o = booted(&mut oracle, &upstream, verbose)?;
-                let name = path.file_stem().map(|s| s.to_string_lossy()).unwrap_or_default();
-                match o.load_xml(&xml, &name).and_then(|()| o.outputs()) {
-                    Ok(outputs) => {
-                        let mut v = json!({
-                            "oracle": cache::ORACLE_VERSION,
-                            "upstream": { "tag": pin.tag, "commit": pin.commit },
-                            "source": path.file_name().map(|s| s.to_string_lossy()),
-                        });
-                        merge(&mut v, outputs);
-                        cache.put(&xml, &v)?;
-                        computed += 1;
-                        (v, "computed")
-                    }
-                    Err(e) => {
-                        failed += 1;
-                        eprintln!("FAILED {}: {e:#}", path.display());
-                        continue;
-                    }
-                }
+            Ok((v, false)) => {
+                computed += 1;
+                (v, "computed")
+            }
+            Err(e) => {
+                failed += 1;
+                eprintln!("FAILED {}: {e:#}", path.display());
+                continue;
             }
         };
         eprintln!("{status:>8}  {}  ->  {}", path.display(), cache.path_for(&xml).display());
@@ -127,6 +218,39 @@ fn run_oracle(
         bail!("{failed} build(s) failed");
     }
     Ok(())
+}
+
+/// What computing (or reading back) PoB's outputs needs.
+struct OracleCtx<'a> {
+    pin: &'a pob_upstream::Pin,
+    upstream: &'a Path,
+    cache: &'a Cache,
+    oracle: &'a mut Option<Oracle>,
+    verbose: bool,
+}
+
+/// PoB's outputs for a build: from the cache (`true`), or computed and cached (`false`).
+fn oracle_outputs(
+    ctx: &mut OracleCtx<'_>,
+    path: &Path,
+    xml: &str,
+    no_cache: bool,
+) -> Result<(Json, bool)> {
+    if let Some(v) = ctx.cache.get(xml).filter(|_| !no_cache) {
+        return Ok((v, true));
+    }
+    let o = booted(ctx.oracle, ctx.upstream, ctx.verbose)?;
+    let name = path.file_stem().map(|s| s.to_string_lossy()).unwrap_or_default();
+    o.load_xml(xml, &name)?;
+    let outputs = o.outputs()?;
+    let mut v = json!({
+        "oracle": cache::ORACLE_VERSION,
+        "upstream": { "tag": ctx.pin.tag, "commit": ctx.pin.commit },
+        "source": path.file_name().map(|s| s.to_string_lossy()),
+    });
+    merge(&mut v, outputs);
+    ctx.cache.put(xml, &v)?;
+    Ok((v, false))
 }
 
 /// Returns the booted oracle, booting it into `slot` on first use.

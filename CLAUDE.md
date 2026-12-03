@@ -17,7 +17,8 @@ Progress lives in `TASKS.md`:
   granted skills, auras, buffs, debuffs, curses and states like fortification, onslaught and
   rage (but no timeless jewels or minions), the whole output table (defences, effective health,
   offence up to the combined DPS) matches PoB, and so does every support gem's effect on a
-  skill. Next: the `pob calc` command. Formulas: `docs/11-calc-formulas.md`.
+  skill. `pob calc` and `parity compare` show it per build. Next: the calc engine in the GUI.
+  Formulas: `docs/11-calc-formulas.md`.
 
 ## Commands
 
@@ -86,6 +87,8 @@ cargo run --release -p pob-modparser --example throughput -- 3 --min 50000
 ```sh
 cargo run -q -p pob-cli -- inspect build.xml          # summary; --json for the whole loaded build
 cargo run -q -p pob-cli -- decode <code> | ... encode # share code <-> XML (stdin when no file)
+cargo run -q -p pob-cli -- calc build.xml             # main stats; --json for the output tables
+cargo run --release -p parity -- compare [--diffs 10] <builds>   # our outputs vs PoB's, per build
 ```
 
 ### GUI
@@ -138,8 +141,10 @@ reruns. So sort anything that comes from a hash order.
   - Radius jewels: `JewelFunc`/`jewel_func`.
 - `pob-tree` (passive tree, jewels, cluster subgraphs), `pob-items` (item text, mod lists),
   `pob-skills` (socket groups, support rules, gem processing), `pob-build` (build XML and share
-  codes), `pob-import` (build sites), `pob-gui` (egui, laid out like PoB's UI). `pob-cli` (the `pob` binary: decode, encode, inspect, export-data). `pob-calc` (the calc engine: setup, skills, perform, defence, damage estimates, offence, and `build_output`; builds without socket groups
-  or timeless jewels so far).
+  codes), `pob-import` (build sites), `pob-gui` (egui, laid out like PoB's UI). `pob-cli` (the
+  `pob` binary: decode, encode, inspect, calc, export-data). `pob-calc` (the calc engine: setup,
+  skills, buffs, perform, defence, damage estimates, offence, and `build_output`; `calculate`
+  runs it all; no minions, triggers, full DPS or timeless jewels so far).
 
 ### Parity rules
 
