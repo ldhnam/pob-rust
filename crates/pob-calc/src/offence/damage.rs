@@ -1195,7 +1195,8 @@ pub(super) fn resist_for_type(
         if Q::player(env).flag(&format!("Enemy{ty}ResistEqualToYours")) {
             env.player.out(&name)
         } else {
-            // TODO: party members' resistances (`env.partyMembers`).
+            // TODO: "resistance equal to a party member's" (`env.partyMembers`), once the party
+            // tab's member stats are loaded.
             let elemental = matches!(ty, "Lightning" | "Cold" | "Fire");
             let list: Vec<&str> =
                 if elemental { vec![&name, "ElementalResist"] } else { vec![&name] };
