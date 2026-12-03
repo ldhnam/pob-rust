@@ -6,6 +6,9 @@
 //! every one of those outputs must match: present in both or in neither, with equal values.
 //! Regenerate it with `cargo run -p pob-export -- export --only offence_skills`.
 //!
+//! A second fixture, `tests/fixtures/offence_supports.json.gz`, does the same for every support
+//! gem on an active skill it supports (`--only offence_supports`).
+//!
 //! Some skills differ for reasons outside the offence code ported so far. The fixture marks them,
 //! and their differences are counted by reason instead of failing the test:
 //! - skill functions written in Lua (`initialFunc` and others), not run yet;
@@ -18,7 +21,7 @@ use std::path::PathBuf;
 
 use pob_build::model::{ConfigValue, LoadContext, load_build};
 use pob_calc::active_skill::{
-    SkillContext, SkillEffect, build_active_skill_mod_list, create_active_skill,
+    SkillContext, SkillEffect, build_active_skill_mod_list, create_active_skill_for,
 };
 use pob_calc::env::OutputValue;
 use pob_calc::{init_env, perform};
@@ -58,6 +61,19 @@ fn calc_skill<'g>(
     id: &str,
     player_mods: &[pob_mods::Mod],
 ) -> pob_calc::Env<'g> {
+    calc_supported_skill(game, ctx, build, skill_data, id, &[], player_mods)
+}
+
+/// [`calc_skill`] with supports (each at level 20).
+fn calc_supported_skill<'g>(
+    game: &'g pob_data::GameData,
+    ctx: &'g LoadContext<'g>,
+    build: &pob_build::model::Build,
+    skill_data: &'g pob_skills::SkillData,
+    id: &str,
+    supports: &[&str],
+    player_mods: &[pob_mods::Mod],
+) -> pob_calc::Env<'g> {
     let set = &build.config.sets[&build.config.active_config_set];
     let distance = |k: &str| match set.input.get(k).or_else(|| set.placeholder.get(k)) {
         Some(ConfigValue::Number(n)) => Some(*n),
@@ -83,13 +99,24 @@ fn calc_skill<'g>(
             minions: &game.minions,
             spectres: &build.spectres,
         };
-        let effect = SkillEffect {
-            has_gem: game.gems.values().any(|g| g.granted_effect_id == id),
-            src_level: Some(20),
-            src_quality: Some(0.0),
-            ..SkillEffect::new(id, &skill_data.skills[id], 20, 0.0)
+        // Like the exporter's `effectFor`: level 20, from the skill's gem when it has one (the
+        // gem with the lowest id, as the exporter picks it).
+        let effect_for = |id: &str| {
+            let gem = skill_data.gems.values().find(|g| g.granted_effect_id == id);
+            SkillEffect {
+                has_gem: gem.is_some(),
+                src_level: Some(20),
+                src_quality: Some(0.0),
+                gem: gem.map(|g| pob_mods::GemInfo {
+                    name: g.name.clone(),
+                    tags: g.tags.iter().filter(|(_, on)| **on).map(|(t, _)| t.clone()).collect(),
+                }),
+                ..SkillEffect::new(id, &skill_data.skills[id], 20, 0.0)
+            }
         };
-        let mut skill = create_active_skill(effect, &[]);
+        let support_effects: Vec<SkillEffect<'_>> =
+            supports.iter().map(|s| effect_for(s)).collect();
+        let mut skill = create_active_skill_for(effect_for(id), &support_effects, &env.weapons);
         build_active_skill_mod_list(&sctx, &env.weapons, &mut skill);
         skill
     };
@@ -101,27 +128,67 @@ fn calc_skill<'g>(
     env
 }
 
-#[test]
-fn offence_matches_pob_for_every_skill() {
+/// A gzipped JSON fixture from `tests/fixtures`.
+fn load_fixture(name: &str) -> Value {
     let file =
-        std::fs::File::open(root().join("crates/pob-calc/tests/fixtures/offence_skills.json.gz"))
-            .unwrap();
+        std::fs::File::open(root().join("crates/pob-calc/tests/fixtures").join(name)).unwrap();
     let mut text = String::new();
     flate2::read::GzDecoder::new(file).read_to_string(&mut text).unwrap();
-    let fixture: Value = serde_json::from_str(&text).unwrap();
-    let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
-    let ctx = LoadContext::new(&game);
-    let build = load_build("<PathOfBuilding><Build/></PathOfBuilding>", &ctx).unwrap();
-    let skill_data = pob_skills::SkillData::from_game_data(&game);
-    let skills = fixture["skills"].as_array().unwrap();
-    // Every output key the fixture records for some skill.
-    let mut keys: Vec<String> = skills
+    serde_json::from_str(&text).unwrap()
+}
+
+/// Every output key the fixture records for some case.
+fn output_keys(cases: &[Value]) -> Vec<String> {
+    let mut keys: Vec<String> = cases
         .iter()
         .filter_map(|s| s["output"].as_object())
         .flat_map(|o| o.keys().cloned())
         .collect();
     keys.sort();
     keys.dedup();
+    keys
+}
+
+/// The outputs among `keys` that differ from PoB's: present in one only, or unequal.
+fn output_diffs(env: &pob_calc::Env<'_>, pob: &Value, keys: &[String]) -> Vec<String> {
+    let mut diffs = Vec::new();
+    for key in keys {
+        // "MainHand.<key>" and "OffHand.<key>" are an attack's per-hand values.
+        let ours = match key.split_once('.') {
+            Some(("MainHand", k)) => env.player.hands[0].get(k),
+            Some(("OffHand", k)) => env.player.hands[1].get(k),
+            _ => env.player.output.get(key.as_str()),
+        };
+        let theirs = &pob[key];
+        // The exporter writes infinity as "inf" / "-inf".
+        let theirs_num = match theirs.as_str() {
+            Some("inf") => Some(f64::INFINITY),
+            Some("-inf") => Some(f64::NEG_INFINITY),
+            _ => theirs.as_f64(),
+        };
+        let same = match ours {
+            Some(OutputValue::Num(a)) => theirs_num.is_some_and(|b| same_number(*a, b)),
+            Some(OutputValue::Bool(a)) => theirs.as_bool() == Some(*a),
+            // The exporter keeps numbers and booleans only.
+            Some(OutputValue::Str(_)) => theirs.is_null(),
+            None => theirs.is_null(),
+        };
+        if !same {
+            diffs.push(format!("{key} ours {ours:?} pob {theirs}"));
+        }
+    }
+    diffs
+}
+
+#[test]
+fn offence_matches_pob_for_every_skill() {
+    let fixture = load_fixture("offence_skills.json.gz");
+    let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
+    let ctx = LoadContext::new(&game);
+    let build = load_build("<PathOfBuilding><Build/></PathOfBuilding>", &ctx).unwrap();
+    let skill_data = pob_skills::SkillData::from_game_data(&game);
+    let skills = fixture["skills"].as_array().unwrap();
+    let keys = output_keys(skills);
 
     let mut checked = 0;
     let mut failures = Vec::new();
@@ -133,32 +200,7 @@ fn offence_matches_pob_for_every_skill() {
         }
         let id = pob["id"].as_str().unwrap();
         let env = calc_skill(&game, &ctx, &build, &skill_data, id, &[]);
-
-        let mut diffs = Vec::new();
-        for key in &keys {
-            // "MainHand.<key>" and "OffHand.<key>" are an attack's per-hand values.
-            let ours = match key.split_once('.') {
-                Some(("MainHand", k)) => env.player.hands[0].get(k),
-                Some(("OffHand", k)) => env.player.hands[1].get(k),
-                _ => env.player.output.get(key.as_str()),
-            };
-            let theirs = &pob["output"][key];
-            // The exporter writes infinity as "inf" / "-inf".
-            let theirs_num = match theirs.as_str() {
-                Some("inf") => Some(f64::INFINITY),
-                Some("-inf") => Some(f64::NEG_INFINITY),
-                _ => theirs.as_f64(),
-            };
-            let same = match ours {
-                Some(OutputValue::Num(a)) => theirs_num.is_some_and(|b| same_number(*a, b)),
-                Some(OutputValue::Bool(a)) => theirs.as_bool() == Some(*a),
-                Some(OutputValue::Str(a)) => theirs.as_str() == Some(a.as_str()),
-                None => theirs.is_null(),
-            };
-            if !same {
-                diffs.push(format!("{key} ours {ours:?} pob {theirs}"));
-            }
-        }
+        let diffs = output_diffs(&env, &pob["output"], &keys);
         checked += 1;
         if !diffs.is_empty() {
             let line = format!("{id}: {}", diffs.join(", "));
@@ -178,6 +220,60 @@ fn offence_matches_pob_for_every_skill() {
     eprintln!("{checked} skills checked; {} differ without a known reason", failures.len());
     assert!(checked > 1000, "only {checked} skills checked");
     assert!(failures.is_empty(), "{} skills differ", failures.len());
+}
+
+/// Supports that differ for a reason the fixture doesn't mark, each with that reason.
+const KNOWN_SUPPORT_GAPS: &[(&str, &str)] = &[
+    // PoB sets the Cruelty multiplier (up to 40% more damage over time) in `doActorMisc`.
+    ("SupportCruelty", "doActorMisc in perform"),
+    // Mirage Archer's damage comes from PoB's `calcs.mirages`.
+    ("SupportMirageArcher", "calcs.mirages"),
+];
+
+/// Every support gem on an active skill it supports (the fixture
+/// `tests/fixtures/offence_supports.json.gz`, from `pob-export export --only offence_supports`):
+/// the same outputs must match, with the same known reasons counted apart. Skill functions
+/// written in Lua count for the support as well as for the active skill.
+#[test]
+fn offence_matches_pob_for_every_support() {
+    let fixture = load_fixture("offence_supports.json.gz");
+    let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
+    let ctx = LoadContext::new(&game);
+    let build = load_build("<PathOfBuilding><Build/></PathOfBuilding>", &ctx).unwrap();
+    let skill_data = pob_skills::SkillData::from_game_data(&game);
+    let cases = fixture["cases"].as_array().unwrap();
+    let keys = output_keys(cases);
+    let mut checked = 0;
+    let mut failures = Vec::new();
+    let mut gaps: std::collections::BTreeMap<&str, Vec<String>> = Default::default();
+    for pob in cases {
+        // PoB itself fails on a few trigger supports.
+        if pob.get("error").is_some() {
+            continue;
+        }
+        let support = pob["support"].as_str().unwrap();
+        let active = pob["active"].as_str().unwrap();
+        let env = calc_supported_skill(&game, &ctx, &build, &skill_data, active, &[support], &[]);
+        let diffs = output_diffs(&env, &pob["output"], &keys);
+        checked += 1;
+        if !diffs.is_empty() {
+            let line = format!("{support} on {active}: {}", diffs.join(", "));
+            let listed = KNOWN_SUPPORT_GAPS.iter().find(|(id, _)| *id == support);
+            match known_gap(pob).or(listed.map(|(_, reason)| *reason)) {
+                Some(reason) => gaps.entry(reason).or_default().push(line),
+                None => failures.push(line),
+            }
+        }
+    }
+    for f in failures.iter().take(20) {
+        eprintln!("{f}");
+    }
+    for (reason, lines) in &gaps {
+        eprintln!("{} supports differ because of {reason}, e.g. {}", lines.len(), lines[0]);
+    }
+    eprintln!("{checked} supports checked; {} differ without a known reason", failures.len());
+    assert!(checked > 250, "only {checked} supports checked");
+    assert!(failures.is_empty(), "{} supports differ", failures.len());
 }
 
 /// PoB reads "more accuracy" with `More("MORE", cfg, ...)`: the string "MORE" is the config, so
