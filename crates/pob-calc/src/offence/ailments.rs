@@ -770,7 +770,9 @@ fn bleed(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx)
             global.push(("BleedDamage", dps * duration));
             let on_hit = (num(env, "BleedChanceOnHit"), p.out("CritChance"));
             let on_crit = (num(env, "BleedChanceOnCrit"), ailment_crit);
-            if let Some(multi) = blended_dot_multi(hit_multi, crit_multi, on_hit, on_crit) {
+            if env.build_breakdown
+                && let Some(multi) = blended_dot_multi(hit_multi, crit_multi, on_hit, on_crit)
+            {
                 out.push(("BleedDotMulti", multi));
             }
         }
@@ -993,7 +995,7 @@ fn poison(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx
                 (on_hit, global_crit),
                 (on_crit, global_crit),
             );
-            if let Some(multi) = blend {
+            if let Some(multi) = blend.filter(|_| env.build_breakdown) {
                 out.push(("PoisonDotMulti", multi));
             }
         }
@@ -1177,7 +1179,7 @@ fn ignite(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx
                 (on_hit, p.out("CritChance")),
                 (on_crit, ailment_crit),
             );
-            if let Some(multi) = blend {
+            if let Some(multi) = blend.filter(|_| env.build_breakdown) {
                 out.push(("IgniteDotMulti", multi));
             }
             global.push(("IgniteDamage", dps * duration));

@@ -113,8 +113,9 @@ pub(crate) fn mageblood(env: &mut Env<'_>) {
     }
 }
 
-/// The flask outputs PoB works out for its breakdowns, which it builds for the main output,
-/// so they are always there (see docs/upstream-quirks.md, Q46). Also the tincture ones.
+/// The flask outputs PoB works out for its breakdowns, which it builds for the main and Calcs
+/// tab calculations, not for those started for another skill (see docs/upstream-quirks.md,
+/// Q46). Also the tincture ones.
 pub(crate) fn flask_and_tincture_outputs(env: &mut Env<'_>) {
     let used_flasks = env.gear.flasks.iter().filter(|f| f.active).count() as f64;
     let q = Q::player(env);

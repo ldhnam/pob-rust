@@ -24,6 +24,7 @@ use pob_calc::active_skill::{
     SkillContext, SkillEffect, build_active_skill_mod_list, create_active_skill_for,
 };
 use pob_calc::env::OutputValue;
+use pob_calc::skill_cache::SharedCache;
 use pob_calc::{init_env, perform};
 use serde_json::Value;
 
@@ -46,38 +47,47 @@ fn same_number(a: f64, b: f64) -> bool {
 fn calc_skill<'g>(
     game: &'g pob_data::GameData,
     ctx: &'g LoadContext<'g>,
-    build: &pob_build::model::Build,
+    build: &'g pob_build::model::Build,
     skill_data: &'g pob_skills::SkillData,
     id: &str,
     player_mods: &[pob_mods::Mod],
 ) -> pob_calc::Env<'g> {
-    calc_supported_skill(game, ctx, build, skill_data, id, &[], player_mods)
+    calc_supported_skill(game, ctx, build, skill_data, id, &[], player_mods, None)
 }
 
-/// [`calc_skill`] with supports (each at level 20).
+/// [`calc_skill`] with supports (each at level 20), and the skill cache the fixture's PoB
+/// session has built up so far (see [`calc_skill_part`]).
+#[allow(clippy::too_many_arguments)]
 fn calc_supported_skill<'g>(
     game: &'g pob_data::GameData,
     ctx: &'g LoadContext<'g>,
-    build: &pob_build::model::Build,
+    build: &'g pob_build::model::Build,
     skill_data: &'g pob_skills::SkillData,
     id: &str,
     supports: &[&str],
     player_mods: &[pob_mods::Mod],
+    cache: Option<&SharedCache<'g>>,
 ) -> pob_calc::Env<'g> {
-    calc_skill_part(game, ctx, build, skill_data, id, supports, None, player_mods)
+    calc_skill_part(game, ctx, build, skill_data, id, supports, None, player_mods, cache)
 }
 
 /// [`calc_supported_skill`] with a skill part (PoB's `srcInstance.skillPart`).
+///
+/// The exporter calculates its cases one after another in one PoB session, whose skill cache
+/// (`GlobalCache`) is only emptied when a build is made: a case can read what an earlier one
+/// cached (e.g. a skill's second part reads the first part's outputs). `cache` shares one
+/// cache across cases the same way.
 #[allow(clippy::too_many_arguments)]
 fn calc_skill_part<'g>(
     game: &'g pob_data::GameData,
     ctx: &'g LoadContext<'g>,
-    build: &pob_build::model::Build,
+    build: &'g pob_build::model::Build,
     skill_data: &'g pob_skills::SkillData,
     id: &str,
     supports: &[&str],
     part: Option<usize>,
     player_mods: &[pob_mods::Mod],
+    cache: Option<&SharedCache<'g>>,
 ) -> pob_calc::Env<'g> {
     let set = &build.config.sets[&build.config.active_config_set];
     let distance = |k: &str| match set.input.get(k).or_else(|| set.placeholder.get(k)) {
@@ -134,6 +144,9 @@ fn calc_skill_part<'g>(
     env.active_skills = vec![skill.clone()];
     env.main_skill_index = Some(0);
     env.main_skill = Some(skill);
+    if let Some(cache) = cache {
+        env.skill_cache = std::rc::Rc::clone(cache);
+    }
     perform(&mut env, &game.tables);
     env
 }
@@ -219,6 +232,8 @@ fn offence_matches_pob_for_every_skill() {
     let skill_data = pob_skills::SkillData::from_game_data(&game);
     let skills = fixture["skills"].as_array().unwrap();
     let keys = (output_keys(skills, "output"), output_keys(skills, "minionOutput"));
+    // One PoB session for every case (see `calc_skill_part`).
+    let cache = SharedCache::default();
 
     let mut checked = 0;
     let mut failures = Vec::new();
@@ -229,7 +244,8 @@ fn offence_matches_pob_for_every_skill() {
             continue;
         }
         let id = pob["id"].as_str().unwrap();
-        let env = calc_skill(&game, &ctx, &build, &skill_data, id, &[]);
+        let env =
+            calc_supported_skill(&game, &ctx, &build, &skill_data, id, &[], &[], Some(&cache));
         let diffs = case_diffs(&env, pob, &keys);
         checked += 1;
         if !diffs.is_empty() {
@@ -296,6 +312,8 @@ fn offence_matches_pob_for_every_support() {
     let skill_data = pob_skills::SkillData::from_game_data(&game);
     let cases = fixture["cases"].as_array().unwrap();
     let keys = (output_keys(cases, "output"), output_keys(cases, "minionOutput"));
+    // One PoB session for every case (see `calc_skill_part`).
+    let cache = SharedCache::default();
     let mut checked = 0;
     let mut failures = Vec::new();
     let mut gaps: std::collections::BTreeMap<&str, Vec<String>> = Default::default();
@@ -306,7 +324,16 @@ fn offence_matches_pob_for_every_support() {
         }
         let support = pob["support"].as_str().unwrap();
         let active = pob["active"].as_str().unwrap();
-        let env = calc_supported_skill(&game, &ctx, &build, &skill_data, active, &[support], &[]);
+        let env = calc_supported_skill(
+            &game,
+            &ctx,
+            &build,
+            &skill_data,
+            active,
+            &[support],
+            &[],
+            Some(&cache),
+        );
         let diffs = case_diffs(&env, pob, &keys);
         checked += 1;
         if !diffs.is_empty() {
@@ -330,11 +357,8 @@ fn offence_matches_pob_for_every_support() {
 }
 
 /// Skill parts that differ for a reason the fixture doesn't mark, each with that reason.
-const KNOWN_PART_GAPS: &[(&str, usize, &str)] = &[
-    // PoB's `perform` sets its stages from a cached calculation of the skill
-    // (`getCachedOutputValue`), not ported yet.
-    ("PenanceBrandAltX", 2, "stages from cached skill outputs"),
-];
+/// None at the moment.
+const KNOWN_PART_GAPS: &[(&str, usize, &str)] = &[];
 
 /// Every active skill with a Lua skill function, in each of its skill parts, holding a weapon it
 /// can use (the fixture `tests/fixtures/offence_parts.json.gz`, from
@@ -352,6 +376,7 @@ fn offence_matches_pob_for_every_skill_part() {
         .iter()
         .map(|b| load_build(b["xml"].as_str().unwrap(), &ctx).unwrap())
         .collect();
+    let caches: Vec<SharedCache<'_>> = bases.iter().map(|_| SharedCache::default()).collect();
     let cases = fixture["cases"].as_array().unwrap();
     let keys = (output_keys(cases, "output"), output_keys(cases, "minionOutput"));
     let mut checked = 0;
@@ -366,8 +391,12 @@ fn offence_matches_pob_for_every_skill_part() {
         let id = pob["id"].as_str().unwrap();
         let part = pob["part"].as_u64().unwrap() as usize;
         // The fixture's base numbers count from 1, like Lua.
-        let build = &bases[pob["base"].as_u64().unwrap() as usize - 1];
-        let env = calc_skill_part(&game, &ctx, build, &skill_data, id, &[], Some(part), &[]);
+        let base = pob["base"].as_u64().unwrap() as usize - 1;
+        let build = &bases[base];
+        // Each base is a new build in PoB, which empties the cache.
+        let cache = &caches[base];
+        let env =
+            calc_skill_part(&game, &ctx, build, &skill_data, id, &[], Some(part), &[], Some(cache));
         // This fixture has no minion outputs.
         let diffs = output_diffs(&env.player, &pob["output"], &keys.0);
         checked += 1;
@@ -415,7 +444,7 @@ fn post_crit_functions_get_the_main_output() {
     let base = &fixture["bases"][pob["base"].as_u64().unwrap() as usize - 1]["xml"];
     let build = load_build(base.as_str().unwrap(), &ctx).unwrap();
     let id = "KineticFusillade";
-    let env = calc_skill_part(&game, &ctx, &build, &skill_data, id, &[], Some(1), &[]);
+    let env = calc_skill_part(&game, &ctx, &build, &skill_data, id, &[], Some(1), &[], None);
     assert!(env.player.output.contains_key("KineticFusilladeMaxEffectiveAPS"));
     assert!(!env.player.hands[0].contains_key("KineticFusilladeMaxEffectiveAPS"));
 }

@@ -299,6 +299,8 @@ pub struct SkillGroup {
     /// The group's place in the skill set's list of groups in use, which tells groups apart
     /// (PoB compares the group tables themselves).
     pub index: Option<usize>,
+    /// The place of the skill's gem in the group, counted from 1 (for the skill cache's id).
+    pub gem_index: Option<usize>,
     /// Where a granted skill's group comes from (`Item:...`, `Tree:...`).
     pub source: Option<String>,
     pub slot: Option<String>,

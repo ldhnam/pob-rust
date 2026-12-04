@@ -206,7 +206,28 @@ PoB: the buff loop of `calcs.perform`. Rust: `buffs.rs`.
 - After the loop: the buffs apply (each counting for `Multiplier:BuffOnSelf`), then the extra
   auras one at a time, scaled by `1 + inc(BuffEffectOnSelf, AuraEffectOnSelf) / 100` (times
   more), each a buff too; then keystones again and The Dancing Dervish.
-- `buildOutput` flags `<Cost>Warning` when the main skill's pool can't pay its cost.
+- `buildOutput` (main calculation only) calculates every active skill as the main skill (the
+  skill cache) and lists the skills whose cost, from that calculation, is more than the main
+  calculation's pool: `LifeUnreserved`, `ManaUnreserved` (plus energy shield when it protects
+  mana), `Rage`, `EnergyShield`, each unless the skill's own reservation would leave room
+  (`pool + ceil(raw pool × reservedPercent / 100) ≥ cost`); and the percent costs against
+  `LifeUnreservedPercent`/`ManaUnreservedPercent`. The main skill's own shortfall also sets
+  `<Cost>Warning`. The sidebar shows the lists as "You do not have enough <pool> to use: ...".
+
+### The skill cache (`GlobalCache`, Rust `skill_cache`)
+
+- Every `perform` ends by caching its outputs under the main skill's id (`cacheSkillUUID`:
+  `name_SLOT_gem_group`, spaces removed, `NO_SLOT` without a slot). `buildActiveSkill`
+  calculates a skill as the main skill in a fresh environment of the same build and mode,
+  without breakdowns (`buildBreakdown`, so breakdown-only outputs such as the blended ailment
+  multipliers, the flask outputs and red requirement strings stay out) and without the damage
+  estimates and allies' life (`skipEHP`). `limitedSkills` lists skills that mustn't start their
+  own calculation again.
+- Before the buff loop, skills on their second part take stages from their cached outputs:
+  Blight `min(floor(Speed × Duration) − 1, BlightBaseMaxStages − 1)` (read with the main
+  skill's config), Penance Brand of Dissipation `clamp(floor(HitSpeed × Duration) − 1, 0, 19)`,
+  Scorching Ray 7, as `Multiplier:<name>MaxStages` and `…StageAfterFirst`; Earthquake of
+  Amplification `Multiplier:100msEarthquakeDuration = floor(Duration × 10)`.
 
 ### States after buffs (`doActorMisc`)
 

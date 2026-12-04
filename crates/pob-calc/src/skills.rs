@@ -880,6 +880,7 @@ pub fn setup_skills<'a>(
                 }
                 skill.group = Some(crate::active_skill::SkillGroup {
                     index: Some(gi),
+                    gem_index: Some(i + 1),
                     source: group.source.clone(),
                     slot: group.slot.clone(),
                     gem_names: group

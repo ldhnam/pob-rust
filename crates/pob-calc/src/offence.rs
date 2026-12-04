@@ -2398,8 +2398,8 @@ fn skill_type_stats(
             let split_base = sum(&["SplitCount"])
                 + enemy.q().sum(ModType::Base, cfg, &names(&["SelfSplitCount"]));
             if q.flag(cfg, "CannotSplit") || t("ProjectileNumber") {
-                // PoB sets this in a breakdown block, which runs for the main output.
-                if split_base > 0.0 {
+                // PoB sets this in a breakdown block, which runs when breakdowns are built.
+                if env.build_breakdown && split_base > 0.0 {
                     strings.push(("SplitCountString", "Cannot split"));
                 }
             } else {

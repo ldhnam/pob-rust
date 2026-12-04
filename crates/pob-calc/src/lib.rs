@@ -38,6 +38,7 @@ pub mod perform;
 mod pools;
 pub mod setup;
 pub mod sidebar;
+pub mod skill_cache;
 pub mod skill_stats;
 pub mod skills;
 mod tools;

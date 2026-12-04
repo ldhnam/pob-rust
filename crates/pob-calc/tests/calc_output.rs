@@ -276,16 +276,7 @@ fn compare_sidebar(
             break;
         }
     }
-    // Left out for now: PoB's lists of skills that cost more than the build has ("You do not
-    // have enough Mana to use: ..."), which need every skill calculated, as for full DPS.
-    let cost_list = |w: &str| w.starts_with("You do not have enough ") && w.contains(" to use: ");
-    let theirs: Vec<String> = pob["warnings"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(text)
-        .filter(|w| !cost_list(w))
-        .collect();
+    let theirs: Vec<String> = pob["warnings"].as_array().unwrap().iter().filter_map(text).collect();
     if ours.warnings != theirs {
         failures.push(format!("{name}: warnings ours {:?} pob {theirs:?}", ours.warnings));
     }

@@ -936,7 +936,8 @@ pub fn sidebar(
         let flags = minion_skill.map_or(&no_flags, |s| &s.flags);
         add_display_stats(&mut out, &minion_display_stats(), &ctx, flags, nf);
         let q = crate::tools::Q::new(&minion.actor, &env.enemy);
-        actor_warnings(&mut out.warnings, &minion.actor, &q);
+        // The minion's outputs have no cost lists.
+        actor_warnings(&mut out.warnings, &minion.actor, &q, &BTreeMap::new());
         out.lines.push(StatLine { height: 10, centred: false, label: None, value: None });
         out.lines.push(StatLine::header("^7Player:"));
     }
@@ -952,7 +953,8 @@ pub fn sidebar(
     let ctx = Ctx { actor: &env.player, requirement_sources: &env.requirement_sources, dot_cap };
     let flags = skill.map_or(&no_flags, |s| &s.flags);
     add_display_stats(&mut out, &display_stats(), &ctx, flags, nf);
-    actor_warnings(&mut out.warnings, &env.player, &crate::tools::Q::player(env));
+    let q = crate::tools::Q::player(env);
+    actor_warnings(&mut out.warnings, &env.player, &q, &env.cost_warning_lists);
     item_warnings(&mut out.warnings, env);
     out
 }
@@ -1040,10 +1042,47 @@ fn add_display_stats(
     }
 }
 
-/// The warnings `AddDisplayStatList` adds after an actor's stats: Vixen's Entrapment and more
-/// than one Aspect skill. (The lists of skills that cost too much come with full DPS.) `q` reads
-/// the actor's mods.
-fn actor_warnings(warnings: &mut Vec<String>, p: &Actor, q: &crate::tools::Q<'_>) {
+/// The warnings `AddDisplayStatList` adds after an actor's stats: the skills whose cost the
+/// build can't pay (`cost_lists`, from the main calculation), Vixen's Entrapment and more than
+/// one Aspect skill. `q` reads the actor's mods.
+///
+/// PoB adds the cost lines by `pairs` over small tables, in an order that changes from run to
+/// run (see docs/upstream-quirks.md, Q61); they are sorted here, as the fixture sorts them.
+fn actor_warnings(
+    warnings: &mut Vec<String>,
+    p: &Actor,
+    q: &crate::tools::Q<'_>,
+    cost_lists: &BTreeMap<String, Vec<String>>,
+) {
+    let mut cost_lines = Vec::new();
+    for (pool, list) in [
+        ("Life", "LifeCostWarningList"),
+        ("Mana", "ManaCostWarningList"),
+        ("Rage", "RageCostWarningList"),
+        ("Energy Shield", "ESCostWarningList"),
+    ] {
+        if let Some(skills) = cost_lists.get(list) {
+            let pool = if p.truthy("EnergyShieldProtectsMana") && pool == "Mana" {
+                "Energy Shield and Mana"
+            } else {
+                pool
+            };
+            cost_lines.push(format!("You do not have enough {pool} to use: {}", skills.join(", ")));
+        }
+    }
+    for (pool, list) in [
+        ("Unreserved life", "LifePercentCostPercentCostWarningList"),
+        ("Unreserved Mana", "ManaPercentCostPercentCostWarningList"),
+    ] {
+        if let Some(skills) = cost_lists.get(list) {
+            cost_lines
+                .push(format!("You do not have enough {pool}% to use: {}", skills.join(", ")));
+        }
+    }
+    cost_lines.sort();
+    for line in cost_lines {
+        insert_if_new(warnings, line);
+    }
     if p.truthy("VixensTooMuchCastSpeedWarn") {
         insert_if_new(
             warnings,

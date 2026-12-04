@@ -215,6 +215,25 @@ pub struct Env<'a> {
     /// The monster data minions come from (PoB's `data.minions`). Set by setup.
     pub monsters: Option<&'a BTreeMap<String, pob_data::raw::RawMonster>>,
     pub shared_stat_map: Option<&'a BTreeMap<String, pob_data::raw::RawStatMapEntry>>,
+    /// The build and load context this environment was made from, so the calculation can
+    /// calculate other skills as the main skill (see [`crate::skill_cache`]). Set by setup.
+    pub source: Option<crate::skill_cache::CalcSource<'a>>,
+    /// The outputs of skills calculated as the main skill (PoB's `GlobalCache.cachedData` for
+    /// this mode), shared by this calculation and the ones it starts.
+    pub skill_cache: crate::skill_cache::SharedCache<'a>,
+    /// Skills that mustn't be calculated again inside their own calculation (PoB's
+    /// `env.limitedSkills`, by [`crate::skill_cache::skill_uuid`]): the cap on recursion.
+    pub limited_skills: std::collections::BTreeSet<String>,
+    /// PoB's `env.buildBreakdown`: breakdowns are built (the main and Calcs tab calculations,
+    /// not the ones started for another skill). Some of PoB's breakdown code sets outputs.
+    pub build_breakdown: bool,
+    /// PoB's `skipEHP`: a calculation started for another skill skips the damage estimates
+    /// and the allies' life.
+    pub skip_ehp: bool,
+    /// The skills whose cost the build can't pay, by PoB's output list name
+    /// (`ManaCostWarningList`, `LifePercentCostPercentCostWarningList`, ...), in skill order.
+    /// Set by `build_output` in the main calculation; the sidebar lists them.
+    pub cost_warning_lists: BTreeMap<String, Vec<String>>,
 }
 
 /// An actor as mod queries see it (PoB's `modDB.actor`): its mod database, and its enemy for

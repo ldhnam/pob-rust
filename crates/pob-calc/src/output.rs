@@ -1,6 +1,9 @@
 //! The last step of PoB's `calcs.buildOutput` (`Calcs.lua`), after `perform`: the full DPS of
 //! the skills marked for it, and values the passive tree shows (extra points, increased life,
-//! mana and defences from the tree).
+//! mana and defences from the tree). In the main calculation, every skill is also calculated as
+//! the main skill (through [`crate::skill_cache`]) to warn about costs the build can't pay.
+
+use std::collections::BTreeMap;
 
 use pob_build::model::{Build, LoadContext};
 use pob_mods::ModCfg;
@@ -13,12 +16,12 @@ use crate::tools::{Q, names};
 /// The whole calculation of a build, as PoB's `calcs.buildOutput` in `MAIN` mode does it: setup,
 /// `perform`, then the outputs added after it. The player's and enemy's outputs are in the
 /// returned environment.
-pub fn calculate<'c>(build: &Build, ctx: &'c LoadContext<'_>) -> Env<'c> {
+pub fn calculate<'c>(build: &'c Build, ctx: &'c LoadContext<'_>) -> Env<'c> {
     calculate_mode(build, ctx, CalcMode::Main)
 }
 
 /// [`calculate`] for one of PoB's calculations: the main one, or the Calcs tab's.
-pub fn calculate_mode<'c>(build: &Build, ctx: &'c LoadContext<'_>, mode: CalcMode) -> Env<'c> {
+pub fn calculate_mode<'c>(build: &'c Build, ctx: &'c LoadContext<'_>, mode: CalcMode) -> Env<'c> {
     let mut env = crate::setup::init_env_mode(build, ctx, mode);
     crate::perform::perform(&mut env, &ctx.game.tables);
     build_output(&mut env);
@@ -171,39 +174,76 @@ fn calcs_lists(env: &mut Env<'_>) {
 /// numbers or flags. TODO: the lists (`<Cost>WarningList`), with every skill calculated
 /// (T7.5).
 fn cost_warnings(env: &mut Env<'_>) {
-    let Some(skill) = &env.main_skill else { return };
+    use crate::skill_cache::{build_active_skill, cached, skill_uuid};
+    let main_name = env.main_skill.as_ref().map(|s| s.effects[0].skill.name.clone());
     let protects = Q::player(env).flag("EnergyShieldProtectsMana");
-    let mut warnings = Vec::new();
-    for (pool, cost) in [
-        ("LifeUnreserved", "LifeCost"),
-        ("ManaUnreserved", "ManaCost"),
-        ("Rage", "RageCost"),
-        ("EnergyShield", "ESCost"),
-    ] {
-        let Some(cost_value) = env.player.get(cost) else { continue };
-        let shield =
-            if protects && cost == "ManaCost" { env.player.out("EnergyShield") } else { 0.0 };
-        let total = shield + env.player.out(pool);
-        if total >= cost_value {
-            continue;
+    let mut flags: Vec<String> = Vec::new();
+    let mut lists: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut any_cached = false;
+    for i in 0..env.active_skills.len() {
+        // Each skill calculated as the main skill (the main one is cached by its own
+        // calculation).
+        let skill = &env.active_skills[i];
+        let uuid = skill_uuid(skill);
+        let name = skill.effects[0].skill.name.clone();
+        if cached(env, &uuid).is_none() {
+            build_active_skill(env, &uuid, &[]);
         }
-        let raw_pool = pool.strip_suffix("Unreserved").unwrap_or(pool);
-        let reserved = match skill.skill_data.get(&format!("{raw_pool}ReservedPercent")) {
-            Some(pob_mods::DataValue::Number(n)) => Some(*n),
-            _ => None,
-        };
-        let short = reserved
-            .is_none_or(|r| total + (env.player.out(raw_pool) * r / 100.0).ceil() < cost_value);
-        if short {
-            warnings.push(format!("{cost}Warning"));
+        let Some(entry) = cached(env, &uuid) else { continue };
+        any_cached = true;
+        for (pool, cost) in [
+            ("LifeUnreserved", "LifeCost"),
+            ("ManaUnreserved", "ManaCost"),
+            ("Rage", "RageCost"),
+            ("EnergyShield", "ESCost"),
+        ] {
+            let Some(cost_value) = entry.get(cost) else { continue };
+            let shield =
+                if protects && cost == "ManaCost" { env.player.out("EnergyShield") } else { 0.0 };
+            let total = shield + env.player.out(pool);
+            if total >= cost_value {
+                continue;
+            }
+            // A skill that also reserves from the pool: is there room for the cost before
+            // the reservation?
+            let raw_pool = pool.strip_suffix("Unreserved").unwrap_or(pool);
+            let reserved = entry.main_skill.as_ref().and_then(|s| {
+                match s.skill_data.get(&format!("{raw_pool}ReservedPercent")) {
+                    Some(pob_mods::DataValue::Number(n)) => Some(*n),
+                    _ => None,
+                }
+            });
+            let short = reserved
+                .is_none_or(|r| total + (env.player.out(raw_pool) * r / 100.0).ceil() < cost_value);
+            if short {
+                if main_name.as_deref() == Some(name.as_str()) {
+                    flags.push(format!("{cost}Warning"));
+                }
+                lists.entry(format!("{cost}WarningList")).or_default().push(name.clone());
+            }
+        }
+        for (pool, cost) in [
+            ("LifeUnreservedPercent", "LifePercentCost"),
+            ("ManaUnreservedPercent", "ManaPercentCost"),
+        ] {
+            if let Some(cost_value) = entry.get(cost)
+                && env.player.get(pool).unwrap_or(0.0) < cost_value
+            {
+                lists
+                    .entry(format!("{cost}PercentCostWarningList"))
+                    .or_default()
+                    .push(name.clone());
+            }
         }
     }
-    if protects {
+    // PoB's `Flag` gives nil, not false, without the mod, so the output only exists when set.
+    if any_cached && protects {
         env.player.set_bool("EnergyShieldProtectsMana", true);
     }
-    for w in warnings {
+    for w in flags {
         env.player.set_bool(&w, true);
     }
+    env.cost_warning_lists = lists;
 }
 
 /// The outputs `calcs.buildOutput` adds once `perform` has run: in `MAIN` mode the cost

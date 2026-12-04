@@ -963,8 +963,10 @@ fn ball_lightning(
                 / dist_per_strike)
                 .floor();
             let strikes = max_strikes.min(last + 1.0 - first).max(0.0);
-            // Set in PoB's breakdown block, which runs for the main output too.
-            env.player.set("NormalHitsPerCast", strikes);
+            // Set in PoB's breakdown block, which runs when breakdowns are built.
+            if env.build_breakdown {
+                env.player.set("NormalHitsPerCast", strikes);
+            }
             strikes
         }
         // Neither part: PoB starts the multiplier at 0.

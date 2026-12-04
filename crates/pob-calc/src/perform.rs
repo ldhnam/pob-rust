@@ -137,7 +137,10 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     minion_life_to_player(env);
     flasks::mageblood(env);
     let mut flask_effects = flasks::flask_effects(env);
-    flasks::flask_and_tincture_outputs(env);
+    // PoB works these out in breakdown blocks.
+    if env.build_breakdown {
+        flasks::flask_and_tincture_outputs(env);
+    }
     if env.mode_combat {
         // PoB merges flasks in two steps; the second (below) adds recovery, which buffs change.
         flasks::merge_flasks(env, &flask_effects, false);
@@ -186,6 +189,7 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     mana_to_shock_effect(env);
     // PoB counts charges early, so stats that depend on them work, and again after buffs.
     charges(&mut env.player, &env.enemy, true);
+    cached_stages(env);
     let mut buff_state = crate::buffs::collect_buffs(env, tables);
     // TODO: the party tab's buffs, auras, warcries and links.
     if buff_state.non_unique_flasks_to_minion {
@@ -235,10 +239,14 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     crate::actor_misc::do_actor_misc(env, false, tables);
     exposures(env);
     consecrated_ground_on_enemy(env);
-    ally_life(env, &ally_buffs, count_override, tables);
+    if !env.skip_ehp {
+        ally_life(env, &ally_buffs, count_override, tables);
+    }
 
     crate::defence::defence(env, tables);
-    crate::estimates::defence_estimations(env, tables);
+    if !env.skip_ehp {
+        crate::estimates::defence_estimations(env, tables);
+    }
     // TODO: triggers (`calcs.triggers`) and the mirage calculations themselves.
     if !mirage_replaces_offence(env) {
         crate::offence::offence(env, tables);
@@ -268,12 +276,77 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         }
         crate::minion::with_minion(env, true, |env| {
             crate::defence::defence(env, tables);
-            crate::estimates::defence_estimations(env, tables);
+            if !env.skip_ehp {
+                crate::estimates::defence_estimations(env, tables);
+            }
             crate::offence::offence(env, tables);
         });
     }
     // TODO: the party tab's buff exports.
     main_gem_level_and_quality(env);
+    // The results stay in the skill cache under the main skill.
+    crate::skill_cache::cache_data(env);
+}
+
+/// The stages some skills sustain, from their own outputs calculated as the main skill (PoB
+/// reads them from the skill cache to keep its order of operations): Blight's and Penance Brand
+/// of Dissipation's most stages, Scorching Ray's (always 7), and Earthquake of Amplification's
+/// duration in tenths of a second. Only the parts that build up (part 2); skills limited in
+/// this calculation are left alone.
+fn cached_stages(env: &mut Env<'_>) {
+    use crate::skill_cache::{cached_output_values, skill_uuid};
+    let main_cfg = env.main_skill.as_ref().map(|s| s.cfg.clone());
+    let mut new_mods: Vec<(usize, Vec<Mod>)> = Vec::new();
+    for (i, skill) in env.active_skills.iter().enumerate() {
+        if skill.flags.contains("disable")
+            || skill.skill_part != Some(2)
+            || env.limited_skills.contains(&skill_uuid(skill))
+        {
+            continue;
+        }
+        let name = skill.effects[0].skill.name.as_str();
+        let compact: String = name.split_whitespace().collect();
+        let stage_mods = |maximum: f64| {
+            ["MaxStages", "StageAfterFirst"].map(|suffix| {
+                let name = format!("Multiplier:{compact}{suffix}");
+                Mod::new(name.as_str(), ModType::Base, maximum).with_source("Base")
+            })
+        };
+        let mods: Vec<Mod> = match name {
+            "Blight" | "Blight of Contagion" | "Blight of Atrophy" => {
+                let v = cached_output_values(env, skill, &["Speed", "Duration"]);
+                let (rate, duration) = (v[0].unwrap_or(0.0), v[1].unwrap_or(0.0));
+                let base_max = ModQuery::new(&skill.mods).with_parent(&env.player.mod_db).sum(
+                    ModType::Base,
+                    main_cfg.as_ref(),
+                    &names(&["BlightBaseMaxStages"]),
+                );
+                stage_mods(((rate * duration).floor() - 1.0).min(base_max - 1.0)).into()
+            }
+            "Penance Brand of Dissipation" => {
+                // `HitSpeed` is the brand's activation frequency.
+                let v = cached_output_values(env, skill, &["HitSpeed", "Duration"]);
+                let (frequency, duration) = (v[0].unwrap_or(0.0), v[1].unwrap_or(0.0));
+                let ticks = ((frequency * duration).floor() - 1.0).clamp(0.0, 19.0);
+                stage_mods(ticks).into()
+            }
+            "Scorching Ray" | "Scorching Ray of Immolation" => stage_mods(7.0).into(),
+            "Earthquake of Amplification" => {
+                let duration = cached_output_values(env, skill, &["Duration"])[0].unwrap_or(0.0);
+                let tenths = (duration * 10.0).floor();
+                vec![
+                    Mod::new("Multiplier:100msEarthquakeDuration", ModType::Base, tenths)
+                        .with_source("Skill:EarthquakeAltX"),
+                ]
+            }
+            _ => continue,
+        };
+        new_mods.push((i, mods));
+    }
+    for (i, mods) in new_mods {
+        env.active_skills[i].mods.add_list(mods);
+    }
+    sync_main_skill(env);
 }
 
 /// An ally whose life can be spent before the player's (PoB's life pools): the output its life
@@ -704,8 +777,8 @@ fn attribute_requirements(env: &mut Env<'_>) {
         if highest > env.player.get(&format!("Req{shown}")).unwrap_or(0.0) {
             env.player.set(&format!("Req{shown}"), highest);
             // PoB writes an unmet requirement in red (`colorCodes.NEGATIVE`) in a breakdown
-            // block, which runs for the main output. The value is a whole number.
-            if highest > env.player.get(shown).unwrap_or(0.0) {
+            // block, which runs when breakdowns are built. The value is a whole number.
+            if env.build_breakdown && highest > env.player.get(shown).unwrap_or(0.0) {
                 env.player.set_str(&format!("Req{shown}String"), &format!("^xDD0022{highest}"));
             } else {
                 env.player.set(&format!("Req{shown}String"), highest);

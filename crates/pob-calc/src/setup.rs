@@ -455,19 +455,22 @@ fn weapons(env: &Env<'_>, gear: &crate::items::ItemSetup) -> SkillActor {
 
 /// PoB's `calcs.initEnv(build, "MAIN")`: the player and enemy with their base mods, the config
 /// tab's mods, the passive tree and the items (see the file comment).
-pub fn init_env<'c>(build: &Build, ctx: &'c LoadContext<'_>) -> Env<'c> {
+///
+/// `'c` covers both the build and the load context: the environment keeps both, to calculate
+/// other skills later (see [`crate::skill_cache`]).
+pub fn init_env<'c>(build: &'c Build, ctx: &'c LoadContext<'_>) -> Env<'c> {
     init_env_with(build, ctx, CalcMode::Main, None)
 }
 
 /// [`init_env`] for one of PoB's calculations: the main one, or the Calcs tab's (`CALCS`).
-pub fn init_env_mode<'c>(build: &Build, ctx: &'c LoadContext<'_>, mode: CalcMode) -> Env<'c> {
+pub fn init_env_mode<'c>(build: &'c Build, ctx: &'c LoadContext<'_>, mode: CalcMode) -> Env<'c> {
     init_env_with(build, ctx, mode, None)
 }
 
 /// [`init_env_mode`], with the `ExtraJewelFunc` mods a first pass found (PoB's
 /// `override.extraJewelFuncs`).
 fn init_env_with<'c>(
-    build: &Build,
+    build: &'c Build,
     ctx: &'c LoadContext<'_>,
     mode: CalcMode,
     extra_jewel_funcs: Option<&pob_mods::ModList>,
@@ -506,6 +509,9 @@ fn init_env_with<'c>(
         mode_effective,
         config_input: inputs,
         config_placeholder: placeholders,
+        source: Some(crate::skill_cache::CalcSource { build, ctx }),
+        // Both modes build breakdowns.
+        build_breakdown: true,
         ..Env::default()
     };
     let mut db = ModDb::new();
