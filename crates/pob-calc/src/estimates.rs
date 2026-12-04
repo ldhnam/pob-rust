@@ -1007,8 +1007,8 @@ fn allies_taken_before_you(env: &mut Env<'_>, est: &Estimates) {
         p.set("TotemAllyDamageMitigation", 0.0);
         p.output.remove("TotalTotemLife");
     }
-    // TODO: allied energy shield from the parent (minions) or a party member (Soul Link); the
-    // player has neither yet.
+    // Soul Link: part of each hit taken from the parent's (a minion's) or a party member's
+    // energy shield, up to its recovery cap.
     let (parent, party) = {
         let q = Q::player(env);
         (
@@ -1017,6 +1017,13 @@ fn allies_taken_before_you(env: &mut Env<'_>, est: &Estimates) {
         )
     };
     env.player.set("SoulLinkMitigation", if parent != 0.0 { parent } else { party });
+    if parent != 0.0 {
+        let cap = env.parent.as_ref().map_or(0.0, |p| p.out("EnergyShieldRecoveryCap"));
+        env.player.set("AlliedEnergyShield", cap);
+    } else if party != 0.0 {
+        // TODO: the party member's energy shield (the party tab); PoB has none without one.
+        env.player.set("AlliedEnergyShield", 0.0);
+    }
 
     let (arctic_life, arctic_mitigation) = {
         let q = Q::player(env);

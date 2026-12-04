@@ -147,9 +147,17 @@ pub struct Env<'a> {
     pub enemy: Actor,
     /// The main skill's minion (PoB's `env.minion`), set up at the start of `perform`.
     pub minion: Option<crate::minion::Minion<'a>>,
+    /// The active Animated Guardian (PoB's `guardian` in `perform`) when it isn't the main
+    /// skill's minion: its mods are those of the items it wears. `guardian_is_minion` says the
+    /// main skill's minion is the Guardian.
+    pub guardian_db: Option<pob_mods::ModDb>,
+    pub guardian_is_minion: bool,
     /// While the minion is being calculated it takes the player's place (`player`), and the
     /// player waits here as its parent (PoB's `minion.parent`); `None` otherwise.
     pub parent: Option<Box<Actor>>,
+    /// The parent's main hand weapon while the minion takes the player's place (PoB's
+    /// `actor.parent.weaponData1`); `None` otherwise.
+    pub parent_weapon1: Option<crate::active_skill::WeaponData>,
     /// The main calculation or the Calcs tab's.
     pub mode: CalcMode,
     /// The Calcs tab's inputs (used in [`CalcMode::Calcs`]).

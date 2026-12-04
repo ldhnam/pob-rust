@@ -75,7 +75,7 @@ fn active_skills_match_pob() {
         character_level: build.level,
         shared_stat_map: &game.skill_stat_map,
         game_constants: &game.tables["misc.json"]["gameConstants"],
-        minions: &game.minions,
+        minions: &game.monsters,
         spectres: &build.spectres,
         misc: &game.tables["misc.json"],
         iron_mass: false,

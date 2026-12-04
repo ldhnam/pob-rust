@@ -869,7 +869,7 @@ fn init_env_with<'c>(
 
     env.weapons = weapons(&env, &gear);
     env.skill_data = Some(&ctx.skills);
-    env.monsters = Some(&ctx.game.minions);
+    env.monsters = Some(&ctx.game.monsters);
     env.shared_stat_map = Some(&ctx.game.skill_stat_map);
     env.gear = gear;
     // The skills from the socket groups.
@@ -919,7 +919,7 @@ fn init_env_with<'c>(
             character_level: build.level,
             shared_stat_map: &ctx.game.skill_stat_map,
             game_constants: &tables["misc.json"]["gameConstants"],
-            minions: &ctx.game.minions,
+            minions: &ctx.game.monsters,
             spectres: &build.spectres,
             misc: &tables["misc.json"],
             iron_mass: env.gear.iron_mass_mods.is_some(),

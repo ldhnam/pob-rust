@@ -19,9 +19,12 @@
 //! - then defence ([`crate::defence`]), the damage estimates and offence;
 //! - at the end, the main skill's gem level and quality.
 //!
-//! Not ported yet, each marked with a TODO where it belongs:
-//! - minions (counting them, and flasks that apply to them);
-//! - triggers and mirages.
+//! The main skill's minion ([`crate::minion`]) goes through the same steps in the player's
+//! place. The allies whose life can be spent before the player's (minions and totems) get their
+//! life worked out just before defence.
+//!
+//! Not ported yet, each marked with a TODO where it belongs: triggers and mirages, and the
+//! party tab.
 //!
 //! Buffs, auras, debuffs and curses are in [`crate::buffs`], and `doActorMisc` (the states after
 //! buffs) in [`crate::actor_misc`]; exposures and consecrated ground on the enemy come after its
@@ -49,11 +52,11 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     crate::tree::merge_keystones(&mut env.player.mod_db, &env.keystones, &mut env.keystones_added);
     env.player.output.clear();
     env.enemy.output.clear();
-    // The main skill's minion (its skills and mod database), and the other summoning skills'
-    // minion skills.
-    // TODO: the Animated Guardian next to another main skill, and minion life pools.
+    // The main skill's minion (its skills and mod database), the other summoning skills'
+    // minion skills, and the active Animated Guardian.
     crate::minion::setup_minion(env, tables);
     crate::minion::other_minion_skills(env, tables);
+    crate::minion::find_guardian(env);
 
     let genius = {
         let q = Q::player(env);
@@ -96,13 +99,15 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     env.player.set("WarcryPower", power);
     env.player.mod_db.multipliers.insert("WarcryPower".into(), power);
 
-    // The player's enemy modifiers go to the enemy, then the enemy's to the player.
-    // TODO: the active Animated Guardian's items, enemy modifiers and scorch (`ScorchOverride`)
-    // on the player.
+    // The player's, the minion's and the Guardian's enemy modifiers go to the enemy, then the
+    // enemy's to the player.
     crate::actor_misc::apply_enemy_modifiers_for(env, true, true);
     crate::minion::with_minion(env, false, |env| {
         crate::actor_misc::apply_enemy_modifiers_for(env, true, true);
     });
+    if env.mode_effective {
+        guardian_enemy_mods_and_scorch(env);
+    }
     crate::actor_misc::apply_enemy_modifiers_for(env, false, true);
 
     let skill_effects = per_skill_effects(env);
@@ -131,7 +136,7 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     damage_to_aura_effect(env);
     minion_life_to_player(env);
     flasks::mageblood(env);
-    let flask_effects = flasks::flask_effects(env);
+    let mut flask_effects = flasks::flask_effects(env);
     flasks::flask_and_tincture_outputs(env);
     if env.mode_combat {
         // PoB merges flasks in two steps; the second (below) adds recovery, which buffs change.
@@ -183,6 +188,9 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     charges(&mut env.player, &env.enemy, true);
     let mut buff_state = crate::buffs::collect_buffs(env, tables);
     // TODO: the party tab's buffs, auras, warcries and links.
+    if buff_state.non_unique_flasks_to_minion {
+        flask_effects.set_non_unique_to_minion();
+    }
     if env.mode_combat {
         flasks::merge_flasks(env, &flask_effects, true);
         alternate_charges(env);
@@ -198,7 +206,7 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     };
     env.player.set("EnemyCurseLimit", curse_limit);
     // The guards and buffs apply, and the curses take their slots.
-    crate::buffs::apply_buffs(env, buff_state, curse_limit);
+    let ally_buffs = crate::buffs::apply_buffs(env, buff_state, curse_limit);
     let guard = env.player.mod_db.conditions.get(&Var::new("AffectedByGuardSkill")).copied();
     env.player.set_bool("GuardSkillActive", guard.unwrap_or(false));
     guaranteed_chills(env, &skill_effects.guaranteed_chill);
@@ -227,7 +235,7 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     crate::actor_misc::do_actor_misc(env, false, tables);
     exposures(env);
     consecrated_ground_on_enemy(env);
-    // TODO: allies' life, for life taken by allies.
+    ally_life(env, &ally_buffs, count_override, tables);
 
     crate::defence::defence(env, tables);
     crate::estimates::defence_estimations(env, tables);
@@ -266,6 +274,298 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     }
     // TODO: the party tab's buff exports.
     main_gem_level_and_quality(env);
+}
+
+/// An ally whose life can be spent before the player's (PoB's life pools): the output its life
+/// goes to, the mod that redirects damage to it, its source name, and the output or stat that
+/// counts how many there are.
+struct LifePool {
+    life: &'static str,
+    redirect: &'static str,
+    source: &'static str,
+    limit: Option<&'static str>,
+}
+
+/// The minions whose life can be spent first, by summoning skill (PoB's
+/// `minionLifePoolBySkill`).
+const MINION_LIFE_POOLS: [(&str, LifePool); 3] = [
+    (
+        "Summon Sentinel of Radiance",
+        LifePool {
+            life: "TotalRadianceSentinelLife",
+            redirect: "takenFromRadianceSentinelBeforeYou",
+            source: "Sentinel of Radiance",
+            limit: None,
+        },
+    ),
+    (
+        "Summon Void Spawn",
+        LifePool {
+            life: "TotalVoidSpawnLife",
+            redirect: "takenFromVoidSpawnBeforeYou",
+            source: "Void Spawns",
+            limit: Some("ActiveVoidSpawnLimit"),
+        },
+    ),
+    (
+        "Summon Stone Golem of Safeguarding",
+        LifePool {
+            life: "TotalStoneGolemLife",
+            redirect: "takenFromStoneGolemBeforeYou",
+            source: "Stone Golem",
+            limit: None,
+        },
+    ),
+];
+const SPECTRE_POOL: LifePool = LifePool {
+    life: "TotalSpectreLife",
+    redirect: "takenFromSpectresBeforeYou",
+    source: "Spectres",
+    limit: Some("ActiveSpectreLimit"),
+};
+const COMPANION_POOL: LifePool = LifePool {
+    life: "TotalMinionLife",
+    redirect: "takenFromMinionBeforeYou",
+    source: "Minion",
+    limit: None,
+};
+/// The totems' pools (PoB's `totemLifePoolByStat`): the life output, the redirect, the source.
+const TOTEM_POOL: (&str, &str, &str) = ("TotalTotemLife", "takenFromTotemsBeforeYou", "Totem");
+const VAAL_TOTEM_POOL: (&str, &str, &str) = (
+    "TotalVaalRejuvenationTotemLife",
+    "takenFromVaalRejuvenationTotemsBeforeYou",
+    "Vaal Rejuvenation Totem",
+);
+
+/// PoB's ally life step: when damage can be taken by allies first, the life of those allies
+/// joins the player's mods (`Total<ally>Life`). Minions: each summoning skill whose minion can
+/// be damaged fills its pool once (spectres one per group, the first group filling the slots
+/// left), with the minion set up for that (the main skill's minion as it is). Totems: the
+/// totem with the most life, or Vaal Rejuvenation Totem's own pool.
+fn ally_life(
+    env: &mut Env<'_>,
+    ally_buffs: &crate::buffs::AllyBuffs,
+    count_override: Option<f64>,
+    tables: &BTreeMap<String, Value>,
+) {
+    let redirects: Vec<&str> = [SPECTRE_POOL.redirect, COMPANION_POOL.redirect]
+        .into_iter()
+        .chain(MINION_LIFE_POOLS.iter().map(|(_, p)| p.redirect))
+        .chain([TOTEM_POOL.1, VAAL_TOTEM_POOL.1])
+        .collect();
+    let base = |env: &Env<'_>, name: &str| Q::player(env).sum(ModType::Base, &[name]);
+    if Q::player(env).sum(ModType::Base, &redirects) == 0.0 {
+        return;
+    }
+    let mut calculated: BTreeSet<&str> = BTreeSet::new();
+    let mut spectre_count = 0.0;
+    // The first spectre group's life, and where its life went (to add the unfilled slots).
+    let mut first_spectre: Option<f64> = None;
+    let spectre_limit = env
+        .player
+        .get("ActiveSpectreLimit")
+        .unwrap_or(0.0)
+        .min(count_override.unwrap_or(f64::INFINITY));
+    let mut new_mods: Vec<Mod> = Vec::new();
+    for i in 0..env.active_skills.len() {
+        let skill = &env.active_skills[i];
+        if skill.minion.is_none()
+            || skill.flags.contains("disable")
+            || skill.skill_types.contains("MinionsAreUndamagable")
+        {
+            continue;
+        }
+        let spectre = skill.flags.contains("spectre");
+        let name = skill.effects[0].skill.name.as_str();
+        let skill_pool = if spectre {
+            Some(&SPECTRE_POOL)
+        } else {
+            MINION_LIFE_POOLS.iter().find(|(n, _)| *n == name).map(|(_, p)| p)
+        };
+        let mut pools: Vec<&LifePool> = skill_pool.into_iter().collect();
+        // Companionship sits on the skill it supports, which names the one minion it affects.
+        let companionship = skill
+            .buffs
+            .iter()
+            .any(|b| b.mods.iter().any(|m| m.name.as_str() == COMPANION_POOL.redirect));
+        if companionship {
+            pools.push(&COMPANION_POOL);
+            if let Some(p) = skill_pool
+                && base(env, p.redirect) != 0.0
+                && base(env, COMPANION_POOL.redirect) != 0.0
+            {
+                // Both redirects spend the same minion's life, so they share one pool.
+                pools = vec![&COMPANION_POOL];
+                let flag = format!("MinionLifeShares{}", p.life);
+                new_mods.push(
+                    Mod::new(flag.as_str(), ModType::Flag, true).with_source("Companionship"),
+                );
+            }
+        }
+        let mut minion_life: Option<f64> = None;
+        for pool in pools {
+            let is_spectre_pool = std::ptr::eq(pool, &SPECTRE_POOL);
+            let room = if is_spectre_pool {
+                spectre_count < spectre_limit
+            } else {
+                !calculated.contains(pool.life)
+            };
+            let q = Q::player(env);
+            if !room
+                || q.sum(ModType::Base, &[pool.redirect]) == 0.0
+                || q.override_number(pool.life).is_some()
+            {
+                continue;
+            }
+            let life = match minion_life {
+                Some(l) => l,
+                None => {
+                    let l = minion_life_for(env, i, ally_buffs, tables);
+                    minion_life = Some(l);
+                    l
+                }
+            };
+            let skill = &env.active_skills[i];
+            let mut count = match pool.limit {
+                Some(limit) => env
+                    .player
+                    .get(limit)
+                    .unwrap_or_else(|| crate::offence::skill_val(env, skill, limit)),
+                None => 1.0,
+            };
+            if is_spectre_pool {
+                count = 1.0;
+                spectre_count += 1.0;
+                first_spectre.get_or_insert(life);
+            } else {
+                calculated.insert(pool.life);
+            }
+            new_mods
+                .push(Mod::new(pool.life, ModType::Base, life * count).with_source(pool.source));
+        }
+    }
+    if let Some(life) = first_spectre
+        && spectre_count < spectre_limit
+    {
+        // Each Raise Spectre group is one spectre; the first group fills the slots left.
+        let count = spectre_limit - spectre_count;
+        new_mods.push(
+            Mod::new(SPECTRE_POOL.life, ModType::Base, life * count)
+                .with_source(SPECTRE_POOL.source),
+        );
+    }
+    // Totems: the eligible kind with the most life is taken as the nearest.
+    let mut normal: Option<f64> = None;
+    let mut vaal: Option<f64> = None;
+    for skill in &env.active_skills {
+        let totem_level = skill.skill_data.contains_key("totemLevel");
+        if !skill.flags.contains("totem") || skill.flags.contains("disable") || !totem_level {
+            continue;
+        }
+        let life = crate::offence::skill_totem_life(env, skill, tables);
+        if skill.effects[0].skill.name == "Vaal Rejuvenation Totem" {
+            vaal = Some(life);
+        } else if normal.is_none_or(|n| life > n) {
+            normal = Some(life);
+        }
+    }
+    let nearest_is_vaal = vaal.is_some_and(|v| normal.is_none_or(|n| v > n));
+    let q = Q::player(env);
+    let totem_override = q.override_number(TOTEM_POOL.0);
+    let totem_redirect = q.sum(ModType::Base, &[TOTEM_POOL.1]);
+    let nearest = if nearest_is_vaal { vaal } else { normal };
+    let nearest_is_vaal = nearest_is_vaal && totem_override.is_none();
+    if let Some(life) = nearest
+        && !nearest_is_vaal
+        && totem_redirect != 0.0
+        && totem_override.is_none()
+    {
+        new_mods.push(Mod::new(TOTEM_POOL.0, ModType::Base, life).with_source(TOTEM_POOL.2));
+    }
+    if let Some(life) = vaal
+        && (q.sum(ModType::Base, &[VAAL_TOTEM_POOL.1]) != 0.0
+            || (nearest_is_vaal && totem_redirect != 0.0))
+        && q.override_number(VAAL_TOTEM_POOL.0).is_none()
+    {
+        new_mods
+            .push(Mod::new(VAAL_TOTEM_POOL.0, ModType::Base, life).with_source(VAAL_TOTEM_POOL.2));
+    }
+    env.player.mod_db.add_list(new_mods);
+}
+
+/// The life of the minion skill `index` summons, for its life pool: the main skill's minion's
+/// life worked out again, or another skill's minion set up for it (attributes, conditions,
+/// life and mana).
+fn minion_life_for(
+    env: &mut Env<'_>,
+    index: usize,
+    ally_buffs: &crate::buffs::AllyBuffs,
+    tables: &BTreeMap<String, Value>,
+) -> f64 {
+    if Some(index) == env.main_skill_index && env.minion.is_some() {
+        return crate::minion::with_minion(env, false, |env| {
+            life_and_mana(&mut env.player, &env.enemy, tables);
+            env.player.out("Life")
+        })
+        .unwrap_or(0.0);
+    }
+    let Some(minion) = crate::minion::life_pool_minion(
+        env,
+        index,
+        &ally_buffs.buffs,
+        &ally_buffs.minion_buffs,
+        tables,
+    ) else {
+        return 0.0;
+    };
+    // Calculated in the main minion's place, which is put back afterwards.
+    // `Option::replace` puts the new value in and returns the old one.
+    let main = env.minion.replace(minion);
+    let life = crate::minion::with_minion(env, false, |env| {
+        attributes_and_conditions(env, tables);
+        life_and_mana(&mut env.player, &env.enemy, tables);
+        env.player.out("Life")
+    })
+    .unwrap_or(0.0);
+    env.minion = main;
+    life
+}
+
+/// The active Guardian's part of the enemy modifier step: when it isn't the main skill's minion,
+/// its `EnemyModifier` mods go to the enemy; and its Scorch (`ScorchBase`, scaled by its own
+/// `EnemyScorchEffect`) sets the player's `ScorchOverride`.
+fn guardian_enemy_mods_and_scorch(env: &mut Env<'_>) {
+    let Some(db) = crate::minion::guardian_db(env) else { return };
+    let q = ModQuery::new(db);
+    let mut enemy_mods = Vec::new();
+    if !env.guardian_is_minion {
+        for row in q.tabulate(None, None, &names(&["EnemyModifier"])) {
+            if let ModValue::List(l) = &row.value
+                && let ListValue::Mod(p) = l.as_ref()
+            {
+                let mut m = (*p.inner).clone();
+                if m.source == ModSource::Unset {
+                    m.set_source(row.m.source.clone());
+                }
+                enemy_mods.push(m);
+            }
+        }
+    }
+    let effect_names = names(&["EnemyScorchEffect"]);
+    let effect =
+        (1.0 + q.sum(ModType::Inc, None, &effect_names) / 100.0) * q.more(None, &effect_names);
+    let scorch: Vec<Mod> = q
+        .tabulate(Some(ModType::Base), None, &names(&["ScorchBase"]))
+        .into_iter()
+        .map(|row| {
+            let value = row.value.as_number().unwrap_or(0.0) * effect;
+            let mut m = Mod::new(ModName::new("ScorchOverride"), ModType::Base, value);
+            m.source = row.m.source.clone();
+            m
+        })
+        .collect();
+    env.enemy.mod_db.add_list(enemy_mods);
+    env.player.mod_db.add_list(scorch);
 }
 
 /// The minion's part of PoB's attributes step: a hostile minion gets the player's enemy
@@ -1582,8 +1882,9 @@ fn attributes_and_conditions(env: &mut Env<'_>, tables: &BTreeMap<String, Value>
     weapon_conditions(env);
     if env.mode_combat {
         combat_conditions(env);
-        // TODO: minions get every shrine here (PoB's stage "all").
-        shrines(env, ShrineStage::Life);
+        // The player gets the life shrines now and the rest later; a minion gets them all now.
+        let minion = env.parent.is_some();
+        shrines(env, if minion { ShrineStage::All } else { ShrineStage::Life });
     }
     if env.mode_effective {
         exposure_conditions(env);
@@ -1947,6 +2248,8 @@ enum ShrineStage {
     Life,
     /// The other shrines, after life reservation (their effect can depend on it).
     Rest,
+    /// Every shrine at once, for a minion.
+    All,
 }
 
 /// The shrines that add life, applied in [`ShrineStage::Life`].
@@ -1962,11 +2265,18 @@ fn shrines(env: &mut Env<'_>, stage: ShrineStage) {
         let active: Vec<&str> = SHRINES
             .iter()
             .map(|(name, _)| *name)
-            .filter(|name| is_life_shrine(name) == (stage == ShrineStage::Life))
+            .filter(|name| match stage {
+                ShrineStage::Life => is_life_shrine(name),
+                ShrineStage::Rest => !is_life_shrine(name),
+                ShrineStage::All => true,
+            })
             .filter(|name| q.flag(&shrine_flag(name)))
             // The lesser Acceleration Shrine does nothing next to the greater one.
             .filter(|name| *name != "LesserAcceleration" || !q.flag("AccelerationShrine"))
             .collect();
+        // PoB adds the life shrines first (`sort_by_key` is stable: the rest keep their order).
+        let mut active = active;
+        active.sort_by_key(|name| !is_life_shrine(name));
         (effect, active)
     };
     let p = &mut env.player;

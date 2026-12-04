@@ -859,16 +859,28 @@ fn crit_chance(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass) {
                 out.push(("CritChance", chance));
             }
         } else {
-            // TODO: `MainHandCritIsEqualToParent`/`...PartyMember` (minions and party members).
-            let crit_override = q.override_number(cfg, "CritChance");
+            let parent_weapon_crit =
+                env.parent_weapon1.as_ref().and_then(|w| w.values.get("CritChance").copied());
+            let mut crit_override = q.override_number(cfg, "CritChance");
+            // Destructive Link: a minion's crit chance is its parent's main hand's.
+            // TODO: `MainHandCritIsEqualToPartyMember` (the party tab).
+            if q.flag(cfg, "MainHandCritIsEqualToParent")
+                && let Some(parent) = &env.parent
+            {
+                let hand = match parent.hands[0].get("CritChance") {
+                    Some(OutputValue::Num(n)) => Some(*n),
+                    _ => None,
+                };
+                crit_override = hand.or(parent_weapon_crit);
+            }
             let mut base_crit =
                 crit_override.or_else(|| pass.source.get("CritChance").copied()).unwrap_or(0.0);
             if q.flag(cfg, "BaseCritFromMainHand") {
                 let main = env.weapons.weapon_data1.values.get("CritChance");
                 base_crit = main.copied().unwrap_or(0.0);
+            } else if q.flag(cfg, "AttackCritIsEqualToParentMainHand") {
+                base_crit = parent_weapon_crit.unwrap_or(base_crit);
             }
-            // `AttackCritIsEqualToParentMainHand` only changes it for minions (the player has
-            // no parent).
             if crit_override == Some(100.0) {
                 out.push(("PreEffectiveCritChance", 100.0));
                 out.push(("PreBifurcateCritChance", 100.0));

@@ -84,8 +84,71 @@ pub(crate) fn setup_minion<'a>(env: &mut Env<'a>, tables: &BTreeMap<String, Valu
         weapons,
         items: BTreeMap::new(),
     };
-    init_minion_mod_db(env, &mut minion, &spec, tables);
+    init_minion_mod_db(env, main, &mut minion, &spec, tables);
     env.minion = Some(minion);
+}
+
+/// A minion of another skill set up for its life alone (PoB's `initMinionModDB` in the ally
+/// life step): its mod database, with the skill's `MinionModifier`s (the player as parent), the
+/// buffs' (`buffs`, each list alone) and the minion buffs (`minion_buffs`), and the keystones
+/// its mods name. Its skills and weapons aren't needed.
+pub(crate) fn life_pool_minion<'a>(
+    env: &Env<'a>,
+    index: usize,
+    buffs: &[pob_mods::ModList],
+    minion_buffs: &[Vec<Mod>],
+    tables: &BTreeMap<String, Value>,
+) -> Option<Minion<'a>> {
+    let summon = &env.active_skills[index];
+    let spec = summon.minion.clone()?;
+    let data = env.monsters?.get(&spec.ty)?;
+    let mut minion = Minion {
+        actor: Actor { level: spec.level as u32, ..Actor::default() },
+        ty: spec.ty.clone(),
+        level: spec.level,
+        hostile: spec.hostile,
+        data,
+        main_skill: None,
+        skills: Vec::new(),
+        main_skill_index: None,
+        weapons: SkillActor::default(),
+        items: BTreeMap::new(),
+    };
+    init_minion_mod_db(env, summon, &mut minion, &spec, tables);
+    let matching = |list: &pob_mods::ModList, with_player: bool| -> Vec<Mod> {
+        let query = if with_player {
+            ModQuery::new(list).with_parent(&env.player.mod_db)
+        } else {
+            ModQuery::new(list)
+        };
+        minion_modifiers(&query, &summon.cfg, &minion.ty)
+    };
+    let mut mods = matching(&summon.mods, true);
+    for list in buffs {
+        mods.extend(matching(list, false));
+    }
+    let db = &mut minion.actor.mod_db;
+    db.add_list(mods);
+    for list in minion_buffs {
+        db.add_list(list.iter().cloned());
+    }
+    let names: Vec<String> = ModQuery::new(&*db)
+        .list(None, &[ModName::new("Keystone")])
+        .into_iter()
+        .filter_map(|v| match v {
+            ModValue::List(l) => match *l {
+                ListValue::Str(name) => Some(name),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    for name in names {
+        if let Some(keystone) = env.keystones.get(&name) {
+            db.add_list(keystone.iter().cloned());
+        }
+    }
+    Some(minion)
 }
 
 /// The minion skills of the other skills that summon minions (PoB builds them for every such
@@ -204,6 +267,7 @@ fn create_minion_skills<'a>(
 /// PoB's `initMinionModDB`: the minion's base mods.
 fn init_minion_mod_db(
     env: &Env<'_>,
+    summon: &ActiveSkill<'_>,
     minion: &mut Minion<'_>,
     spec: &crate::active_skill::SkillMinion,
     tables: &BTreeMap<String, Value>,
@@ -349,7 +413,7 @@ fn init_minion_mod_db(
             }
         }
     }
-    let main = env.main_skill.as_ref().expect("the minion's skill is the main skill");
+    let main = summon;
     db.add_list(main.extra_skill_mods.iter().cloned());
     if let Some(aegis) = &env.gear.aegis_mods {
         if let Some(item) = &env.gear.aegis_item {
@@ -390,19 +454,9 @@ fn init_minion_mod_db(
     {
         db.add_list(crate::items::src_list(weapon, Some(1)));
     }
-    // `addMinionItems`: the items of the slots the minion uses, from its own item set or the
-    // player's, with their mods.
-    for slot in &spec.uses {
-        let found = match &spec.set_items {
-            Some(set_items) => set_items
-                .get_key_value(slot)
-                .or_else(|| set_items.get_key_value(&format!("{slot} Swap"))),
-            None => items.get_key_value(slot),
-        };
-        if let Some((name, item)) = found {
-            db.add_list(crate::items::src_list(item, crate::items::slot_num(slot)));
-            minion.items.insert(name.clone(), item.clone());
-        }
+    for (name, item, mods) in minion_items(spec, items) {
+        db.add_list(mods);
+        minion.items.insert(name, item.clone());
     }
     let strength = player.sum(ModType::Base, &["StrengthAddedToMinions"]);
     if strength > 0.0 {
@@ -420,6 +474,64 @@ fn init_minion_mod_db(
     minion.actor.mod_db = db;
 }
 
+/// PoB's `addMinionItems`: the items of the slots a minion uses, from its own item set or the
+/// player's `items`, each with its slot name and its mods.
+fn minion_items<'i>(
+    spec: &'i crate::active_skill::SkillMinion,
+    items: &'i BTreeMap<String, ParsedItem>,
+) -> Vec<(String, &'i ParsedItem, Vec<Mod>)> {
+    let mut out = Vec::new();
+    for slot in &spec.uses {
+        let found = match &spec.set_items {
+            Some(set_items) => set_items
+                .get_key_value(slot)
+                .or_else(|| set_items.get_key_value(&format!("{slot} Swap"))),
+            None => items.get_key_value(slot),
+        };
+        if let Some((name, item)) = found {
+            let mods = crate::items::src_list(item, crate::items::slot_num(slot));
+            out.push((name.clone(), item, mods));
+        }
+    }
+    out
+}
+
+/// Finds PoB's active Guardian: the Animated Guardian of the first skill that summons one and
+/// isn't disabled, or the main skill's. When it isn't the main skill's minion, its mods are its
+/// items' (PoB gives it an empty mod database, then `addMinionItems`).
+pub(crate) fn find_guardian(env: &mut Env<'_>) {
+    let mut found: Option<usize> = None;
+    for (i, skill) in env.active_skills.iter().enumerate() {
+        let guardian = skill.minion.as_ref().is_some_and(|m| m.ty == "AnimatedArmour")
+            && !skill.flags.contains("disable");
+        if guardian && (found.is_none() || Some(i) == env.main_skill_index) {
+            found = Some(i);
+        }
+    }
+    env.guardian_db = None;
+    env.guardian_is_minion = false;
+    let Some(i) = found else { return };
+    if Some(i) == env.main_skill_index && env.minion.is_some() {
+        env.guardian_is_minion = true;
+        return;
+    }
+    let Some(spec) = &env.active_skills[i].minion else { return };
+    let mut db = ModDb::new();
+    for (_, _, mods) in minion_items(spec, &env.gear.items) {
+        db.add_list(mods);
+    }
+    env.guardian_db = Some(db);
+}
+
+/// The Guardian's mods: the main skill's minion's when it is the Guardian.
+pub(crate) fn guardian_db<'e>(env: &'e Env<'_>) -> Option<&'e ModDb> {
+    if env.guardian_is_minion {
+        env.minion.as_ref().map(|m| &m.actor.mod_db)
+    } else {
+        env.guardian_db.as_ref()
+    }
+}
+
 /// PoB's `addMinionModifiers`: the `MinionModifier` mods of a list (for this minion's type, or
 /// any) added to the minion. With `with_player`, the list's parent is the player's mods (a
 /// skill's mod list); a buff's list is read alone.
@@ -435,22 +547,27 @@ pub(crate) fn add_minion_modifiers(
     } else {
         ModQuery::new(list)
     };
-    let values = query.list(Some(cfg), &[ModName::new("MinionModifier")]);
-    let mods: Vec<Mod> = values
+    let mods = minion_modifiers(&query, cfg, &minion.ty);
+    if let Some(minion) = env.minion.as_mut() {
+        minion.actor.mod_db.add_list(mods);
+    }
+}
+
+/// The `MinionModifier` mods a query lists for a minion of type `ty` (or for any minion).
+fn minion_modifiers(query: &ModQuery<'_>, cfg: &pob_mods::ModCfg, ty: &str) -> Vec<Mod> {
+    query
+        .list(Some(cfg), &[ModName::new("MinionModifier")])
         .into_iter()
         .filter_map(|v| match v {
             ModValue::List(l) => match *l {
-                ListValue::Mod(p) if p.minion_type.as_ref().is_none_or(|t| *t == minion.ty) => {
+                ListValue::Mod(p) if p.minion_type.as_ref().is_none_or(|t| t == ty) => {
                     Some(*p.inner)
                 }
                 _ => None,
             },
             _ => None,
         })
-        .collect();
-    if let Some(minion) = env.minion.as_mut() {
-        minion.actor.mod_db.add_list(mods);
-    }
+        .collect()
 }
 
 /// Runs `f` with the minion in the player's place: `env.player` is the minion and
@@ -475,7 +592,11 @@ pub(crate) fn with_minion<'a, R>(
         env.parent = Some(Box::new(player));
     }
     swap_parts(env, &mut minion, skills);
+    // After the swap the minion holds the player's weapons. A hostile minion's parent is the
+    // enemy, which has none.
+    env.parent_weapon1 = (!hostile).then(|| minion.weapons.weapon_data1.clone());
     let result = f(env);
+    env.parent_weapon1 = None;
     swap_parts(env, &mut minion, skills);
     let parent = *env.parent.take().expect("set above");
     let player = if hostile { std::mem::replace(&mut env.enemy, parent) } else { parent };

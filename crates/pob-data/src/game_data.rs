@@ -77,6 +77,9 @@ pub struct GameData {
     pub minions: BTreeMap<String, RawMonster>,
     /// Spectres (raised enemy monsters), by monster id.
     pub spectres: BTreeMap<String, RawMonster>,
+    /// Both, as PoB's `data.minions` holds them after loading: the spectres are merged in with
+    /// `limit = "ActiveSpectreLimit"`. The calculation looks minions up here.
+    pub monsters: BTreeMap<String, RawMonster>,
     /// Stat description scopes by scope name.
     pub stat_descriptions: BTreeMap<String, RawStatScope>,
     /// Passive trees by version (e.g. `3_30`).
@@ -182,6 +185,11 @@ impl GameData {
             }
         }
         let (minions, spectres) = raw::load_monsters(data_dir)?;
+        let mut monsters = minions.clone();
+        for (id, spectre) in &spectres {
+            let limit = Some("ActiveSpectreLimit".to_string());
+            monsters.insert(id.clone(), RawMonster { limit, ..spectre.clone() });
+        }
         let mut trees = BTreeMap::new();
         for ver in raw::TREE_VERSIONS {
             trees.insert((*ver).to_string(), raw::load_tree(data_dir, ver)?);
@@ -200,6 +208,7 @@ impl GameData {
             master_mods: raw::load_master_mods(data_dir)?,
             minions,
             spectres,
+            monsters,
             stat_descriptions: raw::load_stat_descriptions(data_dir)?,
             trees,
             tables,

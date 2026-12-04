@@ -112,6 +112,8 @@ pub struct GameData {
     pub master_mods: Vec<RawAffix>,
     pub minions: BTreeMap<String, RawMonster>,
     pub spectres: BTreeMap<String, RawMonster>,
+    /// Both, as PoB's `data.minions` (spectres merged in with `limit = "ActiveSpectreLimit"`).
+    pub monsters: BTreeMap<String, RawMonster>,
     pub stat_descriptions: BTreeMap<String, RawStatScope>,
     pub trees: BTreeMap<String, RawTree>,
     pub tables: BTreeMap<String, Json>,

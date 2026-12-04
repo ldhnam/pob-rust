@@ -12,11 +12,9 @@
 //! For a skill that summons a minion, both fixtures also keep the same outputs of the minion
 //! (calculated for its main skill), and those must match too.
 //!
-//! Some skills differ for reasons outside the offence code ported so far. The fixture marks them,
-//! and their differences are counted by reason instead of failing the test:
-//! - trigger rates and hit times set by PoB's `calcs.triggers`, not ported yet;
-//! - links, which apply to minions and party members in `perform` (not ported yet): a skill
-//!   with buffs is excused only when one of them is of such a kind.
+//! Some skills differ for a reason outside the code ported so far: trigger rates and hit times
+//! set by PoB's `calcs.triggers`. The fixture marks them, and their differences are counted
+//! apart instead of failing the test.
 
 use std::io::Read;
 use std::path::PathBuf;
@@ -29,24 +27,9 @@ use pob_calc::env::OutputValue;
 use pob_calc::{init_env, perform};
 use serde_json::Value;
 
-/// The kinds of skill buffs the port applies so far.
-const BUFFS_PORTED: [&str; 9] =
-    ["GlobalDB", "Buff", "Guard", "Warcry", "Aura", "Debuff", "AuraDebuff", "Curse", "CurseBuff"];
-
 /// Why a skill may differ for now, from the fixture's markers, or `None` when it must match.
-/// A skill with buffs is excused only when one of them is of a kind not ported yet.
-fn known_gap(pob: &Value, env: &pob_calc::Env<'_>) -> Option<&'static str> {
-    let unported_buffs = env
-        .main_skill
-        .as_ref()
-        .is_some_and(|s| s.buffs.iter().any(|b| !BUFFS_PORTED.contains(&b.ty.as_str())));
-    if pob["triggers"].as_bool() == Some(true) {
-        Some("calcs.triggers")
-    } else if pob["buffs"].as_bool() == Some(true) && unported_buffs {
-        Some("links in perform")
-    } else {
-        None
-    }
+fn known_gap(pob: &Value, _env: &pob_calc::Env<'_>) -> Option<&'static str> {
+    (pob["triggers"].as_bool() == Some(true)).then_some("calcs.triggers")
 }
 
 fn root() -> PathBuf {
@@ -119,7 +102,7 @@ fn calc_skill_part<'g>(
             character_level: build.level,
             shared_stat_map: &game.skill_stat_map,
             game_constants: &game.tables["misc.json"]["gameConstants"],
-            minions: &game.minions,
+            minions: &game.monsters,
             spectres: &build.spectres,
             misc: &game.tables["misc.json"],
             iron_mass: false,

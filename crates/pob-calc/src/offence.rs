@@ -166,6 +166,47 @@ fn molten_strike_tertiary_radius(base: f64, deadzone: f64, area_mod: f64, speed_
     ((max_ignoring_speed - deadzone) * speed_mod + deadzone).floor()
 }
 
+/// PoB's `calcs.calcTotemLife`: a totem's life (from the ally life table at the totem's level,
+/// times its totem type's multiplier, times its life modifier) and that modifier.
+fn totem_life(
+    q: &SkillQ<'_>,
+    skill: &ActiveSkill<'_>,
+    tables: &BTreeMap<String, Value>,
+) -> (f64, f64) {
+    let life_mod = q.modv(Some(&skill.cfg), &["TotemLife"]);
+    let level = data_num(&skill.skill_data, "totemLevel").unwrap_or(1.0) as usize;
+    let ally_life = tables["misc.json"]["monsterAllyLifeTable"][level.saturating_sub(1)]
+        .as_f64()
+        .unwrap_or(0.0);
+    // PoB's `activeSkill.skillTotemId`: the skill's own, else one by gem colour.
+    let granted = skill.effects[0].skill;
+    let totem_id = granted
+        .skill_totem_id
+        .unwrap_or(match granted.color {
+            Some(2) => 2,
+            Some(3) => 3,
+            _ => 1,
+        })
+        .to_string();
+    let mult = tables["misc.json"]["totemLifeMult"][totem_id.as_str()].as_f64().unwrap_or(0.0);
+    (crate::tools::round((ally_life * mult).floor() * life_mod), life_mod)
+}
+
+/// PoB's `calcLib.val(activeSkill.skillModList, name)` (no config) for one of the player's
+/// skills.
+pub(crate) fn skill_val(env: &Env<'_>, skill: &ActiveSkill<'_>, name: &str) -> f64 {
+    SkillQ::new(env, &skill.mods).val(name, None)
+}
+
+/// [`totem_life`] for any of the player's skills (for totems that take damage first).
+pub(crate) fn skill_totem_life(
+    env: &Env<'_>,
+    skill: &ActiveSkill<'_>,
+    tables: &BTreeMap<String, Value>,
+) -> f64 {
+    totem_life(&SkillQ::new(env, &skill.mods), skill, tables).0
+}
+
 /// PoB's `calcSkillCooldown`: the cooldown, rounded up to server ticks unless the skill stores
 /// several uses.
 fn skill_cooldown(
@@ -2621,24 +2662,7 @@ fn skill_type_stats(
             let limit =
                 out.iter().rev().find(|(k, _)| k == "ActiveTotemLimit").map_or(0.0, |(_, v)| *v);
             let summoned = Q::player(env).override_number("TotemsSummoned").unwrap_or(limit);
-            let life_mod = q.modv(cfg, &["TotemLife"]);
-            let level = data_num(data_ref, "totemLevel").unwrap_or(1.0) as usize;
-            let ally_life = tables["misc.json"]["monsterAllyLifeTable"][level.saturating_sub(1)]
-                .as_f64()
-                .unwrap_or(0.0);
-            // PoB's `activeSkill.skillTotemId`: the skill's own, else one by gem colour.
-            let granted = skill.effects[0].skill;
-            let totem_id = granted
-                .skill_totem_id
-                .unwrap_or(match granted.color {
-                    Some(2) => 2,
-                    Some(3) => 3,
-                    _ => 1,
-                })
-                .to_string();
-            let mult =
-                tables["misc.json"]["totemLifeMult"][totem_id.as_str()].as_f64().unwrap_or(0.0);
-            let life = crate::tools::round((ally_life * mult).floor() * life_mod);
+            let (life, life_mod) = totem_life(&q, skill, tables);
             out.extend([
                 ("TotemPlacementSpeed".into(), speed),
                 ("TotemPlacementTime".into(), 1.0 / speed),

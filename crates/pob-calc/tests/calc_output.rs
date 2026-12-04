@@ -31,21 +31,12 @@ fn root() -> PathBuf {
 
 /// Whether the build has nothing the port doesn't calculate yet:
 /// - no timeless jewels (which conquer nodes);
-/// - no group counted in the full DPS (PoB calculates every such skill);
-/// - no skill with links.
-fn supported(build: &Build, env: &pob_calc::Env<'_>) -> bool {
+/// - no group counted in the full DPS (PoB calculates every such skill).
+fn supported(build: &Build, _env: &pob_calc::Env<'_>) -> bool {
     let groups = || build.skills.sets.iter().flat_map(|s| &s.groups);
     let no_full_dps = groups().all(|g| g.include_in_full_dps != Some(true));
-    let plain_skills = env
-        .active_skills
-        .iter()
-        .all(|s| s.buffs.iter().all(|b| BUFFS_PORTED.contains(&b.ty.as_str())));
-    no_timeless(build) && no_full_dps && plain_skills
+    no_timeless(build) && no_full_dps
 }
-
-/// The kinds of skill buffs the port applies so far.
-const BUFFS_PORTED: [&str; 9] =
-    ["GlobalDB", "Buff", "Guard", "Warcry", "Aura", "Debuff", "AuraDebuff", "Curse", "CurseBuff"];
 
 /// Whether the build's tree has no timeless jewels (which conquer nodes).
 fn no_timeless(build: &Build) -> bool {
@@ -196,7 +187,7 @@ fn compare_table(what: &str, actor: &pob_calc::Actor, theirs: &Value, failures: 
 
 /// The builds whose minion is calculated in full so far: their player and minion output tables
 /// must match PoB's (the main test above still skips them for their other skills).
-const MINION_BUILDS: [&str; 7] = [
+const MINION_BUILDS: [&str; 13] = [
     "tests/corpus/hand/05-raise-zombie-minion.xml",
     "crates/pob-build/tests/fixtures/upstream_saved/05-raise-zombie-minion.xml",
     "crates/pob-calc/tests/fixtures/builds/30-zombies-auras-witch.xml",
@@ -204,6 +195,12 @@ const MINION_BUILDS: [&str; 7] = [
     "crates/pob-calc/tests/fixtures/builds/32-zombies-quicksilver-witch.xml",
     "crates/pob-calc/tests/fixtures/builds/33-skeletons-permanent-witch.xml",
     "crates/pob-calc/tests/fixtures/builds/34-zombies-instability-witch.xml",
+    "crates/pob-calc/tests/fixtures/builds/35-zombies-link-witch.xml",
+    "crates/pob-calc/tests/fixtures/builds/36-zombies-guardian-witch.xml",
+    "crates/pob-calc/tests/fixtures/builds/37-spectres-witch.xml",
+    "crates/pob-calc/tests/fixtures/builds/38-ally-life-witch.xml",
+    "crates/pob-calc/tests/fixtures/builds/40-zombies-destructive-link-witch.xml",
+    "crates/pob-calc/tests/fixtures/builds/41-zombies-soul-link-witch.xml",
 ];
 
 #[test]

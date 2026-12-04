@@ -51,6 +51,11 @@ impl FlaskEffects {
         let unique = matches!(f.item.rarity.as_str(), "UNIQUE" | "RELIC");
         self.to_minion || self.quicksilver_to_allies || (self.non_unique_to_minion && !unique)
     }
+
+    /// A link made non-unique flasks apply to the minion (for the recovery pass).
+    pub(crate) fn set_non_unique_to_minion(&mut self) {
+        self.non_unique_to_minion = true;
+    }
 }
 
 /// Buff groups by key, in the order they were first made (PoB's tables of mod lists).

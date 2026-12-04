@@ -129,8 +129,14 @@ fn combat_states(m: &mut Misc<'_, '_>, tables: &BTreeMap<String, Value>) {
     if min_rage > m.multiplier("Rage").unwrap_or(0.0) {
         m.set_multiplier("Rage", min_rage);
     }
-    // TODO: fortification equal to a parent's or a party member's (minions, the party tab).
-    let allied_fortify = 0.0_f64;
+    // A minion's fortification equal to its parent's (PoB's `a and b or ...`: a parent without
+    // stacks falls through to the party member's).
+    // TODO: a party member's (the party tab).
+    let parent_fortify = m.env.parent.as_ref().and_then(|p| p.get("FortificationStacks"));
+    let allied_fortify = match parent_fortify {
+        Some(stacks) if m.flag("YourFortifyEqualToParent") => stacks,
+        _ => 0.0_f64,
+    };
     let has_fortify =
         m.flag("Fortified") || m.sum(ModType::Base, &["Multiplier:Fortification"]) > 0.0;
     let min_fortify = m.sum(ModType::Base, &["MinimumFortification"]);

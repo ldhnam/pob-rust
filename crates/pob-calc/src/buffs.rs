@@ -24,8 +24,10 @@
 //! (`ExtraAura`, which includes life or mana reserved granted as an aura), keystones granted by
 //! buffs, and The Dancing Dervish's weapon.
 //!
-//! Not ported yet, marked with a TODO where it belongs: links, and the party tab's buffs and
-//! curses.
+//! Links go on the main skill's minion when the player can link to it. Spectres' own mods make
+//! a "Spectre" buff.
+//!
+//! Not ported yet, marked with a TODO where it belongs: the party tab's buffs and curses.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -58,6 +60,14 @@ pub(crate) struct BuffState {
     /// Curses from minions' skills (PoB's `minionCurses`): they take curse slots after the
     /// player's, up to their own limit.
     minion_curses: Vec<Curse>,
+    /// How many curse slots minions' curses may take (PoB's `minionCurses.limit`): one, or what
+    /// an active spectre's `EnemyCurseLimit` allows.
+    minion_curse_limit: f64,
+    /// The link on the minion (PoB's `linkSkills[1]`): only the first link skill applies.
+    link: Option<String>,
+    /// A link's extra mods made non-unique flasks apply to the minion, which the flask recovery
+    /// pass needs to know (PoB sets `nonUniqueFlasksApplyToMinion` in the buff loop).
+    pub(crate) non_unique_flasks_to_minion: bool,
 }
 
 /// The minion's buff effect on itself: `(inc, more)` of the names, from its own mods.
@@ -128,7 +138,8 @@ fn extra_effect_mods_in(db: &pob_mods::ModDb, cfg: &ModCfg, name: &str) -> Vec<M
 /// comment). Sets the `AffectedBy...` conditions and the player mods the loop adds directly;
 /// the buffs themselves apply in [`apply_buffs`].
 pub(crate) fn collect_buffs(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) -> BuffState {
-    let mut state = BuffState::default();
+    let mut state = BuffState { minion_curse_limit: 1.0, ..BuffState::default() };
+    spectre_buffs(env, &mut state);
     let mut warcries: BTreeSet<String> = BTreeSet::new();
     let mut applied_combustion = false;
     for i in 0..env.active_skills.len() {
@@ -182,17 +193,24 @@ pub(crate) fn collect_buffs(env: &mut Env<'_>, tables: &BTreeMap<String, Value>)
                         state.curses.push(c);
                     }
                 }
-                // TODO: links (to minions and party members).
+                "Link" => link_buff(env, skill, buff, &mut state),
                 _ => {}
             }
         }
         let skill_q = ModQuery::new(&skill.mods).with_parent(&env.player.mod_db);
         let player_q = ModQuery::new(&env.player.mod_db);
-        // Wither stacks from this skill.
-        if skill_q.flag(None, &names(&["Condition:CanWither"])) {
-            // TODO: a minion's wither (`MinionWitherEffect`).
-            let mut effect = player_q.sum(ModType::Inc, None, &names(&["WitherEffect"]));
-            if player_q.flag(None, &names(&["UnholyMight"])) {
+        // Wither stacks from this skill, or from the main skill's minion when this skill
+        // summons minions and the minion can wither.
+        let can_wither = names(&["Condition:CanWither"]);
+        let minion_withers = skill.minion.is_some()
+            && env
+                .minion
+                .as_ref()
+                .is_some_and(|m| ModQuery::new(&m.actor.mod_db).flag(None, &can_wither));
+        if skill_q.flag(None, &can_wither) || minion_withers {
+            let stat = if skill.minion.is_some() { "MinionWitherEffect" } else { "WitherEffect" };
+            let mut effect = player_q.sum(ModType::Inc, None, &names(&[stat]));
+            if skill.minion.is_none() && player_q.flag(None, &names(&["UnholyMight"])) {
                 effect +=
                     player_q.sum(ModType::Inc, None, &names(&["UnholyMightAlsoWitherEffect"]));
             }
@@ -253,6 +271,71 @@ pub(crate) fn collect_buffs(env: &mut Env<'_>, tables: &BTreeMap<String, Value>)
     }
     crate::perform::sync_main_skill(env);
     state
+}
+
+/// PoB's spectre step before the buff loop: for each spectre in the build's list that an active
+/// Raise Spectre skill raises, a beast sets `HaveBeastSpectre`, `EnemyCurseLimit` sets the
+/// minions' curse limit, and its `AllyModifier` (player and minion), `MinionModifier` (minion)
+/// and `PlayerModifier` (player) mods join a "Spectre" buff.
+fn spectre_buffs(env: &mut Env<'_>, state: &mut BuffState) {
+    let raisers: Vec<&ActiveSkill<'_>> = env
+        .active_skills
+        .iter()
+        .filter(|s| {
+            !s.flags.contains("disable") && s.effects[0].skill_id.starts_with("RaiseSpectre")
+        })
+        .collect();
+    let Some(first) = raisers.first() else { return };
+    let active: BTreeSet<&str> =
+        raisers.iter().filter_map(|s| s.minion.as_ref().map(|m| m.ty.as_str())).collect();
+    let Some(monsters) = env.monsters else { return };
+    // The build's spectre list, which a spectre skill keeps as its minion list.
+    let list = first.minion_list.clone();
+    let mut beast = false;
+    let mut player_mods = Vec::new();
+    let mut minion_mods = Vec::new();
+    for id in list.iter().filter(|id| active.contains(id.as_str())) {
+        let Some(data) = monsters.get(id) else { continue };
+        beast |= data.monster_tags.iter().any(|t| t == "beast");
+        for raw in &data.mod_list {
+            let pob_data::raw::RawModOrGroup::Mod(m) = raw else { continue };
+            // A list mod's value is `{ mod = ... }`; PoB copies that inner mod.
+            let inner = || -> Option<Mod> {
+                let v = m.value.as_ref()?.get("mod")?.clone();
+                let mut inner: Mod = serde_json::from_value(v).ok()?;
+                inner.source = pob_mods::ModSource::parse(&format!("Spectre:{}", data.name));
+                Some(inner)
+            };
+            let is_list = m.mod_type.as_deref() == Some("LIST");
+            match m.name.as_str() {
+                "EnemyCurseLimit" => {
+                    let value = m.value.as_ref().and_then(Value::as_f64).unwrap_or(0.0);
+                    state.minion_curse_limit = value + 1.0;
+                    // PoB stops reading this spectre's mods here.
+                    break;
+                }
+                "AllyModifier" if is_list => {
+                    if let Some(inner) = inner() {
+                        minion_mods.push(inner.clone());
+                        player_mods.push(inner);
+                    }
+                }
+                "MinionModifier" if is_list => minion_mods.extend(inner()),
+                "PlayerModifier" if is_list => player_mods.extend(inner()),
+                _ => {}
+            }
+        }
+    }
+    if beast {
+        env.player.cond("HaveBeastSpectre", true);
+    }
+    // PoB adds the mods to the "Spectre" lists as they are (no merging).
+    if !player_mods.is_empty() {
+        state.buffs.push(("Spectre".into(), player_mods));
+    }
+    if !minion_mods.is_empty() {
+        state.minion_buffs.push(("Spectre".into(), minion_mods));
+    }
 }
 
 /// Conditions the buff loop has collected for the current skill but not set yet (PoB sets them
@@ -601,6 +684,42 @@ fn self_buff(
         merge_buff(&src, &mut state.minion_buffs, &buff.name);
     }
     // TODO: the party tab's exports.
+}
+
+/// A `Link` buff: on the main skill's minion, when the player can link to minions and the config
+/// tab says the link targets it (and the minion can be damaged). Only the first link applies.
+/// Scaled by link effect, with the player's extra link mods.
+fn link_buff(env: &Env<'_>, skill: &ActiveSkill<'_>, buff: &SkillBuff, state: &mut BuffState) {
+    let Some(minion) = &env.minion else { return };
+    let player = ModQuery::new(&env.player.mod_db);
+    let pflag = |n: &str| player.flag(None, &names(&[n]));
+    let undamageable = ModQuery::new(&minion.actor.mod_db)
+        .flag(None, &names(&["Condition:CannotBeDamaged"]))
+        || env.main_skill.as_ref().is_some_and(|s| s.skill_types.contains("MinionsAreUndamagable"));
+    let to_minion =
+        pflag("Condition:CanLinkToMinions") && pflag("Condition:LinkedToMinion") && !undamageable;
+    // TODO: the party tab's exports.
+    if !env.mode_buffs || state.link.is_some() || !to_minion {
+        return;
+    }
+    let extra = extra_effect_mods(env, &skill.cfg, "ExtraLinkEffect");
+    if extra.iter().any(|m| m.name.as_str() == "ParentNonUniqueFlasksAppliedToYou") {
+        state.non_unique_flasks_to_minion = true;
+    }
+    let cfg = Some(&skill.cfg);
+    let skill_q = ModQuery::new(&skill.mods).with_parent(&env.player.mod_db);
+    let mdb = ModQuery::new(&minion.actor.mod_db);
+    let own = names(&["LinkEffect", "BuffEffect"]);
+    let on_self = names(&["BuffEffectOnSelf", "LinkEffectOnSelf"]);
+    let inc = skill_q.sum(ModType::Inc, cfg, &own) + mdb.sum(ModType::Inc, None, &on_self);
+    let more = skill_q.more(cfg, &own) * mdb.more(None, &on_self);
+    let mult = (1.0 + inc / 100.0) * more;
+    state.minion_conditions.push(format!("AffectedBy{}", compact(&buff.name)));
+    state.minion_conditions.push("AffectedByLink".into());
+    let mut src = scaled(&buff.mods, mult);
+    src.extend(scaled(&extra, mult));
+    merge_buff(&src, &mut state.minion_buffs, &buff.name);
+    state.link = Some(buff.name.clone());
 }
 
 /// A `Guard` buff: collected apart; [`apply_buffs`] picks which guards apply.
@@ -1264,7 +1383,7 @@ fn scale_totem_value(value: &mut ModValue, scale: f64) {
 /// Applies what the loop collected: the guards that can be up together (every Vaal guard plus
 /// one other, or Vaal Molten Shell alone), the player's buffs (each counting for `BuffOnSelf`
 /// unless it isn't a buff) and the debuffs on the enemy.
-pub(crate) fn apply_buffs(env: &mut Env<'_>, state: BuffState, curse_limit: f64) {
+pub(crate) fn apply_buffs(env: &mut Env<'_>, state: BuffState, curse_limit: f64) -> AllyBuffs {
     let BuffState {
         mut buffs,
         not_buffs,
@@ -1274,10 +1393,10 @@ pub(crate) fn apply_buffs(env: &mut Env<'_>, state: BuffState, curse_limit: f64)
         minion_buffs,
         minion_conditions,
         minion_curses,
+        minion_curse_limit,
+        ..
     } = state;
-    // The minions' curses have a limit of one.
-    // TODO: a spectre's own curse limit (`EnemyCurseLimit` in its mods).
-    let cursed = curse_slots(env, [(curses, curse_limit), (minion_curses, 1.0)]);
+    let cursed = curse_slots(env, [(curses, curse_limit), (minion_curses, minion_curse_limit)]);
     let mut slots: Vec<(String, Vec<Mod>)> = Vec::new();
     let mut non_vaal = false;
     for (name, mods) in guards {
@@ -1318,6 +1437,18 @@ pub(crate) fn apply_buffs(env: &mut Env<'_>, state: BuffState, curse_limit: f64)
         .collect();
     env.curse_slot_names = cursed.iter().map(|c| c.name.clone()).collect();
     let main_cfg = env.main_skill.as_ref().map(|m| m.cfg.clone()).unwrap_or_default();
+    // Kept for the ally life step, which sets other skills' minions up with them.
+    let ally = AllyBuffs {
+        buffs: buffs
+            .iter()
+            .map(|(_, mods)| {
+                let mut list = pob_mods::ModList::new();
+                list.add_list(mods.clone());
+                list
+            })
+            .collect(),
+        minion_buffs: minion_buffs.iter().map(|(_, mods)| mods.clone()).collect(),
+    };
     for (name, mods) in buffs {
         // The buff's `MinionModifier`s go to the minion.
         if env.minion.is_some() {
@@ -1354,6 +1485,14 @@ pub(crate) fn apply_buffs(env: &mut Env<'_>, state: BuffState, curse_limit: f64)
             minion.actor.mod_db.add_list(slot.minion_buff_mods);
         }
     }
+    ally
+}
+
+/// The buff lists after they applied (PoB's `buffs` and `minionBuffs`), for the ally life step.
+#[derive(Debug, Default)]
+pub(crate) struct AllyBuffs {
+    pub(crate) buffs: Vec<pob_mods::ModList>,
+    pub(crate) minion_buffs: Vec<Vec<Mod>>,
 }
 
 fn add_multiplier(env: &mut Env<'_>, name: &str, value: f64) {
@@ -1420,7 +1559,10 @@ pub(crate) fn extra_auras(env: &mut Env<'_>) {
             buff_count += 1.0;
         }
         if aura.from_allies || !self_cannot_affect_allies {
-            // TODO: the extra aura on minions, and the party tab's exports.
+            if let Some(minion) = env.minion.as_mut() {
+                apply_extra_aura(&mut minion.actor.mod_db, &m);
+            }
+            // TODO: the party tab's exports.
             let blacklisted = matches!(m.name.as_str(), "Speed" | "CritMultiplier" | "CritChance");
             if main_is_totem && !blacklisted {
                 let mut totem = m.clone();
@@ -1437,7 +1579,57 @@ pub(crate) fn extra_auras(env: &mut Env<'_>) {
     if buff_count > 0.0 {
         add_multiplier(env, "BuffOnSelf", buff_count);
     }
-    // TODO: the Guardian's extra auras and the party tab's.
+    // The Guardian's extra auras: on the player and the minion (on the Guardian itself unless
+    // only for allies).
+    if env.mode_buffs
+        && let Some(db) = crate::minion::guardian_db(env)
+    {
+        let q = ModQuery::new(db);
+        let affects_allies = !q.flag(None, &names(&["SelfAurasCannotAffectAllies"]));
+        let auras: Vec<pob_mods::ModPayload> = q
+            .list(None, &names(&["ExtraAura"]))
+            .into_iter()
+            .filter_map(|v| match v {
+                ModValue::List(l) => match *l {
+                    ListValue::Mod(p) => Some(p),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        let guardian_is_minion = env.guardian_is_minion;
+        for aura in auras {
+            let m = *aura.inner;
+            let player_takes = !ModQuery::new(&env.player.mod_db)
+                .flag(None, &names(&["AlliesAurasCannotAffectSelf"]));
+            if affects_allies && player_takes {
+                apply_extra_aura(&mut env.player.mod_db, &m);
+            }
+            if let Some(minion) = env.minion.as_mut() {
+                let takes = if guardian_is_minion {
+                    !aura.only_allies
+                } else {
+                    affects_allies
+                        && !minion.hostile
+                        && !ModQuery::new(&minion.actor.mod_db)
+                            .flag(None, &names(&["AlliesAurasCannotAffectSelf"]))
+                };
+                if takes {
+                    apply_extra_aura(&mut minion.actor.mod_db, &m);
+                }
+            }
+        }
+    }
+    // TODO: the party tab's extra auras.
+}
+
+/// PoB's `applyExtraAura`: an extra aura's mod on an actor, scaled by its buff and aura effect
+/// on itself.
+fn apply_extra_aura(db: &mut pob_mods::ModDb, m: &Mod) {
+    let self_names = names(&["BuffEffectOnSelf", "AuraEffectOnSelf"]);
+    let q = ModQuery::new(&*db);
+    let scale = (1.0 + q.sum(ModType::Inc, None, &self_names) / 100.0) * q.more(None, &self_names);
+    db.scale_add_list(std::iter::once(m.clone()), scale, false);
 }
 
 /// The Dancing Dervish: with "weapons are disabled", the player is unarmed; otherwise its

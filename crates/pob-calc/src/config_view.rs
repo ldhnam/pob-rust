@@ -157,8 +157,9 @@ impl Usage {
         }
     }
 
-    /// PoB's `addModTags` for a mod of the player (its minion's aren't calculated yet).
-    fn add_player_mod(&mut self, m: &Mod) {
+    /// PoB's `addModTags` for a mod of the player (`player`) or of a minion: a minion's
+    /// conditions count as minion conditions, and its plain multipliers and stats don't count.
+    fn add_mod(&mut self, m: &Mod, player: bool) {
         Usage::add(&mut self.mods, m.name.as_str(), m);
         // Mods about fire or cold damage make the enemy's ignite and freeze options relevant.
         let lower = m.name.as_str().to_lowercase();
@@ -175,7 +176,9 @@ impl Usage {
             match tag {
                 Tag::IgnoreCond {} => break,
                 Tag::Condition { var, var_list, .. } => {
-                    Usage::add_vars(&mut self.conditions, var, var_list, m)
+                    let set =
+                        if player { &mut self.conditions } else { &mut self.minion_conditions };
+                    Usage::add_vars(set, var, var_list, m)
                 }
                 Tag::ActorCondition { actor, var: Some(var), .. } => {
                     let set = if *actor == Some(ActorRef::Enemy) {
@@ -187,6 +190,7 @@ impl Usage {
                 }
                 Tag::Multiplier { var, var_list, actor, .. }
                 | Tag::MultiplierThreshold { var, var_list, actor, .. } => match actor {
+                    None if !player => {}
                     None => Usage::add_vars(&mut self.multipliers, var, var_list, m),
                     Some(ActorRef::Enemy) => {
                         Usage::add_vars(&mut self.enemy_multipliers, var, var_list, m)
@@ -195,11 +199,12 @@ impl Usage {
                 },
                 // PoB's `addStatTag` reads a stat list only from tags with a `varList`, which
                 // stat tags don't have, so only a single `stat` counts.
-                Tag::StatThreshold { stat: Some(stat), .. } => {
+                Tag::StatThreshold { stat: Some(stat), .. } if player => {
                     Usage::add(&mut self.per_stats, stat.as_str(), m)
                 }
                 Tag::PerStat { stat, actor, .. } => {
                     let set = match actor {
+                        None if !player => None,
                         None => Some(&mut self.per_stats),
                         Some(ActorRef::Enemy) => Some(&mut self.enemy_per_stats),
                         Some(_) => None,
@@ -247,13 +252,37 @@ pub fn usage(env: &Env<'_>) -> Usage {
             u.skills.insert(effect.skill.name.clone());
         }
     }
-    for m in env.player.mod_db.iter() {
-        u.add_player_mod(m);
+    // The minions' skills, by id: the main skill's minion's, and the other summoning skills'.
+    let minion_skills = |i: usize| -> &[crate::active_skill::ActiveSkill<'_>] {
+        match &env.minion {
+            Some(m) if Some(i) == env.main_skill_index => &m.skills,
+            _ => &env.active_skills[i].minion_skills,
+        }
+    };
+    for (i, skill) in env.active_skills.iter().enumerate() {
+        if skill.minion.is_some() {
+            for s in minion_skills(i) {
+                u.skills.insert(s.effects[0].skill_id.clone());
+            }
+        }
     }
-    // The skills' mod lists as setup made them (PoB's `baseSkillModList`).
-    for skill in &env.active_skills {
+    for m in env.player.mod_db.iter() {
+        u.add_mod(m, true);
+    }
+    if let Some(minion) = &env.minion {
+        for m in minion.actor.mod_db.iter() {
+            u.add_mod(m, false);
+        }
+    }
+    // The skills' mod lists as setup made them (PoB's `baseSkillModList`), and their minions'.
+    for (i, skill) in env.active_skills.iter().enumerate() {
         for m in skill.mods.iter() {
-            u.add_player_mod(m);
+            u.add_mod(m, true);
+        }
+        if skill.minion.is_some() {
+            for m in minion_skills(i).iter().flat_map(|s| s.mods.iter()) {
+                u.add_mod(m, false);
+            }
         }
     }
     for m in env.enemy.mod_db.iter() {

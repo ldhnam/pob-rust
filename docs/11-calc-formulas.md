@@ -277,6 +277,41 @@ and the enemy, with the combat mode:
   a `Curse` (with the effective mode) competes for curse slots after the player's curses, with
   a limit of one; debuffs go on the enemy. `ExtraCurse` mods on the minion curse the enemy the
   same way.
+- Links (`Link` buffs) go only on the main skill's minion, and only the first link: when the
+  player has `Condition:CanLinkToMinions` and `Condition:LinkedToMinion` (the config tab) and
+  the minion can be damaged. Scaled by `LinkEffect`/`BuffEffect` of the link skill and the
+  minion's `BuffEffectOnSelf`/`LinkEffectOnSelf`, with the player's `ExtraLinkEffect` mods (one
+  that is `ParentNonUniqueFlasksAppliedToYou` also turns on non-unique flasks for the flask
+  recovery pass). On the minion, mods that copy the parent read the player's outputs:
+  `MaximumBlockAttackChanceIsEqualToParent`, `BlockAttackChanceIsEqualToParent`,
+  `MaximumLifeLeechIsEqualToParent`, `YourFortifyEqualToParent`, `TakenFromParentESBeforeYou`
+  (`AlliedEnergyShield = parent's EnergyShieldRecoveryCap`) and `MainHandCritIsEqualToParent`
+  (the parent's main hand crit chance, else its weapon's); `AttackCritIsEqualToParentMainHand`
+  takes the parent's weapon's base crit.
+- Spectres: before the buff loop, each spectre in the build's list that an active Raise Spectre
+  skill raises sets `HaveBeastSpectre` (a beast), the minions' curse limit
+  (`EnemyCurseLimit + 1`), and a "Spectre" buff from its `AllyModifier` (player and minion),
+  `MinionModifier` (minion) and `PlayerModifier` (player) mods. PoB's `data.minions` holds the
+  spectres too (`GameData::monsters`).
+- The active Animated Guardian (of a skill that isn't disabled, the main skill's first): when it
+  isn't the main skill's minion its mods are its items' (`addMinionItems`, from its item set);
+  in the effective mode its `EnemyModifier`s go to the enemy, and its `ScorchBase` times
+  `mod(EnemyScorchEffect)` becomes the player's `ScorchOverride`. Its `ExtraAura`s reach the
+  player (unless `SelfAurasCannotAffectAllies` on it or `AlliesAurasCannotAffectSelf` on the
+  player) and the minion. The player's own extra auras reach the minion too, each scaled by the
+  receiver's `BuffEffectOnSelf`/`AuraEffectOnSelf`.
+- A minion gets every shrine in its attribute step (PoB's stage "all"; the player gets the life
+  shrines there and the others after reservation).
+- Allies' life (before defence, when a `takenFrom…BeforeYou` redirect is set): each summoning
+  skill whose minion can be damaged fills its pool once: Sentinel of Radiance, Void Spawns
+  (times their limit), Stone Golem of Safeguarding, spectres (one per Raise Spectre group, the
+  first group filling the slots left of `min(ActiveSpectreLimit, summoned override)`), and the
+  minion a Companionship support names (`TotalMinionLife`; with both redirects the two share
+  one pool, `MinionLifeShares<pool>`). The main skill's minion's life is worked out again;
+  another skill's minion is set up for it (its mod database, the skill's and buffs'
+  `MinionModifier`s, the minion buffs, keystones, attributes, life). Totems: the totem with the
+  most life (`calcTotemLife`) fills `TotalTotemLife`, unless Vaal Rejuvenation Totem has more,
+  which then fills its own pool for both redirects.
 - Flasks (`mergeFlasks`): with `FlasksApplyToMinion` (or `ParentNonUniqueFlasksAppliedToYou`
   for non-unique flasks) the minion gets every flask condition and a copy of every flask's
   mods, scaled by flask effect without the `actor = "player"` mods; with

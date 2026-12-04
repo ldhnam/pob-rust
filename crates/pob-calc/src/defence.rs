@@ -333,8 +333,15 @@ fn block(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     {
         let q = Q::player(env);
         let enemy = Q::enemy(env);
-        // TODO: maximum block from the parent (minions) or party members.
-        let block_max = q.sum(ModType::Base, &["BlockChanceMax"]).min(cap);
+        // A minion's parent (the player), while the minion is calculated.
+        let parent = env.parent.as_deref();
+        let mut block_max = q.sum(ModType::Base, &["BlockChanceMax"]).min(cap);
+        // TODO: the party member versions of these (the party tab).
+        if q.flag("MaximumBlockAttackChanceIsEqualToParent")
+            && let Some(p) = parent
+        {
+            block_max = p.out("BlockChanceMax");
+        }
         // The shield's (or shields') block chance.
         let shield_block: f64 = ["Weapon 2", "Weapon 3"]
             .iter()
@@ -345,13 +352,24 @@ fn block(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         // `ReplaceShieldBlock` doesn't apply.
         let aegis = env.keystones_added.contains("Necromantic Aegis");
         let replace = if aegis { None } else { q.override_number("ReplaceShieldBlock") };
-        let base_block = replace.unwrap_or(shield_block);
+        let mut base_block = replace.unwrap_or(shield_block);
+        // A minion with the Aegis shield takes the player's shield block override.
+        if aegis
+            && let Some(p) = parent
+            && let Some(r) = pob_mods::ModQuery::new(&p.mod_db)
+                .override_number(None, &names(&["ReplaceShieldBlock"]))
+        {
+            base_block = r;
+        }
         let inc = q.sum(ModType::Inc, &["BlockChance"]);
         let more = q.more("BlockChance");
-        let (mut block, block_over_cap) = if q.flag("MaxBlockIfNotBlockedRecently") {
+        let block_from_parent =
+            q.flag("BlockAttackChanceIsEqualToParent").then_some(parent).flatten();
+        let (mut block, block_over_cap) = if let Some(p) = block_from_parent {
+            (p.out("BlockChance").min(block_max), 0.0)
+        } else if q.flag("MaxBlockIfNotBlockedRecently") {
             (block_max, 0.0)
         } else {
-            // TODO: block equal to the parent's or a party member's.
             let total = round(
                 (base_block + q.sum(ModType::Base, &["BlockChance"])) * (1.0 + inc / 100.0) * more,
             );
@@ -875,8 +893,14 @@ fn recovery(env: &mut Env<'_>, _tables: &BTreeMap<String, Value>) {
             ("EnergyShieldRecoveryRateMod", q.modv(&["EnergyShieldRecoveryRate"])),
         ]);
         let (life, es, mana) = (p.out("Life"), p.out("EnergyShield"), p.out("Mana"));
-        // TODO: maximum leech rate equal to the parent's or a party member's.
-        let life_rate_percent = q.val("MaxLifeLeechRate");
+        // Vampiric Link: a minion's maximum leech rate is its parent's.
+        // TODO: the party member version (the party tab).
+        let life_rate_percent = match env.parent.as_deref() {
+            Some(parent) if q.flag("MaximumLifeLeechIsEqualToParent") => {
+                parent.out("MaxLifeLeechRatePercent")
+            }
+            _ => q.val("MaxLifeLeechRate"),
+        };
         out.extend([
             ("MaxLifeLeechInstance", life * q.val("MaxLifeLeechInstance") / 100.0),
             ("MaxLifeLeechRatePercent", life_rate_percent),
