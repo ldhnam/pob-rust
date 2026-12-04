@@ -249,6 +249,10 @@ pub struct ActiveSkill<'a> {
     /// For a minion's skill, the summoning skill's summon speed once its offence has worked it
     /// out (PoB's `summonSkill.skillData.summonSpeed`).
     pub summon_speed: Option<f64>,
+    /// The support that triggers the skill (PoB's `triggeredBy`), by index in `effects`.
+    pub triggered_by: Option<usize>,
+    /// A second note under the skill's note in the sidebar (PoB's `infoMessage2`).
+    pub info_message2: Option<String>,
     /// The supports offered to the skill, compatible or not (PoB's `supportList`); a minion's
     /// skills pick theirs from the summoning skill's.
     pub support_list: Vec<SkillEffect<'a>>,
@@ -445,6 +449,8 @@ fn create_skill<'a>(
         effects: vec![active],
         summon_skill_name: summon,
         summon_speed: None,
+        triggered_by: None,
+        info_message2: None,
         support_list: Vec::new(),
         extra_skill_mods: Vec::new(),
         minion_skills: Vec::new(),
@@ -904,6 +910,26 @@ pub fn build_active_skill_mod_list(
                 // PoB's `storedUses or 0 + vaalStoredUses` keeps any earlier value.
                 skill.skill_data.entry("storedUses".into()).or_insert(DataValue::Number(v));
             }
+        }
+    }
+    // The support that triggers the skill (PoB's `triggeredBy`); a second one disables it.
+    let triggers: Vec<usize> = skill
+        .effects
+        .iter()
+        .enumerate()
+        .skip(1)
+        .filter(|(_, e)| e.skill.is_trigger == Some(true))
+        .map(|(i, _)| i)
+        .collect();
+    for i in triggers {
+        if flags.contains("disable") {
+            break;
+        }
+        if skill.triggered_by.is_some() {
+            flags.insert("disable".into());
+            skill.disable_reason = Some("This skill is supported by more than one trigger".into());
+        } else {
+            skill.triggered_by = Some(i);
         }
     }
     let gem_level = active.src_level.unwrap_or(active.level);

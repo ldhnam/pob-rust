@@ -43,6 +43,7 @@ pub mod skill_stats;
 pub mod skills;
 mod tools;
 pub mod tree;
+mod triggers;
 
 pub use env::CalcMode;
 pub use env::{Actor, Env};

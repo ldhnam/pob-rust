@@ -916,8 +916,8 @@ pub fn sidebar(
     let mut out = Sidebar::default();
     let no_flags = std::collections::BTreeSet::new();
     let skill = env.main_skill.as_ref();
-    if let Some(message) = skill.and_then(|s| s.info_message.as_ref()) {
-        push_info_message(&mut out, message);
+    if let Some(skill) = skill {
+        push_info_message(&mut out, skill);
     }
     let dot_cap = tables
         .get("data_misc.json")
@@ -928,8 +928,8 @@ pub fn sidebar(
     if let Some(minion) = &env.minion {
         out.lines.push(StatLine::header("^7Minion:"));
         let minion_skill = minion.main_skill.as_ref();
-        if let Some(message) = minion_skill.and_then(|s| s.info_message.as_ref()) {
-            push_info_message(&mut out, message);
+        if let Some(skill) = minion_skill {
+            push_info_message(&mut out, skill);
         }
         let ctx =
             Ctx { actor: &minion.actor, requirement_sources: &env.requirement_sources, dot_cap };
@@ -960,14 +960,18 @@ pub fn sidebar(
 }
 
 /// A skill's note (PoB's `infoMessage`), centred; a long one is split at colons (Lua's
-/// `gmatch("([^:]+)")`).
-fn push_info_message(out: &mut Sidebar, message: &str) {
+/// `gmatch("([^:]+)")`). Its second note (`infoMessage2`) follows in grey.
+fn push_info_message(out: &mut Sidebar, skill: &crate::active_skill::ActiveSkill<'_>) {
+    let Some(message) = &skill.info_message else { return };
     if message.len() > 40 {
         for part in message.split(':').filter(|p| !p.is_empty()) {
             out.lines.push(StatLine::note(format!("{CUSTOM}{part}")));
         }
     } else {
         out.lines.push(StatLine::note(format!("{CUSTOM}{message}")));
+    }
+    if let Some(second) = &skill.info_message2 {
+        out.lines.push(StatLine::note(format!("^8{second}")));
     }
 }
 

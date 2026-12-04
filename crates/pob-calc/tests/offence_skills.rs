@@ -12,9 +12,8 @@
 //! For a skill that summons a minion, both fixtures also keep the same outputs of the minion
 //! (calculated for its main skill), and those must match too.
 //!
-//! Some skills differ for a reason outside the code ported so far: trigger rates and hit times
-//! set by PoB's `calcs.triggers`. The fixture marks them, and their differences are counted
-//! apart instead of failing the test.
+//! Triggered skills match too (PoB's `calcs.triggers`). Supports and skill parts that still
+//! differ for a known reason are listed in the tests (`KNOWN_SUPPORT_GAPS`, `KNOWN_PART_GAPS`).
 
 use std::io::Read;
 use std::path::PathBuf;
@@ -27,11 +26,6 @@ use pob_calc::env::OutputValue;
 use pob_calc::skill_cache::SharedCache;
 use pob_calc::{init_env, perform};
 use serde_json::Value;
-
-/// Why a skill may differ for now, from the fixture's markers, or `None` when it must match.
-fn known_gap(pob: &Value, _env: &pob_calc::Env<'_>) -> Option<&'static str> {
-    (pob["triggers"].as_bool() == Some(true)).then_some("calcs.triggers")
-}
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -237,8 +231,6 @@ fn offence_matches_pob_for_every_skill() {
 
     let mut checked = 0;
     let mut failures = Vec::new();
-    // Differences with a known reason: reason → skill lines.
-    let mut gaps: std::collections::BTreeMap<&str, Vec<String>> = Default::default();
     for pob in skills {
         if pob.get("error").is_some() {
             continue;
@@ -249,21 +241,13 @@ fn offence_matches_pob_for_every_skill() {
         let diffs = case_diffs(&env, pob, &keys);
         checked += 1;
         if !diffs.is_empty() {
-            let line = format!("{id}: {}", diffs.join(", "));
-            match known_gap(pob, &env) {
-                Some(reason) => gaps.entry(reason).or_default().push(line),
-                None => failures.push(line),
-            }
+            failures.push(format!("{id}: {}", diffs.join(", ")));
         }
     }
     for f in failures.iter().take(20) {
         eprintln!("{f}");
     }
-    // Expected until those parts are ported; shown so the gaps stay visible.
-    for (reason, lines) in &gaps {
-        eprintln!("{} skills differ because of {reason}, e.g. {}", lines.len(), lines[0]);
-    }
-    eprintln!("{checked} skills checked; {} differ without a known reason", failures.len());
+    eprintln!("{checked} skills checked; {} differ", failures.len());
     assert!(checked > 1000, "only {checked} skills checked");
     assert!(failures.is_empty(), "{} skills differ", failures.len());
 }
@@ -339,7 +323,7 @@ fn offence_matches_pob_for_every_support() {
         if !diffs.is_empty() {
             let line = format!("{support} on {active}: {}", diffs.join(", "));
             let listed = KNOWN_SUPPORT_GAPS.iter().find(|(id, _)| *id == support);
-            match known_gap(pob, &env).or(listed.map(|(_, reason)| *reason)) {
+            match listed.map(|(_, reason)| *reason) {
                 Some(reason) => gaps.entry(reason).or_default().push(line),
                 None => failures.push(line),
             }
@@ -403,7 +387,7 @@ fn offence_matches_pob_for_every_skill_part() {
         if !diffs.is_empty() {
             let line = format!("{id} part {part}: {}", diffs.join(", "));
             let listed = KNOWN_PART_GAPS.iter().find(|(i, p, _)| *i == id && *p == part);
-            match known_gap(pob, &env).or(listed.map(|(_, _, reason)| *reason)) {
+            match listed.map(|(_, _, reason)| *reason) {
                 Some(reason) => gaps.entry(reason).or_default().push(line),
                 None => failures.push(line),
             }

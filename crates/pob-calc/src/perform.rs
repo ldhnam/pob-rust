@@ -247,7 +247,8 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     if !env.skip_ehp {
         crate::estimates::defence_estimations(env, tables);
     }
-    // TODO: triggers (`calcs.triggers`) and the mirage calculations themselves.
+    crate::triggers::triggers(env, tables);
+    // TODO: the mirage calculations themselves.
     if !mirage_replaces_offence(env) {
         crate::offence::offence(env, tables);
     }
@@ -279,6 +280,10 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
             if !env.skip_ehp {
                 crate::estimates::defence_estimations(env, tables);
             }
+        });
+        // The minion's trigger reads the player's skills, so it runs between the swaps.
+        crate::triggers::minion_triggers(env, tables);
+        crate::minion::with_minion(env, true, |env| {
             crate::offence::offence(env, tables);
         });
     }

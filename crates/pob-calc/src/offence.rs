@@ -997,6 +997,7 @@ fn hit_rate(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<St
         let mut new: Vec<Mod> = Vec::new();
         let condition: Option<(String, bool)>;
         let mut not_average = false;
+        let mut data_average_off = false;
         let mut spell_block = false;
         {
             let q = SkillQ::new(env, &skill.mods);
@@ -1113,7 +1114,8 @@ fn hit_rate(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<St
                 set(&mut own, &mut out, "Time", 1.0 / rate);
                 set(&mut own, &mut out, "TriggerTime", 1.0 / rate);
                 set(&mut own, &mut out, "Speed", rate);
-                not_average = true;
+                // PoB turns the skill data off here, but not the flags set earlier.
+                data_average_off = true;
             } else {
                 let mut source = pass.source.clone();
                 let base_time = if is_attack {
@@ -1255,6 +1257,8 @@ fn hit_rate(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<St
         if not_average {
             skill.flags.insert("notAverage".into());
             skill.flags.remove("showAverage");
+        }
+        if not_average || data_average_off {
             skill.skill_data.insert("showAverage".into(), DataValue::Bool(false));
         }
         if spell_block {

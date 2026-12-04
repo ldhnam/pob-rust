@@ -229,6 +229,43 @@ PoB: the buff loop of `calcs.perform`. Rust: `buffs.rs`.
   Scorching Ray 7, as `Multiplier:<name>MaxStages` and `…StageAfterFirst`; Earthquake of
   Amplification `Multiplier:100msEarthquakeDuration = floor(Duration × 10)`.
 
+### Triggers (`calcs.triggers`, Rust `triggers`)
+
+- Run after defence, before offence, for the main skill (and the minion's, between its defence
+  and offence). Skipped for a disabled or limited skill. The entry is looked up by skill id,
+  skill name, trigger support name (`triggeredBy`: the first support with `isTrigger`; a second
+  one disables the skill) and that name without "Awakened "; no entry removes `triggered`.
+- Source: among the player's skills meeting the entry's condition (not triggered themselves,
+  not the main skill), the one with the highest cached `HitSpeed` (else `Speed`), each
+  calculated as the main skill. No source: "No <trigger> Triggering Skill Found", the skill is
+  shown as self-cast.
+- The source rate is halved for weapon triggers or item supports when dual wielding (unless
+  the source hits with both weapons), multiplied by Unleash's seals or by the projectiles of
+  "All Projectiles" parts, divided by repeats where they don't count, replaced by warcry
+  uptime (`min(rate × duration, exerts) / (cast time + cooldown)`, durations rounded up to
+  ticks) for Battlemage's Cry and Combust, and divided by `ceil(threshold / source mana cost)`
+  for Manaforged Arrows.
+- `TriggerRateCap = 1 / max(ceil_tick((triggerCD + added cast time) / icdr),
+  ceil_tick((cooldown + added cooldown) / icdr))` (a cooldown override replaces both; skills
+  ignoring the tick rate aren't rounded), where `icdr = mod(CooldownRecovery)` and the trigger
+  cooldown is the trigger support's level's (Automation, Autoexertion and Call to Arms take
+  their active part's). `EffectiveSourceRate` is the source rate, or the cap for global
+  triggers (Cast when Damage Taken, Stunned, Ward Break, Cast on Death, Automation, ...).
+- Trigger chance: the source's cached hit chance (both hands for skills hitting with both),
+  its crit chance for crit triggers, and the entry's chance. `SkillTriggerRate`: the capped
+  source rate for a lone skill ignoring the tick rate (quirk Q63), the source rate for global
+  triggers, else a simulation of 1000 source uses rotating through the skills sharing the
+  trigger (each off cooldown in turn, cooldowns from the server tick of the use to the tick
+  after they end), each skill's rate `1 / (simTime / count + increment × (100 / chance − 1))`;
+  doubled with trigger bots for spells. It becomes `skillData.triggerRate` (offence's speed)
+  and `TriggeredDamage` mods become `Damage` mods.
+- Cast while Channelling: the channelling skill in the group (supported by the gem's own
+  part) triggers every `triggerTime`; `TriggerRateCap = min(1 / ceil_to(ceil_tick(cooldown /
+  icdr), interval), 1 / interval)`, and the linked spells share it through the simulation.
+  Focus: once per Focus use, `1 / (duration + cooldown / mod(FocusCooldownRecovery))`.
+- Snipe on its own channels stages for more damage (`hitTimeMultiplier = max(1, stages) −
+  0.5`); with skills it triggers it deals none, and each of them needs enough stages.
+
 ### States after buffs (`doActorMisc`)
 
 PoB: `doActorMisc`. Rust: `actor_misc.rs`. For the player (after counting charges again)
