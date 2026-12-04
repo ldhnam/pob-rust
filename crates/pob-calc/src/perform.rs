@@ -49,9 +49,11 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     crate::tree::merge_keystones(&mut env.player.mod_db, &env.keystones, &mut env.keystones_added);
     env.player.output.clear();
     env.enemy.output.clear();
-    // The main skill's minion: its skills and mod database.
-    // TODO: the other skills' minions (the Animated Guardian and minion life pools).
+    // The main skill's minion (its skills and mod database), and the other summoning skills'
+    // minion skills.
+    // TODO: the Animated Guardian next to another main skill, and minion life pools.
     crate::minion::setup_minion(env, tables);
+    crate::minion::other_minion_skills(env, tables);
 
     let genius = {
         let q = Q::player(env);
@@ -242,6 +244,18 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
                     Mod::new(ModName::new("SpellSuppressionChance"), ModType::Base, chance)
                         .with_source("Player"),
                 );
+            }
+        }
+        // The summoning skill's summon speed, from the player's offence, for the minion's
+        // skills that use it.
+        let summon_speed =
+            env.main_skill.as_ref().and_then(|s| match s.skill_data.get("summonSpeed") {
+                Some(pob_mods::DataValue::Number(n)) => Some(*n),
+                _ => None,
+            });
+        if let Some(m) = env.minion.as_mut() {
+            for s in m.skills.iter_mut().chain(m.main_skill.as_mut()) {
+                s.summon_speed = summon_speed;
             }
         }
         crate::minion::with_minion(env, true, |env| {

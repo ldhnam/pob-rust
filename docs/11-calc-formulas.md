@@ -237,16 +237,28 @@ and the enemy, with the combat mode:
   (supports add theirs), its level (`minionLevel`, the enemy's or the player's level, a support's
   level requirement, else the skill's), and its weapon: the monster's attack with
   `PhysicalMin/Max = round(damageTable[level] × damage × attackTime × (1 ∓ damageSpread))`
-  (ally damage table, or the monster table for spectres), or the player's weapon when the
-  minion uses it.
-- Its skills (`createMinionSkills`): the monster's skill list plus `ExtraMinionSkill`s, each at
-  the highest level the minion's level allows, supported by the summoning skill's supports
-  (their flags don't apply), with `minion`, `minionSkill`, `haveMinion` and
-  `damageEffectiveness = 1 + minionDamageEffectiveness / 100`.
+  (ally damage table, or the monster table for spectres and hostile minions), or the player's
+  weapon when the minion uses it. A skill whose minion has an item set (`minionHasItemSet`:
+  Animate Guardian, Animate Weapon) takes the gem's `skillMinionItemSet` (else the first set):
+  its weapon slots give the minion's weapons only when they hold a weapon, else it keeps the
+  monster's attack.
+- A hostile minion (`hostile` in the monster data, e.g. Penance Mark's phantasms) fights for
+  the enemy: its parent is the enemy and its enemy is the player, so its hits meet the player's
+  defences (no armour by default) and `actor = "parent"` tags read the enemy.
+- Its skills (`createMinionSkills`, built for every skill that summons minions): the monster's
+  skill list plus `ExtraMinionSkill`s, each at the highest level the minion's level allows, with
+  `minion`, `minionSkill`, `haveMinion` and `damageEffectiveness = 1 +
+  minionDamageEffectiveness / 100`. The summoning skill's supports apply when they could
+  support the summoning skill (its types and minion types decide), without their flags. Skill
+  data from the config tab is read from the player's mods (`env.modDB`), as for any skill.
 - Its mod database: the base mods every actor gets, `Life = floor(lifeTable[level] × life)`,
   armour and evasion from the monster tables, the monster's resistances, crit multiplier 130%,
   the charge bonuses of `monsterConstants`, the monster's own mods, the skill's `ExtraSkillMod`s,
-  Necromantic Aegis's and The Iron Mass's mods, and `StrengthAddedToMinions`.
+  Necromantic Aegis's and The Iron Mass's mods (the shield counts as its "Weapon 3"), the
+  player's bow and quiver (`minionUseBowAndQuiver`, the quiver scaled by Widowhail, gloves with
+  `BlinkAndMirrorUseGloves`) or main hand weapon (`minionUseMainHandWeapon`), the items of the
+  slots it uses (`addMinionItems`, from its item set or the player's), and
+  `StrengthAddedToMinions`.
 - Then `perform` calculates it with the player's code (Rust `minion::with_minion` puts it in the
   player's place): its enemy modifiers, the summoning skill's `MinionModifier`s and keystones,
   attributes, life and mana, charges (no inspiration charges) and `doActorMisc`, defence (with a
@@ -257,6 +269,14 @@ and the enemy, with the combat mode:
   `addMinionModifiers` alone (a skill's own list also with the player as parent), scaled by the
   minion's own buff effect; auras (not self-only), warcries (Rallying Cry's weapon damage from
   the minion's own weapon) and curse slots' minion buffs too.
+- Minions' own skills give buffs when their skill data has `enable` (the config tab sets it,
+  e.g. Summon Elemental Relic's Anger and Hatred): a `Buff` with `applyAllies` goes on the
+  player (buff effect from the minion, `BuffEffectOnSelf` from the player) and on the main
+  skill's minion, merged scaled and unscaled (quirk Q62); an `Aura` goes on the player (unless
+  already affected by one of that name), on the main skill's minion and on a totem main skill;
+  a `Curse` (with the effective mode) competes for curse slots after the player's curses, with
+  a limit of one; debuffs go on the enemy. `ExtraCurse` mods on the minion curse the enemy the
+  same way.
 - Flasks (`mergeFlasks`): with `FlasksApplyToMinion` (or `ParentNonUniqueFlasksAppliedToYou`
   for non-unique flasks) the minion gets every flask condition and a copy of every flask's
   mods, scaled by flask effect without the `actor = "player"` mods; with

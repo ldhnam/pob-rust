@@ -106,6 +106,9 @@ pub struct SkillEffect<'a> {
     /// Which of the minion's skills is its main one, counted from 1 (`skillMinionSkill`; the
     /// Calcs tab's own in its calculation).
     pub skill_minion_skill: Option<f64>,
+    /// The item set the minion takes its items from, for skills whose minions have one
+    /// (`skillMinionItemSet`; the Calcs tab's own in its calculation).
+    pub skill_minion_item_set: Option<f64>,
     /// The part the Calcs tab chose (`srcInstance.skillPartCalcs`), used for the main skill of
     /// the Calcs tab's calculation.
     pub skill_part_calcs: Option<usize>,
@@ -152,6 +155,7 @@ impl<'a> SkillEffect<'a> {
             skill_part: None,
             skill_minion: None,
             skill_minion_skill: None,
+            skill_minion_item_set: None,
             skill_part_calcs: None,
             stage_count: None,
             mine_count: None,
@@ -213,7 +217,7 @@ pub struct SkillBuff {
 
 /// The minion a skill summons (PoB's `activeSkill.minion` as `buildActiveSkillModList` sets it
 /// up): its type and level, and what it fights with.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct SkillMinion {
     pub ty: String,
     pub level: f64,
@@ -225,6 +229,10 @@ pub struct SkillMinion {
     pub life_table: &'static str,
     /// Item slots whose items it uses (PoB's `minionUses`).
     pub uses: Vec<String>,
+    /// For skills whose minions have their own item set (`minion.itemSet`: Animate Guardian,
+    /// Animate Weapon), the items it takes from that set, by slot ("Weapon 1 Swap" when the set
+    /// uses its second weapon set). `None`: the minion uses the player's items.
+    pub set_items: Option<BTreeMap<String, pob_items::ParsedItem>>,
     /// Its weapons (PoB's `minion.weaponData1`/`2`).
     pub weapon_data1: WeaponData,
     pub weapon_data2: WeaponData,
@@ -238,12 +246,19 @@ pub struct ActiveSkill<'a> {
     /// For a minion's skill, the name of the skill that summons the minion (PoB's
     /// `activeSkill.summonSkill`, and `summonSkillName` in the skill's config).
     pub summon_skill_name: Option<String>,
+    /// For a minion's skill, the summoning skill's summon speed once its offence has worked it
+    /// out (PoB's `summonSkill.skillData.summonSpeed`).
+    pub summon_speed: Option<f64>,
     /// The supports offered to the skill, compatible or not (PoB's `supportList`); a minion's
     /// skills pick theirs from the summoning skill's.
     pub support_list: Vec<SkillEffect<'a>>,
     /// Mods `ExtraSkillMod` added to the skill (PoB's `extraSkillModList`); its minion gets
     /// them too.
     pub extra_skill_mods: Vec<Mod>,
+    /// For a skill that summons minions, other than the main skill, its minion's skills
+    /// (PoB's `minion.activeSkillList`), whose buffs, auras and curses apply. The main skill's
+    /// are on `Env::minion`.
+    pub minion_skills: Vec<ActiveSkill<'a>>,
     /// The minion types the skill can summon (PoB's `minionList`, supports' included).
     pub minion_list: Vec<String>,
     pub skill_types: BTreeSet<String>,
@@ -293,7 +308,11 @@ pub struct SkillGroup {
 
 /// What building an active skill needs from the calculation environment.
 pub struct SkillContext<'d> {
+    /// The skill's actor's mods (the minion's for a minion's skill).
     pub mod_db: &'d ModDb,
+    /// The player's mods (PoB's `env.modDB`), where skill data from the config tab is read
+    /// for every skill, a minion's included.
+    pub player_db: &'d ModDb,
     /// The enemy's mods, for tags that look at the enemy.
     pub enemy_db: &'d ModDb,
     pub enemy_level: f64,
@@ -313,6 +332,8 @@ pub struct SkillContext<'d> {
     pub misc: &'d Value,
     /// The Iron Mass is equipped (its skeletons use the player's main hand weapon).
     pub iron_mass: bool,
+    /// The build's items and item sets, for minions with their own item set.
+    pub items: Option<&'d pob_build::model::ItemsSection>,
 }
 
 fn names(types: &[String]) -> BTreeSet<String> {
@@ -348,22 +369,67 @@ pub fn create_active_skill_for<'a>(
 }
 
 /// A minion's skill (PoB's `createActiveSkill` with `summonSkill`): the summoning skill's
-/// supports apply, but their skill flags don't, and its name is in the skill's config.
+/// supports apply when they can support the summoning skill (its types decide), but their
+/// skill flags don't, and its name is in the skill's config.
 pub fn create_minion_skill<'a>(
     active: SkillEffect<'a>,
-    supports: &[SkillEffect<'a>],
     minion: &SkillActor,
-    summon_skill_name: &str,
+    summon: &ActiveSkill<'a>,
 ) -> ActiveSkill<'a> {
-    create_skill(active, supports, minion, Some(summon_skill_name.to_string()))
+    let summoner = Summoner {
+        name: summon.effects[0].skill.name.clone(),
+        skill_types: summon.skill_types.clone(),
+        minion_types: summon.minion_types.clone(),
+    };
+    create_skill(active, &summon.support_list, minion, Some(summoner))
+}
+
+/// What a minion's skill needs from the skill that summons the minion.
+struct Summoner {
+    name: String,
+    /// The summoning skill's types (with those its supports added) and minion types, which
+    /// decide the supports (PoB's `summonSkill.skillTypes` / `minionSkillTypes`).
+    skill_types: BTreeSet<String>,
+    minion_types: Option<BTreeSet<String>>,
+}
+
+/// The items a minion with its own item set takes (PoB's `minion.itemSet` and the item set
+/// part of `addMinionItems`): the set the gem chose (`wanted`), else the build's first, and
+/// from it the item in each slot the minion uses. A weapon slot reads the swap slot when the
+/// set uses its second weapon set, and is kept under that name.
+fn minion_item_set(
+    items: &pob_build::model::ItemsSection,
+    wanted: Option<f64>,
+    uses: &[String],
+) -> Option<BTreeMap<String, pob_items::ParsedItem>> {
+    let wanted = wanted.map(|w| w as u32);
+    let set = wanted
+        .and_then(|w| items.item_sets.iter().find(|s| s.id == w))
+        .or_else(|| items.item_sets.first())?;
+    let mut out = BTreeMap::new();
+    for slot in uses {
+        let name = if matches!(slot.as_str(), "Weapon 1" | "Weapon 2")
+            && set.use_second_weapon_set == Some(true)
+        {
+            format!("{slot} Swap")
+        } else {
+            slot.clone()
+        };
+        let item = set.slots.get(&name).and_then(|s| items.items.get(&s.item_id));
+        if let Some(item) = item {
+            out.insert(name, item.clone());
+        }
+    }
+    Some(out)
 }
 
 fn create_skill<'a>(
     active: SkillEffect<'a>,
     supports: &[SkillEffect<'a>],
     actor: &SkillActor,
-    summon: Option<String>,
+    summoner: Option<Summoner>,
 ) -> ActiveSkill<'a> {
+    let summon = summoner.as_ref().map(|s| s.name.clone());
     let skill = active.skill;
     let skill_types = names(&skill.skill_types);
     let minion_types =
@@ -376,8 +442,10 @@ fn create_skill<'a>(
     let mut out = ActiveSkill {
         effects: vec![active],
         summon_skill_name: summon,
+        summon_speed: None,
         support_list: Vec::new(),
         extra_skill_mods: Vec::new(),
+        minion_skills: Vec::new(),
         minion_list: Vec::new(),
         skill_types,
         minion_types,
@@ -403,11 +471,16 @@ fn create_skill<'a>(
         [&actor.weapon_data1, &actor.weapon_data2].iter().filter_map(|w| w.ty.clone()).collect();
     let all_one_hand = actor.weapon_data1.counts_as_all_1h || actor.weapon_data2.counts_as_all_1h;
     let can = |out: &ActiveSkill<'_>, s: &SkillEffect<'_>| {
+        // A minion's skill is checked with the summoning skill's types.
+        let (skill_types, minion_types) = match &summoner {
+            Some(s) => (s.skill_types.clone(), s.minion_types.clone()),
+            None => (out.skill_types.clone(), out.minion_types.clone()),
+        };
         let view = pob_skills::ActiveSkillView {
             effect: Some(out.effects[0].skill),
             has_gem: out.effects[0].has_gem,
-            skill_types: out.skill_types.clone(),
-            minion_types: out.minion_types.clone(),
+            skill_types,
+            minion_types,
             weapon_types: weapon_types.clone(),
             all_one_hand,
             source_from_item: out.effects[0].src_from_item,
@@ -422,6 +495,9 @@ fn create_skill<'a>(
             Some(constriction) => std::slice::from_ref(constriction),
             None => supports,
         };
+    // PoB keeps the list as offered (`activeSkill.supportList`); a minion's skills pick theirs
+    // from it.
+    out.support_list = supports.to_vec();
     // Pass 1: types from compatible supports, retrying the rejected ones until none is added.
     let mut rejected: Vec<usize> = Vec::new();
     for (i, s) in supports.iter().enumerate() {
@@ -971,9 +1047,9 @@ pub fn build_active_skill_mod_list(
             skill.active_stage_count = Some(count - 1.0);
         }
     }
-    // Skill data from the actor's mods, then the skill's.
+    // Skill data from the player's mods, then the skill's.
     let db_data = keyed(
-        ModQuery::new(ctx.mod_db)
+        ModQuery::new(ctx.player_db)
             .with_actor(ca)
             .list(Some(&skill.cfg), &[ModName::new("SkillData")]),
     );
@@ -1090,19 +1166,40 @@ pub fn build_active_skill_mod_list(
                 }
             };
             let mut weapon_data2 = WeaponData::default();
-            // Minions that use the player's weapons (Animated Guardian's item set comes with
-            // the guardian, TODO).
+            // A minion with its own item set (Animate Guardian, Animate Weapon) takes the gem's
+            // chosen set, else the first one.
             let uses: Vec<String> = granted
                 .minion_uses
                 .iter()
                 .filter(|(_, v)| !matches!(v, Value::Null | Value::Bool(false)))
                 .map(|(k, _)| k.clone())
                 .collect();
-            if uses.iter().any(|s| s == "Weapon 1") {
-                weapon_data1 = actor.weapon_data1.clone();
-            }
-            if uses.iter().any(|s| s == "Weapon 2") {
-                weapon_data2 = actor.weapon_data2.clone();
+            let item_set = match (granted.minion_has_item_set, ctx.items) {
+                (Some(true), Some(items)) => {
+                    minion_item_set(items, active.skill_minion_item_set, &uses)
+                }
+                _ => None,
+            };
+            // The weapons of the slots it uses: from its item set (only an item there with
+            // weapon data replaces its own attack), else the player's.
+            for (slot, hand, weapon, player) in [
+                ("Weapon 1", 0, &mut weapon_data1, &actor.weapon_data1),
+                ("Weapon 2", 1, &mut weapon_data2, &actor.weapon_data2),
+            ] {
+                if !uses.iter().any(|s| s == slot) {
+                    continue;
+                }
+                match &item_set {
+                    Some(set_items) => {
+                        let item =
+                            set_items.get(slot).or_else(|| set_items.get(&format!("{slot} Swap")));
+                        let data = item.and_then(|i| i.mods.as_ref()?.weapon_data.get(hand));
+                        if let Some(data) = data {
+                            *weapon = crate::items::weapon_data(data);
+                        }
+                    }
+                    None => *weapon = player.clone(),
+                }
             }
             let parent_rate = actor.weapon_data1.values.get("AttackRate").copied().unwrap_or(0.0);
             if !is_spectre
@@ -1121,6 +1218,7 @@ pub fn build_active_skill_mod_list(
                 is_spectre,
                 life_table,
                 uses,
+                set_items: item_set,
                 weapon_data1,
                 weapon_data2,
             });

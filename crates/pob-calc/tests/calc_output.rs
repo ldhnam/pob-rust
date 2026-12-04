@@ -32,13 +32,14 @@ fn root() -> PathBuf {
 /// Whether the build has nothing the port doesn't calculate yet:
 /// - no timeless jewels (which conquer nodes);
 /// - no group counted in the full DPS (PoB calculates every such skill);
-/// - no skill with links, or with minions.
+/// - no skill with links.
 fn supported(build: &Build, env: &pob_calc::Env<'_>) -> bool {
     let groups = || build.skills.sets.iter().flat_map(|s| &s.groups);
     let no_full_dps = groups().all(|g| g.include_in_full_dps != Some(true));
-    let plain_skills = env.active_skills.iter().all(|s| {
-        s.minion.is_none() && s.buffs.iter().all(|b| BUFFS_PORTED.contains(&b.ty.as_str()))
-    });
+    let plain_skills = env
+        .active_skills
+        .iter()
+        .all(|s| s.buffs.iter().all(|b| BUFFS_PORTED.contains(&b.ty.as_str())));
     no_timeless(build) && no_full_dps && plain_skills
 }
 
@@ -58,7 +59,7 @@ fn no_timeless(build: &Build) -> bool {
 }
 
 /// The reservation outputs, which PoB works out before buffs apply: they are checked on builds
-/// that are otherwise skipped for their skills (links, minions).
+/// that are otherwise skipped for their skills (links).
 const RESERVATION_KEYS: [&str; 14] = [
     "LifeReserved",
     "LifeReservedPercent",
@@ -151,7 +152,10 @@ fn calc_output_matches_pob() {
             let extra: Vec<_> = ours.difference(&theirs).collect();
             failures.push(format!("{name}: conditions missing {missing:?} extra {extra:?}"));
         }
-        compare_sidebar(name, &env, &game.tables, pob, &mut failures);
+        // TODO: the sidebar's minion section; until then, builds with a minion skip the sidebar.
+        if env.minion.is_none() {
+            compare_sidebar(name, &env, &game.tables, pob, &mut failures);
+        }
         compare_config_shown(name, &env, &game.tables, pob, &mut failures);
         // The Calcs tab shows its own calculation (PoB's `CALCS` mode).
         let calcs_env = pob_calc::calculate_mode(&build, &ctx, pob_calc::CalcMode::Calcs);
@@ -195,12 +199,14 @@ fn compare_table(what: &str, actor: &pob_calc::Actor, theirs: &Value, failures: 
 
 /// The builds whose minion is calculated in full so far: their player and minion output tables
 /// must match PoB's (the main test above still skips them for their other skills).
-const MINION_BUILDS: [&str; 5] = [
+const MINION_BUILDS: [&str; 7] = [
     "tests/corpus/hand/05-raise-zombie-minion.xml",
     "crates/pob-build/tests/fixtures/upstream_saved/05-raise-zombie-minion.xml",
     "crates/pob-calc/tests/fixtures/builds/30-zombies-auras-witch.xml",
     "crates/pob-calc/tests/fixtures/builds/31-zombies-flasks-witch.xml",
     "crates/pob-calc/tests/fixtures/builds/32-zombies-quicksilver-witch.xml",
+    "crates/pob-calc/tests/fixtures/builds/33-skeletons-permanent-witch.xml",
+    "crates/pob-calc/tests/fixtures/builds/34-zombies-instability-witch.xml",
 ];
 
 #[test]

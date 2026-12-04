@@ -4,12 +4,14 @@
 //! (`calcs.createMinionSkills`, supported by the summoning skill's supports) and its mod database
 //! (`initMinionModDB`: base life and defences from the monster tables, monster constants, the
 //! monster's mods, items it uses). Then `perform` calculates it next to the player with the same
-//! functions.
+//! functions. The other skills that summon minions get their minions' skills too (for their
+//! buffs and auras), but no mod database.
 //!
 //! Our calculation code reads the player as `env.player`. To calculate the minion with it,
 //! [`with_minion`] puts the minion into the player's place for a while (its weapons, items and,
 //! when asked, its skills too) and keeps the player as its parent (`env.parent`, which mods with
-//! `actor = "parent"` read), then swaps everything back.
+//! `actor = "parent"` read), then swaps everything back. A hostile minion fights for the enemy:
+//! the enemy is its parent and the player takes the enemy's place.
 
 use std::collections::BTreeMap;
 
@@ -61,13 +63,57 @@ fn level_table(tables: &BTreeMap<String, Value>, table: &str, level: f64) -> f64
     tables["misc.json"][table][(level as usize).saturating_sub(1)].as_f64().unwrap_or(0.0)
 }
 
-/// PoB's `calcs.createMinionSkills` and the start of `perform` for the main skill's minion:
-/// its skills, main skill and mod database. Does nothing when the main skill has no minion.
+/// The start of `perform` for the main skill's minion: its skills, main skill and mod
+/// database. Does nothing when the main skill has no minion.
 pub(crate) fn setup_minion<'a>(env: &mut Env<'a>, tables: &BTreeMap<String, Value>) {
     let Some(main) = env.main_skill.as_ref() else { return };
     let Some(spec) = main.minion.clone() else { return };
-    let (Some(monsters), Some(skill_data)) = (env.monsters, env.skill_data) else { return };
-    let Some(data) = monsters.get(&spec.ty) else { return };
+    let Some(data) = env.monsters.and_then(|m| m.get(&spec.ty)) else { return };
+    let Some((skills, weapons)) = create_minion_skills(env, main, tables) else { return };
+    let pick = main.effects[0].skill_minion_skill.unwrap_or(1.0) as usize;
+    let main_skill_index = (!skills.is_empty()).then(|| pick.clamp(1, skills.len()) - 1);
+    let mut minion = Minion {
+        actor: Actor { level: spec.level as u32, ..Actor::default() },
+        ty: spec.ty.clone(),
+        level: spec.level,
+        hostile: spec.hostile,
+        data,
+        main_skill: main_skill_index.map(|i| skills[i].clone()),
+        skills,
+        main_skill_index,
+        weapons,
+        items: BTreeMap::new(),
+    };
+    init_minion_mod_db(env, &mut minion, &spec, tables);
+    env.minion = Some(minion);
+}
+
+/// The minion skills of the other skills that summon minions (PoB builds them for every such
+/// skill at the start of `perform`): their buffs, auras and curses still apply. Those minions
+/// have empty mod databases.
+pub(crate) fn other_minion_skills(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
+    for i in 0..env.active_skills.len() {
+        let skill = &env.active_skills[i];
+        if Some(i) == env.main_skill_index || skill.minion.is_none() {
+            continue;
+        }
+        if let Some((skills, _)) = create_minion_skills(env, skill, tables) {
+            env.active_skills[i].minion_skills = skills;
+        }
+    }
+}
+
+/// PoB's `calcs.createMinionSkills`: the skills of the minion `summon` summons, and the
+/// minion's weapons.
+fn create_minion_skills<'a>(
+    env: &Env<'a>,
+    summon: &ActiveSkill<'a>,
+    tables: &BTreeMap<String, Value>,
+) -> Option<(Vec<ActiveSkill<'a>>, SkillActor)> {
+    let main = summon;
+    let spec = main.minion.as_ref()?;
+    let (Some(monsters), Some(skill_data)) = (env.monsters, env.skill_data) else { return None };
+    let data = monsters.get(&spec.ty)?;
     let weapons = SkillActor {
         weapon_data1: spec.weapon_data1.clone(),
         weapon_data2: spec.weapon_data2.clone(),
@@ -94,7 +140,6 @@ pub(crate) fn setup_minion<'a>(env: &mut Env<'a>, tables: &BTreeMap<String, Valu
     if ids.is_empty() {
         ids.push("Melee".into());
     }
-    let summon_name = main.effects[0].skill.name.clone();
     let spectre = main.flags.contains("spectre");
     let effectiveness = match main.skill_data.get("minionDamageEffectiveness") {
         Some(DataValue::Number(n)) => *n,
@@ -108,6 +153,7 @@ pub(crate) fn setup_minion<'a>(env: &mut Env<'a>, tables: &BTreeMap<String, Valu
     let sctx = SkillContext {
         // PoB builds the minion's skills before its mod database is filled.
         mod_db: &empty_db,
+        player_db: &env.player.mod_db,
         enemy_db: &env.enemy.mod_db,
         enemy_level: env.enemy_level,
         mode_buffs: env.mode_buffs,
@@ -122,6 +168,8 @@ pub(crate) fn setup_minion<'a>(env: &mut Env<'a>, tables: &BTreeMap<String, Valu
         spectres: &[],
         misc: &tables["misc.json"],
         iron_mass: env.gear.iron_mass_mods.is_some(),
+        // Minion skills don't summon minions of their own.
+        items: None,
     };
     let mut skills = Vec::new();
     for id in &ids {
@@ -137,7 +185,7 @@ pub(crate) fn setup_minion<'a>(env: &mut Env<'a>, tables: &BTreeMap<String, Valu
             }
         }
         let effect = SkillEffect::new(id, raw, level, 0.0);
-        let mut skill = create_minion_skill(effect, &main.support_list, &weapons, &summon_name);
+        let mut skill = create_minion_skill(effect, &weapons, main);
         build_active_skill_mod_list(&sctx, &weapons, &mut skill);
         for flag in ["minion", "minionSkill", "haveMinion"] {
             skill.flags.insert(flag.into());
@@ -150,22 +198,7 @@ pub(crate) fn setup_minion<'a>(env: &mut Env<'a>, tables: &BTreeMap<String, Valu
             .insert("damageEffectiveness".into(), DataValue::Number(1.0 + effectiveness / 100.0));
         skills.push(skill);
     }
-    let pick = main.effects[0].skill_minion_skill.unwrap_or(1.0) as usize;
-    let main_skill_index = (!skills.is_empty()).then(|| pick.clamp(1, skills.len()) - 1);
-    let mut minion = Minion {
-        actor: Actor { level: spec.level as u32, ..Actor::default() },
-        ty: spec.ty.clone(),
-        level: spec.level,
-        hostile: spec.hostile,
-        data,
-        main_skill: main_skill_index.map(|i| skills[i].clone()),
-        skills,
-        main_skill_index,
-        weapons,
-        items: BTreeMap::new(),
-    };
-    init_minion_mod_db(env, &mut minion, &spec, tables);
-    env.minion = Some(minion);
+    Some((skills, weapons))
 }
 
 /// PoB's `initMinionModDB`: the minion's base mods.
@@ -319,6 +352,9 @@ fn init_minion_mod_db(
     let main = env.main_skill.as_ref().expect("the minion's skill is the main skill");
     db.add_list(main.extra_skill_mods.iter().cloned());
     if let Some(aegis) = &env.gear.aegis_mods {
+        if let Some(item) = &env.gear.aegis_item {
+            minion.items.insert("Weapon 3".into(), item.clone());
+        }
         db.add_list(aegis.iter().cloned());
     }
     if let Some(iron_mass) = &env.gear.iron_mass_mods
@@ -326,8 +362,48 @@ fn init_minion_mod_db(
     {
         db.add_list(iron_mass.iter().cloned());
     }
-    // TODO: bow and quiver, main hand weapon and gloves (`minionUseBowAndQuiver`,
-    // `minionUseMainHandWeapon`), and the items a minion uses (`addMinionItems`).
+    // Minions that use the player's bow and quiver (Mirror Arrow, Blink Arrow) or main hand
+    // weapon get those items' mods.
+    let skill_flag =
+        |k: &str| !matches!(main.skill_data.get(k), None | Some(DataValue::Bool(false)));
+    let items = &env.gear.items;
+    if skill_flag("minionUseBowAndQuiver") {
+        if env.weapons.weapon_data1.ty.as_deref() == Some("Bow")
+            && let Some(bow) = items.get("Weapon 1")
+        {
+            db.add_list(crate::items::src_list(bow, Some(1)));
+        }
+        if let Some(quiver) = items.get("Weapon 2")
+            && crate::items::item_type(quiver) == "Quiver"
+        {
+            let scale = player.sum(ModType::Base, &["WidowHailMultiplier"]).max(1.0);
+            db.scale_add_list(crate::items::src_list(quiver, None), scale, false);
+        }
+        if player.flag("BlinkAndMirrorUseGloves")
+            && let Some(gloves) = items.get("Gloves")
+        {
+            db.add_list(crate::items::src_list(gloves, None));
+        }
+    }
+    if skill_flag("minionUseMainHandWeapon")
+        && let Some(weapon) = items.get("Weapon 1")
+    {
+        db.add_list(crate::items::src_list(weapon, Some(1)));
+    }
+    // `addMinionItems`: the items of the slots the minion uses, from its own item set or the
+    // player's, with their mods.
+    for slot in &spec.uses {
+        let found = match &spec.set_items {
+            Some(set_items) => set_items
+                .get_key_value(slot)
+                .or_else(|| set_items.get_key_value(&format!("{slot} Swap"))),
+            None => items.get_key_value(slot),
+        };
+        if let Some((name, item)) = found {
+            db.add_list(crate::items::src_list(item, crate::items::slot_num(slot)));
+            minion.items.insert(name.clone(), item.clone());
+        }
+    }
     let strength = player.sum(ModType::Base, &["StrengthAddedToMinions"]);
     if strength > 0.0 {
         let s = player.sum(ModType::Base, &["Str"]);
@@ -386,14 +462,24 @@ pub(crate) fn with_minion<'a, R>(
     f: impl FnOnce(&mut Env<'a>) -> R,
 ) -> Option<R> {
     let mut minion = env.minion.take()?;
-    // `std::mem::take` moves a value out and leaves its default; the player moves to `parent`.
+    let hostile = minion.hostile;
+    // `std::mem::take` moves a value out and leaves its default.
     let player = std::mem::replace(&mut env.player, std::mem::take(&mut minion.actor));
-    env.parent = Some(Box::new(player));
+    if hostile {
+        // A hostile minion fights for the enemy (PoB's `minion.parent = env.enemy`,
+        // `minion.enemy = env.player`): the player takes the enemy's place, the enemy the
+        // parent's.
+        let enemy = std::mem::replace(&mut env.enemy, player);
+        env.parent = Some(Box::new(enemy));
+    } else {
+        env.parent = Some(Box::new(player));
+    }
     swap_parts(env, &mut minion, skills);
     let result = f(env);
     swap_parts(env, &mut minion, skills);
-    let player = env.parent.take().expect("set above");
-    minion.actor = std::mem::replace(&mut env.player, *player);
+    let parent = *env.parent.take().expect("set above");
+    let player = if hostile { std::mem::replace(&mut env.enemy, parent) } else { parent };
+    minion.actor = std::mem::replace(&mut env.player, player);
     env.minion = Some(minion);
     Some(result)
 }

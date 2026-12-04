@@ -68,7 +68,7 @@ const BASE_SLOTS: [&str; 18] = [
 ];
 
 /// PoB's `slotNum`: the number ending the slot name, else its first number.
-fn slot_num(name: &str) -> Option<usize> {
+pub(crate) fn slot_num(name: &str) -> Option<usize> {
     let digits = |s: &str| -> Option<usize> { s.parse().ok() };
     let last: String = name
         .chars()
@@ -194,6 +194,9 @@ pub struct ItemSetup {
     pub player_mods: Vec<Mod>,
     /// Necromantic Aegis: the shield's mods, which go to minions (PoB's `env.aegisModList`).
     pub aegis_mods: Option<ModList>,
+    /// The Necromantic Aegis shield itself (`env.aegisItem`), which minions count as their
+    /// "Weapon 3".
+    pub aegis_item: Option<ParsedItem>,
     /// The Iron Mass's mods for its minions (`env.theIronMass`).
     pub iron_mass_mods: Option<ModList>,
     /// The Dancing Dervish's mods for its weapon (`env.weaponModList1`).
@@ -289,7 +292,7 @@ fn granted_and_explode(out: &mut ItemSetup, item: &ParsedItem, slot: &str) {
 }
 
 /// An item's mod list for a slot (PoB's `item.modList or item.slotModList[slot.slotNum]`).
-fn src_list(item: &ParsedItem, num: Option<usize>) -> Vec<Mod> {
+pub(crate) fn src_list(item: &ParsedItem, num: Option<usize>) -> Vec<Mod> {
     let Some(mods) = &item.mods else { return Vec::new() };
     if mods.per_slot {
         num.and_then(|n| mods.slot_mods.get(n.wrapping_sub(1))).cloned().unwrap_or_default()
@@ -303,7 +306,7 @@ fn is_socketed_in(m: &Mod) -> bool {
     m.tags.iter().any(|t| matches!(t, Tag::SocketedIn { .. }))
 }
 
-fn item_type(item: &ParsedItem) -> &str {
+pub(crate) fn item_type(item: &ParsedItem) -> &str {
     item.item_type.as_deref().unwrap_or("")
 }
 
@@ -978,6 +981,7 @@ fn merge_item_mods(
             }
         }
         out.aegis_mods = Some(aegis);
+        out.aegis_item = Some(item.clone());
     } else if name == "Weapon 1" && item.name == "The Iron Mass, Gladius" {
         // The Iron Mass: everything applies to the player too.
         let mut iron = ModList::new();

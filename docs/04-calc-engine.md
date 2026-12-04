@@ -203,8 +203,8 @@ setup matches for every active skill. The rest of offence is next. The formulas 
 | `perform.rs` | `CalcPerform.lua` | `perform(env)`: attributes, conditions, charges, buffs, auras, curses, reservation, passes |
 | `flasks.rs` | `CalcPerform.lua` | Mageblood, `mergeFlasks`, `mergeTinctures` (flasks and tinctures in use) |
 | `actor_misc.rs` | `CalcPerform.lua` | `doActorMisc`: fortification, onslaught, rage, Arcane Surge and other states |
-| `minion.rs` | `CalcActiveSkill.lua`, `CalcPerform.lua` | the main skill's minion: its skills (`createMinionSkills`), mod database (`initMinionModDB`), and `with_minion`, which calculates it in the player's place |
-| `buffs.rs` | `CalcPerform.lua` | the buff loop: buffs, guards, warcries and auras on the player, extra auras |
+| `minion.rs` | `CalcActiveSkill.lua`, `CalcPerform.lua` | the main skill's minion: its skills (`createMinionSkills`, also for the other summoning skills), mod database (`initMinionModDB`, `addMinionItems`), and `with_minion`, which calculates it in the player's place (a hostile one in the enemy's camp) |
+| `buffs.rs` | `CalcPerform.lua` | the buff loop: buffs, guards, warcries, auras, debuffs and curses on the player, the minion and the enemy (minions' own skills too), extra auras |
 | `skills.rs` | `CalcSetup.lua` | the active skills from the socket groups: supports per group, gem properties, socket mods, main skill |
 | `active_skill.rs` | `CalcActiveSkill.lua` | `create_active_skill`, `build_active_skill_mod_list`, support compatibility, skill flags |
 | `offence.rs` | `CalcOffence.lua` | hit damage, conversion, crit, accuracy, speed, DoT, ailments, impale, DPS |

@@ -506,6 +506,11 @@ fn gem_effect<'a>(
         } else {
             gem.skill_minion_skill
         },
+        skill_minion_item_set: if c.calcs {
+            gem.skill_minion_item_set_calcs
+        } else {
+            gem.skill_minion_item_set
+        },
         skill_part_calcs: gem.skill_part_calcs.map(|p| p as usize),
         // The Calcs tab's calculation uses its own stage and mine counts for every skill.
         stage_count: if c.calcs { gem.skill_stage_count_calcs } else { gem.skill_stage_count },
@@ -870,7 +875,6 @@ pub fn setup_skills<'a>(
                     applied_supports(gi, groups, &cfgs, &supports, &cross_linked)
                 };
                 let mut skill = create_active_skill_for(effect, &applied, actor);
-                skill.support_list = applied;
                 if data.is_some() {
                     skill.slot_name = cfgs[gi].slot_name.clone();
                 }

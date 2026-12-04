@@ -9,12 +9,14 @@
 //! A second fixture, `tests/fixtures/offence_supports.json.gz`, does the same for every support
 //! gem on an active skill it supports (`--only offence_supports`).
 //!
+//! For a skill that summons a minion, both fixtures also keep the same outputs of the minion
+//! (calculated for its main skill), and those must match too.
+//!
 //! Some skills differ for reasons outside the offence code ported so far. The fixture marks them,
 //! and their differences are counted by reason instead of failing the test:
 //! - trigger rates and hit times set by PoB's `calcs.triggers`, not ported yet;
 //! - links, which apply to minions and party members in `perform` (not ported yet): a skill
-//!   with buffs is excused only when one of them is of such a kind;
-//! - minions, whose auras reach the player (e.g. Summon Elemental Relic's Anger).
+//!   with buffs is excused only when one of them is of such a kind.
 
 use std::io::Read;
 use std::path::PathBuf;
@@ -42,8 +44,6 @@ fn known_gap(pob: &Value, env: &pob_calc::Env<'_>) -> Option<&'static str> {
         Some("calcs.triggers")
     } else if pob["buffs"].as_bool() == Some(true) && unported_buffs {
         Some("links in perform")
-    } else if pob["minion"].as_bool() == Some(true) {
-        Some("minions and their auras")
     } else {
         None
     }
@@ -108,6 +108,7 @@ fn calc_skill_part<'g>(
     let skill = {
         let sctx = SkillContext {
             mod_db: &env.player.mod_db,
+            player_db: &env.player.mod_db,
             enemy_db: &env.enemy.mod_db,
             enemy_level: env.enemy_level,
             mode_buffs: env.mode_buffs,
@@ -122,6 +123,7 @@ fn calc_skill_part<'g>(
             spectres: &build.spectres,
             misc: &game.tables["misc.json"],
             iron_mass: false,
+            items: Some(&build.items),
         };
         // Like the exporter's `effectFor`: level 20, from the skill's gem when it has one (the
         // gem with the lowest id, as the exporter picks it).
@@ -162,27 +164,47 @@ fn load_fixture(name: &str) -> Value {
     serde_json::from_str(&text).unwrap()
 }
 
-/// Every output key the fixture records for some case.
-fn output_keys(cases: &[Value]) -> Vec<String> {
-    let mut keys: Vec<String> = cases
-        .iter()
-        .filter_map(|s| s["output"].as_object())
-        .flat_map(|o| o.keys().cloned())
-        .collect();
+/// Every key the fixture records under `field` (`output` or `minionOutput`) for some case.
+fn output_keys(cases: &[Value], field: &str) -> Vec<String> {
+    let mut keys: Vec<String> =
+        cases.iter().filter_map(|s| s[field].as_object()).flat_map(|o| o.keys().cloned()).collect();
     keys.sort();
     keys.dedup();
     keys
 }
 
+/// The player's and the minion's outputs that differ from PoB's (the minion's prefixed with
+/// "minion "). `keys` are the player's and the minion's output keys.
+fn case_diffs(
+    env: &pob_calc::Env<'_>,
+    pob: &Value,
+    keys: &(Vec<String>, Vec<String>),
+) -> Vec<String> {
+    let mut diffs = output_diffs(&env.player, &pob["output"], &keys.0);
+    if pob["minionOutput"].is_object() {
+        match &env.minion {
+            Some(m) => diffs.extend(
+                output_diffs(&m.actor, &pob["minionOutput"], &keys.1)
+                    .into_iter()
+                    .map(|d| format!("minion {d}")),
+            ),
+            None => diffs.push("no minion".into()),
+        }
+    } else if env.minion.is_some() {
+        diffs.push("a minion PoB doesn't have".into());
+    }
+    diffs
+}
+
 /// The outputs among `keys` that differ from PoB's: present in one only, or unequal.
-fn output_diffs(env: &pob_calc::Env<'_>, pob: &Value, keys: &[String]) -> Vec<String> {
+fn output_diffs(actor: &pob_calc::env::Actor, pob: &Value, keys: &[String]) -> Vec<String> {
     let mut diffs = Vec::new();
     for key in keys {
         // "MainHand.<key>" and "OffHand.<key>" are an attack's per-hand values.
         let ours = match key.split_once('.') {
-            Some(("MainHand", k)) => env.player.hands[0].get(k),
-            Some(("OffHand", k)) => env.player.hands[1].get(k),
-            _ => env.player.output.get(key.as_str()),
+            Some(("MainHand", k)) => actor.hands[0].get(k),
+            Some(("OffHand", k)) => actor.hands[1].get(k),
+            _ => actor.output.get(key.as_str()),
         };
         let theirs = &pob[key];
         // The exporter writes infinity as "inf" / "-inf".
@@ -213,7 +235,7 @@ fn offence_matches_pob_for_every_skill() {
     let build = load_build("<PathOfBuilding><Build/></PathOfBuilding>", &ctx).unwrap();
     let skill_data = pob_skills::SkillData::from_game_data(&game);
     let skills = fixture["skills"].as_array().unwrap();
-    let keys = output_keys(skills);
+    let keys = (output_keys(skills, "output"), output_keys(skills, "minionOutput"));
 
     let mut checked = 0;
     let mut failures = Vec::new();
@@ -225,7 +247,7 @@ fn offence_matches_pob_for_every_skill() {
         }
         let id = pob["id"].as_str().unwrap();
         let env = calc_skill(&game, &ctx, &build, &skill_data, id, &[]);
-        let diffs = output_diffs(&env, &pob["output"], &keys);
+        let diffs = case_diffs(&env, pob, &keys);
         checked += 1;
         if !diffs.is_empty() {
             let line = format!("{id}: {}", diffs.join(", "));
@@ -290,7 +312,7 @@ fn offence_matches_pob_for_every_support() {
     let build = load_build("<PathOfBuilding><Build/></PathOfBuilding>", &ctx).unwrap();
     let skill_data = pob_skills::SkillData::from_game_data(&game);
     let cases = fixture["cases"].as_array().unwrap();
-    let keys = output_keys(cases);
+    let keys = (output_keys(cases, "output"), output_keys(cases, "minionOutput"));
     let mut checked = 0;
     let mut failures = Vec::new();
     let mut gaps: std::collections::BTreeMap<&str, Vec<String>> = Default::default();
@@ -302,7 +324,7 @@ fn offence_matches_pob_for_every_support() {
         let support = pob["support"].as_str().unwrap();
         let active = pob["active"].as_str().unwrap();
         let env = calc_supported_skill(&game, &ctx, &build, &skill_data, active, &[support], &[]);
-        let diffs = output_diffs(&env, &pob["output"], &keys);
+        let diffs = case_diffs(&env, pob, &keys);
         checked += 1;
         if !diffs.is_empty() {
             let line = format!("{support} on {active}: {}", diffs.join(", "));
@@ -348,7 +370,7 @@ fn offence_matches_pob_for_every_skill_part() {
         .map(|b| load_build(b["xml"].as_str().unwrap(), &ctx).unwrap())
         .collect();
     let cases = fixture["cases"].as_array().unwrap();
-    let keys = output_keys(cases);
+    let keys = (output_keys(cases, "output"), output_keys(cases, "minionOutput"));
     let mut checked = 0;
     let mut failures = Vec::new();
     let mut gaps: std::collections::BTreeMap<&str, Vec<String>> = Default::default();
@@ -363,7 +385,8 @@ fn offence_matches_pob_for_every_skill_part() {
         // The fixture's base numbers count from 1, like Lua.
         let build = &bases[pob["base"].as_u64().unwrap() as usize - 1];
         let env = calc_skill_part(&game, &ctx, build, &skill_data, id, &[], Some(part), &[]);
-        let diffs = output_diffs(&env, &pob["output"], &keys);
+        // This fixture has no minion outputs.
+        let diffs = output_diffs(&env.player, &pob["output"], &keys.0);
         checked += 1;
         if !diffs.is_empty() {
             let line = format!("{id} part {part}: {}", diffs.join(", "));

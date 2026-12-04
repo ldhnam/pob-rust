@@ -96,7 +96,15 @@ pub(super) fn damage(
     if skill.flags.contains("attack") {
         merge_hands(env, skill);
     }
-    // TODO: the summon speed of minion skills (`skillData.summonSpeed`).
+    // A summoning skill's summon speed, which some of its minion's skills use as their rate.
+    if skill.minion.is_some() {
+        let per_cast = env.player.out("SummonedMinionsPerCast");
+        let speed = env.player.get("HitSpeed").unwrap_or_else(|| env.player.out("Speed"));
+        let dps_multiplier = data_num(&skill.skill_data, "dpsMultiplier").unwrap_or(1.0);
+        skill
+            .skill_data
+            .insert("summonSpeed".into(), DataValue::Number(per_cast * speed * dps_multiplier));
+    }
     DamageInfo { can_deal, quantity }
 }
 

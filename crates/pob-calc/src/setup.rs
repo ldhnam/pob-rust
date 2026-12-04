@@ -908,6 +908,7 @@ fn init_env_with<'c>(
         };
         let sctx = SkillContext {
             mod_db: &env.player.mod_db,
+            player_db: &env.player.mod_db,
             enemy_db: &env.enemy.mod_db,
             enemy_level: env.enemy_level,
             mode_buffs: env.mode_buffs,
@@ -922,6 +923,7 @@ fn init_env_with<'c>(
             spectres: &build.spectres,
             misc: &tables["misc.json"],
             iron_mass: env.gear.iron_mass_mods.is_some(),
+            items: Some(&build.items),
         };
         // Every active skill gets its mod list.
         for skill in &mut env.active_skills {

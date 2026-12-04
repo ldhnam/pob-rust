@@ -64,6 +64,7 @@ fn active_skills_match_pob() {
     };
     let sctx = SkillContext {
         mod_db: &env.player.mod_db,
+        player_db: &env.player.mod_db,
         enemy_db: &env.enemy.mod_db,
         enemy_level: env.enemy_level,
         mode_buffs: env.mode_buffs,
@@ -78,6 +79,7 @@ fn active_skills_match_pob() {
         spectres: &build.spectres,
         misc: &game.tables["misc.json"],
         iron_mass: false,
+        items: Some(&build.items),
     };
     let actor = SkillActor { weapon_data1: WeaponData::unarmed(0), ..SkillActor::default() };
     // Skills with names cleaned as PoB has them after loading.

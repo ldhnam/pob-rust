@@ -3657,8 +3657,24 @@ local function funcsOf(ge)
     for _, f in ipairs(FUNCS) do if ge[f] then funcs[#funcs + 1] = f end end
     return funcs
 end
+-- The recorded outputs of an output table: the keys above, and each hand's.
+local function keep(output)
+    local out = {}
+    for _, k in ipairs(KEYS) do
+        local v = output[k]
+        if type(v) == "number" or type(v) == "boolean" then out[k] = v end
+        -- Attacks keep each hand's values too, as "MainHand.<key>" and "OffHand.<key>".
+        for _, hand in ipairs({ "MainHand", "OffHand" }) do
+            local t = output[hand]
+            local hv = t and t[k]
+            if type(hv) == "number" or type(hv) == "boolean" then out[hand .. "." .. k] = hv end
+        end
+    end
+    return out
+end
 -- Makes `skill` the main and only skill of `env`, runs `perform`, and returns the recorded
--- outputs and whether `calcs.triggers` changed the skill's trigger data.
+-- outputs, whether `calcs.triggers` changed the skill's trigger data, and the recorded outputs
+-- of the skill's minion (if it has one).
 local function calcMain(env, skill)
     env.player.mainSkill = skill
     env.player.activeSkillList = { skill }
@@ -3686,18 +3702,7 @@ local function calcMain(env, skill)
     calcs.offence = offence
     if not ok then error(err, 0) end
     if not compared then compare() end
-    local out = {}
-    for _, k in ipairs(KEYS) do
-        local v = env.player.output[k]
-        if type(v) == "number" or type(v) == "boolean" then out[k] = v end
-        -- Attacks keep each hand's values too, as "MainHand.<key>" and "OffHand.<key>".
-        for _, hand in ipairs({ "MainHand", "OffHand" }) do
-            local t = env.player.output[hand]
-            local hv = t and t[k]
-            if type(hv) == "number" or type(hv) == "boolean" then out[hand .. "." .. k] = hv end
-        end
-    end
-    return out, triggers
+    return keep(env.player.output), triggers, env.minion and keep(env.minion.output) or nil
 end
 "##;
 
@@ -3715,10 +3720,10 @@ for _, id in ipairs(ids) do
         local env = calcs.initEnv(build, "MAIN")
         local skill = calcs.createActiveSkill(effectFor(id), {}, env.player)
         calcs.buildActiveSkillModList(env, skill)
-        local out, triggers = calcMain(env, skill)
+        local out, triggers, minionOut = calcMain(env, skill)
         skills[#skills + 1] = { id = id, funcs = funcs, disabled = skill.skillFlags.disable or nil,
             buffs = skill.buffList[1] ~= nil, triggers = triggers, minion = skill.minion ~= nil,
-            output = out }
+            output = out, minionOutput = minionOut }
     end)
     if not ok then skills[#skills + 1] = { id = id, funcs = funcs, error = tostring(err) } end
 end
@@ -3779,10 +3784,11 @@ for _, sid in ipairs(supports) do
             local env = calcs.initEnv(build, "MAIN")
             local skill = calcs.createActiveSkill(effectFor(active), { effectFor(sid) }, env.player)
             calcs.buildActiveSkillModList(env, skill)
-            local out, triggers = calcMain(env, skill)
+            local out, triggers, minionOut = calcMain(env, skill)
             cases[#cases + 1] = { support = sid, active = active, funcs = funcs,
                 disabled = skill.skillFlags.disable or nil, buffs = skill.buffList[1] ~= nil,
-                triggers = triggers, minion = skill.minion ~= nil, output = out }
+                triggers = triggers, minion = skill.minion ~= nil, output = out,
+                minionOutput = minionOut }
         end)
         if not ok then cases[#cases + 1] = { support = sid, active = active, funcs = funcs, error = tostring(err) } end
     end

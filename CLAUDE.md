@@ -14,12 +14,14 @@ Progress lives in `TASKS.md`:
 - Done: the data export, the GUI (desktop and wasm), the mod system, the ModParser, and build
   load/save.
 - The calc engine (M6 done, M7 in progress). For builds with passives, items, jewels, flasks,
-  gems, granted skills, auras, buffs, debuffs, curses, skill Lua functions and states like
-  fortification, onslaught and rage (but no timeless jewels, minions or triggers), the whole
-  output table (defences, effective health, offence up to the combined DPS) matches PoB, and so
-  does every support gem's effect on a skill. The GUI shows it: the sidebar, the Configuration
-  tab and the Calcs tab match PoB's text for those builds. `pob calc` and `parity compare` show
-  it per build. Next: M7 (minions, triggers, full DPS). Formulas: `docs/11-calc-formulas.md`.
+  gems, granted skills, auras, buffs, debuffs, curses, skill Lua functions, states like
+  fortification, onslaught and rage, and the main skill's minion (but no timeless jewels, links
+  or triggers), the whole output table (defences, effective health, offence up to the combined
+  DPS, and the minion's) matches PoB, and so does every support gem's effect on a skill. The GUI
+  shows it: the sidebar, the Configuration tab and the Calcs tab match PoB's text for those
+  builds (the sidebar's minion section aside). `pob calc` and `parity compare` show it per
+  build. Next: M7 (the rest of minions, triggers, full DPS). Formulas:
+  `docs/11-calc-formulas.md`.
 
 ## Commands
 
@@ -145,7 +147,8 @@ reruns. So sort anything that comes from a hash order.
   codes), `pob-import` (build sites), `pob-gui` (egui, laid out like PoB's UI). `pob-cli` (the
   `pob` binary: decode, encode, inspect, calc, export-data). `pob-calc` (the calc engine: setup,
   skills, buffs, perform, defence, damage estimates, offence, and `build_output`; `calculate`
-  runs it all; no minions, triggers, full DPS or timeless jewels so far).
+  runs it all, the main skill's minion included; no links, triggers, full DPS or timeless
+  jewels so far).
 
 ### Parity rules
 

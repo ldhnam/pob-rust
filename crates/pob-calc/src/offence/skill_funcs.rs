@@ -221,10 +221,10 @@ fn pre_damage(skill_id: &str) -> Option<Func> {
                 repeat_frequency(e, s, "StaticStrikeFrequency");
             }
         },
-        // Minion skills: the summoning skill's summon speed (minions aren't calculated yet,
-        // so PoB's `summonSpeed or 1` falls back to 1).
+        // Minion skills that go off once per summon: the summoning skill's summon speed (PoB's
+        // `summonSpeed or 1`).
         "GAZombieCorpseGroundImpact" | "MinionInstability" => {
-            |_, s, _, _| set(s, "hitTimeOverride", 1.0)
+            |_, s, _, _| set(s, "hitTimeOverride", 1.0 / s.summon_speed.unwrap_or(1.0))
         }
         "DeathWish" => |e, s, _, _| {
             if s.skill_part == Some(2) {

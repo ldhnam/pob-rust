@@ -375,8 +375,12 @@ fn durations(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<S
         out.push(("DurationMod", duration_mod));
         let base = data_num(data, "duration").unwrap_or(0.0)
             + q.sum(ModType::Base, cfg, &["Duration", "PrimaryDuration"]);
-        // TODO: minions with permanent duration (`<type>PermanentDuration`) need minions (T7.2).
-        if base > 0.0 {
+        // A summoned minion can be permanent (`<type>PermanentDuration`): then no duration.
+        let permanent = skill
+            .minion
+            .as_ref()
+            .is_some_and(|m| q.flag(cfg, &format!("{}PermanentDuration", m.ty)));
+        if base > 0.0 && !permanent {
             let mut d = base * duration_mod;
             if data_true(data, "debuff") {
                 d *= debuff_mult;
@@ -1537,6 +1541,8 @@ fn stat_bonuses(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMa
 /// Mods that turn one stat into another, from uniques, notables and supports.
 fn mod_conversions(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>) {
     let mut new: Vec<Mod> = Vec::new();
+    // Mods for the main skill's minion (Law of the Wilds).
+    let mut for_minion: Vec<Mod> = Vec::new();
     // Strength's melee bonus, zeroed when spell damage applies to attacks (no double dipping).
     let mut zero_strength = false;
     {
@@ -1737,7 +1743,25 @@ fn mod_conversions(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>) {
                 }
             }
         }
-        // TODO: Law of the Wilds (claw crit chance and multiplier to minions) needs minions (T7.2).
+        // Law of the Wilds: claw crit chance and multiplier also go to the minion, as plain mods
+        // without flags or tags.
+        for (flag, name, ty) in [
+            ("ClawCritChanceAppliesToMinions", "CritChance", ModType::Inc),
+            ("ClawCritMultiplierAppliesToMinions", "CritMultiplier", ModType::Base),
+        ] {
+            if !q.flag(None, flag) {
+                continue;
+            }
+            let cfg_flags = ModFlags::Claw | ModFlags::Hit;
+            for row in claw_rows(name, ty, cfg_flags, KeywordFlags::empty()) {
+                if has(row.m.flags, ModFlags::Claw) {
+                    let mut m =
+                        Mod::new(ModName::new(name), row.m.ty.unwrap_or(ty), raw_value(&row));
+                    m.source = row.m.source.clone();
+                    for_minion.push(m);
+                }
+            }
+        }
 
         // Crit chance and penetration from resistances and suppression: the first flag's source.
         let p = &env.player;
@@ -1837,6 +1861,9 @@ fn mod_conversions(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>) {
         }
     }
     skill.mods.add_list(new);
+    if let Some(minion) = env.minion.as_mut() {
+        minion.actor.mod_db.add_list(for_minion);
+    }
     if zero_strength {
         for flags in [ModFlags::Melee, ModFlags::Attack | ModFlags::Projectile] {
             let m = Mod::new(ModName::new("PhysicalDamage"), ModType::Inc, 0.0)
