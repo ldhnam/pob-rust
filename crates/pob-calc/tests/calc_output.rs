@@ -152,10 +152,7 @@ fn calc_output_matches_pob() {
             let extra: Vec<_> = ours.difference(&theirs).collect();
             failures.push(format!("{name}: conditions missing {missing:?} extra {extra:?}"));
         }
-        // TODO: the sidebar's minion section; until then, builds with a minion skip the sidebar.
-        if env.minion.is_none() {
-            compare_sidebar(name, &env, &game.tables, pob, &mut failures);
-        }
+        compare_sidebar(name, &env, &game.tables, pob, &mut failures);
         compare_config_shown(name, &env, &game.tables, pob, &mut failures);
         // The Calcs tab shows its own calculation (PoB's `CALCS` mode).
         let calcs_env = pob_calc::calculate_mode(&build, &ctx, pob_calc::CalcMode::Calcs);

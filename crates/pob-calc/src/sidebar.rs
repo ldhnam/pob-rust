@@ -62,6 +62,11 @@ impl StatLine {
     fn stat(label: String, value: String) -> StatLine {
         StatLine { height: 16, centred: false, label: Some(label), value: Some(value) }
     }
+
+    /// A section header ("Minion:", "Player:").
+    fn header(label: &str) -> StatLine {
+        StatLine { height: 18, centred: false, label: Some(label.into()), value: None }
+    }
 }
 
 /// The sidebar's rows and the warnings under them.
@@ -671,6 +676,83 @@ fn display_stats() -> Vec<DisplayStat> {
     ]
 }
 
+/// The minion's display stats (PoB's `minionDisplayStats`), in PoB's order.
+fn minion_display_stats() -> Vec<DisplayStat> {
+    // `(o.X or 0) == 0` for each name.
+    fn zero(o: &Ctx<'_>, names: &[&str]) -> bool {
+        names.iter().all(|n| o.or0(n) == 0.0)
+    }
+    let cap = |stat: &'static str, label: &'static str, warn: Warn| {
+        s(stat, label, ".1f").compact().warn(warn)
+    };
+    vec![
+        s("AverageDamage", "Average Damage", ".1f").compact(),
+        s("Speed", "Attack/Cast Rate", ".2f").cond(|v, o| v > 0.0 && o.or0("TriggerTime") == 0.0),
+        s("HitSpeed", "Hit Rate", ".2f"),
+        s("Speed", "Effective Trigger Rate", ".2f")
+            .not_flag("skipEffectiveRate")
+            .cond(|_, o| o.or0("TriggerTime") != 0.0),
+        s("TotalDPS", "Hit DPS", ".1f").compact(),
+        s("TotalDot", "DoT DPS", ".1f").compact(),
+        s("WithDotDPS", "Total DPS inc. DoT", ".1f").compact().cond(|v, o| {
+            o.ne(v, "TotalDPS") && zero(o, &["PoisonDPS", "IgniteDPS", "ImpaleDPS", "BleedDPS"])
+        }),
+        cap("BleedDPS", "Bleed DPS", |v, o| {
+            o.over_cap(v, "Minion Bleed DPS exceeds in game limit")
+        }),
+        s("WithBleedDPS", "Total DPS inc. Bleed", ".1f").compact().cond(|v, o| {
+            o.ne(v, "TotalDPS") && zero(o, &["TotalDot", "PoisonDPS", "ImpaleDPS", "IgniteDPS"])
+        }),
+        cap("IgniteDPS", "Ignite DPS", |v, o| {
+            o.over_cap(v, "Minion Ignite DPS exceeds in game limit")
+        }),
+        s("WithIgniteDPS", "Total DPS inc. Ignite", ".1f").compact().cond(|v, o| {
+            o.ne(v, "TotalDPS") && zero(o, &["TotalDot", "PoisonDPS", "ImpaleDPS", "BleedDPS"])
+        }),
+        cap("PoisonDPS", "Poison DPS", |v, o| {
+            o.over_cap(v, "Minion Poison dps exceeds in game limit")
+        }),
+        s("PoisonDamage", "Total Damage per Poison", ".1f").compact(),
+        s("WithPoisonDPS", "Total DPS inc. Poison", ".1f").compact().cond(|v, o| {
+            o.ne(v, "TotalDPS") && zero(o, &["TotalDot", "IgniteDPS", "ImpaleDPS", "BleedDPS"])
+        }),
+        s("DecayDPS", "Decay DPS", ".1f").compact(),
+        s("TotalDotDPS", "Total DoT DPS", ".1f")
+            .compact()
+            .cond(|v, o| {
+                let ignite = o.get("TotalIgniteDPS").or_else(|| o.get("IgniteDPS"));
+                o.ne(v, "TotalDot")
+                    && o.ne(v, "ImpaleDPS")
+                    && o.ne(v, "TotalPoisonDPS")
+                    && ignite != Some(v)
+                    && o.ne(v, "BleedDPS")
+            })
+            .warn(|v, o| o.over_cap(v, "Minion DoT DPS exceeds in game limit")),
+        s("ImpaleDPS", "Impale DPS", ".1f").compact().flag("impale"),
+        s("WithImpaleDPS", "Total DPS inc. Impale", ".1f").compact().flag("impale").cond(|v, o| {
+            o.ne(v, "TotalDPS") && zero(o, &["TotalDot", "IgniteDPS", "PoisonDPS", "BleedDPS"])
+        }),
+        s("CullingDPS", "Culling DPS", ".1f").compact().cond(|_, o| o.or0("CullingDPS") > 0.0),
+        s("ReservationDPS", "Reservation DPS", ".1f")
+            .compact()
+            .cond(|_, o| o.or0("ReservationDPS") > 0.0),
+        s("CombinedDPS", "Combined DPS", ".1f").compact().cond(|v, o| {
+            v != o.or0("TotalDPS") + o.or0("TotalDot")
+                && o.ne(v, "WithImpaleDPS")
+                && o.ne(v, "WithPoisonDPS")
+                && o.ne(v, "WithIgniteDPS")
+                && o.ne(v, "WithBleedDPS")
+        }),
+        s("Cooldown", "Skill Cooldown", ".3fs").not_flag("skipEffectiveRate"),
+        s("Life", "Total Life", ".1f").compact().color(LIFE),
+        s("LifeRegenRecovery", "Life Recovery", ".1f").color(LIFE),
+        s("LifeLeechGainRate", "Life Leech/On Hit Rate", ".1f").color(LIFE),
+        s("EnergyShield", "Energy Shield", "d").compact().color(ES),
+        s("EnergyShieldRegenRecovery", "ES Recovery", ".1f").color(ES),
+        s("EnergyShieldLeechGainRate", "ES Leech/On Hit Rate", ".1f").color(ES),
+    ]
+}
+
 /// PoB's `matchFlags`: the skill has the required flag and not the excluded one.
 fn match_flags(
     flag: Option<&str>,
@@ -835,14 +917,28 @@ pub fn sidebar(
     let no_flags = std::collections::BTreeSet::new();
     let skill = env.main_skill.as_ref();
     if let Some(message) = skill.and_then(|s| s.info_message.as_ref()) {
-        // A long note is split at colons (Lua's `gmatch("([^:]+)")`).
-        if message.len() > 40 {
-            for part in message.split(':').filter(|p| !p.is_empty()) {
-                out.lines.push(StatLine::note(format!("{CUSTOM}{part}")));
-            }
-        } else {
-            out.lines.push(StatLine::note(format!("{CUSTOM}{message}")));
+        push_info_message(&mut out, message);
+    }
+    let dot_cap = tables
+        .get("data_misc.json")
+        .and_then(|m| m.get("DotDpsCap"))
+        .and_then(serde_json::Value::as_f64)
+        .unwrap_or(35_791_394.0);
+    // The main skill's minion comes first, under its own header.
+    if let Some(minion) = &env.minion {
+        out.lines.push(StatLine::header("^7Minion:"));
+        let minion_skill = minion.main_skill.as_ref();
+        if let Some(message) = minion_skill.and_then(|s| s.info_message.as_ref()) {
+            push_info_message(&mut out, message);
         }
+        let ctx =
+            Ctx { actor: &minion.actor, requirement_sources: &env.requirement_sources, dot_cap };
+        let flags = minion_skill.map_or(&no_flags, |s| &s.flags);
+        add_display_stats(&mut out, &minion_display_stats(), &ctx, flags, nf);
+        let q = crate::tools::Q::new(&minion.actor, &env.enemy);
+        actor_warnings(&mut out.warnings, &minion.actor, &q);
+        out.lines.push(StatLine { height: 10, centred: false, label: None, value: None });
+        out.lines.push(StatLine::header("^7Player:"));
     }
     if let Some(s) = skill.filter(|s| s.flags.contains("disable")) {
         out.lines.push(StatLine {
@@ -853,17 +949,24 @@ pub fn sidebar(
         });
         out.lines.push(StatLine::note(s.disable_reason.clone().unwrap_or_default()));
     }
-    let dot_cap = tables
-        .get("data_misc.json")
-        .and_then(|m| m.get("DotDpsCap"))
-        .and_then(serde_json::Value::as_f64)
-        .unwrap_or(35_791_394.0);
     let ctx = Ctx { actor: &env.player, requirement_sources: &env.requirement_sources, dot_cap };
     let flags = skill.map_or(&no_flags, |s| &s.flags);
     add_display_stats(&mut out, &display_stats(), &ctx, flags, nf);
-    actor_warnings(&mut out.warnings, env);
+    actor_warnings(&mut out.warnings, &env.player, &crate::tools::Q::player(env));
     item_warnings(&mut out.warnings, env);
     out
+}
+
+/// A skill's note (PoB's `infoMessage`), centred; a long one is split at colons (Lua's
+/// `gmatch("([^:]+)")`).
+fn push_info_message(out: &mut Sidebar, message: &str) {
+    if message.len() > 40 {
+        for part in message.split(':').filter(|p| !p.is_empty()) {
+            out.lines.push(StatLine::note(format!("{CUSTOM}{part}")));
+        }
+    } else {
+        out.lines.push(StatLine::note(format!("{CUSTOM}{message}")));
+    }
 }
 
 /// PoB's `AddDisplayStatList` for one actor.
@@ -937,10 +1040,10 @@ fn add_display_stats(
     }
 }
 
-/// The warnings `AddDisplayStatList` adds after the stats: Vixen's Entrapment and more than one
-/// Aspect skill. (The lists of skills that cost too much come with full DPS.)
-fn actor_warnings(warnings: &mut Vec<String>, env: &Env<'_>) {
-    let p = &env.player;
+/// The warnings `AddDisplayStatList` adds after an actor's stats: Vixen's Entrapment and more
+/// than one Aspect skill. (The lists of skills that cost too much come with full DPS.) `q` reads
+/// the actor's mods.
+fn actor_warnings(warnings: &mut Vec<String>, p: &Actor, q: &crate::tools::Q<'_>) {
     if p.truthy("VixensTooMuchCastSpeedWarn") {
         insert_if_new(
             warnings,
@@ -953,7 +1056,6 @@ fn actor_warnings(warnings: &mut Vec<String>, env: &Env<'_>) {
             "Vixen's calculation mode for Doom Blast is selected but you do not have Vixen's Entrapment Embroidered Gloves equipped".into(),
         );
     }
-    let q = crate::tools::Q::player(env);
     let mut aspects = usize::from(p.out("CrabBarriersMax") > 0.0 && p.out("CrabBarriers") > 0.0);
     for conds in [
         &["Condition:AspectOfTheSpiderActive"][..],
