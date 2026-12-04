@@ -282,7 +282,7 @@ fn minion_attributes(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         }
     } else {
         if let Some(main) = env.main_skill.clone() {
-            crate::minion::add_minion_modifiers(env, &main.mods, &main.cfg);
+            crate::minion::add_minion_modifiers(env, &main.mods, &main.cfg, true);
         }
         let keystones = &env.keystones;
         if let Some(m) = env.minion.as_mut() {

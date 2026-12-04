@@ -129,8 +129,11 @@ impl<'a> ModQuery<'a> {
         self.actor
     }
 
+    /// The attached gem lookups, or else the process-wide ones (see
+    /// [`install_gem_lookup`](crate::install_gem_lookup)).
     pub(crate) fn gems(&self) -> Option<&'a dyn GemLookup> {
-        self.gems
+        // A closure (not the bare function) so the `'static` reference can shorten to `'a`.
+        self.gems.or_else(|| crate::actor::global_gem_lookup().map(|g| g as &'a dyn GemLookup))
     }
 
     /// Reads a stat, like PoB's `GetStat`.

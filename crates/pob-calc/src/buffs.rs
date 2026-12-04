@@ -47,6 +47,21 @@ pub(crate) struct BuffState {
     debuffs: Buffs,
     /// The player's curses, before they are assigned to curse slots.
     curses: Vec<Curse>,
+    /// Buffs on the main skill's minion by name (PoB's `minionBuffs`), and the minion's
+    /// `AffectedBy<name>` conditions they set.
+    minion_buffs: Buffs,
+    minion_conditions: Vec<String>,
+}
+
+/// The minion's buff effect on itself: `(inc, more)` of the names, from its own mods.
+fn minion_self_effect(env: &Env<'_>, cfg: Option<&ModCfg>, list: &[&str]) -> (f64, f64) {
+    match &env.minion {
+        Some(m) => {
+            let q = ModQuery::new(&m.actor.mod_db);
+            (q.sum(ModType::Inc, cfg, &names(list)), q.more(cfg, &names(list)))
+        }
+        None => (0.0, 1.0),
+    }
 }
 
 /// A curse the player applies (PoB's `curse` table): it takes a curse slot by priority.
@@ -63,6 +78,8 @@ struct Curse {
     mods: Vec<Mod>,
     /// A curse that grants the player a buff (`CurseBuff`): the buff's mods.
     buff_mods: Vec<Mod>,
+    /// The same buff for the minion, scaled by its own buff effect.
+    minion_buff_mods: Vec<Mod>,
 }
 
 /// A skill's name without spaces, for its `AffectedBy<name>` condition.
@@ -261,8 +278,21 @@ fn self_buff(
             state.not_buffs.insert(buff.name.clone());
         }
     }
-    // TODO: the buff on minions and allies (`applyMinions`, `applyAllies`, "buffs apply to
-    // allies"), and the party tab's exports.
+    // On a friendly minion when the buff applies to minions or allies.
+    let to_allies = ModQuery::new(&skill.mods)
+        .with_parent(&env.player.mod_db)
+        .flag(None, &names(&["BuffAppliesToAllies"]));
+    if env.minion.as_ref().is_some_and(|m| !m.hostile)
+        && (buff.apply_minions || buff.apply_allies || to_allies)
+    {
+        state.minion_conditions.push(format!("AffectedBy{}", compact(&buff.name)));
+        let (m_inc, m_more) = minion_self_effect(env, None, &["BuffEffectOnSelf"]);
+        let inc = store.sum(ModType::Inc, cfg, &names(&["BuffEffect"])) + m_inc;
+        let more = store.more(cfg, &names(&["BuffEffect"])) * m_more;
+        let src = scaled(&buff.mods, (1.0 + inc / 100.0) * more);
+        merge_buff(&src, &mut state.minion_buffs, &buff.name);
+    }
+    // TODO: the party tab's exports.
 }
 
 /// A `Guard` buff: collected apart; [`apply_buffs`] picks which guards apply.
@@ -370,8 +400,58 @@ fn warcry_buff(
         }
         merge_buff(&src, &mut state.buffs, &buff.name);
     }
-    // TODO: warcries on minions (with Rallying Cry's weapon damage), and the party tab's
-    // exports.
+    if env.minion.is_some() {
+        state.minion_conditions.push(format!("AffectedBy{warcry}"));
+        let (m_inc, m_more) = minion_self_effect(env, cfg, &["BuffEffectOnSelf"]);
+        let inc = store.sum(ModType::Inc, cfg, &names(&["BuffEffect"])) + m_inc;
+        let more = store.more(cfg, &names(&["BuffEffect"])) * m_more;
+        let mut src = Vec::new();
+        for m in &buff.mods {
+            let mult = (1.0 + inc / 100.0) * more * power_bonus(m) * uptime;
+            src.extend(scaled(std::slice::from_ref(m), mult));
+        }
+        // Rallying Cry also gives minions a share of the player's main hand damage.
+        if skill.effects[0].skill.name == "Rallying Cry" {
+            let power_steps = (power.min(30.0) / 5.0).floor();
+            let effect = (store.sum(
+                ModType::Base,
+                main_cfg,
+                &names(&["RallyingCryAllyDamageBonusPer5Power"]),
+            ) * power_steps)
+                .floor();
+            let bonus = 1.0
+                + store.sum(
+                    ModType::Base,
+                    main_cfg,
+                    &names(&["RallyingCryMinionDamageBonusMultiplier"]),
+                );
+            let tag: Tag = serde_json::from_value(serde_json::json!({
+                "type": "GlobalEffect", "effectType": "Warcry", "div": 5, "limit": 30
+            }))
+            .expect("a valid tag");
+            let weapon = &env.weapons.weapon_data1.values;
+            let mut extra = Vec::new();
+            for ty in ["Physical", "Lightning", "Cold", "Fire", "Chaos"] {
+                for end in ["Min", "Max"] {
+                    if let Some(v) = weapon.get(&format!("{ty}{end}")) {
+                        extra.push(
+                            Mod::new(
+                                format!("{ty}{end}").as_str(),
+                                ModType::Base,
+                                v * effect / 100.0,
+                            )
+                            .with_source("Rallying Cry")
+                            .with_keyword_flags(pob_types::KeywordFlags::Attack)
+                            .with_tag(tag.clone()),
+                        );
+                    }
+                }
+            }
+            src.extend(scaled(&extra, (1.0 + inc / 100.0) * bonus * uptime));
+        }
+        merge_buff(&src, &mut state.minion_buffs, &buff.name);
+    }
+    // TODO: the party tab's exports.
 }
 
 /// An `Aura`: on the player (unless it can't affect the player), with the extra aura mods the
@@ -420,7 +500,22 @@ fn aura_buff(
         || pflag("SelfAurasOnlyAffectYou")
         || pflag("SelfAuraSkillsCannotAffectAllies"));
     if reaches_allies {
-        // TODO: the aura on minions, and the party tab's exports.
+        // On the minion (a hostile one only with "auras affect enemies").
+        if env.minion.as_ref().is_some_and(|m| !m.hostile || pflag("AurasAffectEnemies")) {
+            let (m_inc, m_more) =
+                minion_self_effect(env, cfg, &["BuffEffectOnSelf", "AuraEffectOnSelf"]);
+            let n = names(&["AuraEffect", "BuffEffect"]);
+            let inc = skill_q.sum(ModType::Inc, cfg, &n) + m_inc;
+            let more = skill_q.more(cfg, &n) * m_more;
+            let mult = (1.0 + inc / 100.0) * more;
+            // TODO: a stronger copy of the aura from the party tab wins.
+            state.minion_conditions.push(format!("AffectedBy{}", compact(&buff.name)));
+            state.minion_conditions.push("AffectedByAura".into());
+            let mut src = scaled(&buff.mods, mult);
+            src.extend(scaled(&extra, mult));
+            merge_buff(&src, &mut state.minion_buffs, &buff.name);
+        }
+        // TODO: the party tab's exports.
         if pflag("AurasAffectEnemies")
             && !skill_q.flag(cfg, &names(&["SelfAurasAffectYouAndLinkedTarget"]))
         {
@@ -625,7 +720,12 @@ fn curse(
         let buff_mult = (1.0 + player.sum(ModType::Inc, cfg, &self_names) / 100.0)
             * player.more(cfg, &self_names);
         out.buff_mods = scaled(&temp, buff_mult);
-        // TODO: the buff on minions.
+        if let Some(minion) = &env.minion {
+            let mdb = ModQuery::new(&minion.actor.mod_db);
+            let mult = (1.0 + mdb.sum(ModType::Inc, None, &self_names) / 100.0)
+                * mdb.more(None, &self_names);
+            out.minion_buff_mods = scaled(&temp, mult);
+        }
     }
     Some(out)
 }
@@ -838,7 +938,15 @@ fn scale_totem_value(value: &mut ModValue, scale: f64) {
 /// one other, or Vaal Molten Shell alone), the player's buffs (each counting for `BuffOnSelf`
 /// unless it isn't a buff) and the debuffs on the enemy.
 pub(crate) fn apply_buffs(env: &mut Env<'_>, state: BuffState, curse_limit: f64) {
-    let BuffState { mut buffs, not_buffs, guards, debuffs, curses } = state;
+    let BuffState {
+        mut buffs,
+        not_buffs,
+        guards,
+        debuffs,
+        curses,
+        minion_buffs,
+        minion_conditions,
+    } = state;
     let cursed = curse_slots(env, curses, curse_limit);
     let mut slots: Vec<(String, Vec<Mod>)> = Vec::new();
     let mut non_vaal = false;
@@ -879,14 +987,27 @@ pub(crate) fn apply_buffs(env: &mut Env<'_>, state: BuffState, curse_limit: f64)
         })
         .collect();
     env.curse_slot_names = cursed.iter().map(|c| c.name.clone()).collect();
+    let main_cfg = env.main_skill.as_ref().map(|m| m.cfg.clone()).unwrap_or_default();
     for (name, mods) in buffs {
+        // The buff's `MinionModifier`s go to the minion.
+        if env.minion.is_some() {
+            let mut list = pob_mods::ModList::new();
+            list.add_list(mods.clone());
+            crate::minion::add_minion_modifiers(env, &list, &main_cfg, false);
+        }
         env.player.mod_db.add_list(mods);
         if !not_buffs.contains(&name) {
             add_multiplier(env, "BuffOnSelf", 1.0);
         }
-        // TODO: the buffs' minion modifiers (`addMinionModifiers`).
     }
-    // TODO: buffs on minions.
+    if let Some(minion) = env.minion.as_mut() {
+        for name in minion_conditions {
+            minion.actor.cond(&name, true);
+        }
+        for (_, mods) in minion_buffs {
+            minion.actor.mod_db.add_list(mods);
+        }
+    }
     for (_, mods) in debuffs {
         env.enemy.mod_db.add_list(mods);
     }
@@ -899,7 +1020,9 @@ pub(crate) fn apply_buffs(env: &mut Env<'_>, state: BuffState, curse_limit: f64)
         }
         env.enemy.mod_db.add_list(slot.mods);
         env.player.mod_db.add_list(slot.buff_mods);
-        // TODO: a curse's buff on minions.
+        if let Some(minion) = env.minion.as_mut() {
+            minion.actor.mod_db.add_list(slot.minion_buff_mods);
+        }
     }
 }
 

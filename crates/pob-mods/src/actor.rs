@@ -4,6 +4,12 @@
 //! its links to other actors, its computed outputs and its items ([`ItemView`]). [`GemLookup`]
 //! answers questions about skill gems. The calc engine implements these traits; tests use
 //! small mocks. Using traits keeps this crate independent of the calc engine.
+//!
+//! PoB reads gem data from its global `data` table. The calc engine does the same by
+//! installing one process-wide [`GemLookup`] ([`install_gem_lookup`]); a query with no lookup
+//! of its own falls back to it.
+
+use std::sync::OnceLock;
 
 use pob_types::{StatKey, Var};
 
@@ -97,4 +103,21 @@ pub trait GemLookup {
                 a.is_some() && a == self.game_id_for_name(ty, true)
             })
     }
+}
+
+/// The process-wide gem lookups. `OnceLock` is a cell that can be set once and then read from
+/// any thread; `Send + Sync` is what such a shared value has to be.
+static GEM_LOOKUP: OnceLock<Box<dyn GemLookup + Send + Sync>> = OnceLock::new();
+
+/// Installs the process-wide gem lookups that queries without their own fall back to. The
+/// first call wins (the game data doesn't change while the program runs).
+pub fn install_gem_lookup(lookup: impl FnOnce() -> Box<dyn GemLookup + Send + Sync>) {
+    // `get_or_init` only runs the closure on the first call, so later calls cost nothing.
+    GEM_LOOKUP.get_or_init(lookup);
+}
+
+/// The installed gem lookups, if any.
+pub(crate) fn global_gem_lookup() -> Option<&'static dyn GemLookup> {
+    // `&**b` turns `&Box<dyn GemLookup + Send + Sync>` into `&dyn GemLookup`.
+    GEM_LOOKUP.get().map(|b| &**b as &dyn GemLookup)
 }

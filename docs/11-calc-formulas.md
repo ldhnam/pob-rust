@@ -250,7 +250,18 @@ and the enemy, with the combat mode:
 - Then `perform` calculates it with the player's code (Rust `minion::with_minion` puts it in the
   player's place): its enemy modifiers, the summoning skill's `MinionModifier`s and keystones,
   attributes, life and mana, charges (no inspiration charges) and `doActorMisc`, defence (with a
-  second life and mana pass and an empty reservation), damage estimates and offence.
+  second life and mana pass and an empty reservation), damage estimates and offence. Only the
+  actor's items (`itemList`) are swapped; `env.itemModDB` and the flasks stay the player's (so
+  the minion's `LifeFlaskRecovery`/`LifeFlaskCharges` are the player's).
+- Buffs reach the minion when they apply to minions or allies: each buff's mods go through
+  `addMinionModifiers` alone (a skill's own list also with the player as parent), scaled by the
+  minion's own buff effect; auras (not self-only), warcries (Rallying Cry's weapon damage from
+  the minion's own weapon) and curse slots' minion buffs too.
+- Flasks (`mergeFlasks`): with `FlasksApplyToMinion` (or `ParentNonUniqueFlasksAppliedToYou`
+  for non-unique flasks) the minion gets every flask condition and a copy of every flask's
+  mods, scaled by flask effect without the `actor = "player"` mods; with
+  `QuickSilverAppliesToAllies` only the Quicksilver flasks' copies and `UsingFlask`/
+  `UsingQuicksilverFlask`. The recovery pass makes minion copies only for non-unique flasks.
 - The player counts each skill's minions: `<limit> = floor(override or val(limit) ×
   more(ActiveMinionLimit))`, one for skills without a limit, summed into
   `Multiplier:SummonedMinion` (in combat); offence sets `ActiveMinionLimit` and

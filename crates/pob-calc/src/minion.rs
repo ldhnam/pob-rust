@@ -24,7 +24,7 @@ use crate::active_skill::{
     create_minion_skill,
 };
 use crate::env::{Actor, Env};
-use crate::items::ItemSetup;
+use pob_items::ParsedItem;
 
 /// The main skill's minion while it is set aside (outside [`with_minion`]).
 #[derive(Debug, Clone)]
@@ -42,8 +42,9 @@ pub struct Minion<'a> {
     pub main_skill: Option<ActiveSkill<'a>>,
     /// Its weapons.
     pub weapons: SkillActor,
-    /// Its items (PoB's `minion.itemList`): none unless it uses some of the player's.
-    pub gear: ItemSetup,
+    /// Its items (PoB's `minion.itemList`): none unless it uses some of the player's. The rest
+    /// of the player's item setup (`env.itemModDB`, the flasks) is the environment's and stays.
+    pub items: BTreeMap<String, ParsedItem>,
 }
 
 /// A mod with `Base` as source.
@@ -161,7 +162,7 @@ pub(crate) fn setup_minion<'a>(env: &mut Env<'a>, tables: &BTreeMap<String, Valu
         skills,
         main_skill_index,
         weapons,
-        gear: ItemSetup::default(),
+        items: BTreeMap::new(),
     };
     init_minion_mod_db(env, &mut minion, &spec, tables);
     env.minion = Some(minion);
@@ -344,16 +345,21 @@ fn init_minion_mod_db(
 }
 
 /// PoB's `addMinionModifiers`: the `MinionModifier` mods of a list (for this minion's type, or
-/// any) added to the minion.
+/// any) added to the minion. With `with_player`, the list's parent is the player's mods (a
+/// skill's mod list); a buff's list is read alone.
 pub(crate) fn add_minion_modifiers(
     env: &mut Env<'_>,
     list: &pob_mods::ModList,
     cfg: &pob_mods::ModCfg,
+    with_player: bool,
 ) {
     let Some(minion) = env.minion.as_ref() else { return };
-    let values = ModQuery::new(list)
-        .with_parent(&env.player.mod_db)
-        .list(Some(cfg), &[ModName::new("MinionModifier")]);
+    let query = if with_player {
+        ModQuery::new(list).with_parent(&env.player.mod_db)
+    } else {
+        ModQuery::new(list)
+    };
+    let values = query.list(Some(cfg), &[ModName::new("MinionModifier")]);
     let mods: Vec<Mod> = values
         .into_iter()
         .filter_map(|v| match v {
@@ -397,7 +403,7 @@ pub(crate) fn with_minion<'a, R>(
 fn swap_parts<'a>(env: &mut Env<'a>, minion: &mut Minion<'a>, skills: bool) {
     // `std::mem::swap` exchanges two values in place.
     std::mem::swap(&mut env.weapons, &mut minion.weapons);
-    std::mem::swap(&mut env.gear, &mut minion.gear);
+    std::mem::swap(&mut env.gear.items, &mut minion.items);
     if skills {
         std::mem::swap(&mut env.active_skills, &mut minion.skills);
         std::mem::swap(&mut env.main_skill, &mut minion.main_skill);

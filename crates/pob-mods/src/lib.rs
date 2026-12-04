@@ -20,7 +20,7 @@ mod value;
 use pob_types::{KeywordFlags, ModFlags, ModName, ModType};
 use serde::Deserialize;
 
-pub use actor::{Actor, GemLookup, ItemView, get_actor};
+pub use actor::{Actor, GemLookup, ItemView, get_actor, install_gem_lookup};
 pub use eval::gem_is_type;
 pub use lua::ActorRef;
 pub use query::{Combined, GlobalLimits, ModQuery, ModRead, TabulateRow};

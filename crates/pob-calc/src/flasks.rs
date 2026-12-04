@@ -12,8 +12,8 @@
 //! buffs (which can change flask recovery), adds the life and mana recovery of flasks whose
 //! effect isn't removed at full life.
 //!
-//! Not ported yet: flasks applying to minions (they need minions, which come with socket
-//! groups).
+//! The main skill's minion can get the flasks too: all of them, the non-unique ones, or only
+//! Quicksilver flasks. Its copies are scaled by flask effect without the player-only mods.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -34,6 +34,23 @@ pub(crate) struct FlaskEffects {
     effect_inc_magic_no_adjacent: f64,
     total_rate_inc: f64,
     dur_inc: f64,
+    /// Flask effect for others (no `actor = "player"` config), for flasks on the minion.
+    effect_inc_non_player: f64,
+    effect_inc_magic_non_player: f64,
+    /// The minion gets the flasks: all of them (`FlasksApplyToMinion`), Quicksilver flasks
+    /// (`QuickSilverAppliesToAllies`), or non-unique ones (the minion's
+    /// `ParentNonUniqueFlasksAppliedToYou`, from a link).
+    to_minion: bool,
+    quicksilver_to_allies: bool,
+    non_unique_to_minion: bool,
+}
+
+impl FlaskEffects {
+    /// Whether a flask also goes to the minion.
+    fn reaches_minion(&self, f: &SlotFlask) -> bool {
+        let unique = matches!(f.item.rarity.as_str(), "UNIQUE" | "RELIC");
+        self.to_minion || self.quicksilver_to_allies || (self.non_unique_to_minion && !unique)
+    }
 }
 
 /// Buff groups by key, in the order they were first made (PoB's tables of mod lists).
@@ -120,6 +137,13 @@ pub(crate) fn flask_and_tincture_outputs(env: &mut Env<'_>) {
 pub(crate) fn flask_effects(env: &Env<'_>) -> FlaskEffects {
     let q = Q::player(env);
     let cfg = player_cfg();
+    let has_minion = env.minion.is_some();
+    let main_cfg = env.main_skill.as_ref().map(|m| m.cfg.clone()).unwrap_or_default();
+    let main_flag = |name: &str| q.q().flag(Some(&main_cfg), &crate::tools::names(&[name]));
+    let minion_flag = env.minion.as_ref().is_some_and(|m| {
+        pob_mods::ModQuery::new(&m.actor.mod_db)
+            .flag(None, &crate::tools::names(&["ParentNonUniqueFlasksAppliedToYou"]))
+    });
     FlaskEffects {
         effect_inc: q.sum_cfg(ModType::Inc, &cfg, &["FlaskEffect"]),
         effect_inc_magic: q.sum_cfg(ModType::Inc, &cfg, &["MagicUtilityFlaskEffect"]),
@@ -130,6 +154,11 @@ pub(crate) fn flask_effects(env: &Env<'_>) -> FlaskEffects {
         ),
         total_rate_inc: q.sum(ModType::Inc, &["FlaskRecoveryRate"]),
         dur_inc: q.sum(ModType::Inc, &["FlaskDuration"]),
+        effect_inc_non_player: q.sum(ModType::Inc, &["FlaskEffect"]),
+        effect_inc_magic_non_player: q.sum(ModType::Inc, &["MagicUtilityFlaskEffect"]),
+        to_minion: has_minion && main_flag("FlasksApplyToMinion"),
+        quicksilver_to_allies: has_minion && main_flag("QuickSilverAppliesToAllies"),
+        non_unique_to_minion: minion_flag,
     }
 }
 
@@ -245,6 +274,10 @@ fn flask_recovery(q: &Q<'_>, fx: &FlaskEffects, ty: &str, f: &SlotFlask) -> Vec<
 struct FlaskBuffs {
     all: Buffs,
     non_utility: Buffs,
+    /// The groups for the minion (PoB's `flaskBuffsNonPlayer`), and the same by flask base
+    /// (`flaskBuffsPerBaseNonPlayer`).
+    non_player: Buffs,
+    per_base_non_player: BTreeMap<String, Buffs>,
 }
 
 /// PoB's `calcFlaskMods` for the player: scales one flask's buff mods and own mods by its
@@ -259,11 +292,14 @@ fn flask_mods(
     buff_mods: &[Mod],
     mods: &[Mod],
     only_recovery: bool,
+    passes: MinionPass,
     out: &mut FlaskBuffs,
 ) {
     let base = f.item.base_name.as_deref().unwrap_or("");
     let magic = f.item.rarity == "MAGIC";
-    let mut inc = fx.effect_inc + data_num(item_data(f, false), "effectInc");
+    let own_inc = data_num(item_data(f, false), "effectInc");
+    let mut inc = fx.effect_inc + own_inc;
+    let mut inc_non_player = fx.effect_inc_non_player + own_inc;
     let type_effect = match base {
         "Iron Flask" => Some("IronFlaskEffect"),
         "Granite Flask" => Some("GraniteFlaskEffect"),
@@ -274,11 +310,16 @@ fn flask_mods(
     };
     if let Some(name) = type_effect {
         inc += q.sum_cfg(ModType::Inc, &player_cfg(), &[name]);
+        inc_non_player += q.sum(ModType::Inc, &[name]);
     }
     let utility = !(f.life || f.mana);
     if magic && utility {
         inc += fx.effect_inc_magic;
+        inc_non_player += fx.effect_inc_magic_non_player;
     }
+    let effect_non_player = 1.0 + inc_non_player / 100.0;
+    // The minion's copy (`(not onlyRecovery or checkNonRecoveryFlasksForMinions) and ...`).
+    let to_minion = (!only_recovery || passes.check_minions) && fx.reaches_minion(f);
     // The Essence of Desolation belt mod: more effect for a magic flask with no flask next to it.
     if magic && fx.effect_inc_magic_no_adjacent != 0.0 {
         let adjacent =
@@ -288,26 +329,53 @@ fn flask_mods(
         }
     }
     let effect = 1.0 + inc / 100.0;
+    let per_base = out.per_base_non_player.entry(base.to_string()).or_default();
     if !buff_mods.is_empty() {
-        let src = scaled(buff_mods, effect);
-        merge_buff(&src, &mut out.all, buff_key);
-        if !utility {
-            merge_buff(&src, &mut out.non_utility, buff_key);
+        if !passes.only_minion {
+            let src = scaled(buff_mods, effect);
+            merge_buff(&src, &mut out.all, buff_key);
+            if !utility {
+                merge_buff(&src, &mut out.non_utility, buff_key);
+            }
+        }
+        if to_minion {
+            let src = scaled(buff_mods, effect_non_player);
+            merge_buff(&src, &mut out.non_player, buff_key);
+            merge_buff(&src, per_base, buff_key);
         }
     }
-    if !mods.is_empty() && !only_recovery {
-        let src = scaled(mods, effect);
+    if !mods.is_empty() {
         let key = mods_key(f, mods);
-        merge_buff(&src, &mut out.all, &key);
-        if !utility {
-            merge_buff(&src, &mut out.non_utility, &key);
+        if !only_recovery {
+            let src = scaled(mods, effect);
+            merge_buff(&src, &mut out.all, &key);
+            if !utility {
+                merge_buff(&src, &mut out.non_utility, &key);
+            }
+        }
+        if to_minion {
+            let src = scaled(mods, effect_non_player);
+            merge_buff(&src, &mut out.non_player, &key);
+            merge_buff(&src, per_base, &key);
         }
     }
+}
+
+/// Which minion copies a `flask_mods` call makes: `only_minion` skips the player's (PoB's
+/// `onlyMinion`), `check_minions` makes the minion's in the recovery pass too
+/// (`checkNonRecoveryFlasksForMinions`).
+#[derive(Debug, Clone, Copy, Default)]
+struct MinionPass {
+    only_minion: bool,
+    check_minions: bool,
 }
 
 /// PoB's `mergeFlasks` for the player: the flasks in use add their conditions and mods. With
 /// `only_recovery`, only the life and mana recovery of flasks that keep their effect.
 pub(crate) fn merge_flasks(env: &mut Env<'_>, fx: &FlaskEffects, only_recovery: bool) {
+    // PoB's first pass checks the minion's flasks too; the recovery pass only when non-unique
+    // flasks apply to the minion.
+    let check_minions = !only_recovery || fx.non_unique_to_minion;
     // PoB orders the flasks by slot number, then item id; `gear.flasks` is in slot order.
     let occupied: BTreeSet<u32> = env.gear.flasks.iter().map(|f| f.slot).collect();
     let mut buffs = FlaskBuffs::default();
@@ -346,42 +414,69 @@ pub(crate) fn merge_flasks(env: &mut Env<'_>, fx: &FlaskEffects, only_recovery: 
                     }
                 }
             }
+            let mods = f.item.mods.as_ref();
+            let buff_mods = mods.map(|m| m.buff_mods.as_slice()).unwrap_or_default();
+            let own = mods.and_then(|m| m.slot_mods.first()).map(Vec::as_slice);
+            let base = f.item.base_name.as_deref().unwrap_or("");
+            let own = own.unwrap_or_default();
             if only_recovery {
+                let p = MinionPass { only_minion: false, check_minions };
                 if f.life && !no_life_recovery {
                     let rec = flask_recovery(&q, fx, "Life", f);
-                    flask_mods(&q, fx, f, &occupied, "LifeFlask", &rec, &[], true, &mut buffs);
+                    flask_mods(&q, fx, f, &occupied, "LifeFlask", &rec, &[], true, p, &mut buffs);
                 }
                 if f.mana {
                     let rec = flask_recovery(&q, fx, "Mana", f);
-                    flask_mods(&q, fx, f, &occupied, "ManaFlask", &rec, &[], true, &mut buffs);
+                    flask_mods(&q, fx, f, &occupied, "ManaFlask", &rec, &[], true, p, &mut buffs);
                 }
-                // TODO: the flasks' other mods for minions (`checkNonRecoveryFlasksForMinions`).
+                if check_minions {
+                    // The flask's other mods, for the minion only.
+                    let p = MinionPass { only_minion: true, check_minions };
+                    flask_mods(&q, fx, f, &occupied, base, buff_mods, own, true, p, &mut buffs);
+                }
             } else {
-                let mods = f.item.mods.as_ref();
-                let buff_mods = mods.map(|m| m.buff_mods.as_slice()).unwrap_or_default();
-                let own = mods.and_then(|m| m.slot_mods.first()).map(Vec::as_slice);
-                let base = f.item.base_name.as_deref().unwrap_or("");
-                let own = own.unwrap_or_default();
-                flask_mods(&q, fx, f, &occupied, base, buff_mods, own, false, &mut buffs);
+                let p = MinionPass { only_minion: false, check_minions };
+                flask_mods(&q, fx, f, &occupied, base, buff_mods, own, false, p, &mut buffs);
             }
         }
         (!q.flag("FlasksDoNotApplyToPlayer"), q.flag("UtilityFlasksDoNotApplyToPlayer"))
     };
     if to_player {
-        let (conditions, groups) = if utility_off {
-            (conditions_non_utility, buffs.non_utility)
+        // `std::mem::take` moves the groups out, leaving empty ones (the rest of `buffs` is
+        // still needed for the minion).
+        let (player_conditions, groups) = if utility_off {
+            (&conditions_non_utility, std::mem::take(&mut buffs.non_utility))
         } else {
-            (conditions, buffs.all)
+            (&conditions, std::mem::take(&mut buffs.all))
         };
-        for c in conditions {
-            env.player.mod_db.conditions.insert(Var::new(&c), true);
+        for c in player_conditions {
+            env.player.mod_db.conditions.insert(Var::new(c), true);
         }
         for (_, mods) in groups {
             env.player.mod_db.add_list(mods);
         }
     }
-    // TODO: flasks applying to minions (`FlasksApplyToMinion`, Quicksilver for allies, and
-    // non-unique flasks applying to minions), once minions are set up.
+    // The minion: every flask's conditions and copies, or only the Quicksilver flasks' with
+    // "Quicksilver flasks apply to allies".
+    let Some(minion) = env.minion.as_mut() else { return };
+    let db = &mut minion.actor.mod_db;
+    if fx.to_minion || fx.non_unique_to_minion {
+        for c in &conditions {
+            db.conditions.insert(Var::new(c), true);
+        }
+        for (_, mods) in buffs.non_player {
+            db.add_list(mods);
+        }
+    } else if fx.quicksilver_to_allies
+        && let Some(groups) = buffs.per_base_non_player.remove("Quicksilver Flask")
+    {
+        for c in ["UsingQuicksilverFlask", "UsingFlask"] {
+            db.conditions.insert(Var::new(c), conditions.contains(c));
+        }
+        for (_, mods) in groups {
+            db.add_list(mods);
+        }
+    }
 }
 
 /// PoB's `mergeTinctures`: the tinctures in use, up to the tincture limit, add their conditions

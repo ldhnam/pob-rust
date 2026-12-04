@@ -473,6 +473,8 @@ fn init_env_with<'c>(
     extra_jewel_funcs: Option<&pob_mods::ModList>,
 ) -> Env<'c> {
     let tables = &ctx.game.tables;
+    // PoB's mod queries read gem names from its global data; ours from this lookup.
+    crate::skills::install_gem_lookup(&ctx.skills);
     let k = Constants::new(tables);
     let level = build.level;
     let enemy_level = if build.config_mods.mods.enemy_level > 0.0 {

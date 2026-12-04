@@ -72,8 +72,11 @@ pub enum ModValue {
 
 **How it plugs into the calc engine.** `EvalMod` needs to read actors (player, minion, enemy),
 their outputs and items, and gem data. `pob-mods` defines traits for that: `Actor`, `ItemView`
-and `GemLookup`. The calc engine will implement them; tests use small mocks. This keeps
-`pob-mods` independent of `pob-calc`.
+and `GemLookup`. The calc engine implements them; tests use small mocks. This keeps
+`pob-mods` independent of `pob-calc`. PoB reads gem names from its global `data`, so the calc
+engine installs one process-wide `GemLookup` (`pob_mods::install_gem_lookup`, from the gem
+data) that every query without its own falls back to. `SkillName` tags with
+`includeTransfigured` ("Raise Zombie has …") need it.
 
 *Planned (M6): borrowing outputs while they change.* PoB's `EvalMod` reads `actor.output` (e.g.
 `PerStat` tags) while the calc code writes `output` between queries. Rust's borrow checker won't

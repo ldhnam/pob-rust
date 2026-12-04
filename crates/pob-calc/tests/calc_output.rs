@@ -195,9 +195,12 @@ fn compare_table(what: &str, actor: &pob_calc::Actor, theirs: &Value, failures: 
 
 /// The builds whose minion is calculated in full so far: their player and minion output tables
 /// must match PoB's (the main test above still skips them for their other skills).
-const MINION_BUILDS: [&str; 2] = [
+const MINION_BUILDS: [&str; 5] = [
     "tests/corpus/hand/05-raise-zombie-minion.xml",
     "crates/pob-build/tests/fixtures/upstream_saved/05-raise-zombie-minion.xml",
+    "crates/pob-calc/tests/fixtures/builds/30-zombies-auras-witch.xml",
+    "crates/pob-calc/tests/fixtures/builds/31-zombies-flasks-witch.xml",
+    "crates/pob-calc/tests/fixtures/builds/32-zombies-quicksilver-witch.xml",
 ];
 
 #[test]

@@ -283,6 +283,37 @@ impl<'d> GemNames<'d> {
     }
 }
 
+/// An owned copy of PoB's `calcLib.getGameIdFromGemName` table, for the mod queries'
+/// process-wide gem lookups (`SkillName` tags that also match transfigured gems).
+struct GameIds {
+    /// Lower-case base name -> (the gem's game id, the same with a Vaal gem as its base gem).
+    ids: BTreeMap<String, (String, String)>,
+}
+
+impl pob_mods::GemLookup for GameIds {
+    fn game_id_for_name(&self, name: &str, drop_vaal: bool) -> Option<String> {
+        let (id, base) = self.ids.get(&name.to_lowercase())?;
+        Some(if drop_vaal { base } else { id }.clone())
+    }
+}
+
+/// Installs the game id lookups every mod query falls back to (once per program run).
+pub(crate) fn install_gem_lookup(data: &pob_skills::SkillData) {
+    pob_mods::install_gem_lookup(|| {
+        let names = GemNames::new(&data.gems, &data.skills);
+        let ids = names
+            .by_base_name
+            .iter()
+            .filter_map(|(name, id)| {
+                let own = names.gems.get(id)?.game_id.clone();
+                let base = names.game_id(name)?.to_string();
+                Some((name.clone(), (own, base)))
+            })
+            .collect();
+        Box::new(GameIds { ids })
+    });
+}
+
 /// What `GemProperty` mods add to a gem's effect (PoB's `applyGemMods`): level and quality,
 /// and `req` (an attribute requirement override).
 fn apply_gem_mods(
