@@ -184,6 +184,9 @@ struct Calculated {
     placeholders: BTreeMap<String, pob_build::model::ConfigValue>,
     /// The Calcs tab's texts, from its own calculation (made when the tab is first shown).
     calcs: Option<Vec<pob_calc::calc_sections::SectionView>>,
+    /// The tree's heat map, for the stat and depth choice it was made with (made when the
+    /// heat map is first shown with that choice).
+    power: Option<((usize, usize), tabs::tree::HeatMap)>,
 }
 
 impl App {
@@ -434,7 +437,35 @@ impl App {
         if std::env::var_os("POB_GUI_SCREENSHOT").is_some() {
             println!("calculated in {} ms", started.elapsed().as_millis());
         }
-        self.calculated = Some(Calculated { xml, sidebar, relevant, placeholders, calcs: None });
+        self.calculated =
+            Some(Calculated { xml, sidebar, relevant, placeholders, calcs: None, power: None });
+    }
+
+    /// Makes the tree's heat map for the current calculation and the tree tab's stat and depth
+    /// choice, if it isn't made yet: each node's power (`pob_calc::power`).
+    fn heat_map(&mut self) {
+        if !self.tree_view.node_power {
+            return;
+        }
+        let (Some(calc), Some(ctx)) = (&mut self.calculated, &self.load_ctx) else { return };
+        let key = (self.tree_view.heat_stat, self.tree_view.heat_depth);
+        if calc.power.as_ref().is_some_and(|(k, _)| *k == key) {
+            return;
+        }
+        let stats = pob_calc::power::POWER_STATS;
+        let st = stats.get(key.0).filter(|s| s.stat.is_some());
+        let depth = [None, Some(5.0), Some(10.0), Some(15.0)].get(key.1).copied().flatten();
+        let started = Instant::now();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let build = pob_build::model::load_build(&calc.xml, ctx).ok()?;
+            Some(pob_calc::power::node_power(&build, ctx, st, depth))
+        }));
+        if std::env::var_os("POB_GUI_SCREENSHOT").is_some() {
+            println!("node power in {} ms", started.elapsed().as_millis());
+        }
+        let (powers, max) = result.ok().flatten().unwrap_or_default();
+        let heat = tabs::tree::HeatMap { powers, max, single_stat: st.is_some() };
+        calc.power = Some((key, heat));
     }
 
     /// Makes the Calcs tab's texts for the current calculation if they aren't made yet: the
@@ -1050,14 +1081,17 @@ impl App {
     fn tab_contents(&mut self, ui: &mut egui::Ui) {
         match self.tab {
             Tab::Tree => {
+                self.heat_map();
                 let Some(graph) = self.graphs.get(&self.build.tree_version) else { return };
                 let versions: Vec<String> = self.data.trees.keys().cloned().collect();
+                let heat = self.calculated.as_ref().and_then(|c| c.power.as_ref()).map(|(_, h)| h);
                 let action = self.tree_view.ui(
                     ui,
                     &self.build.tree_version,
                     &versions,
                     graph,
                     &mut self.build.spec,
+                    heat,
                 );
                 match action {
                     Some(tabs::tree::TreeAction::ConvertVersion(version)) => {

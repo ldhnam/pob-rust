@@ -47,10 +47,45 @@ pub struct TreeView {
     manage_open: bool,
     /// Tree version picked in the Version drop-down, waiting for the convert popup.
     convert_to: Option<String>,
-    /// "Show Node Power" check box (needs the calc engine; drawn disabled).
-    node_power: bool,
+    /// "Show Node Power" check box: the heat map.
+    pub node_power: bool,
+    /// The heat map's stat (index into `pob_calc::power::POWER_STATS`) and depth limit choice
+    /// (index into the depth drop-down: All, 5, 10, 15).
+    pub heat_stat: usize,
+    pub heat_depth: usize,
     /// Paths for the last seen allocation (recomputed when the spec changes).
     paths_cache: Option<(PassiveSpec, Paths)>,
+}
+
+/// Node power for the heat map, worked out by the app (`pob_calc::power`).
+pub struct HeatMap {
+    pub powers: BTreeMap<u32, pob_calc::power::NodePower>,
+    pub max: pob_calc::power::PowerMax,
+    /// A single stat was chosen (else offence and defence).
+    pub single_stat: bool,
+}
+
+impl HeatMap {
+    /// PoB's heat map colour for an unallocated node (its "RED/BLUE" theme): red by a single
+    /// stat, or red for offence and blue for defence, both mixed in as green when high.
+    fn colour(&self, id: u32) -> Option<Color32> {
+        let p = self.powers.get(&id)?;
+        // `(value / max × 1.5) ^ 0.5`, clamped like a draw colour; 0 when there's no max.
+        let scale = |v: Option<f64>, max: f64| {
+            let v = v.unwrap_or(0.0).max(0.0);
+            if max > 0.0 { (v / max * 1.5).sqrt().min(1.0) } else { 0.0 }
+        };
+        let byte = |c: f64| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
+        if self.single_stat {
+            let c = scale(p.single_stat, self.max.single_stat);
+            Some(Color32::from_rgb(byte(c), 0, 0))
+        } else {
+            let dps = scale(p.offence, self.max.offence);
+            let def = scale(p.defence, self.max.defence);
+            let mix = ((dps - 0.5).max(0.0) + (def - 0.5).max(0.0)) / 2.0;
+            Some(Color32::from_rgb(byte(dps), byte(mix), byte(def)))
+        }
+    }
 }
 
 /// Allocation state of a node, for picking art.
@@ -81,8 +116,16 @@ impl TreeView {
             manage_open: false,
             convert_to: None,
             node_power: false,
+            heat_stat: 0,
+            heat_depth: 0,
             paths_cache: None,
         };
+        // Debug hook (see debug.rs): start with the heat map on, for a stat's label.
+        if let Ok(label) = std::env::var("POB_GUI_NODE_POWER") {
+            view.node_power = true;
+            let stats = pob_calc::power::POWER_STATS;
+            view.heat_stat = stats.iter().position(|s| s.label == label).unwrap_or(0);
+        }
         // Debug hook (see debug.rs): start centred on a tree position.
         if let Ok(spec) = std::env::var("POB_GUI_TREE_VIEW") {
             let v: Vec<f32> = spec.split(',').filter_map(|x| x.trim().parse().ok()).collect();
@@ -226,20 +269,34 @@ impl TreeView {
                 vec2(20.0, 20.0),
             )
         };
-        w::checkbox(ui, heat_rect, "Show Node Power:", &mut self.node_power, false)
-            .on_disabled_hover_text(
-                "Node power needs a quick recalculation of the build for each node, which isn't available yet.",
-            );
+        w::checkbox(ui, heat_rect, "Show Node Power:", &mut self.node_power, true)
+            .on_hover_text("Colours each passive by what it would add to the build.");
         let depth =
             Rect::from_min_size(pos2(heat_rect.right() + 8.0, heat_rect.top()), vec2(55.0, 20.0));
-        w::dropdown(
+        if let Some(i) = w::dropdown(
             ui,
             depth,
             "node_power_depth",
-            &["All", "5", "10", "15", "Custom"],
-            Some(0),
-            false,
-        );
+            &["All", "5", "10", "15"],
+            Some(self.heat_depth),
+            self.node_power,
+        ) {
+            self.heat_depth = i;
+        }
+        // PoB's stat choice for the heat map (`treeHeatMapStatSelect`).
+        let stat_rect =
+            Rect::from_min_size(pos2(depth.right() + 8.0, heat_rect.top()), vec2(180.0, 20.0));
+        let labels: Vec<&str> = pob_calc::power::POWER_STATS.iter().map(|s| s.label).collect();
+        if let Some(i) = w::dropdown(
+            ui,
+            stat_rect,
+            "node_power_stat",
+            &labels,
+            Some(self.heat_stat),
+            self.node_power,
+        ) {
+            self.heat_stat = i;
+        }
 
         self.popups(ui, graph, spec, &mut action);
         (bar_h + 4.0, action)
@@ -339,6 +396,7 @@ impl TreeView {
         versions: &[String],
         graph: &TreeGraph,
         spec: &mut PassiveSpec,
+        heat: Option<&HeatMap>,
     ) -> Option<TreeAction> {
         if self.version != version {
             // Another tree version (a loaded build): load its art on first use and refit.
@@ -446,7 +504,13 @@ impl TreeView {
             if !n.in_spec || !view.visible(p, r) {
                 continue;
             }
-            draw_node(&painter, &view, n, art, state(n.id));
+            // With the heat map, unallocated nodes (but starts) take their power's colour.
+            let heat_tint = heat.filter(|_| self.node_power).and_then(|h| {
+                let skip = state(n.id) == NodeState::Allocated
+                    || matches!(n.kind, NodeKind::ClassStart | NodeKind::AscendancyStart);
+                if skip { None } else { h.colour(n.id) }
+            });
+            draw_node(&painter, &view, n, art, state(n.id), heat_tint);
             if matches(n) {
                 painter.circle_stroke(
                     p,
@@ -701,6 +765,7 @@ fn draw_node(
     n: &TreeNode,
     art: Option<&TreeArt>,
     state: NodeState,
+    heat_tint: Option<Color32>,
 ) {
     let Some(art) = art else {
         let p = view.to_screen(n.x, n.y);
@@ -801,7 +866,10 @@ fn draw_node(
         NodeKind::AscendancyStart => (None, art.sprite(asc_cat, "AscendancyMiddle")),
     };
     // Unallocated masteries are dimmed, allocated ones shown at full brightness.
-    let tint = if n.kind == NodeKind::Mastery && !active {
+    let tint = if let Some(t) = heat_tint {
+        // PoB sets the heat map colour as the draw colour of the node's base art.
+        t
+    } else if n.kind == NodeKind::Mastery && !active {
         Color32::from_gray(150)
     } else {
         Color32::WHITE
