@@ -277,6 +277,10 @@ pub struct ActiveSkill<'a> {
     /// What triggers the skill, for its line in the full DPS list (PoB's `infoTrigger`): the
     /// trigger's name, empty when no source was found.
     pub info_trigger: Option<String>,
+    /// The mods of the skill's actor when they aren't the calculation's player's (PoB's
+    /// `activeSkill.actor.modDB`): a mirage's copy keeps the actor of the skill it copies, from
+    /// another calculation, as the parent of its mods. `None`: the calculation's player.
+    pub actor_db: Option<std::rc::Rc<pob_mods::ModDb>>,
     /// The mirages that use the skill alongside the player (PoB's `activeSkill.mirage`: Mirage
     /// Archer, Sacred Wisps), calculated before the skill's offence. `Box` keeps the skill
     /// small, since most have none.
@@ -487,6 +491,7 @@ fn create_skill<'a>(
         triggered_by: None,
         info_message2: None,
         info_trigger: None,
+        actor_db: None,
         mirage: None,
         support_list: Vec::new(),
         extra_skill_mods: Vec::new(),

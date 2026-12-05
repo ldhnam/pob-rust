@@ -28,6 +28,59 @@ pub fn calculate_mode<'c>(build: &'c Build, ctx: &'c LoadContext<'_>, mode: Calc
     env
 }
 
+/// PoB's `calcs.getMiscCalculator`: calculations of the build with an override (a node added,
+/// an item swapped in, ...) in the `CALCULATOR` mode, which node power, the tree's tooltips
+/// and item comparisons compare with the build's. No breakdowns and no `buildOutput` extras;
+/// the full DPS only when the build has skills counted in it.
+///
+/// Its calculations share one `CALCULATOR` skill cache, which lasts as long as the calculator
+/// (PoB's lasts until the build's outputs are rebuilt), as PoB's do: the few reads in that mode
+/// that don't calculate again (Saviour's Reflection's choice of skill) see what earlier
+/// calculations left.
+pub struct MiscCalculator<'c> {
+    build: &'c Build,
+    ctx: &'c LoadContext<'c>,
+    used_full_dps: bool,
+    cache: crate::skill_cache::SharedCache<'c>,
+}
+
+impl<'c> MiscCalculator<'c> {
+    /// Sets the calculator up with PoB's first pass: the build calculated without an override,
+    /// and whether it counts any skill in its full DPS.
+    pub fn new(build: &'c Build, ctx: &'c LoadContext<'c>) -> MiscCalculator<'c> {
+        let cache = crate::skill_cache::SharedCache::default();
+        let mut env = crate::setup::init_env_override(
+            build,
+            ctx,
+            CalcMode::Calculator,
+            &std::rc::Rc::default(),
+        );
+        env.skill_cache = std::rc::Rc::clone(&cache);
+        env.calculator_cache = std::rc::Rc::clone(&cache);
+        crate::perform::perform(&mut env, &ctx.game.tables);
+        let used_full_dps = !crate::full_dps::full_dps(&env).skills.is_empty();
+        MiscCalculator { build, ctx, used_full_dps, cache }
+    }
+
+    /// The build calculated with `calc_override`; `use_full_dps` (PoB's `useFullDPS ~=
+    /// false`) adds the full DPS outputs.
+    pub fn calc(&self, calc_override: crate::env::CalcOverride, use_full_dps: bool) -> Env<'c> {
+        let ov = std::rc::Rc::new(calc_override);
+        let mut env =
+            crate::setup::init_env_override(self.build, self.ctx, CalcMode::Calculator, &ov);
+        env.skill_cache = std::rc::Rc::clone(&self.cache);
+        env.calculator_cache = std::rc::Rc::clone(&self.cache);
+        crate::perform::perform(&mut env, &self.ctx.game.tables);
+        if use_full_dps && self.used_full_dps {
+            let full = crate::full_dps::full_dps(&env);
+            env.player.set("FullDPS", full.combined);
+            env.player.set("FullDotDPS", full.total_dot);
+            env.full_dps = full;
+        }
+        env
+    }
+}
+
 /// An actor's output table as JSON, by output name: numbers, booleans and strings, with
 /// infinities written as `"inf"` and `"-inf"` (as the oracle's JSON does) and NaN as null.
 pub fn output_json(actor: &Actor) -> Value {

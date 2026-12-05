@@ -17,6 +17,7 @@
 //! a main skill from them, the player uses Default Attack with their weapons.
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use pob_build::model::{Build, ConfigValue, LoadContext};
 use pob_modparser::dsl::md;
@@ -499,20 +500,31 @@ pub(crate) fn skill_context<'e>(
 /// `'c` covers both the build and the load context: the environment keeps both, to calculate
 /// other skills later (see [`crate::skill_cache`]).
 pub fn init_env<'c>(build: &'c Build, ctx: &'c LoadContext<'_>) -> Env<'c> {
-    init_env_with(build, ctx, CalcMode::Main, None)
+    init_env_with(build, ctx, CalcMode::Main, &Rc::default(), None)
 }
 
 /// [`init_env`] for one of PoB's calculations: the main one, or the Calcs tab's (`CALCS`).
 pub fn init_env_mode<'c>(build: &'c Build, ctx: &'c LoadContext<'_>, mode: CalcMode) -> Env<'c> {
-    init_env_with(build, ctx, mode, None)
+    init_env_with(build, ctx, mode, &Rc::default(), None)
 }
 
-/// [`init_env_mode`], with the `ExtraJewelFunc` mods a first pass found (PoB's
+/// [`init_env_mode`] with changes to the build (PoB's `override`).
+pub fn init_env_override<'c>(
+    build: &'c Build,
+    ctx: &'c LoadContext<'_>,
+    mode: CalcMode,
+    calc_override: &Rc<crate::env::CalcOverride>,
+) -> Env<'c> {
+    init_env_with(build, ctx, mode, calc_override, None)
+}
+
+/// [`init_env_override`], with the `ExtraJewelFunc` mods a first pass found (PoB's
 /// `override.extraJewelFuncs`).
 fn init_env_with<'c>(
     build: &'c Build,
     ctx: &'c LoadContext<'_>,
     mode: CalcMode,
+    calc_override: &Rc<crate::env::CalcOverride>,
     extra_jewel_funcs: Option<&pob_mods::ModList>,
 ) -> Env<'c> {
     let tables = &ctx.game.tables;
@@ -552,6 +564,7 @@ fn init_env_with<'c>(
         source: Some(crate::skill_cache::CalcSource { build, ctx }),
         // `MAIN` and `CALCS` build breakdowns, `CALCULATOR` doesn't.
         build_breakdown: mode != CalcMode::Calculator,
+        calc_override: Rc::clone(calc_override),
         ..Env::default()
     };
     let mut db = ModDb::new();
@@ -829,11 +842,16 @@ fn init_env_with<'c>(
     env.party = std::rc::Rc::new(crate::party::party(build, &ctx.skills));
     env.player.party = Some(std::rc::Rc::clone(&env.party));
     enemy.add_list(env.party.enemy_mods.iter().cloned());
+    // The override's conditions.
+    for c in &calc_override.conditions {
+        db.conditions.insert(c.as_str().into(), true);
+    }
 
     // The passive tree: counts first (PoB adds them before the items), then, after the items,
     // the allocated nodes' mods.
     let tree = spec.and_then(|s| Some((s, ctx.tree(&s.tree_version)?)));
-    let view = tree.as_ref().map(|(s, t)| crate::tree::TreeView::new(build, ctx, s, t));
+    let view =
+        tree.as_ref().map(|(s, t)| crate::tree::TreeView::new(build, ctx, s, t, calc_override));
     let tree_mods = view.as_ref().map(crate::tree::plain_tree_mods);
     if let Some(t) = &tree_mods {
         // PoB adds these without a source.
@@ -862,8 +880,14 @@ fn init_env_with<'c>(
         .as_ref()
         .map(|t| crate::tree::initial_node_mods(t, &env.keystones))
         .unwrap_or_default();
-    let mut gear =
-        crate::items::equip_items(build, ctx, &initial_nodes, view.as_ref(), extra_jewel_funcs);
+    let mut gear = crate::items::equip_items(
+        build,
+        ctx,
+        &initial_nodes,
+        view.as_ref(),
+        extra_jewel_funcs,
+        calc_override.rep_slot.as_ref(),
+    );
     db.add_list(std::mem::take(&mut gear.player_mods));
     for (k, v) in &gear.player_multipliers {
         db.multipliers.insert(k.as_str().into(), *v);
@@ -907,7 +931,7 @@ fn init_env_with<'c>(
         if !rows.is_empty() {
             let mut list = pob_mods::ModList::new();
             list.add_list(rows.into_iter().map(|r| r.m.clone()).collect::<Vec<_>>());
-            return init_env_with(build, ctx, mode, Some(&list));
+            return init_env_with(build, ctx, mode, calc_override, Some(&list));
         }
     }
 

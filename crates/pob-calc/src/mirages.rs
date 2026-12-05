@@ -16,10 +16,9 @@
 //!
 //! PoB copies the skill with `calcs.copyActiveSkill`, which keeps the gem's own level and
 //! quality, its supports and its group, but not what items add to the gem (levels, quality,
-//! the socket's colour and slot; see docs/upstream-quirks.md, Q64). The copy's mods keep the
-//! main calculation's player as their
-//! parent; here they take the side calculation's player, which comes to the same mods for the
-//! builds tested.
+//! the socket's colour and slot; see docs/upstream-quirks.md, Q64). The copy keeps the copied
+//! skill's actor: its mods' parent is the player of the calculation the skill came from (this
+//! one, or the one that cached it; see Q66), not the side calculation's.
 
 use std::collections::BTreeMap;
 
@@ -137,7 +136,12 @@ fn plain(name: &str, ty: ModType, value: impl Into<ModValue>, source: &str) -> M
 /// then marked as used by a mirage. `None` without a build to calculate.
 fn copy_env<'a>(env: &Env<'a>, skill: &ActiveSkill<'a>) -> Option<(Env<'a>, ActiveSkill<'a>)> {
     let source = env.source?;
-    let mut new_env = crate::setup::init_env_mode(source.build, source.ctx, CalcMode::Calculator);
+    let mut new_env = crate::setup::init_env_override(
+        source.build,
+        source.ctx,
+        CalcMode::Calculator,
+        &env.calc_override,
+    );
     // The gem's own level and quality; nothing items add to the gem.
     let mut active = skill.effects[0].clone();
     if let Some(level) = active.src_level {
@@ -151,13 +155,20 @@ fn copy_env<'a>(env: &Env<'a>, skill: &ActiveSkill<'a>) -> Option<(Env<'a>, Acti
     active.slot_name = None;
     active.socket_color = None;
     active.socket_num = None;
+    // The side calculation uses the `CALCULATOR` cache.
+    new_env.skill_cache = std::rc::Rc::clone(&env.calculator_cache);
+    new_env.calculator_cache = std::rc::Rc::clone(&env.calculator_cache);
     let mut copy = create_active_skill_for(active, &skill.support_list, &new_env.weapons);
     copy.group = skill.group.clone();
+    // The copy keeps the copied skill's actor: this calculation's player, or the one of the
+    // calculation that cached the skill.
+    let actor_db =
+        skill.actor_db.clone().unwrap_or_else(|| std::rc::Rc::new(env.player.mod_db.clone()));
     {
-        let sctx =
-            crate::setup::skill_context(&new_env, &env.player.mod_db, source.build, source.ctx);
+        let sctx = crate::setup::skill_context(&new_env, &actor_db, source.build, source.ctx);
         build_active_skill_mod_list(&sctx, &new_env.weapons, &mut copy);
     }
+    copy.actor_db = Some(actor_db);
     copy.cfg.skill_cond.insert(Var::new("usedByMirage"), true);
     copy.flags.remove("multiPart");
     copy.flags.remove("haveMinion");
@@ -176,6 +187,7 @@ fn copy_env<'a>(env: &Env<'a>, skill: &ActiveSkill<'a>) -> Option<(Env<'a>, Acti
 /// Calculates the side environment with `copy` as its main skill. It isn't one of the
 /// environment's skills, as in PoB.
 fn run<'a>(new_env: &mut Env<'a>, copy: ActiveSkill<'a>, tables: &BTreeMap<String, Value>) {
+    new_env.skill_actor_db = copy.actor_db.clone();
     new_env.main_skill = Some(copy);
     new_env.main_skill_index = None;
     crate::perform::perform(new_env, tables);

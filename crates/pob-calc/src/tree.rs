@@ -94,12 +94,24 @@ pub struct TreeView<'t> {
     /// The cluster jewel nodes' stats, by node id.
     subgraph_stats: BTreeMap<u32, NodeStats>,
     tattoos: BTreeMap<u32, Tattoo>,
+    /// The allocated nodes: the spec's, with the calculation's override applied (PoB's
+    /// `override.addNodes` and `removeNodes`).
+    alloc: BTreeSet<u32>,
+    /// The override's nodes added (not already allocated) and removed (allocated).
+    added: BTreeSet<u32>,
+    removed: BTreeSet<u32>,
 }
 
 impl<'t> TreeView<'t> {
     /// Builds the view: the cluster jewel subgraphs (like PoB's `BuildClusterJewelGraphs`) and
     /// the tattoos' mods.
-    pub fn new(build: &Build, ctx: &LoadContext<'_>, spec: &'t Spec, tree: &'t TreeData) -> Self {
+    pub fn new(
+        build: &Build,
+        ctx: &LoadContext<'_>,
+        spec: &'t Spec,
+        tree: &'t TreeData,
+        calc_override: &crate::env::CalcOverride,
+    ) -> Self {
         let clusters: BTreeMap<u32, pob_tree::ClusterJewelData> = spec
             .jewels
             .iter()
@@ -144,12 +156,18 @@ impl<'t> TreeView<'t> {
                 Some((*node, Tattoo { stats, override_type }))
             })
             .collect();
-        TreeView { tree, spec, graph, subgraph_stats, tattoos }
+        let base = &spec.spec.alloc;
+        let added: BTreeSet<u32> =
+            calc_override.add_nodes.iter().filter(|id| !base.contains(id)).copied().collect();
+        let removed: BTreeSet<u32> =
+            calc_override.remove_nodes.iter().filter(|id| base.contains(id)).copied().collect();
+        let alloc = base.iter().filter(|id| !removed.contains(id)).chain(&added).copied().collect();
+        TreeView { tree, spec, graph, subgraph_stats, tattoos, alloc, added, removed }
     }
 
     /// Whether a node is allocated.
     pub fn allocated(&self, id: u32) -> bool {
-        self.spec.spec.alloc.contains(&id)
+        self.alloc.contains(&id)
     }
 
     /// A node's own mods (PoB's `node.modList`, or `keystoneMod` for a keystone), its type as
@@ -380,6 +398,23 @@ pub fn tree_mods(
         mastery_types: counts.mastery_types,
         ..TreeMods::default()
     };
+    // PoB adjusts the spec's counts for the override's nodes (a mastery counts without
+    // checking its effect).
+    for (ids, step) in [(&view.added, 1i32), (&view.removed, -1)] {
+        for id in ids {
+            let Some(node) = view.graph.nodes.get(id) else { continue };
+            let bump = |n: &mut u32| *n = n.saturating_add_signed(step);
+            match node.kind {
+                NodeKind::Mastery => {
+                    bump(&mut out.masteries);
+                    bump(out.mastery_types.entry(node.name.clone()).or_default());
+                }
+                NodeKind::Notable => bump(&mut out.notables),
+                NodeKind::Keystone => bump(&mut out.keystones),
+                _ => {}
+            }
+        }
+    }
     for (node, tattoo) in &view.tattoos {
         if let (true, Some(t)) = (view.allocated(*node), &tattoo.override_type) {
             *out.tattoo_types.entry(t.clone()).or_default() += 1;
@@ -398,7 +433,7 @@ pub fn tree_mods(
         .collect();
     // Nodes granted by items count as allocated too.
     let granted_only = granted.iter().filter(|id| !view.allocated(**id));
-    for id in view.spec.spec.alloc.iter().chain(granted_only) {
+    for id in view.alloc.iter().chain(granted_only) {
         let mods = node_mod_list(view, *id, true, &running);
         node_grants(*id, &mods, &mut out);
         out.mods.extend(mods);

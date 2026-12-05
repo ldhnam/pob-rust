@@ -74,12 +74,18 @@ pub fn skill_uuid(skill: &ActiveSkill<'_>) -> String {
 /// PoB's `cacheData`: keeps this calculation's results under its main skill.
 pub(crate) fn cache_data(env: &Env<'_>) {
     let Some(skill) = &env.main_skill else { return };
+    // The skill keeps its actor's mods (PoB's entry keeps the whole environment), for a
+    // mirage that copies it.
+    let mut skill = skill.clone();
+    if skill.actor_db.is_none() {
+        skill.actor_db = Some(Rc::new(env.player.mod_db.clone()));
+    }
     let entry = CachedSkill {
         output: env.player.output.clone(),
         hands: env.player.hands.clone(),
         main_skill: Some(skill.clone()),
     };
-    env.skill_cache.borrow_mut().insert(skill_uuid(skill), Rc::new(entry));
+    env.skill_cache.borrow_mut().insert(skill_uuid(&skill), Rc::new(entry));
 }
 
 /// The cached calculation of a skill, if there is one.
@@ -99,10 +105,12 @@ pub(crate) fn needs_build(env: &Env<'_>, uuid: &str) -> bool {
 /// again inside.
 pub(crate) fn build_active_skill(env: &Env<'_>, uuid: &str, limited: &[String]) {
     let Some(source) = env.source else { return };
-    let mut fresh = crate::setup::init_env_mode(source.build, source.ctx, env.mode);
+    let mut fresh =
+        crate::setup::init_env_override(source.build, source.ctx, env.mode, &env.calc_override);
     fresh.build_breakdown = false;
     fresh.skip_ehp = true;
     fresh.skill_cache = Rc::clone(&env.skill_cache);
+    fresh.calculator_cache = Rc::clone(&env.calculator_cache);
     fresh.limited_skills.extend(env.limited_skills.iter().cloned());
     fresh.limited_skills.extend(limited.iter().cloned());
     let Some(index) = fresh.active_skills.iter().position(|s| skill_uuid(s) == uuid) else {

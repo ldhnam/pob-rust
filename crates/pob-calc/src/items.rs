@@ -347,6 +347,7 @@ pub fn equip_items(
     initial_nodes: &ModList,
     view: Option<&crate::tree::TreeView<'_>>,
     extra_funcs: Option<&ModList>,
+    rep: Option<&(String, ParsedItem)>,
 ) -> ItemSetup {
     let mut out = ItemSetup::default();
     let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
@@ -370,8 +371,12 @@ pub fn equip_items(
     for slot in &slots {
         if let Some(socket) = slot.node {
             // A jewel socket counts when allocated; its item comes from the tree spec.
-            let item =
-                spec.and_then(|s| s.jewels.get(&socket)).and_then(|id| build.items.items.get(id));
+            let item = match rep {
+                Some((name, item)) if *name == slot.name => Some(item),
+                _ => spec
+                    .and_then(|s| s.jewels.get(&socket))
+                    .and_then(|id| build.items.items.get(id)),
+            };
             // PoB lists granted skills and explosions before checking the socket.
             if let Some(item) = item {
                 granted_and_explode(&mut out, item, &slot.name);
@@ -403,10 +408,26 @@ pub fn equip_items(
         if name == "Ring 3" && !extra_ring {
             continue;
         }
-        let item = set
-            .and_then(|s| s.slots.get(name))
-            .filter(|d| d.item_id != 0)
-            .and_then(|d| build.items.items.get(&d.item_id));
+        // A calculation's override puts its item in one slot; a two-handed weapon put in the
+        // main hand empties the off hand (PoB's check for bows reads a variable that is still
+        // nil there, so a bow never does).
+        if let Some((rep_name, rep_item)) = rep
+            && rep_name.starts_with("Weapon 1")
+            && name.starts_with("Weapon 2")
+            && matches!(
+                item_type(rep_item),
+                "Staff" | "Two Handed Sword" | "Two Handed Axe" | "Two Handed Mace"
+            )
+        {
+            continue;
+        }
+        let item = match rep {
+            Some((rep_name, rep_item)) if rep_name == name => Some(rep_item),
+            _ => set
+                .and_then(|s| s.slots.get(name))
+                .filter(|d| d.item_id != 0)
+                .and_then(|d| build.items.items.get(&d.item_id)),
+        };
         // Skills granted by the item and explosions count even in the other weapon set.
         if let Some(item) = item {
             granted_and_explode(&mut out, item, name);

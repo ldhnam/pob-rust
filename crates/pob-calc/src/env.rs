@@ -105,6 +105,20 @@ pub enum CalcMode {
     Calculator,
 }
 
+/// Changes a calculation makes to the build without changing it (PoB's `override`), for the
+/// misc calculator: node power, item and passive comparisons. Calculations a calculation
+/// starts (skill cache, mirages, full DPS) keep it.
+#[derive(Debug, Clone, Default)]
+pub struct CalcOverride {
+    /// Conditions set on the player.
+    pub conditions: Vec<String>,
+    /// Passive nodes allocated or unallocated, by id.
+    pub add_nodes: std::collections::BTreeSet<u32>,
+    pub remove_nodes: std::collections::BTreeSet<u32>,
+    /// An item in place of a slot's (PoB's `repSlotName` and `repItem`).
+    pub rep_slot: Option<(String, pob_items::ParsedItem)>,
+}
+
 /// The Calcs tab's inputs (PoB's `calcsTab.input`, saved under `<Calcs>`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CalcsInput {
@@ -246,6 +260,16 @@ pub struct Env<'a> {
     /// What the party tab gives (PoB's `env.partyMembers` and the tab's enemy mods). The
     /// player's `party` points at it.
     pub party: std::rc::Rc<crate::party::Party>,
+    /// The changes this calculation makes to the build (PoB's `env.override`).
+    pub calc_override: std::rc::Rc<CalcOverride>,
+    /// PoB's `CALCULATOR` cache: what the side calculations (mirages, full DPS, the misc
+    /// calculator) read and write. It lasts for one rebuild of the build's outputs, so it is
+    /// shared by those calculations; reads in that mode calculate again, but for a few that
+    /// reuse what is there (see [`crate::skill_cache`]).
+    pub calculator_cache: crate::skill_cache::SharedCache<'a>,
+    /// The parent of the main skill's mods when it isn't the player's (a mirage's copy: its
+    /// [`crate::active_skill::ActiveSkill::actor_db`]).
+    pub skill_actor_db: Option<std::rc::Rc<ModDb>>,
 }
 
 /// An actor as mod queries see it (PoB's `modDB.actor`): its mod database, and its enemy for

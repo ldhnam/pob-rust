@@ -64,7 +64,9 @@ struct SkillQ<'e> {
 
 impl<'e> SkillQ<'e> {
     fn new(env: &'e Env<'_>, list: &'e ModList) -> SkillQ<'e> {
-        SkillQ { list, parent: &env.player.mod_db, actor: CalcActor::for_env(env) }
+        // A mirage's copy keeps its own actor's mods as parent (see `crate::mirages`).
+        let parent = env.skill_actor_db.as_deref().unwrap_or(&env.player.mod_db);
+        SkillQ { list, parent, actor: CalcActor::for_env(env) }
     }
 
     fn q(&self) -> ModQuery<'_> {

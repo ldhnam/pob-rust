@@ -69,7 +69,17 @@ fn best(best: &mut (f64, String), output: &Output, key: &str, source: &str) {
 pub(crate) fn full_dps(env: &Env<'_>) -> FullDps {
     let Some(source) = env.source else { return FullDps::default() };
     let tables = &source.ctx.game.tables;
-    let new_env = || crate::setup::init_env_mode(source.build, source.ctx, CalcMode::Calculator);
+    // With the calculation's override (PoB passes it on).
+    let ov = std::rc::Rc::clone(&env.calc_override);
+    // Its calculations use the `CALCULATOR` cache.
+    let cache = std::rc::Rc::clone(&env.calculator_cache);
+    let new_env = || {
+        let mut e =
+            crate::setup::init_env_override(source.build, source.ctx, CalcMode::Calculator, &ov);
+        e.skill_cache = std::rc::Rc::clone(&cache);
+        e.calculator_cache = std::rc::Rc::clone(&cache);
+        e
+    };
     let mut full_env = new_env();
     let mut list = Vec::new();
     let mut t = Totals::default();
