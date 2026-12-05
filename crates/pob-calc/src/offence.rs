@@ -22,8 +22,10 @@
 //!   skill data (`initialFunc`, `preDamageFunc`, ...), run at the points PoB runs them.
 //!
 //! Not ported yet, marked with a TODO where it belongs: mods that need equipped items (Energy
-//! Blade, Battlemage, Spellblade) or minions, warcries and Pacts from other skills, and the
-//! mirage's damage.
+//! Blade, Battlemage, Spellblade) or minions, warcries and Pacts from other skills.
+//!
+//! The mirages' damage (Mirage Archer, Sacred Wisps), calculated before offence by
+//! [`crate::mirages`], is added to the combined DPS at the end.
 
 use std::collections::BTreeMap;
 
@@ -205,6 +207,15 @@ pub(crate) fn skill_totem_life(
     tables: &BTreeMap<String, Value>,
 ) -> f64 {
     totem_life(&SkillQ::new(env, &skill.mods), skill, tables).0
+}
+
+/// [`skill_cooldown`] for any of the player's skills (General's Cry's, for its mirages).
+pub(crate) fn skill_cooldown_of(
+    env: &Env<'_>,
+    skill: &ActiveSkill<'_>,
+    tables: &BTreeMap<String, Value>,
+) -> f64 {
+    skill_cooldown(&SkillQ::new(env, &skill.mods), &skill.cfg, &skill.skill_data, tables)
 }
 
 /// PoB's `calcSkillCooldown`: the cooldown, rounded up to server ticks unless the skill stores

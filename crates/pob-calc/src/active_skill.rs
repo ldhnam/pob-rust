@@ -246,6 +246,17 @@ pub struct SkillMinion {
     pub weapon_data2: WeaponData,
 }
 
+/// Mirages using a copy of a skill (PoB's `activeSkill.mirage`).
+#[derive(Debug, Clone)]
+pub struct Mirage {
+    /// The skill's name.
+    pub name: String,
+    /// How many there are at once.
+    pub count: f64,
+    /// The outputs of the copy's calculation: one mirage's damage.
+    pub output: crate::env::Output,
+}
+
 /// An active skill.
 #[derive(Debug, Clone)]
 pub struct ActiveSkill<'a> {
@@ -261,6 +272,10 @@ pub struct ActiveSkill<'a> {
     pub triggered_by: Option<usize>,
     /// A second note under the skill's note in the sidebar (PoB's `infoMessage2`).
     pub info_message2: Option<String>,
+    /// The mirages that use the skill alongside the player (PoB's `activeSkill.mirage`: Mirage
+    /// Archer, Sacred Wisps), calculated before the skill's offence. `Box` keeps the skill
+    /// small, since most have none.
+    pub mirage: Option<Box<Mirage>>,
     /// The supports offered to the skill, compatible or not (PoB's `supportList`); a minion's
     /// skills pick theirs from the summoning skill's.
     pub support_list: Vec<SkillEffect<'a>>,
@@ -354,7 +369,7 @@ fn names(types: &[String]) -> BTreeSet<String> {
     types.iter().cloned().collect()
 }
 
-fn skill_type_set(types: &BTreeSet<String>) -> SkillTypes {
+pub(crate) fn skill_type_set(types: &BTreeSet<String>) -> SkillTypes {
     let mut out = SkillTypes::new();
     for t in types.iter().filter_map(|t| SkillType::from_name(t)) {
         out.insert(t);
@@ -459,6 +474,7 @@ fn create_skill<'a>(
         summon_speed: None,
         triggered_by: None,
         info_message2: None,
+        mirage: None,
         support_list: Vec::new(),
         extra_skill_mods: Vec::new(),
         minion_skills: Vec::new(),

@@ -90,13 +90,16 @@ impl Actor {
     }
 }
 
-/// Which of PoB's calculations this is: the main one (sidebar, `MAIN`), or the Calcs tab's
-/// (`CALCS`), which uses the tab's own socket group, skill choices and buff mode.
+/// Which of PoB's calculations this is: the main one (sidebar, `MAIN`), the Calcs tab's
+/// (`CALCS`), which uses the tab's own socket group, skill choices and buff mode, or a side
+/// calculation (`CALCULATOR`: mirages here), which builds no breakdowns and calculates a skill
+/// again whenever it reads one from the skill cache.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum CalcMode {
     #[default]
     Main,
     Calcs,
+    Calculator,
 }
 
 /// The Calcs tab's inputs (PoB's `calcsTab.input`, saved under `<Calcs>`).

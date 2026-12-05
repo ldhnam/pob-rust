@@ -580,6 +580,14 @@ fn self_hits(env: &mut Env<'_>, skill: &ActiveSkill<'_>) {
 
 /// The combined DPS: hits, damage over time, ailments, impale, culling and the reservation DPS
 /// multiplier.
+/// A number output of another calculation (a mirage's).
+fn num(output: &crate::env::Output, key: &str) -> Option<f64> {
+    match output.get(key) {
+        Some(crate::env::OutputValue::Num(n)) => Some(*n),
+        _ => None,
+    }
+}
+
 fn combined_dps(
     env: &mut Env<'_>,
     skill: &mut ActiveSkill<'_>,
@@ -691,13 +699,62 @@ fn combined_dps(
         p.set("ImpaleDPS", impale_dps);
         combined += impale_dps;
     }
-    // TODO: the mirage's damage (`activeSkill.mirage`), once mirages are calculated.
+    // The mirages' damage (Mirage Archer, Sacred Wisps): their hits and stacking damage over
+    // time per mirage; their ignite or bleed when stronger than the player's.
+    let mut best_cull = 1.0;
+    if let Some(mirage) = &skill.mirage
+        && let Some(mirage_dps) = num(&mirage.output, "TotalDPS")
+    {
+        let m = |k: &str| num(&mirage.output, k);
+        let count = mirage.count;
+        let mut mirage_total = mirage_dps * count;
+        combined += mirage_dps * count;
+        if let Some(v) = m("BurningGroundDPS") {
+            p.set("MirageBurningGroundDPS", v);
+        }
+        if let Some(v) = m("CausticGroundDPS") {
+            p.set("MirageCausticGroundDPS", v);
+        }
+        if let Some(v) = m("IgniteDPS").filter(|v| *v > p.get("IgniteDPS").unwrap_or(0.0)) {
+            mirage_total += v;
+            p.set("IgniteDPS", 0.0);
+        }
+        if let Some(v) = m("BleedDPS").filter(|v| *v > p.get("BleedDPS").unwrap_or(0.0)) {
+            mirage_total += v;
+            p.set("BleedDPS", 0.0);
+        }
+        if let Some(v) = m("PoisonDPS") {
+            mirage_total += v * count;
+            combined += v * count;
+        }
+        if let Some(v) = m("ImpaleDPS") {
+            mirage_total += v * count;
+            combined += v * count;
+        }
+        if let Some(v) = m("DecayDPS") {
+            mirage_total += v;
+            combined += v;
+        }
+        let stacks = skill.flags.contains("DotCanStack");
+        if let Some(v) = m("TotalDot")
+            && (stacks || p.get("TotalDot").is_none_or(|t| t == 0.0))
+        {
+            let v = v * if stacks { count } else { 1.0 };
+            mirage_total += v;
+            combined += v;
+        }
+        let cull = m("CullMultiplier").unwrap_or(0.0);
+        if cull > 1.0 {
+            best_cull = cull;
+        }
+        p.set("MirageDPS", mirage_total);
+    }
     let get = |k: &str| p.get(k).unwrap_or(0.0);
     let total_dot = get("TotalDot")
         + get("TotalPoisonDPS")
-        + get("CausticGroundDPS")
+        + get("CausticGroundDPS").max(get("MirageCausticGroundDPS"))
         + p.get("TotalIgniteDPS").or_else(|| p.get("IgniteDPS")).unwrap_or(0.0)
-        + get("BurningGroundDPS")
+        + get("BurningGroundDPS").max(get("MirageBurningGroundDPS"))
         + get("BleedDPS")
         + get("CorruptingBloodDPS")
         + get("DecayDPS");
@@ -709,7 +766,7 @@ fn combined_dps(
     if !show_average {
         combined += capped;
     }
-    let cull = p.out("CullMultiplier").max(1.0);
+    let cull = p.out("CullMultiplier").max(best_cull);
     p.set("CullingDPS", combined * (cull - 1.0));
     let reservation = p.out("ReservationDpsMultiplier");
     p.set("ReservationDPS", combined * (reservation - 1.0));

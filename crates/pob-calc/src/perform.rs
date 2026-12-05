@@ -23,8 +23,8 @@
 //! place. The allies whose life can be spent before the player's (minions and totems) get their
 //! life worked out just before defence.
 //!
-//! Not ported yet, each marked with a TODO where it belongs: triggers and mirages, and the
-//! party tab.
+//! Triggers ([`crate::triggers`]) and mirages ([`crate::mirages`]) run between defence and
+//! offence. Not ported yet, each marked with a TODO where it belongs: the party tab.
 //!
 //! Buffs, auras, debuffs and curses are in [`crate::buffs`], and `doActorMisc` (the states after
 //! buffs) in [`crate::actor_misc`]; exposures and consecrated ground on the enemy come after its
@@ -248,8 +248,7 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         crate::estimates::defence_estimations(env, tables);
     }
     crate::triggers::triggers(env, tables);
-    // TODO: the mirage calculations themselves.
-    if !mirage_replaces_offence(env) {
+    if !crate::mirages::mirages(env, tables) {
         crate::offence::offence(env, tables);
     }
     // The minion: defence, damage estimates and offence for its main skill.
@@ -1670,27 +1669,6 @@ fn impale_stacks(env: &mut Env<'_>) {
     } else if over {
         replace_mod(&mut env.enemy, m);
     }
-}
-
-/// Whether PoB's `calcs.mirages` takes over from the main skill's offence. Saviour's Reflection,
-/// Tawhoa's Chosen and General's Cry only calculate the mirages (`calcMainSkillOffence` unset);
-/// Mirage Archer and Sacred Wisps calculate both.
-fn mirage_replaces_offence(env: &Env<'_>) -> bool {
-    let Some(skill) = env.main_skill.as_ref() else { return false };
-    let used_by_mirage = skill.cfg.skill_cond.get(&"usedByMirage".into()).copied().unwrap_or(false);
-    if used_by_mirage || skill.flags.contains("disable") {
-        return false;
-    }
-    let data_true = |key: &str| {
-        !matches!(skill.skill_data.get(key), None | Some(pob_mods::DataValue::Bool(false)))
-    };
-    if data_true("triggeredByMirageArcher") {
-        return false;
-    }
-    let name = skill.effects[0].skill.name.as_str();
-    // TODO: General's Cry can return early to stop recursion; that comes with the mirage
-    // calculations.
-    name == "Reflection" || name == "Tawhoa's Chosen" || data_true("triggeredByGeneralsCry")
 }
 
 /// Breach rings: increased damage of an element also applies to that element's auras.

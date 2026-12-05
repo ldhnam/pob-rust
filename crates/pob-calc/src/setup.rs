@@ -454,6 +454,45 @@ fn weapons(env: &Env<'_>, gear: &crate::items::ItemSetup) -> SkillActor {
     }
 }
 
+/// What building a player skill's mod list needs from `env`: `actor_db` is the skill's actor's
+/// mods (PoB's `activeSkill.actor.modDB`), which become the parent of the skill's mods.
+pub(crate) fn skill_context<'e>(
+    env: &'e Env<'_>,
+    actor_db: &'e ModDb,
+    build: &'e Build,
+    ctx: &'e LoadContext<'_>,
+) -> SkillContext<'e> {
+    let tables = &ctx.game.tables;
+    let distance = |k: &str| match env.config_input.get(k) {
+        Some(ConfigValue::Number(n)) => Some(*n),
+        _ => build.config.sets.get(&build.config.active_config_set).and_then(|s| {
+            match s.placeholder.get(k) {
+                Some(ConfigValue::Number(n)) => Some(*n),
+                _ => None,
+            }
+        }),
+    };
+    SkillContext {
+        mod_db: actor_db,
+        player_db: &env.player.mod_db,
+        enemy_db: &env.enemy.mod_db,
+        enemy_level: env.enemy_level,
+        mode_buffs: env.mode_buffs,
+        mode_combat: env.mode_combat,
+        mode_effective: env.mode_effective,
+        melee_distance: distance("meleeDistance"),
+        projectile_distance: distance("projectileDistance"),
+        character_level: build.level,
+        shared_stat_map: &ctx.game.skill_stat_map,
+        game_constants: &tables["misc.json"]["gameConstants"],
+        minions: &ctx.game.monsters,
+        spectres: &build.spectres,
+        misc: &tables["misc.json"],
+        iron_mass: env.gear.iron_mass_mods.is_some(),
+        items: Some(&build.items),
+    }
+}
+
 /// PoB's `calcs.initEnv(build, "MAIN")`: the player and enemy with their base mods, the config
 /// tab's mods, the passive tree and the items (see the file comment).
 ///
@@ -511,8 +550,8 @@ fn init_env_with<'c>(
         config_input: inputs,
         config_placeholder: placeholders,
         source: Some(crate::skill_cache::CalcSource { build, ctx }),
-        // Both modes build breakdowns.
-        build_breakdown: true,
+        // `MAIN` and `CALCS` build breakdowns, `CALCULATOR` doesn't.
+        build_breakdown: mode != CalcMode::Calculator,
         ..Env::default()
     };
     let mut db = ModDb::new();
@@ -904,38 +943,13 @@ fn init_env_with<'c>(
         env.active_skills.push(create_active_skill(effect, &[]));
     }
     {
-        let distance = |k: &str| match env.config_input.get(k) {
-            Some(ConfigValue::Number(n)) => Some(*n),
-            _ => build.config.sets.get(&build.config.active_config_set).and_then(|s| {
-                match s.placeholder.get(k) {
-                    Some(ConfigValue::Number(n)) => Some(*n),
-                    _ => None,
-                }
-            }),
-        };
-        let sctx = SkillContext {
-            mod_db: &env.player.mod_db,
-            player_db: &env.player.mod_db,
-            enemy_db: &env.enemy.mod_db,
-            enemy_level: env.enemy_level,
-            mode_buffs: env.mode_buffs,
-            mode_combat: env.mode_combat,
-            mode_effective: env.mode_effective,
-            melee_distance: distance("meleeDistance"),
-            projectile_distance: distance("projectileDistance"),
-            character_level: build.level,
-            shared_stat_map: &ctx.game.skill_stat_map,
-            game_constants: &tables["misc.json"]["gameConstants"],
-            minions: &ctx.game.monsters,
-            spectres: &build.spectres,
-            misc: &tables["misc.json"],
-            iron_mass: env.gear.iron_mass_mods.is_some(),
-            items: Some(&build.items),
-        };
-        // Every active skill gets its mod list.
-        for skill in &mut env.active_skills {
+        // Every active skill gets its mod list. (Taken out of `env` while `sctx` borrows it.)
+        let mut skills = std::mem::take(&mut env.active_skills);
+        let sctx = skill_context(&env, &env.player.mod_db, build, ctx);
+        for skill in &mut skills {
             build_active_skill_mod_list(&sctx, &env.weapons, skill);
         }
+        env.active_skills = skills;
     }
     // The most mines out at once among the skills.
     for skill in &env.active_skills {

@@ -253,10 +253,8 @@ fn offence_matches_pob_for_every_skill() {
 }
 
 /// Supports that differ for a reason the fixture doesn't mark, each with that reason.
-const KNOWN_SUPPORT_GAPS: &[(&str, &str)] = &[
-    // Mirage Archer's damage comes from PoB's `calcs.mirages`.
-    ("SupportMirageArcher", "calcs.mirages"),
-];
+/// None at the moment.
+const KNOWN_SUPPORT_GAPS: &[(&str, &str)] = &[];
 
 /// Every Lua function the fixture finds in PoB's skill data (`funcs`: `initialFunc`,
 /// `preDamageFunc`, ...) has a Rust port.

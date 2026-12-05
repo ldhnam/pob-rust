@@ -213,7 +213,7 @@ setup matches for every active skill. The rest of offence is next. The formulas 
 | `offence/skill_funcs.rs` | `Data/Skills/*.lua` | the skills' Lua functions (`initialFunc`, `preDamageFunc`, ...), ported by hand |
 | `defence.rs` | `CalcDefence.lua` | resists, armour/evasion/ES/ward, block/suppression, recovery, EHP, max hit |
 | `triggers.rs` | `CalcTriggers.lua` | trigger rates (CoC, CwC, totems, Mjolner…) |
-| `mirages.rs` | `CalcMirages.lua` | Mirage Archer, General's Cry, Saviour… |
+| `mirages.rs` | `CalcMirages.lua` | **built:** `calcs.mirages`: Mirage Archer and Sacred Wisps (a copy of the main skill calculated in a side `CALCULATOR` environment, its DPS added to the combined DPS), Saviour's Reflection and Tawhoa's Chosen (the best matching skill's copy replaces the main skill's calculation), General's Cry (the mirages' mods on the main skill) |
 | `tools.rs` | `CalcTools.lua` | `calc_val`, `calc_mod`, `skill_cfg`, damage-type helpers |
 | `breakdown.rs` | `CalcBreakdown.lua` | breakdown structures for the Calcs tab |
 | `calc_sections.rs` | `CalcSections.lua`, `CalcFormat.lua`, `CalcsTab:CheckFlag` | **built:** the Calcs tab's sections (exported to `calc_sections.json`), which rows show and each cell's text (`formatCalcStr`), checked cell by cell against PoB's Calcs tab calculation (`CalcMode::Calcs`, PoB's `CALCS` mode: the tab's own socket group, skill choices and buff mode) |

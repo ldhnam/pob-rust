@@ -34,7 +34,7 @@ use serde_json::{Value, json};
 
 use crate::active_skill::ActiveSkill;
 use crate::env::Env;
-use crate::skill_cache::{build_active_skill, cached, skill_uuid};
+use crate::skill_cache::{build_active_skill, cached, needs_build, skill_uuid};
 use crate::tools::{misc, names};
 
 /// A condition on a skill: which skills set the trigger off, or share it.
@@ -173,7 +173,7 @@ fn player_sum(env: &Env<'_>, name: &str) -> f64 {
 }
 
 /// PoB's `isTriggered`. (PoB also checks `grantedEffect.triggered`, which no skill sets.)
-fn is_triggered(skill: &ActiveSkill<'_>) -> bool {
+pub(crate) fn is_triggered(skill: &ActiveSkill<'_>) -> bool {
     data_true(skill, "triggeredByUnique")
         || data_true(skill, "triggered")
         || has_type(skill, "InbuiltTrigger")
@@ -284,6 +284,27 @@ fn trigger_cooldown(skill: &ActiveSkill<'_>, replaced: Option<&RawSkill>) -> Opt
     let effect = &skill.effects[skill.triggered_by?];
     let level = pob_skills::rules::validate_level(effect.level, effect.skill, None);
     level_cooldown(replaced.unwrap_or(effect.skill), level)
+}
+
+/// [`rotation_rate`] for one skill with a cooldown and cooldown recovery, always triggered
+/// (Tawhoa's Chosen).
+pub(crate) fn lone_skill_rate(
+    uuid: &str,
+    cooldown: f64,
+    icdr: f64,
+    source_rate: f64,
+    trigger_cd: f64,
+    tables: &BTreeMap<String, Value>,
+) -> f64 {
+    let skill = SimSkill {
+        uuid: uuid.to_string(),
+        cd: Some(cooldown),
+        cd_override: None,
+        adds_cast_time: None,
+        icdr,
+        added_cooldown: 0.0,
+    };
+    rotation_rate(&[skill], source_rate, trigger_cd, 100.0, uuid, tables)
 }
 
 /// PoB's `calcMultiSpellRotationImpact`: 1000 uses of the source, each triggering the next skill
@@ -410,7 +431,7 @@ fn find_trigger_skill(
     // rejected for their cost, to skip them later; the main calculation only checks the cost.
     let skill = &env.active_skills[index];
     let uuid = skill_uuid(skill);
-    if cached(env, &uuid).is_none() {
+    if needs_build(env, &uuid) {
         build_active_skill(env, &uuid, &[]);
     }
     let Some(entry) = cached(env, &uuid) else { return best };
@@ -1507,7 +1528,7 @@ fn trigger_config<'a>(
             set_flag(env, "globalTrigger");
             let main = env.main_skill.as_ref()?;
             let uuid = skill_uuid(main);
-            if cached(env, &uuid).is_none() {
+            if needs_build(env, &uuid) {
                 build_active_skill(env, &uuid, std::slice::from_ref(&uuid));
             }
             let duration = cached(env, &uuid).and_then(|e| e.get("Duration")).unwrap_or(0.0);
@@ -1825,7 +1846,7 @@ fn snipe<'a>(env: &mut Env<'a>) -> Option<TriggerConfig<'a>> {
             .insert("hitTimeMultiplier".into(), DataValue::Number(stages - 0.5));
         let skill = &env.active_skills[i];
         let uuid = skill_uuid(skill);
-        if cached(env, &uuid).is_none() {
+        if needs_build(env, &uuid) {
             build_active_skill(env, &uuid, &[]);
         }
         let entry = cached(env, &uuid);

@@ -32,6 +32,7 @@ pub mod estimates;
 mod flasks;
 pub mod items;
 pub mod minion;
+mod mirages;
 pub mod offence;
 pub mod output;
 pub mod perform;

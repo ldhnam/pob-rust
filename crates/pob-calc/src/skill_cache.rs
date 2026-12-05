@@ -87,6 +87,12 @@ pub(crate) fn cached<'a>(env: &Env<'a>, uuid: &str) -> Option<Rc<CachedSkill<'a>
     env.skill_cache.borrow().get(uuid).cloned()
 }
 
+/// Whether a read of `uuid` calculates the skill first: when it isn't cached, and always in the
+/// `CALCULATOR` mode (PoB's `not cachedData[uuid] or env.mode == "CALCULATOR"`).
+pub(crate) fn needs_build(env: &Env<'_>, uuid: &str) -> bool {
+    env.mode == crate::env::CalcMode::Calculator || cached(env, uuid).is_none()
+}
+
 /// PoB's `calcs.buildActiveSkill`: calculates the skill `uuid` names as the main skill in a
 /// fresh environment of the same build and mode, without breakdowns or damage estimates. The
 /// result goes into the cache. `limited` adds skills to the ones that mustn't be calculated
@@ -115,7 +121,7 @@ pub(crate) fn cached_output_values(
     keys: &[&str],
 ) -> Vec<Option<f64>> {
     let uuid = skill_uuid(skill);
-    if cached(env, &uuid).is_none() {
+    if needs_build(env, &uuid) {
         build_active_skill(env, &uuid, std::slice::from_ref(&uuid));
     }
     let entry = cached(env, &uuid);

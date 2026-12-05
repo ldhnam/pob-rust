@@ -799,8 +799,38 @@ ordinary mods. In the default `AVERAGE` repeat mode they're averaged over the re
   `mod(<Effect>, BuffEffect, ...)`. A warcry's is scaled by its uptime,
   `min(duration / cooldown, 1)`.
 
-The main skill's offence is skipped when a mirage skill (Saviour's Reflection, Tawhoa's Chosen,
-General's Cry) calculates the mirages instead.
+### Mirages (`calcs.mirages`, Rust `mirages`)
+
+Run after triggers, before offence, unless the main skill is used by a mirage or disabled. A
+mirage's skill is a copy (`copyActiveSkill`: the gem's own level and quality, the same
+supports and group; quirk Q64) calculated as the main skill of a side environment in PoB's
+`CALCULATOR` mode (no breakdowns; skill cache reads always calculate again), marked
+`usedByMirage`, `OtherThingUsesSkill` and limited, with `mirageUses = storedUses` and
+`HasNoCost`.
+
+- Mirage Archer: the copy gets `MORE Damage = MirageArcherLessDamage` and
+  `MORE Speed = MirageArcherLessAttackSpeed`; `count = MirageArcherMaxCount`. The main skill's
+  offence runs as usual.
+- Sacred Wisps: `MORE Damage = SacredWispsLessDamage` and `MORE Speed = SacredWispsChance − 100`
+  (from the Summon Sacred Wisps skill); `count = SacredWispsMaxCount`.
+- For both, at the end of offence: `MirageDPS = TotalDPS × count`, plus the mirage's ignite or
+  bleed when larger than the player's (the player's is then 0), its poison and impale × count,
+  its decay, and its `TotalDot` (× count when it stacks; only if the player has none
+  otherwise); each part but ignite and bleed is added to `CombinedDPS` too. Burning and caustic
+  ground count the larger of the player's and the mirage's; the culling multiplier is the larger.
+- Saviour's Reflection: the copy of the one-handed sword attack with the highest cached
+  `TotalDPS` among those with a crit chance, with `MORE Damage = SaviourMirageWarriorLessDamage`
+  and `BASE QuantityMultiplier = SaviourMirageWarriorMaxCount` (halved with two weapons of the
+  same name). It replaces the main skill and its outputs; none found disables the skill.
+- Tawhoa's Chosen: the copy of the melee or slam attack (not Vaal or totem, not triggered) with
+  the highest cached `TotalDPS`, with `MORE Damage = ChieftainMirageChieftainMoreDamage`,
+  triggered at the rotation simulation's rate for its cooldown and Tawhoa's Chosen's
+  (`EffectiveSourceRate` = the source's cached `Speed`, `TriggerRateCap = 1 / max(both
+  cooldowns / icdr, rounded up to ticks)`); it replaces the main skill.
+- General's Cry: the main skill itself gets `QuantityMultiplier` from the cry's
+  `GeneralsCryDoubleMaxCount`, `MORE DPS = (1 / max(cry cooldown, cached HitTime or Time) − 1)
+  × 100`, `hitTimeOverride = 1` (not for channelled skills), and its exert mods as `Damage`
+  and `DoubleDamageChance`. Its offence then runs.
 
 ## 5. Offence: durations, costs and how often the skill hits
 
