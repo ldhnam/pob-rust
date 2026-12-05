@@ -234,7 +234,18 @@ PoB: the buff loop of `calcs.perform`. Rust: `buffs.rs`.
 - Run after defence, before offence, for the main skill (and the minion's, between its defence
   and offence). Skipped for a disabled or limited skill. The entry is looked up by skill id,
   skill name, trigger support name (`triggeredBy`: the first support with `isTrigger`; a second
-  one disables the skill) and that name without "Awakened "; no entry removes `triggered`.
+  one disables the skill), that name without "Awakened ", and for triggered skills the item's
+  name (`getUniqueItemTriggerName`: the skill's `triggerSource`, a non-support skill an item
+  adds, else the name in the group's `Item:<id>:<name>, <base>` source); no entry removes
+  `triggered`. A skill an item or passive grants as triggered counts as triggered and takes
+  its chance ("20% chance to Trigger ...") unless the entry sets one.
+- Item entries: Maloney's Mechanism reads the name of the item in the skill's slot (a Replica
+  triggers on spells, else on bow attacks); the trigger craft's source is the fastest
+  damaging, attacking or casting skill not from an item (a totem, golem, banner or ballista
+  skill gives `1 / (cast time + cooldown)`), shared by the crafted skills in the slot; Kitava's
+  Thirst takes only sources whose cached `ManaCost` (`LifeCost` for the Foulborn one) is at
+  least the item's amount; Blood Shrine's toad adds the shrine's chance to the item's
+  (at most 100%).
 - Source: among the player's skills meeting the entry's condition (not triggered themselves,
   not the main skill), the one with the highest cached `HitSpeed` (else `Speed`), each
   calculated as the main skill. No source: "No <trigger> Triggering Skill Found", the skill is

@@ -44,7 +44,9 @@ pub struct GrantedSkill {
     pub level: u32,
     /// Supports don't apply to it.
     pub no_supports: bool,
+    /// Triggered by the item or passive ("Trigger level 20 ... when ..."), with its chance.
     pub triggered: bool,
+    pub trigger_chance: Option<f64>,
     /// `Item:<id>:<name>`, `Tree:<node id>` or `Config`; the group PoB adds keeps it.
     pub source: String,
     /// The item's slot (with " Swap" for the second weapon set).
@@ -61,6 +63,10 @@ struct GroupFlags {
     no_supports: bool,
     /// The group's gems come from an item (PoB's `gemInstance.fromItem`).
     from_item: bool,
+    /// The granted skill is triggered, with this chance (PoB's `gemInstance.triggered` and
+    /// `triggerChance`).
+    triggered: bool,
+    trigger_chance: Option<f64>,
 }
 
 /// A gem for a granted skill, as PoB's `ProcessSocketGroup` leaves it: found by skill id, so
@@ -126,7 +132,12 @@ fn groups_in_use(
         marked[index] = true;
         let gem = granted_gem(ctx, groups[index].gems.first(), &g.skill_id, g.level);
         groups[index].gems = vec![gem];
-        flags[index] = GroupFlags { no_supports: g.no_supports, from_item: g.from_item };
+        flags[index] = GroupFlags {
+            no_supports: g.no_supports,
+            from_item: g.from_item,
+            triggered: g.triggered,
+            trigger_chance: g.trigger_chance,
+        };
     }
     if !explode_sources.is_empty() {
         let index = groups.iter().position(|g| g.source.as_deref() == Some("Explode"));
@@ -147,7 +158,7 @@ fn groups_in_use(
         let gems: Vec<Gem> =
             explode_sources.iter().map(|_| granted_gem(ctx, None, "EnemyExplode", 1)).collect();
         groups[index].gems = gems;
-        flags[index] = GroupFlags { no_supports: true, from_item: false };
+        flags[index] = GroupFlags { no_supports: true, ..GroupFlags::default() };
         marked[index] = true;
     }
     // Drop the granted groups nothing grants any more.
@@ -857,6 +868,9 @@ pub fn setup_skills<'a>(
                     &mut req,
                 );
                 effect.src_from_item = group_flags[gi].from_item;
+                effect.src_no_supports = group_flags[gi].no_supports;
+                effect.src_triggered = group_flags[gi].triggered;
+                effect.src_trigger_chance = group_flags[gi].trigger_chance;
                 // The explosion group has one gem per source, in the sources' order.
                 if group.source.as_deref() == Some("Explode") {
                     effect.explode_source = explode_sources.get(i).cloned();

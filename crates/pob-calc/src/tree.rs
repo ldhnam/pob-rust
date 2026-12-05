@@ -318,6 +318,7 @@ fn node_grants(id: u32, mods: &[Mod], out: &mut TreeMods) {
                         level: s.level.unwrap_or(1),
                         no_supports: s.no_supports,
                         triggered: s.triggered,
+                        trigger_chance: s.trigger_chance,
                         source: format!("Tree:{id}"),
                         slot: None,
                         from_item: false,

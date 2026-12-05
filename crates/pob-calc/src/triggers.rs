@@ -16,10 +16,13 @@
 //!   source uses, `calcMultiSpellRotationImpact`), give the skill's own rate
 //!   (`SkillTriggerRate`), which offence uses as the skill's speed.
 //!
-//! PoB builds breakdown text along the way; only the outputs are kept here. Not ported yet,
-//! marked with a TODO: the item triggers that need the item's own data (Maloney's Mechanism,
-//! trigger crafts, Kitava's Thirst and its cost probes), and the trigger chance of skills
-//! granted by items.
+//! Skills granted by items are looked up by the item's name too (PoB's
+//! `getUniqueItemTriggerName`), and take the item's trigger chance ("25% chance to trigger
+//! ...").
+//!
+//! PoB builds breakdown text along the way; only the outputs are kept here. Its calculator
+//! mode (node and item power) also remembers sources rejected for their cost (Kitava's Thirst);
+//! that comes with it.
 
 use std::collections::BTreeMap;
 
@@ -114,6 +117,9 @@ struct TriggerConfig<'a> {
     /// like).
     trigger_effect: Option<&'a RawSkill>,
     brand: Option<Brand>,
+    /// A source must cost at least this much of a resource per use (PoB's `minimumCostPerUse`,
+    /// Kitava's Thirst): the output name and the minimum.
+    minimum_cost: Option<(&'static str, f64)>,
 }
 
 /// A number in a skill's data.
@@ -166,13 +172,29 @@ fn player_sum(env: &Env<'_>, name: &str) -> f64 {
     ModQuery::new(&env.player.mod_db).sum(ModType::Base, None, &names(&[name]))
 }
 
-/// PoB's `isTriggered`.
+/// PoB's `isTriggered`. (PoB also checks `grantedEffect.triggered`, which no skill sets.)
 fn is_triggered(skill: &ActiveSkill<'_>) -> bool {
-    // TODO: a skill granted by an item as triggered (`srcInstance.triggered`).
     data_true(skill, "triggeredByUnique")
         || data_true(skill, "triggered")
         || has_type(skill, "InbuiltTrigger")
         || has_type(skill, "Triggered")
+        || skill.effects[0].src_triggered
+}
+
+/// PoB's `getUniqueItemTriggerName`: the name of the item (or skill) whose trigger a granted
+/// skill uses: the skill's `triggerSource`, else a non-support skill an item adds to its
+/// supports, else the item name in its group's source (`Item:<id>:<name>, <base>`).
+fn unique_trigger_name(skill: &ActiveSkill<'_>) -> Option<String> {
+    if let Some(DataValue::Str(s)) = skill.skill_data.get("triggerSource") {
+        return Some(s.clone());
+    }
+    let added = skill.support_list.iter().find(|e| e.from_item && e.skill.support != Some(true));
+    if let Some(e) = added {
+        return Some(e.skill.name.clone());
+    }
+    let source = skill.group.as_ref()?.source.as_deref()?;
+    let found = pob_lua_pattern::str::find(source, ".*:.*:(.*),.*").ok().flatten();
+    found.and_then(|(_, _, caps)| caps.into_iter().next())
 }
 
 /// The same socket group (PoB compares the group tables; skills without one count as alike).
@@ -382,7 +404,10 @@ fn find_trigger_skill(
     index: usize,
     best: (Option<SkillRef>, Option<f64>, Option<String>),
     comparer: Comparer,
+    minimum_cost: Option<(&str, f64)>,
 ) -> (Option<SkillRef>, Option<f64>, Option<String>) {
+    // PoB's calculator mode (node and item power) also keeps the partial outputs of sources
+    // rejected for their cost, to skip them later; the main calculation only checks the cost.
     let skill = &env.active_skills[index];
     let uuid = skill_uuid(skill);
     if cached(env, &uuid).is_none() {
@@ -406,7 +431,9 @@ fn find_trigger_skill(
             (source.is_none() && life.is_some()) || life.is_some_and(|l| l > rate.unwrap_or(0.0))
         }
     };
-    let usable = !skill.flags.contains("disable")
+    let costs_enough = minimum_cost.is_none_or(|(stat, min)| entry.get(stat).unwrap_or(0.0) >= min);
+    let usable = costs_enough
+        && !skill.flags.contains("disable")
         && !skill
             .cfg
             .skill_cond
@@ -460,11 +487,14 @@ fn run(env: &mut Env<'_>, minion: bool, tables: &BTreeMap<String, Value>) {
     let skill_id = main.effects[0].skill_id.clone();
     let skill_name = main.effects[0].skill.name.clone();
     let trigger_name = main.triggered_by.map(|i| main.effects[i].skill.name.clone());
-    // TODO: the name of the unique item that grants a triggered skill.
+    let unique_name = if is_triggered(main) { unique_trigger_name(main) } else { None };
+    let src_trigger_chance = main.effects[0].src_trigger_chance;
     let lower_trigger = trigger_name.as_deref().map(str::to_lowercase);
     let awakened =
         lower_trigger.as_deref().map(|t| t.strip_prefix("awakened ").unwrap_or(t).to_string());
-    let keys = [Some(skill_id), Some(skill_name.to_lowercase()), lower_trigger, awakened];
+    let lower_unique = unique_name.as_deref().map(str::to_lowercase);
+    let keys =
+        [Some(skill_id), Some(skill_name.to_lowercase()), lower_trigger, awakened, lower_unique];
     let mut config = None;
     for key in keys.into_iter().flatten() {
         config = trigger_config(env, &key, tables);
@@ -480,6 +510,7 @@ fn run(env: &mut Env<'_>, minion: bool, tables: &BTreeMap<String, Value>) {
     };
     let minion = minion || config.minion;
     config.trigger_name = config.trigger_name.or(trigger_name).or(Some(skill_name));
+    config.trigger_chance = config.trigger_chance.or(src_trigger_chance);
     match config.handler {
         Handler::Default => default_handler(env, minion, config, tables),
         Handler::Channelling => channelling_handler(env, tables),
@@ -522,7 +553,7 @@ fn default_handler(
                 && !is_main
             {
                 (source, trig_rate, uuid) =
-                    find_trigger_skill(env, i, (source, trig_rate, uuid), comparer);
+                    find_trigger_skill(env, i, (source, trig_rate, uuid), comparer, c.minimum_cost);
             }
             let skill = &env.active_skills[i];
             if let Some(cond) = &c.triggered_skill_cond
@@ -725,7 +756,7 @@ fn default_handler(
                         && !is_triggered(skill)
                         && SkillRef::Player(i) != main_r
                     {
-                        hexblast = find_trigger_skill(env, i, hexblast, Comparer::Default);
+                        hexblast = find_trigger_skill(env, i, hexblast, Comparer::Default, None);
                     }
                 }
                 if let (Some(_), Some(rate)) = (hexblast.0, hexblast.1) {
@@ -1167,7 +1198,29 @@ fn trigger_config<'a>(
                 ..TriggerConfig::default()
             }
         }
-        // TODO: Maloney's Mechanism (the item's own name decides attacks or spells).
+        "maloney's mechanism" => {
+            // The name of the item in the main skill's slot; the Replica triggers on spells.
+            let slot = env.main_skill.as_ref().and_then(|m| m.cfg.slot_name.clone());
+            let source = slot.and_then(|s| env.gear.items.get(&s)).map(|i| i.mod_source())?;
+            let found = pob_lua_pattern::str::find(&source, ".*:.*:(.*),.*").ok().flatten();
+            let name = found.and_then(|(_, _, caps)| caps.into_iter().next())?;
+            let replica = pob_lua_pattern::str::find(&name, "Replica.").ok().flatten().is_some();
+            TriggerConfig {
+                trigger_on_use: true,
+                trigger_name: Some(name),
+                trigger_skill_cond: Some(Box::new(move |_, s| {
+                    let attack = has_type(s, "Attack") && has_flags(s, ModFlags::Bow) && !replica;
+                    let spell = has_type(s, "Spell") && replica;
+                    attack || spell
+                })),
+                triggered_skill_cond: cond(|env, s| {
+                    data_true(s, "triggeredByUnique")
+                        && same_slot_as_main(env, s)
+                        && has_type(s, "RangedAttack")
+                }),
+                ..TriggerConfig::default()
+            }
+        }
         "vixen's entrapment" => TriggerConfig {
             trigger_skill_cond: cond(|_, s| has_type(s, "Hex")),
             ..TriggerConfig::default()
@@ -1183,7 +1236,71 @@ fn trigger_config<'a>(
                 ..TriggerConfig::default()
             }
         }
-        // TODO: trigger crafts and Kitava's Thirst (with its cost probes).
+        "trigger craft" => {
+            // The crafted "Trigger a Socketed Spell when you Use a Skill": the fastest damaging
+            // skill not from an item sets it off.
+            if !env.main_skill.as_ref().is_some_and(|m| data_true(m, "triggeredByCraft")) {
+                return None;
+            }
+            let main_r = main_ref(env, false);
+            let mut best = (None, None, None);
+            let mut triggered = Vec::new();
+            for i in 0..env.active_skills.len() {
+                let s = &env.active_skills[i];
+                let candidate =
+                    (has_type(s, "Damage") || has_type(s, "Attack") || has_type(s, "Spell"))
+                        && !s.flags.contains("aura")
+                        && SkillRef::Player(i) != main_r
+                        && !data_true(s, "triggeredByCraft")
+                        && s.effects[0].skill.from_item != Some(true)
+                        && !is_triggered(s);
+                if candidate {
+                    best = find_trigger_skill(env, i, best, Comparer::Default, None);
+                    // A totem, golem, banner or ballista skill gives its cast rate instead
+                    // (whichever source is kept, as in PoB).
+                    let s = &env.active_skills[i];
+                    let placed = ["totem", "golem", "banner", "ballista"];
+                    if placed.iter().any(|f| s.flags.contains(*f))
+                        && let Some(cast) = s.effects[0].skill.cast_time
+                    {
+                        let effect = &s.effects[0];
+                        let cd = level_cooldown(effect.skill, effect.level).unwrap_or(0.0);
+                        best.1 = Some(1.0 / (cast + cd));
+                    }
+                }
+                let s = &env.active_skills[i];
+                if data_true(s, "triggeredByCraft") && same_slot_as_main(env, s) {
+                    triggered.push(sim_skill(env, s));
+                }
+            }
+            TriggerConfig {
+                source: best.0,
+                trig_rate: best.1,
+                triggered_skills: Some(triggered),
+                ..TriggerConfig::default()
+            }
+        }
+        "kitava's thirst" | "foulborn kitava's thirst" => {
+            // Triggered when a skill's upfront cost is at least the item's amount.
+            let (name, chance, stat, minimum) = if key == "kitava's thirst" {
+                ("Kitava's Thirst", "KitavaTriggerChance", "ManaCost", "KitavaRequiredManaCost")
+            } else {
+                (
+                    "Foulborn Kitava's Thirst",
+                    "FoulbornKitavaTriggerChance",
+                    "LifeCost",
+                    "FoulbornKitavaRequiredLifeCost",
+                )
+            };
+            TriggerConfig {
+                trigger_chance: Some(player_sum(env, chance)),
+                trigger_name: Some(name.into()),
+                ignore_repeats: true,
+                minimum_cost: Some((stat, player_sum(env, minimum))),
+                trigger_skill_cond: cond(|_, _| true),
+                ..TriggerConfig::default()
+            }
+        }
         "mjolner" => TriggerConfig {
             trigger_skill_cond: cond(|env, s| {
                 (has_type(s, "Damage") || has_type(s, "Attack"))
@@ -1578,7 +1695,18 @@ fn trigger_config<'a>(
             trigger_skill_cond: cond(|_, s| !has_type(s, "SummonsTotem") && has_type(s, "Attack")),
             ..TriggerConfig::default()
         },
-        // TODO: Blood Shrine's exploding toad needs the granted skill's trigger chance.
+        "BloodShrineUniqueTriggeredExplodingToad" => {
+            // The granted skill's chance plus the Blood Shrine's (PoB adds to a missing chance,
+            // which would fail there; 0 here).
+            let own = env.main_skill.as_ref().and_then(|m| m.effects[0].src_trigger_chance);
+            let chance =
+                own.unwrap_or(0.0) + player_sum(env, "BloodShrineExplodingToadTriggerChance");
+            TriggerConfig {
+                trigger_chance: Some(chance.min(100.0)),
+                trigger_skill_cond: cond(damage_or_attack),
+                ..TriggerConfig::default()
+            }
+        }
         "bursting toad" => {
             let interval = env
                 .active_skills

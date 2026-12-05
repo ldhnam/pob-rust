@@ -201,7 +201,7 @@ setup matches for every active skill. The rest of offence is next. The formulas 
 | `calcs.rs` | `Calcs.lua` | `build_output`, `calc_full_dps`, `misc_calculator`, `build_active_skill` |
 | `setup.rs` | `CalcSetup.lua` | `init_env`, `init_mod_db`, tree/item/jewel merging, gem → active skill |
 | `perform.rs` | `CalcPerform.lua` | `perform(env)`: attributes, conditions, charges, buffs, auras, curses, reservation, passes |
-| `triggers.rs` | `CalcTriggers.lua` | `calcs.triggers`: the trigger config table, `defaultTriggerHandler` (source search through the skill cache, cooldown caps, hit/crit/trigger chances, the rotation simulation), Cast while Channelling's and Focus's handlers |
+| `triggers.rs` | `CalcTriggers.lua` | `calcs.triggers`: the trigger config table (lookup by skill, trigger support and granting item, `getUniqueItemTriggerName`), `defaultTriggerHandler` (source search through the skill cache, cooldown caps, hit/crit/trigger chances, the rotation simulation), Cast while Channelling's and Focus's handlers |
 | `skill_cache.rs` | `Common.lua`, `Calcs.lua` | the skill cache (`GlobalCache.cachedData`): `skill_uuid` (`cacheSkillUUID`), `cache_data` at the end of `perform`, `build_active_skill` (another skill calculated as the main skill in a fresh environment, without breakdowns or damage estimates), `limited_skills` as the recursion cap |
 | `flasks.rs` | `CalcPerform.lua` | Mageblood, `mergeFlasks`, `mergeTinctures` (flasks and tinctures in use) |
 | `actor_misc.rs` | `CalcPerform.lua` | `doActorMisc`: fortification, onslaught, rage, Arcane Surge and other states |

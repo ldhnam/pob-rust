@@ -131,6 +131,11 @@ pub struct SkillEffect<'a> {
     /// The skill's gem comes from an item (PoB's `srcInstance.fromItem`): supports from items
     /// don't apply to it.
     pub src_from_item: bool,
+    /// For a skill granted by an item or passive: supports don't apply to it, it's triggered,
+    /// with this chance (PoB's `srcInstance.noSupports`, `triggered` and `triggerChance`).
+    pub src_no_supports: bool,
+    pub src_triggered: bool,
+    pub src_trigger_chance: Option<f64>,
     /// Bonus quality from a socket of the gem's colour (included in `quality`).
     pub socket_quality: f64,
     /// What gem properties from items added, as the skill records them: `Gem<Global|Item>Level`
@@ -166,6 +171,9 @@ impl<'a> SkillEffect<'a> {
             from_item: false,
             applies_to_granted_skills: false,
             src_from_item: false,
+            src_no_supports: false,
+            src_triggered: false,
+            src_trigger_chance: None,
             socket_quality: 0.0,
             gem_property_mods: Vec::new(),
             explode_source: None,
@@ -857,8 +865,14 @@ pub fn build_active_skill_mod_list(
     let query_flag = |list: &ModList, name: &str, cfg: Option<&ModCfg>| {
         query(list, ctx, ca).flag(cfg, &[ModName::new(name)])
     };
+    // Curses an item triggers stay enabled under Gruthkul's Pelt's "Your spells are disabled"
+    // (PoB's `curseApplicationSkill`).
+    let src = &skill.effects[0];
+    let curse_application =
+        src.src_from_item && flags.contains("curse") && src.src_no_supports && src.src_triggered;
     if query_flag(&skill.mods, "DisableSkill", Some(&skill.cfg))
-        && !query_flag(&skill.mods, "EnableSkill", Some(&skill.cfg))
+        && !(query_flag(&skill.mods, "EnableSkill", Some(&skill.cfg))
+            || (curse_application && query_flag(&skill.mods, "ForceEnableCurseApplication", None)))
     {
         flags.insert("disable".into());
         skill.disable_reason = Some("Skills of this type are disabled".into());

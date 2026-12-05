@@ -343,6 +343,7 @@ fn config_curses(build: &Build, ctx: &LoadContext<'_>) -> Vec<crate::skills::Gra
                 level: s.level.unwrap_or(1),
                 no_supports: s.no_supports,
                 triggered: s.triggered,
+                trigger_chance: s.trigger_chance,
                 source: "Config".into(),
                 slot: None,
                 from_item: false,

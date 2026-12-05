@@ -277,6 +277,7 @@ fn granted_and_explode(out: &mut ItemSetup, item: &ParsedItem, slot: &str) {
             level: g.level.unwrap_or(1),
             no_supports: g.no_supports,
             triggered: g.triggered,
+            trigger_chance: g.trigger_chance,
             source: g.source.clone(),
             slot: Some(slot.to_string()),
             from_item: true,
