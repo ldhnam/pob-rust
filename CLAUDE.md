@@ -20,8 +20,8 @@ Progress lives in `TASKS.md`:
   jewels), the whole output table (defences, effective health, offence up to the
   combined DPS and the full DPS, and the minion's) matches PoB, and so does every support gem's effect on a
   skill. The GUI shows it: the sidebar, the Configuration tab and the Calcs tab match PoB's text
-  for those builds. `pob calc` and `parity compare` show it per build. Next: M7 (the party
-  tab, the misc calculator, node power). Formulas: `docs/11-calc-formulas.md`.
+  for those builds. `pob calc` and `parity compare` show it per build. Next: M7 (the misc
+  calculator, node power). Formulas: `docs/11-calc-formulas.md`.
 
 ## Commands
 
@@ -147,8 +147,8 @@ reruns. So sort anything that comes from a hash order.
   codes), `pob-import` (build sites), `pob-gui` (egui, laid out like PoB's UI). `pob-cli` (the
   `pob` binary: decode, encode, inspect, calc, export-data). `pob-calc` (the calc engine: setup,
   skills, buffs, perform, defence, damage estimates, offence, and `build_output`; `calculate`
-  runs it all, the main skill's minion, triggers, mirages and full DPS included; no
-  party tab, misc calculator or timeless jewels so far).
+  runs it all, the main skill's minion, triggers, mirages, full DPS and the party tab's
+  members included; no misc calculator or timeless jewels so far).
 
 ### Parity rules
 

@@ -36,6 +36,7 @@ pub mod minion;
 mod mirages;
 pub mod offence;
 pub mod output;
+pub mod party;
 pub mod perform;
 mod pools;
 pub mod setup;

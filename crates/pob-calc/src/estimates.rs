@@ -1023,8 +1023,8 @@ fn allies_taken_before_you(env: &mut Env<'_>, est: &Estimates) {
         let cap = env.parent.as_ref().map_or(0.0, |p| p.out("EnergyShieldRecoveryCap"));
         env.player.set("AlliedEnergyShield", cap);
     } else if party != 0.0 {
-        // TODO: the party member's energy shield (the party tab); PoB has none without one.
-        env.player.set("AlliedEnergyShield", 0.0);
+        let party = env.player.party.as_deref().and_then(|p| p.out("EnergyShieldRecoveryCap"));
+        env.player.set("AlliedEnergyShield", party.unwrap_or(0.0));
     }
 
     let (arctic_life, arctic_mitigation) = {

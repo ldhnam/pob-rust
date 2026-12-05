@@ -199,6 +199,7 @@ setup matches for every active skill. The rest of offence is next. The formulas 
 | Rust module | PoB Lua file | Responsibility |
 |-------------|--------------|----------------|
 | `output.rs` | `Calcs.lua` | **built:** `build_output` (`calcs.buildOutput`: full DPS, cost warnings, the tree's values); `misc_calculator` is planned |
+| `party.rs` | `PartyTab.lua`, `ModTools.lua` | **built:** the party tab's saved text (`<Party>`'s `ImportedBuffs` blocks) parsed as PoB's `ParseBuffs` does: the member's flags and outputs, its auras, curses, warcries and links (`parseFormattedSourceMod`), and the enemy's conditions and mods; the member is an actor tags can name (`actor = "partyMembers"`) |
 | `full_dps.rs` | `Calcs.lua` | **built:** `calcs.calcFullDPS`: each skill marked "Include in Full DPS" calculated as the main skill (`CALCULATOR` mode), counted by `getActiveSkillCount`, with its minion's and mirages' damage, the best ailments once, and the list the sidebar shows |
 | `setup.rs` | `CalcSetup.lua` | `init_env`, `init_mod_db`, tree/item/jewel merging, gem → active skill |
 | `perform.rs` | `CalcPerform.lua` | `perform(env)`: attributes, conditions, charges, buffs, auras, curses, reservation, passes |

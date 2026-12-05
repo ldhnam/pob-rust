@@ -24,7 +24,7 @@
 //! life worked out just before defence.
 //!
 //! Triggers ([`crate::triggers`]) and mirages ([`crate::mirages`]) run between defence and
-//! offence. Not ported yet, each marked with a TODO where it belongs: the party tab.
+//! offence. The party tab's members ([`crate::party`]) add their buffs, curses and enemy mods.
 //!
 //! Buffs, auras, debuffs and curses are in [`crate::buffs`], and `doActorMisc` (the states after
 //! buffs) in [`crate::actor_misc`]; exposures and consecrated ground on the enemy come after its
@@ -188,10 +188,10 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     }
     mana_to_shock_effect(env);
     // PoB counts charges early, so stats that depend on them work, and again after buffs.
-    charges(&mut env.player, &env.enemy, true);
+    charges(&mut env.player, &env.enemy, &env.party, true);
     cached_stages(env);
+    // The skills' buffs, then the party tab's.
     let mut buff_state = crate::buffs::collect_buffs(env, tables);
-    // TODO: the party tab's buffs, auras, warcries and links.
     if buff_state.non_unique_flasks_to_minion {
         flask_effects.set_non_unique_to_minion();
     }
@@ -224,18 +224,18 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     defence_for_conditionals(env);
     crate::minion::with_minion(env, false, defence_for_conditionals);
     // Charges again (buffs can change them), then the player's states, then the minion's.
-    charges(&mut env.player, &env.enemy, true);
+    charges(&mut env.player, &env.enemy, &env.party, true);
     crate::actor_misc::do_actor_misc(env, true, tables);
     crate::minion::with_minion(env, false, |env| {
         // Only the player gets its inspiration charges.
-        charges(&mut env.player, &env.enemy, false);
+        charges(&mut env.player, &env.enemy, &env.party, false);
         crate::actor_misc::do_actor_misc(env, true, tables);
     });
     enemy_ailments(env, skill_effects.guaranteed_bonechill);
     chill_and_shock_multipliers(env);
 
     // The enemy's charges and states.
-    charges(&mut env.enemy, &env.player, false);
+    charges(&mut env.enemy, &env.player, &env.party, false);
     crate::actor_misc::do_actor_misc(env, false, tables);
     exposures(env);
     consecrated_ground_on_enemy(env);
@@ -286,7 +286,8 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
             crate::offence::offence(env, tables);
         });
     }
-    // TODO: the party tab's buff exports.
+    // (PoB writes the buffs the party tab exports here when its export box is ticked; that
+    // text is only for the tab, and the box isn't saved with builds.)
     main_gem_level_and_quality(env);
     // The results stay in the skill cache under the main skill.
     crate::skill_cache::cache_data(env);
@@ -2624,7 +2625,7 @@ pub fn life_mana_reservation(
 
 /// PoB's `doActorCharges`: charge limits, durations and counts, and the multipliers that count
 /// them. `is_player` gives the player its inspiration charges.
-pub fn charges(actor: &mut Actor, enemy: &Actor, is_player: bool) {
+pub fn charges(actor: &mut Actor, enemy: &Actor, party: &crate::party::Party, is_player: bool) {
     // `max(x, 0)` for a sum.
     fn at_least_zero(x: f64) -> f64 {
         x.max(0.0)
@@ -2684,9 +2685,14 @@ pub fn charges(actor: &mut Actor, enemy: &Actor, is_player: bool) {
         let frenzy_min = at_least_zero(sum("FrenzyChargesMin"));
         let frenzy_duration = duration("FrenzyChargesDuration");
         let endurance_min = at_least_zero(sum("EnduranceChargesMin"));
-        // TODO: party members' "maximum endurance charges equal to yours" (the party tab).
+        // A party member's "maximum endurance charges equal to yours" gives theirs.
+        let party_max = party
+            .out("EnduranceChargesMax")
+            .filter(|_| party.flag("PartyMemberMaximumEnduranceChargesEqualToYours"));
         let endurance_max = ovr("EnduranceChargesMax").unwrap_or_else(|| {
-            at_least_zero(if endurance_is_frenzy { frenzy_max } else { sum("EnduranceChargesMax") })
+            at_least_zero(party_max.unwrap_or_else(|| {
+                if endurance_is_frenzy { frenzy_max } else { sum("EnduranceChargesMax") }
+            }))
         });
         let endurance_duration = duration("EnduranceChargesDuration");
         let siphoning_max = at_least_zero(sum("SiphoningChargesMax"));

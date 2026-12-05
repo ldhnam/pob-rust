@@ -862,8 +862,8 @@ fn crit_chance(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass) {
             let parent_weapon_crit =
                 env.parent_weapon1.as_ref().and_then(|w| w.values.get("CritChance").copied());
             let mut crit_override = q.override_number(cfg, "CritChance");
-            // Destructive Link: a minion's crit chance is its parent's main hand's.
-            // TODO: `MainHandCritIsEqualToPartyMember` (the party tab).
+            // Destructive Link: a minion's crit chance is its parent's main hand's, a player's
+            // the party member's (0 without one: the party has no weapon).
             if q.flag(cfg, "MainHandCritIsEqualToParent")
                 && let Some(parent) = &env.parent
             {
@@ -872,6 +872,10 @@ fn crit_chance(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass) {
                     _ => None,
                 };
                 crit_override = hand.or(parent_weapon_crit);
+            } else if q.flag(cfg, "MainHandCritIsEqualToPartyMember")
+                && let Some(party) = env.player.party.as_deref()
+            {
+                crit_override = Some(party.out_in("MainHand", "CritChance").unwrap_or(0.0));
             }
             let mut base_crit =
                 crit_override.or_else(|| pass.source.get("CritChance").copied()).unwrap_or(0.0);
@@ -1212,11 +1216,13 @@ pub(super) fn resist_for_type(
     let name = format!("{ty}Resist");
     let max = enemy_max_resist(env, ty, tables);
     let resist = enemy.q().override_number(cfg, &names(&[&name])).unwrap_or_else(|| {
-        if Q::player(env).flag(&format!("Enemy{ty}ResistEqualToYours")) {
+        let flag = format!("Enemy{ty}ResistEqualToYours");
+        if Q::player(env).flag(&flag) {
             env.player.out(&name)
+        } else if env.party.flag(&flag) {
+            // A party member's "enemies' resistance equal to yours" gives theirs.
+            env.party.out(&name).unwrap_or(0.0)
         } else {
-            // TODO: "resistance equal to a party member's" (`env.partyMembers`), once the party
-            // tab's member stats are loaded.
             let elemental = matches!(ty, "Lightning" | "Cold" | "Fire");
             let list: Vec<&str> =
                 if elemental { vec![&name, "ElementalResist"] } else { vec![&name] };

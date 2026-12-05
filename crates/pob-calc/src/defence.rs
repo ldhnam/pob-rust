@@ -11,7 +11,8 @@
 //! (`calcs.buildDefenceEstimations`: damage taken, maximum hit, effective health) are in
 //! [`crate::estimates`].
 //!
-//! Not ported yet, marked with a TODO where it belongs: the party tab's members.
+//! The player can copy some stats from the party tab's members (block, leech rate, movement
+//! speed), as a minion copies its parent's.
 
 use std::collections::BTreeMap;
 
@@ -339,11 +340,16 @@ fn block(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         // A minion's parent (the player), while the minion is calculated.
         let parent = env.parent.as_deref();
         let mut block_max = q.sum(ModType::Base, &["BlockChanceMax"]).min(cap);
-        // TODO: the party member versions of these (the party tab).
+        // The party member's (PoB's `actor.partyMembers`: the player's only).
+        let party = env.player.party.as_deref();
         if q.flag("MaximumBlockAttackChanceIsEqualToParent")
             && let Some(p) = parent
         {
             block_max = p.out("BlockChanceMax");
+        } else if q.flag("MaximumBlockAttackChanceIsEqualToPartyMember")
+            && let Some(v) = party.and_then(|p| p.out("BlockChanceMax"))
+        {
+            block_max = v;
         }
         // The shield's (or shields') block chance.
         let shield_block: f64 = ["Weapon 2", "Weapon 3"]
@@ -368,8 +374,13 @@ fn block(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         let more = q.more("BlockChance");
         let block_from_parent =
             q.flag("BlockAttackChanceIsEqualToParent").then_some(parent).flatten();
+        let block_from_party = party
+            .and_then(|p| p.out("BlockChance"))
+            .filter(|_| q.flag("BlockAttackChanceIsEqualToPartyMember"));
         let (mut block, block_over_cap) = if let Some(p) = block_from_parent {
             (p.out("BlockChance").min(block_max), 0.0)
+        } else if let Some(v) = block_from_party {
+            (v.min(block_max), 0.0)
         } else if q.flag("MaxBlockIfNotBlockedRecently") {
             (block_max, 0.0)
         } else {
@@ -896,12 +907,14 @@ fn recovery(env: &mut Env<'_>, _tables: &BTreeMap<String, Value>) {
             ("EnergyShieldRecoveryRateMod", q.modv(&["EnergyShieldRecoveryRate"])),
         ]);
         let (life, es, mana) = (p.out("Life"), p.out("EnergyShield"), p.out("Mana"));
-        // Vampiric Link: a minion's maximum leech rate is its parent's.
-        // TODO: the party member version (the party tab).
-        let life_rate_percent = match env.parent.as_deref() {
-            Some(parent) if q.flag("MaximumLifeLeechIsEqualToParent") => {
+        // Vampiric Link: a minion's maximum leech rate is its parent's, a player's the party
+        // member's.
+        let party = env.player.party.as_deref().and_then(|p| p.out("MaxLifeLeechRatePercent"));
+        let life_rate_percent = match (env.parent.as_deref(), party) {
+            (Some(parent), _) if q.flag("MaximumLifeLeechIsEqualToParent") => {
                 parent.out("MaxLifeLeechRatePercent")
             }
+            (_, Some(v)) if q.flag("MaximumLifeLeechIsEqualToPartyMember") => v,
             _ => q.val("MaxLifeLeechRate"),
         };
         out.extend([
@@ -1281,9 +1294,13 @@ fn misc_defences(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     {
         let q = Q::player(env);
         let enemy = Q::enemy(env);
-        // TODO: movement speed equal to the highest linked party member's.
-        let mut movement =
-            q.override_number("MovementSpeed").unwrap_or_else(|| q.modv(&["MovementSpeed"]));
+        // Movement speed equal to the highest linked party member's.
+        let party = env.player.party.as_deref().and_then(|p| p.out("MovementSpeedMod"));
+        let linked = party.filter(|_| q.flag("MovementSpeedEqualHighestLinkedPlayers"));
+        let mut movement = q
+            .override_number("MovementSpeed")
+            .or(linked)
+            .unwrap_or_else(|| q.modv(&["MovementSpeed"]));
         if q.flag("MovementSpeedCannotBeBelowBase") {
             movement = movement.max(1.0);
         }

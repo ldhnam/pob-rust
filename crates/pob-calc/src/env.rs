@@ -38,6 +38,9 @@ pub struct Actor {
     /// Which of the actor's `EnemyModifier` mods (by position in their list) have gone to its
     /// enemy (PoB's `actor.appliedEnemyModifiers`).
     pub applied_enemy_mods: std::collections::BTreeSet<usize>,
+    /// The party tab's members, for the player (PoB's `player.partyMembers`): tags with
+    /// `actor = "partyMembers"` read them. `Rc` shares the one copy the environment keeps.
+    pub party: Option<std::rc::Rc<crate::party::Party>>,
 }
 
 /// A skill that reserves life or mana and grants buffs: its buffs' names and what it reserves
@@ -240,6 +243,9 @@ pub struct Env<'a> {
     /// The full DPS of the skills marked "Include in Full DPS" (PoB's `SkillDPS` list and its
     /// totals). Set by `build_output`; the sidebar lists it.
     pub full_dps: crate::full_dps::FullDps,
+    /// What the party tab gives (PoB's `env.partyMembers` and the tab's enemy mods). The
+    /// player's `party` points at it.
+    pub party: std::rc::Rc<crate::party::Party>,
 }
 
 /// An actor as mod queries see it (PoB's `modDB.actor`): its mod database, and its enemy for
@@ -253,14 +259,22 @@ pub struct CalcActor<'e> {
     pub parent: Option<Box<CalcActor<'e>>>,
     /// The actor's reserving skills, for `GetStat`'s reservation cases.
     pub reserving: &'e [ReservingSkill],
+    /// The party tab's members, for the player.
+    pub party: Option<&'e crate::party::Party>,
 }
 
 impl<'e> CalcActor<'e> {
     /// An actor from its mod database only (no outputs yet), linked to its enemy's database.
     pub fn player(db: &'e ModDb, enemy_db: &'e ModDb) -> CalcActor<'e> {
-        let enemy =
-            CalcActor { db: enemy_db, output: None, enemy: None, parent: None, reserving: &[] };
-        CalcActor { db, output: None, enemy: Some(Box::new(enemy)), parent: None, reserving: &[] }
+        let bare = |db: &'e ModDb| CalcActor {
+            db,
+            output: None,
+            enemy: None,
+            parent: None,
+            reserving: &[],
+            party: None,
+        };
+        CalcActor { enemy: Some(Box::new(bare(enemy_db))), ..bare(db) }
     }
 
     /// An actor with its outputs, linked to its enemy.
@@ -276,6 +290,7 @@ impl<'e> CalcActor<'e> {
             enemy: None,
             parent: None,
             reserving: &a.reserving_skills,
+            party: a.party.as_deref(),
         };
         CalcActor {
             enemy: Some(Box::new(plain(enemy))),
@@ -307,6 +322,7 @@ impl pob_mods::Actor for CalcActor<'_> {
         match which {
             ActorRef::Enemy => self.enemy.as_deref().map(|e| e as &dyn pob_mods::Actor),
             ActorRef::Parent => self.parent.as_deref().map(|p| p as &dyn pob_mods::Actor),
+            ActorRef::PartyMembers => self.party.map(|p| p as &dyn pob_mods::Actor),
             _ => None,
         }
     }

@@ -27,7 +27,9 @@
 //! Links go on the main skill's minion when the player can link to it. Spectres' own mods make
 //! a "Spectre" buff.
 //!
-//! Not ported yet, marked with a TODO where it belongs: the party tab's buffs and curses.
+//! The party tab's buffs come after the skills' (`party_buffs`), and its curses take slots
+//! after the player's and the minions' (`party_curses`); a stronger party copy of an aura
+//! replaces the player's own.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -97,6 +99,14 @@ struct Curse {
     buff_mods: Vec<Mod>,
     /// The same buff for the minion, scaled by its own buff effect.
     minion_buff_mods: Vec<Mod>,
+}
+
+/// The party tab has a stronger copy of this aura or aura debuff (`kind`: `Aura`,
+/// `AuraDebuff`) than `mult`, PoB's `allyBuffs[kind][name].effectMult / 100 > mult`. PoB looks
+/// the name up among the party's non-Vaal buffs only, so a Vaal aura never has one.
+fn party_stronger(env: &Env<'_>, kind: &str, name: &str, mult: f64) -> bool {
+    let buff = env.party.auras.get(kind).and_then(|b| b.named.get(name));
+    buff.is_some_and(|b| b.effect_mult / 100.0 > mult)
 }
 
 /// A skill's name without spaces, for its `AffectedBy<name>` condition.
@@ -269,8 +279,108 @@ pub(crate) fn collect_buffs(env: &mut Env<'_>, tables: &BTreeMap<String, Value>)
             }
         }
     }
+    party_buffs(env, &mut state);
     crate::perform::sync_main_skill(env);
     state
+}
+
+/// After the skills' buffs, the party tab's: its "other effects" (scaled by the buff effect
+/// on self), auras not already on the player or minion, aura debuffs not already on the enemy,
+/// warcries and links. Each at its own effect.
+fn party_buffs(env: &mut Env<'_>, state: &mut BuffState) {
+    let party = std::rc::Rc::clone(&env.party);
+    let player_has = |env: &Env<'_>, c: &str| {
+        env.player.mod_db.conditions.get(&Var::new(c)).copied().unwrap_or(false)
+    };
+    let minion_has = |env: &Env<'_>, state: &BuffState, c: &str| {
+        env.minion
+            .as_ref()
+            .is_some_and(|m| has_condition(&m.actor.mod_db, &state.minion_conditions, c))
+    };
+    let on_self = names(&["BuffEffectOnSelf", "AuraEffectOnSelf"]);
+    if let Some(list) = party.auras.get("otherEffects") {
+        for (name, buff) in &list.named {
+            let cond = format!("AffectedBy{}", compact(name));
+            env.player.cond(&cond, true);
+            let q = ModQuery::new(&env.player.mod_db);
+            let mult = (buff.effect_mult + q.sum(ModType::Inc, None, &on_self)) / 100.0
+                * q.more(None, &on_self);
+            merge_buff(&scaled(&buff.mods, mult), &mut state.buffs, name);
+            if let Some(minion) = &env.minion {
+                state.minion_conditions.push(cond);
+                let q = ModQuery::new(&minion.actor.mod_db);
+                let mult = (buff.effect_mult + q.sum(ModType::Inc, None, &on_self)) / 100.0
+                    * q.more(None, &on_self);
+                merge_buff(&scaled(&buff.mods, mult), &mut state.minion_buffs, name);
+            }
+        }
+    }
+    let allies_blocked =
+        ModQuery::new(&env.player.mod_db).flag(None, &names(&["AlliesAurasCannotAffectSelf"]));
+    if let Some(list) = party.auras.get("Aura") {
+        let all = list.named.iter().map(|b| (b, false)).chain(list.vaal.iter().map(|b| (b, true)));
+        for ((name, aura), vaal) in all {
+            let cond = format!("AffectedBy{}", compact(name));
+            if !allies_blocked && !player_has(env, &cond) {
+                env.player.cond("AffectedByAura", true);
+                if vaal {
+                    env.player
+                        .cond(&format!("AffectedBy{}", compact(name.get(5..).unwrap_or(""))), true);
+                }
+                env.player.cond(&cond, true);
+                merge_buff(&scaled(&aura.mods, aura.effect_mult / 100.0), &mut state.buffs, name);
+            }
+            if env.minion.is_some() && !minion_has(env, state, &cond) {
+                state.minion_conditions.push("AffectedByAura".into());
+                state.minion_conditions.push(cond);
+                merge_buff(
+                    &scaled(&aura.mods, aura.effect_mult / 100.0),
+                    &mut state.minion_buffs,
+                    name,
+                );
+            }
+        }
+    }
+    if env.mode_effective
+        && let Some(list) = party.auras.get("AuraDebuff")
+    {
+        for (name, aura) in list.named.iter().chain(&list.vaal) {
+            let cond = format!("AffectedBy{}", compact(name));
+            if !env.enemy.mod_db.conditions.get(&Var::new(&cond)).copied().unwrap_or(false) {
+                env.enemy.cond(&cond, true);
+                env.player.cond(&cond, true);
+                merge_buff(&scaled(&aura.mods, aura.effect_mult / 100.0), &mut state.debuffs, name);
+            }
+        }
+    }
+    if let Some(list) = party.warcries.get("Warcry") {
+        for (name, warcry) in &list.named {
+            let cond = format!("AffectedBy{}", compact(name));
+            // PoB scales each mod by its first tag's `warcryPowerBonus`, which party mods don't
+            // carry.
+            let src = scaled(&warcry.mods, warcry.effect_mult / 100.0);
+            if !player_has(env, &cond) {
+                env.player.cond("AffectedByWarcry", true);
+                env.player.cond(&cond, true);
+                merge_buff(&src, &mut state.buffs, name);
+            }
+            if env.minion.is_some() && !minion_has(env, state, &cond) {
+                state.minion_conditions.push("AffectedByWarcry".into());
+                state.minion_conditions.push(cond);
+                merge_buff(&src, &mut state.minion_buffs, name);
+            }
+        }
+    }
+    if let Some(list) = party.links.get("Link") {
+        for (name, link) in &list.named {
+            let cond = format!("AffectedBy{}", compact(name));
+            if !player_has(env, &cond) {
+                env.player.cond("AffectedByLink", true);
+                env.player.cond(&cond, true);
+                merge_buff(&scaled(&link.mods, link.effect_mult / 100.0), &mut state.buffs, name);
+            }
+        }
+    }
 }
 
 /// PoB's spectre step before the buff loop: for each spectre in the build's list that an active
@@ -467,16 +577,19 @@ fn minion_skill_buffs(
                         let more = skill_q
                             .more(cfg, &names(&["AuraEffect", "BuffEffect", "AuraBuffEffect"]))
                             * player.more(cfg, &on_self);
-                        // TODO: a stronger copy of the aura from the party tab wins.
-                        pending.conditions.push("AffectedByAura".into());
-                        if let Some(rest) = buff.name.strip_prefix("Vaal ") {
-                            pending.conditions.push(affected_by(rest));
+                        let mult = (1.0 + inc / 100.0) * more;
+                        // A stronger copy from the party tab wins.
+                        if !party_stronger(env, "Aura", &buff.name, mult) {
+                            pending.conditions.push("AffectedByAura".into());
+                            if let Some(rest) = buff.name.strip_prefix("Vaal ") {
+                                pending.conditions.push(affected_by(rest));
+                            }
+                            pending.conditions.push(affected_by(&buff.name));
+                            let mut src = Vec::new();
+                            scale_with(&mut src, mult);
+                            spectre_source(&mut src, Some(&buff.name));
+                            merge_buff(&src, &mut state.buffs, &buff.name);
                         }
-                        pending.conditions.push(affected_by(&buff.name));
-                        let mut src = Vec::new();
-                        scale_with(&mut src, (1.0 + inc / 100.0) * more);
-                        spectre_source(&mut src, Some(&buff.name));
-                        merge_buff(&src, &mut state.buffs, &buff.name);
                     }
                     // On the main skill's minion (the caster too, unless the aura can't
                     // affect it).
@@ -495,15 +608,17 @@ fn minion_skill_buffs(
                             let inc = skill_q.sum(ModType::Inc, cfg, &n)
                                 + mdb.sum(ModType::Inc, cfg, &on_self);
                             let more = skill_q.more(cfg, &n) * mdb.more(cfg, &on_self);
-                            state.minion_conditions.push(affected_by(&buff.name));
-                            state.minion_conditions.push("AffectedByAura".into());
-                            let mut src = Vec::new();
-                            scale_with(&mut src, (1.0 + inc / 100.0) * more);
-                            spectre_source(&mut src, Some(&buff.name));
-                            merge_buff(&src, &mut state.minion_buffs, &buff.name);
+                            let mult = (1.0 + inc / 100.0) * more;
+                            if !party_stronger(env, "Aura", &buff.name, mult) {
+                                state.minion_conditions.push(affected_by(&buff.name));
+                                state.minion_conditions.push("AffectedByAura".into());
+                                let mut src = Vec::new();
+                                scale_with(&mut src, mult);
+                                spectre_source(&mut src, Some(&buff.name));
+                                merge_buff(&src, &mut state.minion_buffs, &buff.name);
+                            }
                         }
                     }
-                    // TODO: the party tab's exports.
                     // On a totem main skill: its defences.
                     let main = env.main_skill_index.and_then(|m| env.active_skills.get(m));
                     if let Some(main) = main.filter(|m| m.flags.contains("totem")) {
@@ -571,9 +686,12 @@ fn minion_skill_buffs(
                         let linked =
                             skill_q.flag(cfg, &names(&["SelfAurasAffectYouAndLinkedTarget"]));
                         if !only_you || linked {
-                            // TODO: a stronger copy from the party tab replaces it.
-                            if !has_condition(&env.enemy.mod_db, pending.enemy_conditions, &cond) {
-                                mult = effect(&["AuraEffect", "BuffEffect", "DebuffEffect"]);
+                            // A stronger copy from the party tab replaces it.
+                            let m = effect(&["AuraEffect", "BuffEffect", "DebuffEffect"]);
+                            if !has_condition(&env.enemy.mod_db, pending.enemy_conditions, &cond)
+                                && !party_stronger(env, "AuraDebuff", &buff.name, m)
+                            {
+                                mult = m;
                             }
                         }
                     }
@@ -683,7 +801,7 @@ fn self_buff(
         let src = scaled(&buff.mods, (1.0 + inc / 100.0) * more);
         merge_buff(&src, &mut state.minion_buffs, &buff.name);
     }
-    // TODO: the party tab's exports.
+    // (PoB records this for the party tab's export, which only the tab shows.)
 }
 
 /// A `Link` buff: on the main skill's minion, when the player can link to minions and the config
@@ -698,7 +816,7 @@ fn link_buff(env: &Env<'_>, skill: &ActiveSkill<'_>, buff: &SkillBuff, state: &m
         || env.main_skill.as_ref().is_some_and(|s| s.skill_types.contains("MinionsAreUndamagable"));
     let to_minion =
         pflag("Condition:CanLinkToMinions") && pflag("Condition:LinkedToMinion") && !undamageable;
-    // TODO: the party tab's exports.
+    // (PoB records this for the party tab's export, which only the tab shows.)
     if !env.mode_buffs || state.link.is_some() || !to_minion {
         return;
     }
@@ -878,7 +996,7 @@ fn warcry_buff(
         }
         merge_buff(&src, &mut state.minion_buffs, &buff.name);
     }
-    // TODO: the party tab's exports.
+    // (PoB records this for the party tab's export, which only the tab shows.)
 }
 
 /// An `Aura`: on the player (unless it can't affect the player), with the extra aura mods the
@@ -913,15 +1031,17 @@ fn aura_buff(
             "AuraBuffEffect",
             "SkillAuraEffectOnSelf",
         ]);
-        // TODO: a stronger copy of the aura from the party tab wins.
-        conditions.push("AffectedByAura".into());
-        if let Some(rest) = buff.name.strip_prefix("Vaal ") {
-            conditions.push(format!("AffectedBy{}", compact(rest)));
+        // A stronger copy from the party tab wins, unless allies' auras can't affect you.
+        if pflag("AlliesAurasCannotAffectSelf") || !party_stronger(env, "Aura", &buff.name, mult) {
+            conditions.push("AffectedByAura".into());
+            if let Some(rest) = buff.name.strip_prefix("Vaal ") {
+                conditions.push(format!("AffectedBy{}", compact(rest)));
+            }
+            conditions.push(format!("AffectedBy{}", compact(&buff.name)));
+            let mut src = scaled(&buff.mods, mult);
+            src.extend(scaled(&extra, mult));
+            merge_buff(&src, &mut state.buffs, &buff.name);
         }
-        conditions.push(format!("AffectedBy{}", compact(&buff.name)));
-        let mut src = scaled(&buff.mods, mult);
-        src.extend(scaled(&extra, mult));
-        merge_buff(&src, &mut state.buffs, &buff.name);
     }
     let reaches_allies = !(pflag("SelfAurasCannotAffectAllies")
         || pflag("SelfAurasOnlyAffectYou")
@@ -935,14 +1055,15 @@ fn aura_buff(
             let inc = skill_q.sum(ModType::Inc, cfg, &n) + m_inc;
             let more = skill_q.more(cfg, &n) * m_more;
             let mult = (1.0 + inc / 100.0) * more;
-            // TODO: a stronger copy of the aura from the party tab wins.
-            state.minion_conditions.push(format!("AffectedBy{}", compact(&buff.name)));
-            state.minion_conditions.push("AffectedByAura".into());
-            let mut src = scaled(&buff.mods, mult);
-            src.extend(scaled(&extra, mult));
-            merge_buff(&src, &mut state.minion_buffs, &buff.name);
+            if !party_stronger(env, "Aura", &buff.name, mult) {
+                state.minion_conditions.push(format!("AffectedBy{}", compact(&buff.name)));
+                state.minion_conditions.push("AffectedByAura".into());
+                let mut src = scaled(&buff.mods, mult);
+                src.extend(scaled(&extra, mult));
+                merge_buff(&src, &mut state.minion_buffs, &buff.name);
+            }
         }
-        // TODO: the party tab's exports.
+        // (PoB records the aura for the party tab's export here, which only the tab shows.)
         if pflag("AurasAffectEnemies")
             && !skill_q.flag(cfg, &names(&["SelfAurasAffectYouAndLinkedTarget"]))
         {
@@ -1013,9 +1134,14 @@ fn debuff(
         let extra = extra_effect_mods(env, &skill.cfg, "ExtraAuraDebuffEffect");
         let only_you =
             ModQuery::new(&env.player.mod_db).flag(None, &names(&["SelfAurasOnlyAffectYou"]));
-        // TODO: a stronger copy from the party tab replaces it.
-        let mult =
-            if only_you { 0.0 } else { effect(&["AuraEffect", "BuffEffect", "DebuffEffect"]) };
+        // A stronger copy from the party tab replaces it.
+        let mult = match only_you {
+            true => 0.0,
+            false => {
+                let m = effect(&["AuraEffect", "BuffEffect", "DebuffEffect"]);
+                if party_stronger(env, "AuraDebuff", &buff.name, m) { 0.0 } else { m }
+            }
+        };
         (mult, extra)
     } else {
         (effect(&["DebuffEffect"]), Vec::new())
@@ -1124,7 +1250,7 @@ fn curse(
     let mult = if only_you && types("Aura") { 0.0 } else { (1.0 + inc / 100.0) * more };
     if buff.ty == "Curse" {
         out.mods = scaled(&buff.mods, mult);
-        // TODO: the party tab's exports.
+        // (PoB records this for the party tab's export, which only the tab shows.)
     } else {
         // A curse that grants a buff: scaled by curse effect, then by buff effect on the player.
         let temp = scaled(&buff.mods, mult);
@@ -1162,7 +1288,7 @@ pub(crate) fn extra_curses(
     if let Some(minion) = env.minion.as_mut() {
         extra_curses_for(&ctx, &mut minion.actor, &mut state.minion_curses);
     }
-    // TODO: the party tab's curses.
+    // The party tab's curses join when the curses take their slots (`party_curses`).
 }
 
 /// What [`extra_curses_for`] reads besides the actor.
@@ -1266,7 +1392,32 @@ fn extra_curses_for(
 /// slot of a lower-priority curse; one mark at most. The sources are the player's curses, then
 /// the minions'. Curses that ignore the limit come after, and curses counted against the
 /// socketed curse limit up to that limit.
-fn curse_slots(env: &Env<'_>, sources: [(Vec<Curse>, f64); 2]) -> Vec<Curse> {
+/// The party tab's curses (PoB's `allyCurses`), with priority 0, scaled by their effect (and
+/// the enemy's curse effect on itself, but for marks), and the party's curse limit.
+fn party_curses(env: &Env<'_>) -> (Vec<Curse>, f64) {
+    let Some(list) = env.party.curses.get("Curse") else { return (Vec::new(), 0.0) };
+    let on_self = ModQuery::new(&env.enemy.mod_db).more(None, &names(&["CurseEffectOnSelf"]));
+    let curses = list
+        .named
+        .iter()
+        .map(|(name, c)| {
+            let mult = c.effect_mult / 100.0 * if c.is_mark { 1.0 } else { on_self };
+            Curse {
+                name: name.clone(),
+                priority: 0.0,
+                is_mark: c.is_mark,
+                ignore_hex_limit: false,
+                socketed_hex_limit: false,
+                mods: scaled(&c.mods, mult),
+                buff_mods: Vec::new(),
+                minion_buff_mods: Vec::new(),
+            }
+        })
+        .collect();
+    (curses, env.party.curse_limit.unwrap_or(0.0))
+}
+
+fn curse_slots(env: &Env<'_>, sources: [(Vec<Curse>, f64); 3]) -> Vec<Curse> {
     let player = ModQuery::new(&env.player.mod_db);
     let main_cfg = env.main_skill.as_ref().map(|m| &m.cfg);
     let mut slots: Vec<Curse> = Vec::new();
@@ -1396,7 +1547,11 @@ pub(crate) fn apply_buffs(env: &mut Env<'_>, state: BuffState, curse_limit: f64)
         minion_curse_limit,
         ..
     } = state;
-    let cursed = curse_slots(env, [(curses, curse_limit), (minion_curses, minion_curse_limit)]);
+    let (party_curses, party_limit) = party_curses(env);
+    let cursed = curse_slots(
+        env,
+        [(curses, curse_limit), (minion_curses, minion_curse_limit), (party_curses, party_limit)],
+    );
     let mut slots: Vec<(String, Vec<Mod>)> = Vec::new();
     let mut non_vaal = false;
     for (name, mods) in guards {
@@ -1562,7 +1717,7 @@ pub(crate) fn extra_auras(env: &mut Env<'_>) {
             if let Some(minion) = env.minion.as_mut() {
                 apply_extra_aura(&mut minion.actor.mod_db, &m);
             }
-            // TODO: the party tab's exports.
+            // (PoB records this for the party tab's export, which only the tab shows.)
             let blacklisted = matches!(m.name.as_str(), "Speed" | "CritMultiplier" | "CritChance");
             if main_is_totem && !blacklisted {
                 let mut totem = m.clone();
@@ -1620,7 +1775,16 @@ pub(crate) fn extra_auras(env: &mut Env<'_>) {
             }
         }
     }
-    // TODO: the party tab's extra auras.
+    // The party tab's extra auras: on the player and the minion, whatever they allow.
+    let party = std::rc::Rc::clone(&env.party);
+    if let Some(list) = party.auras.get("extraAura") {
+        for m in list.named.values().flat_map(|b| &b.mods) {
+            apply_extra_aura(&mut env.player.mod_db, m);
+            if let Some(minion) = env.minion.as_mut() {
+                apply_extra_aura(&mut minion.actor.mod_db, m);
+            }
+        }
+    }
 }
 
 /// PoB's `applyExtraAura`: an extra aura's mod on an actor, scaled by its buff and aura effect

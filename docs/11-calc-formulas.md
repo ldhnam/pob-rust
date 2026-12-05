@@ -1125,6 +1125,31 @@ CombinedDPS = (base + ImpaleDPS + TotalDotDPS) × max(CullMultiplier, 1) × Rese
 - `calcs.buildOutput`: `FullDPS` and `FullDotDPS` (below), `ExtraPoints`, and the tree's
   increased life, mana and defences (`Spec:*`).
 
+### The party tab (`PartyTab:ParseBuffs`, Rust `party`)
+
+The tab's saved text (another build's exported buffs) gives a party member:
+
+- Its stats: flags (`PartyMemberFortifyEqualToYours`, `EnemyFireResistEqualToYours`, ...) and
+  outputs (`Key=value`, `Table.Key=value`, `Key|percent|max=value`).
+- Its enemy conditions (`Condition:X` becomes `Condition:Party:X`) and enemy mods, added with the
+  config tab's.
+- After the skills' buffs: its "other effects" at `(effect + inc buff effect on self) / 100 ×
+  more`; its auras (not with "allies' auras can't affect you") and aura debuffs (effective mode)
+  at `effect / 100` where the actor isn't affected by that aura yet; its warcries and links at
+  `effect / 100`. A link's `Parent` mods read the member (`BlockAttackChanceIsEqualToPartyMember`,
+  `TakenFromPartyMemberESBeforeYou`, `actor = "partyMembers"` tags). A party aura with more effect
+  than the player's own copy (`effect / 100 > mult`) replaces it (the own aura isn't applied; an
+  own aura debuff is applied at 0).
+- Its curses take slots after the player's and the minions' (priority 0, the party's curse
+  limit), scaled by `effect / 100` and, but for marks, the enemy's `CurseEffectOnSelf`.
+- Its extra auras apply to the player and the minion.
+- The player copies its block and maximum block, maximum leech rate, movement speed, Soul Link's
+  energy shield and main hand crit chance; any actor copies its maximum endurance charges and
+  fortification, and the enemy its resistances, when it has the matching flag.
+
+PoB writes a mod's flags as names joined by commas and looks the whole text up when reading,
+so a mod with two flags keeps none.
+
 ### Full DPS (`calcs.calcFullDPS`, Rust `full_dps`)
 
 Each skill in a group marked "Include in Full DPS" (and, for a Vaal gem's skill, enabled) is

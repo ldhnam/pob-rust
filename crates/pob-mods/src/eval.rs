@@ -810,5 +810,6 @@ fn actor_name(a: ActorRef) -> &'static str {
         ActorRef::Minion => "minion",
         ActorRef::Enemy => "enemy",
         ActorRef::Parent => "parent",
+        ActorRef::PartyMembers => "partyMembers",
     }
 }

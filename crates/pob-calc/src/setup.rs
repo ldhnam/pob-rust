@@ -825,7 +825,10 @@ fn init_env_with<'c>(
     // The config tab's mods.
     db.add_list(build.config_mods.mods.mods.iter().cloned());
     enemy.add_list(build.config_mods.mods.enemy_mods.iter().cloned());
-    // TODO: the party tab's mods.
+    // The party tab's members, and its mods on the enemy.
+    env.party = std::rc::Rc::new(crate::party::party(build, &ctx.skills));
+    env.player.party = Some(std::rc::Rc::clone(&env.party));
+    enemy.add_list(env.party.enemy_mods.iter().cloned());
 
     // The passive tree: counts first (PoB adds them before the items), then, after the items,
     // the allocated nodes' mods.

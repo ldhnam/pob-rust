@@ -37,7 +37,8 @@ done. M6 (the calc engine) is in progress.
   the whole output table matches PoB. The formulas are in
   [11-calc-formulas.md](11-calc-formulas.md).
 
-**Not built yet:** timeless jewels, the party tab, the misc calculator and node power.
+**Not built yet:** timeless jewels, the misc calculator and node power, and the party tab's
+screen (its saved members are calculated).
 
 Each doc says which parts are built and which are still planned.
 

@@ -56,4 +56,8 @@ pub enum ActorRef {
     Minion,
     Enemy,
     Parent,
+    /// The party tab's members (PoB's `actor.partyMembers`), which links from the party tab
+    /// read instead of the parent.
+    #[serde(rename = "partyMembers")]
+    PartyMembers,
 }
