@@ -165,7 +165,7 @@ pub struct App {
     debug: DebugHooks,
     /// The game data prepared for loading builds into the calculation engine (made on the
     /// first calculation).
-    load_ctx: Option<pob_build::model::LoadContext<'static>>,
+    load_ctx: Option<&'static pob_build::model::LoadContext<'static>>,
     /// The open build's calculated sidebar, and the build file it was calculated from.
     calculated: Option<Calculated>,
     /// How far the stat box is scrolled, in pixels.
@@ -187,7 +187,13 @@ struct Calculated {
     /// The tree's heat map, for the stat and depth choice it was made with (made when the
     /// heat map is first shown with that choice).
     power: Option<((usize, usize), tabs::tree::HeatMap)>,
+    /// A heat map being worked out on another thread, for its choice (native only).
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    power_job: Option<((usize, usize), std::sync::mpsc::Receiver<PowerResult>)>,
 }
+
+/// Node power for the heat map, or `None` when the calculation failed.
+type PowerResult = Option<(BTreeMap<u32, pob_calc::power::NodePower>, pob_calc::power::PowerMax)>;
 
 impl App {
     /// Sets up the theme and builds the initial state, then applies startup options.
@@ -390,11 +396,13 @@ impl App {
         let started = Instant::now();
         // `LoadContext` borrows the game data for as long as it lives. The app keeps both, so
         // the context gets a reference that lives for the whole program: `Box::leak` turns a
-        // heap copy of the `Arc` (a cheap handle) into a `&'static` that is never freed.
-        let ctx = self.load_ctx.get_or_insert_with(|| {
-            let game: &'static Arc<GameData> = Box::leak(Box::new(Arc::clone(&self.data)));
-            pob_build::model::LoadContext::new(game)
-        });
+        // heap copy of the `Arc` (a cheap handle) into a `&'static` that is never freed. The
+        // context is leaked the same way (made once), so a worker thread can borrow it too.
+        let ctx: &'static pob_build::model::LoadContext<'static> =
+            self.load_ctx.get_or_insert_with(|| {
+                let game: &'static Arc<GameData> = Box::leak(Box::new(Arc::clone(&self.data)));
+                Box::leak(Box::new(pob_build::model::LoadContext::new(game)))
+            });
         let graph = self.graphs.get(&self.build.tree_version);
         let (used, ascendancy) = graph.map_or((0, 0), |g| self.build.spec.count_alloc(g));
         // A bug in the engine shouldn't take the whole app down: `catch_unwind` turns a panic
@@ -437,35 +445,84 @@ impl App {
         if std::env::var_os("POB_GUI_SCREENSHOT").is_some() {
             println!("calculated in {} ms", started.elapsed().as_millis());
         }
-        self.calculated =
-            Some(Calculated { xml, sidebar, relevant, placeholders, calcs: None, power: None });
+        self.calculated = Some(Calculated {
+            xml,
+            sidebar,
+            relevant,
+            placeholders,
+            calcs: None,
+            power: None,
+            power_job: None,
+        });
     }
 
     /// Makes the tree's heat map for the current calculation and the tree tab's stat and depth
-    /// choice, if it isn't made yet: each node's power (`pob_calc::power`).
-    fn heat_map(&mut self) {
+    /// choice, if it isn't made yet: each node's power (`pob_calc::power`). On native targets
+    /// it is worked out on another thread, and the map shows once it's done; in the browser,
+    /// which has no threads, right away.
+    fn heat_map(&mut self, egui_ctx: &egui::Context) {
         if !self.tree_view.node_power {
             return;
         }
-        let (Some(calc), Some(ctx)) = (&mut self.calculated, &self.load_ctx) else { return };
+        let (Some(calc), Some(ctx)) = (&mut self.calculated, self.load_ctx) else { return };
         let key = (self.tree_view.heat_stat, self.tree_view.heat_depth);
         if calc.power.as_ref().is_some_and(|(k, _)| *k == key) {
             return;
         }
-        let stats = pob_calc::power::POWER_STATS;
-        let st = stats.get(key.0).filter(|s| s.stat.is_some());
+        let st = pob_calc::power::POWER_STATS.get(key.0).filter(|s| s.stat.is_some());
         let depth = [None, Some(5.0), Some(10.0), Some(15.0)].get(key.1).copied().flatten();
-        let started = Instant::now();
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let build = pob_build::model::load_build(&calc.xml, ctx).ok()?;
-            Some(pob_calc::power::node_power(&build, ctx, st, depth))
-        }));
-        if std::env::var_os("POB_GUI_SCREENSHOT").is_some() {
-            println!("node power in {} ms", started.elapsed().as_millis());
+        let work = move |xml: &str| -> PowerResult {
+            let started = Instant::now();
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let build = pob_build::model::load_build(xml, ctx).ok()?;
+                Some(pob_calc::power::node_power(&build, ctx, st, depth))
+            }));
+            if std::env::var_os("POB_GUI_SCREENSHOT").is_some() {
+                println!("node power in {} ms", started.elapsed().as_millis());
+            }
+            result.ok().flatten()
+        };
+        let done = |calc: &mut Calculated, result: PowerResult| {
+            let (powers, max) = result.unwrap_or_default();
+            let heat = tabs::tree::HeatMap { powers, max, single_stat: st.is_some() };
+            calc.power = Some((key, heat));
+        };
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = egui_ctx;
+            let result = work(&calc.xml);
+            done(calc, result);
         }
-        let (powers, max) = result.ok().flatten().unwrap_or_default();
-        let heat = tabs::tree::HeatMap { powers, max, single_stat: st.is_some() };
-        calc.power = Some((key, heat));
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            // A job for this choice: take its result when ready, else draw again soon.
+            if let Some((k, rx)) = &calc.power_job
+                && *k == key
+            {
+                match rx.try_recv() {
+                    Ok(result) => {
+                        calc.power_job = None;
+                        done(calc, result);
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        egui_ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        calc.power_job = None;
+                        done(calc, None);
+                    }
+                }
+                return;
+            }
+            // A new job (an older one's result is dropped when it ends).
+            let (tx, rx) = std::sync::mpsc::channel();
+            let xml = calc.xml.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(work(&xml));
+            });
+            calc.power_job = Some((key, rx));
+            egui_ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
     }
 
     /// Makes the Calcs tab's texts for the current calculation if they aren't made yet: the
@@ -1081,7 +1138,7 @@ impl App {
     fn tab_contents(&mut self, ui: &mut egui::Ui) {
         match self.tab {
             Tab::Tree => {
-                self.heat_map();
+                self.heat_map(&ui.ctx().clone());
                 let Some(graph) = self.graphs.get(&self.build.tree_version) else { return };
                 let versions: Vec<String> = self.data.trees.keys().cloned().collect();
                 let heat = self.calculated.as_ref().and_then(|c| c.power.as_ref()).map(|(_, h)| h);
