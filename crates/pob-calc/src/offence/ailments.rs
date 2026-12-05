@@ -668,7 +668,8 @@ fn bleed(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx)
         let mut stacks = num(env, "HitChance") / 100.0 * chance * dps_mult;
         let speed = p.get("HitSpeed").unwrap_or_else(|| p.out("Speed"));
         if speed > 0.0 {
-            stacks *= duration * speed;
+            // Left to right, as PoB multiplies (the float result can differ otherwise).
+            stacks = stacks * duration * speed;
         }
         let totems = Q::player(env).override_number("TotemsSummoned").unwrap_or_else(|| {
             q.sum(ModType::Base, Some(&skill.cfg), &["ActiveTotemLimit", "ActiveBallistaLimit"])
@@ -857,7 +858,7 @@ fn poison(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx
             * ctx.quantity;
         let speed = p.get("HitSpeed").unwrap_or_else(|| p.out("Speed"));
         if speed > 0.0 {
-            stacks *= duration * speed;
+            stacks = stacks * duration * speed;
             // With a stack limit, the poisoning hits stop when the limit is reached, which can
             // be past it because of additional poisons.
             if let Some(limit) = limit
@@ -1075,7 +1076,7 @@ fn ignite(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx
                 let time = pget(env, target, "HitTime").or_else(|| pget(env, target, "Time"));
                 stacks = stacks * duration / cooldown.max(time.unwrap_or(f64::NAN));
             } else if speed > 0.0 {
-                stacks *= duration * speed;
+                stacks = stacks * duration * speed;
             }
         }
         let potential = override_potential.unwrap_or(stacks / max_stacks);

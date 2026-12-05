@@ -1320,6 +1320,15 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
         for (k, v) in new_skill_data {
             skill.skill_data.insert(k.into(), v);
         }
+        // The Saviour's Reflection, and skills it triggers.
+        let saviour = !matches!(
+            skill.skill_data.get("triggeredBySaviour"),
+            None | Some(pob_mods::DataValue::Bool(false))
+        );
+        if skill.effects[0].skill.name == "Reflection" || saviour {
+            skill.info_message = Some("Triggered by a Crit from The Saviour".into());
+            skill.info_trigger = Some("Saviour".into());
+        }
         env.player.mod_db.add_list(player_mods);
         env.enemy.mod_db.add_list(enemy_mods);
         for (k, v) in multipliers {

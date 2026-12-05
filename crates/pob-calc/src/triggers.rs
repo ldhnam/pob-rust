@@ -592,6 +592,7 @@ fn default_handler(
             main.skill_data.remove("triggered");
             main.info_message2 = Some("DPS reported assuming Self-Cast".into());
             main.info_message = Some(format!("No {trigger_name} Triggering Skill Found"));
+            main.info_trigger = Some(String::new());
         }
         return;
     }
@@ -944,6 +945,7 @@ fn default_handler(
             let text = main.info_message.take().unwrap_or_default();
             main.info_message = Some(format!("{text}:{} attached Brand{s}", n as i64));
         }
+        main.info_trigger = Some(trigger_name);
     }
 }
 
@@ -987,6 +989,7 @@ fn channelling_handler(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
             main.skill_data.remove("triggered");
             main.info_message2 = Some("DPS reported assuming Self-Cast".into());
             main.info_message = Some("No Cast While Channeling Triggering Skill Found".into());
+            main.info_trigger = Some(String::new());
         }
         return;
     };
@@ -1061,6 +1064,7 @@ fn focus_handler(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     if let Some(main) = env.main_skill.as_mut() {
         main.skill_data.insert("triggered".into(), DataValue::Bool(true));
         main.info_message = Some("Assuming perfect focus Re-Use".into());
+        main.info_trigger = Some("Focus".into());
         main.skill_data.insert("triggerRate".into(), DataValue::Number(rate));
         main.flags.insert("globalTrigger".into());
     }
@@ -1825,6 +1829,7 @@ fn snipe<'a>(env: &mut Env<'a>) -> Option<TriggerConfig<'a>> {
             m.skill_data.remove("triggered");
             m.info_message2 = Some("DPS reported assuming Self-Cast".into());
             m.info_message = Some("Not enough Snipe stages to trigger this skill".into());
+            m.info_trigger = Some(String::new());
         }
         return None;
     }

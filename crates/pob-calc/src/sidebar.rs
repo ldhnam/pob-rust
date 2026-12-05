@@ -17,6 +17,7 @@ use crate::env::{Actor, Env, OutputValue};
 pub mod colors {
     pub const NEGATIVE: &str = "^xDD0022";
     pub const CUSTOM: &str = "^x5CF0BB";
+    pub const WARNING: &str = "^xFF9922";
     pub const GREY: &str = "^x808080";
     pub const LIFE: &str = "^xE05030";
     pub const MANA: &str = "^x7070FF";
@@ -671,8 +672,8 @@ fn display_stats() -> Vec<DisplayStat> {
             .cond(|v, o| v >= o.dot_cap)
             .warn(|_, _| Some("Full Dot DPS exceeds in game limit".into())),
         gap(),
-        // PoB's last entry, `SkillDPS`, lists each skill counted in full DPS; that list comes
-        // with full DPS itself.
+        // PoB's last entry, `SkillDPS`, lists each skill counted in full DPS: see
+        // `full_dps_lines`.
     ]
 }
 
@@ -953,10 +954,43 @@ pub fn sidebar(
     let ctx = Ctx { actor: &env.player, requirement_sources: &env.requirement_sources, dot_cap };
     let flags = skill.map_or(&no_flags, |s| &s.flags);
     add_display_stats(&mut out, &display_stats(), &ctx, flags, nf);
+    full_dps_lines(&mut out, &env.full_dps.skills, nf);
     let q = crate::tools::Q::player(env);
     actor_warnings(&mut out.warnings, &env.player, &q, &env.cost_warning_lists);
     item_warnings(&mut out.warnings, env);
     out
+}
+
+/// The last display stat, `SkillDPS`: each line of the full DPS list, largest first, with what
+/// triggers it, then its skill part and the source of a "best" line under it.
+///
+/// PoB sorts with Lua's `table.sort`, which isn't stable; lines with the same DPS keep their
+/// order here.
+fn full_dps_lines(out: &mut Sidebar, skills: &[crate::full_dps::FullDpsSkill], nf: &NumberFormat) {
+    let mut sorted: Vec<&crate::full_dps::FullDpsSkill> = skills.iter().collect();
+    sorted.sort_by(|a, b| (b.dps * b.count).total_cmp(&(a.dps * a.count)));
+    let st = s("SkillDPS", "Skill DPS", ".1f").compact();
+    for skill in sorted {
+        let trigger = match skill.trigger.as_deref() {
+            Some(t) if !t.is_empty() => format!("{WARNING} ({t}){CUSTOM}"),
+            _ => String::new(),
+        };
+        let count = if skill.count >= 2.0 {
+            let n = skill.count;
+            if n.fract() == 0.0 { format!("{}x ", n as i64) } else { format!("{n}x ") }
+        } else {
+            String::new()
+        };
+        let label = format!("{CUSTOM}{count}{}{trigger}:", skill.name);
+        out.lines
+            .push(StatLine::stat(label, format_stat(&st, skill.dps * skill.count, None, None, nf)));
+        if let Some(part) = &skill.skill_part {
+            out.lines.push(StatLine::note(format!("^8{part}")));
+        }
+        if let Some(source) = &skill.source {
+            out.lines.push(StatLine::note(format!("{WARNING}from {source}")));
+        }
+    }
 }
 
 /// A skill's note (PoB's `infoMessage`), centred; a long one is split at colons (Lua's

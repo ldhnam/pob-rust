@@ -230,12 +230,14 @@ fn follower<'a>(
         }
     };
     copy.mods.add_list(new_mods);
+    let skill_part_name = copy.skill_part_name.clone();
     run(&mut new_env, copy, tables);
     let main = env.main_skill.as_mut().expect("a main skill");
     if main.info_message.is_none() {
         main.info_message = Some(info);
     }
-    main.mirage = Some(Box::new(Mirage { name, count, output: new_env.player.output }));
+    let output = new_env.player.output;
+    main.mirage = Some(Box::new(Mirage { name, count, skill_part_name, output }));
     main.flags.insert(if matches!(kind, Kind::Archer) { "mirageArcher" } else { "wisp" }.into());
 }
 

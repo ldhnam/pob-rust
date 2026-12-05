@@ -32,12 +32,12 @@ done. M6 (the calc engine) is in progress.
   items, jewels, flasks, gems in socket groups, granted skills, auras, buffs, curses, links,
   minions (spectres, the Animated Guardian and allies' life pools included), triggered
   skills (by skills, supports and items) and mirages (no timeless jewels), and so does
-  offence, up to the
-  combined DPS, checked for every active skill, support and summoned minion. For such builds
+  offence, up to the combined DPS and the full DPS of several skills, checked for every active
+  skill, support and summoned minion. For such builds
   the whole output table matches PoB. The formulas are in
   [11-calc-formulas.md](11-calc-formulas.md).
 
-**Not built yet:** timeless jewels, the party tab, and full DPS.
+**Not built yet:** timeless jewels, the party tab, the misc calculator and node power.
 
 Each doc says which parts are built and which are still planned.
 

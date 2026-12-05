@@ -253,6 +253,8 @@ pub struct Mirage {
     pub name: String,
     /// How many there are at once.
     pub count: f64,
+    /// The copy's skill part, for the full DPS list.
+    pub skill_part_name: Option<String>,
     /// The outputs of the copy's calculation: one mirage's damage.
     pub output: crate::env::Output,
 }
@@ -272,6 +274,9 @@ pub struct ActiveSkill<'a> {
     pub triggered_by: Option<usize>,
     /// A second note under the skill's note in the sidebar (PoB's `infoMessage2`).
     pub info_message2: Option<String>,
+    /// What triggers the skill, for its line in the full DPS list (PoB's `infoTrigger`): the
+    /// trigger's name, empty when no source was found.
+    pub info_trigger: Option<String>,
     /// The mirages that use the skill alongside the player (PoB's `activeSkill.mirage`: Mirage
     /// Archer, Sacred Wisps), calculated before the skill's offence. `Box` keeps the skill
     /// small, since most have none.
@@ -333,6 +338,13 @@ pub struct SkillGroup {
     pub slot: Option<String>,
     /// Each gem's name, `None` for a gem without gem data.
     pub gem_names: Vec<Option<String>>,
+    /// The group is marked "Include in Full DPS" (PoB's `includeInFullDPS`).
+    pub include_in_full_dps: bool,
+    /// How many of the skill full DPS counts, and whether it counts at all (PoB's
+    /// `getActiveSkillCount`: the group's count, else the count of the gem with this skill, and
+    /// for a Vaal gem whether that skill is enabled).
+    pub full_dps_count: f64,
+    pub full_dps_enabled: bool,
 }
 
 /// What building an active skill needs from the calculation environment.
@@ -474,6 +486,7 @@ fn create_skill<'a>(
         summon_speed: None,
         triggered_by: None,
         info_message2: None,
+        info_trigger: None,
         mirage: None,
         support_list: Vec::new(),
         extra_skill_mods: Vec::new(),

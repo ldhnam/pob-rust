@@ -487,6 +487,34 @@ fn gem_data<'a>(c: &Ctx<'a, '_>, gem: &Gem) -> Option<&'a RawGem> {
     gem.gem_id.as_deref().and_then(|id| c.skills.gems.get(id))
 }
 
+/// PoB's `getActiveSkillCount` (`Calcs.lua`): how many of a skill full DPS counts and whether
+/// it counts. The group's count wins; else the first gem with gem data whose skill this is
+/// gives its count (a Vaal gem's two skills each have their own "enabled" box).
+fn full_dps_count(c: &Ctx<'_, '_>, group: &Group, skill_id: &str) -> (f64, bool) {
+    if let Some(n) = group.group_count {
+        return (n, true);
+    }
+    for gem in &group.gems {
+        let Some(data) = gem_data(c, gem) else { continue };
+        let secondary = data.secondary_granted_effect_id.as_deref();
+        if data.vaal_gem == Some(true) {
+            if data.granted_effect_id == skill_id {
+                return (gem.count, gem.enable_global1);
+            } else if secondary == Some(skill_id) {
+                return (gem.count, gem.enable_global2);
+            }
+        } else {
+            let support = c.skills.skills.get(&data.granted_effect_id).and_then(|s| s.support);
+            if (data.granted_effect_id == skill_id && support != Some(true))
+                || secondary == Some(skill_id)
+            {
+                return (gem.count, true);
+            }
+        }
+    }
+    (1.0, true)
+}
+
 /// A skill effect for a gem in a group (PoB's `activeEffect` / `supportEffect`), with its
 /// matching socket quality and gem properties applied, and the gem's socket noted.
 #[allow(clippy::too_many_arguments)]
@@ -892,6 +920,8 @@ pub fn setup_skills<'a>(
                 if data.is_some() {
                     skill.slot_name = cfgs[gi].slot_name.clone();
                 }
+                let (full_dps_count, full_dps_enabled) =
+                    full_dps_count(&c, group, &skill.effects[0].skill_id);
                 skill.group = Some(crate::active_skill::SkillGroup {
                     index: Some(gi),
                     gem_index: Some(i + 1),
@@ -902,6 +932,9 @@ pub fn setup_skills<'a>(
                         .iter()
                         .map(|g| gem_data(&c, g).map(|d| d.name.clone()))
                         .collect(),
+                    include_in_full_dps: group.include_in_full_dps == Some(true),
+                    full_dps_count,
+                    full_dps_enabled,
                 });
                 gem_skill.get_or_insert(out.skills.len());
                 group_skills[gi].push(out.skills.len());

@@ -249,10 +249,11 @@ fn cost_warnings(env: &mut Env<'_>) {
 /// The outputs `calcs.buildOutput` adds once `perform` has run: in `MAIN` mode the cost
 /// warnings and the passive tree's values, in the Calcs tab's calculation the lists of buffs.
 pub fn build_output(env: &mut Env<'_>) {
-    // TODO: PoB's `calcs.calcFullDPS` adds up the socket groups marked "include in full DPS"
-    // (T7.5). Without such a group, both are 0.
-    env.player.set("FullDPS", 0.0);
-    env.player.set("FullDotDPS", 0.0);
+    // The skills marked "Include in Full DPS", added up (`calcs.calcFullDPS`).
+    let full = crate::full_dps::full_dps(env);
+    env.player.set("FullDPS", full.combined);
+    env.player.set("FullDotDPS", full.total_dot);
+    env.full_dps = full;
     if env.mode == CalcMode::Calcs {
         calcs_lists(env);
         return;

@@ -70,8 +70,15 @@ pub(crate) fn setup_minion<'a>(env: &mut Env<'a>, tables: &BTreeMap<String, Valu
     let Some(spec) = main.minion.clone() else { return };
     let Some(data) = env.monsters.and_then(|m| m.get(&spec.ty)) else { return };
     let Some((skills, weapons)) = create_minion_skills(env, main, tables) else { return };
-    let pick = main.effects[0].skill_minion_skill.unwrap_or(1.0) as usize;
-    let main_skill_index = (!skills.is_empty()).then(|| pick.clamp(1, skills.len()) - 1);
+    let main_skill_index = minion_main_index(main, &skills);
+    // The summoning skill's part is its minion's main skill (PoB's `skillPartName`).
+    let part = main_skill_index.map(|i| skills[i].effects[0].skill.name.clone());
+    if let Some(m) = env.main_skill_index.and_then(|i| env.active_skills.get_mut(i)) {
+        m.skill_part_name.clone_from(&part);
+    }
+    let main = env.main_skill.as_mut().expect("checked above");
+    main.skill_part_name = part;
+    let main = env.main_skill.as_ref().expect("checked above");
     let mut minion = Minion {
         actor: Actor { level: spec.level as u32, ..Actor::default() },
         ty: spec.ty.clone(),
@@ -161,9 +168,19 @@ pub(crate) fn other_minion_skills(env: &mut Env<'_>, tables: &BTreeMap<String, V
             continue;
         }
         if let Some((skills, _)) = create_minion_skills(env, skill, tables) {
+            let part =
+                minion_main_index(skill, &skills).map(|m| skills[m].effects[0].skill.name.clone());
+            env.active_skills[i].skill_part_name = part;
             env.active_skills[i].minion_skills = skills;
         }
     }
+}
+
+/// Which of its minion's skills a summoning skill uses as the minion's main one (PoB's
+/// `skillMinionSkill`, kept between 1 and the number of skills).
+fn minion_main_index(summon: &ActiveSkill<'_>, skills: &[ActiveSkill<'_>]) -> Option<usize> {
+    let pick = summon.effects[0].skill_minion_skill.unwrap_or(1.0) as usize;
+    (!skills.is_empty()).then(|| pick.clamp(1, skills.len()) - 1)
 }
 
 /// PoB's `calcs.createMinionSkills`: the skills of the minion `summon` summons, and the

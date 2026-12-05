@@ -198,7 +198,8 @@ setup matches for every active skill. The rest of offence is next. The formulas 
 
 | Rust module | PoB Lua file | Responsibility |
 |-------------|--------------|----------------|
-| `calcs.rs` | `Calcs.lua` | `build_output`, `calc_full_dps`, `misc_calculator`, `build_active_skill` |
+| `output.rs` | `Calcs.lua` | **built:** `build_output` (`calcs.buildOutput`: full DPS, cost warnings, the tree's values); `misc_calculator` is planned |
+| `full_dps.rs` | `Calcs.lua` | **built:** `calcs.calcFullDPS`: each skill marked "Include in Full DPS" calculated as the main skill (`CALCULATOR` mode), counted by `getActiveSkillCount`, with its minion's and mirages' damage, the best ailments once, and the list the sidebar shows |
 | `setup.rs` | `CalcSetup.lua` | `init_env`, `init_mod_db`, tree/item/jewel merging, gem → active skill |
 | `perform.rs` | `CalcPerform.lua` | `perform(env)`: attributes, conditions, charges, buffs, auras, curses, reservation, passes |
 | `triggers.rs` | `CalcTriggers.lua` | `calcs.triggers`: the trigger config table (lookup by skill, trigger support and granting item, `getUniqueItemTriggerName`), `defaultTriggerHandler` (source search through the skill cache, cooldown caps, hit/crit/trigger chances, the rotation simulation), Cast while Channelling's and Focus's handlers |

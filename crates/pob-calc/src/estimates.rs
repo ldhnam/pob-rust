@@ -591,9 +591,11 @@ fn incoming_hits(env: &mut Env<'_>, est: &Estimates, tables: &BTreeMap<String, V
             let reflect = p.out(&format!("{damage}TakenReflect"));
             if impale > 0.0 {
                 let impale_reduct = (impale_armour_reduct + reduction).min(dr_max);
-                impale *=
-                    res_mult * (1.0 - (impale_reduct - overwhelm).min(dr_max).max(0.0) / 100.0);
-                impale *= impale_chance / 100.0 * 5.0 * reflect;
+                // Left to right, as PoB multiplies.
+                impale = impale
+                    * res_mult
+                    * (1.0 - (impale_reduct - overwhelm).min(dr_max).max(0.0) / 100.0);
+                impale = impale * impale_chance / 100.0 * 5.0 * reflect;
             }
             let suppression = p.out("EffectiveSpellSuppressionChance");
             let suppression_effect = p.out("SpellSuppressionEffect");

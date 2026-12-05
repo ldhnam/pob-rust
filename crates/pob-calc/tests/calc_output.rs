@@ -29,13 +29,10 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// Whether the build has nothing the port doesn't calculate yet:
-/// - no timeless jewels (which conquer nodes);
-/// - no group counted in the full DPS (PoB calculates every such skill).
+/// Whether the build has nothing the port doesn't calculate yet: no timeless jewels (which
+/// conquer nodes).
 fn supported(build: &Build, _env: &pob_calc::Env<'_>) -> bool {
-    let groups = || build.skills.sets.iter().flat_map(|s| &s.groups);
-    let no_full_dps = groups().all(|g| g.include_in_full_dps != Some(true));
-    no_timeless(build) && no_full_dps
+    no_timeless(build)
 }
 
 /// Whether the build's tree has no timeless jewels (which conquer nodes).

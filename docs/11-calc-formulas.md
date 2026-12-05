@@ -1122,8 +1122,27 @@ CombinedDPS = (base + ImpaleDPS + TotalDotDPS) × max(CullMultiplier, 1) × Rese
   what supports, items, global mods and the socket colour add).
 - The strongest chill, shock, scorch, brittle and sap on the enemy, capped at their maximum
   (`Current<Ailment>`, `Maximum<Ailment>`; quirk Q47).
-- `calcs.buildOutput`: `FullDPS` (0 without groups in the full DPS), `ExtraPoints`, and the tree's
+- `calcs.buildOutput`: `FullDPS` and `FullDotDPS` (below), `ExtraPoints`, and the tree's
   increased life, mana and defences (`Spec:*`).
+
+### Full DPS (`calcs.calcFullDPS`, Rust `full_dps`)
+
+Each skill in a group marked "Include in Full DPS" (and, for a Vaal gem's skill, enabled) is
+calculated as the main skill in a `CALCULATOR` environment without damage estimates. Its count
+is the group's count, else the count of the first gem with that skill.
+
+- Hits: `TotalDPS × count` for the skill, its minion's `TotalDPS × count` (Absolution,
+  Dominating Blow and Holy Strike count themselves once when their minions' damage is counted
+  once), and its mirages' `TotalDPS × mirage count × count`.
+- Poison (`TotalPoisonDPS × count`) and impale (`ImpaleDPS × count`) add up; decay adds up;
+  `TotalDot` adds up (× count when it stacks; a mirage's only when it stacks or the player's is 0).
+- Bleed, ignite, Corrupting Blood and burning and caustic ground keep the largest, with the
+  skill it comes from ("Best Ignite DPS from Fireball").
+- `FullDotDPS = min(bleed + Corrupting Blood + ignite + burning ground + min(poison, cap) +
+  caustic ground + decay + damage over time, DotDpsCap)`; `FullDPS = hits + impale + FullDotDPS`,
+  then times the largest culling multiplier ("Full Culling DPS").
+- The sidebar lists each line, largest first (`SkillDPS`), with the trigger, the skill part (a
+  minion's "Raised Zombie: Default Attack") and the source under it.
 
 ## 9. Oddities
 

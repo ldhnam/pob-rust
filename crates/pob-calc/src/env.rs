@@ -237,6 +237,9 @@ pub struct Env<'a> {
     /// (`ManaCostWarningList`, `LifePercentCostPercentCostWarningList`, ...), in skill order.
     /// Set by `build_output` in the main calculation; the sidebar lists them.
     pub cost_warning_lists: BTreeMap<String, Vec<String>>,
+    /// The full DPS of the skills marked "Include in Full DPS" (PoB's `SkillDPS` list and its
+    /// totals). Set by `build_output`; the sidebar lists it.
+    pub full_dps: crate::full_dps::FullDps,
 }
 
 /// An actor as mod queries see it (PoB's `modDB.actor`): its mod database, and its enemy for
