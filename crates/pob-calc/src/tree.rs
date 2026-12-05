@@ -198,8 +198,9 @@ fn kind_name(kind: NodeKind) -> &'static str {
 }
 
 /// The tree's keystones by name (PoB's `tree.keystoneMap`: each name as written and in lower
-/// case) with their mods.
-pub fn keystone_map(tree: &TreeData) -> BTreeMap<String, Vec<Mod>> {
+/// case) with their mods, then the timeless jewels' keystones (`legion_keystones.json`) under
+/// their names as written, where the tree has no keystone of that name.
+pub fn keystone_map(tree: &TreeData, legion: Option<&Value>) -> BTreeMap<String, Vec<Mod>> {
     let mut map = BTreeMap::new();
     for (id, stats) in tree.node_stats() {
         if stats.keystone.is_none() {
@@ -211,7 +212,33 @@ pub fn keystone_map(tree: &TreeData) -> BTreeMap<String, Vec<Mod>> {
         map.insert(name.to_lowercase(), stats.mods.clone());
         map.insert(name, stats.mods.clone());
     }
+    for (name, mods) in legion_keystones(legion) {
+        map.entry(name.clone()).or_insert_with(|| mods.clone());
+    }
     map
+}
+
+/// The timeless jewels' keystones with their mods (PoB's `ProcessStats` on each legion node),
+/// parsed once per process: the table is the same for every calculation.
+fn legion_keystones(table: Option<&Value>) -> &'static BTreeMap<String, Vec<Mod>> {
+    // `OnceLock` runs the closure the first time and keeps the result for every later call.
+    static LEGION: std::sync::OnceLock<BTreeMap<String, Vec<Mod>>> = std::sync::OnceLock::new();
+    LEGION.get_or_init(|| {
+        let Some(nodes) = table.and_then(Value::as_object) else { return BTreeMap::new() };
+        nodes
+            .iter()
+            .filter_map(|(name, node)| {
+                let id = node.get("id")?.as_str()?;
+                let lines: Vec<String> = node
+                    .get("sd")?
+                    .as_array()?
+                    .iter()
+                    .filter_map(|l| l.as_str().map(str::to_string))
+                    .collect();
+                Some((name.clone(), process_stats_named(id, &lines, Some(name)).mods))
+            })
+            .collect()
+    })
 }
 
 /// Whether a flag is set in a node's own mod list (PoB's `modList:Flag(nil, name)`).

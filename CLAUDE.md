@@ -20,8 +20,8 @@ Progress lives in `TASKS.md`:
   jewels), the whole output table (defences, effective health, offence up to the
   combined DPS, and the minion's) matches PoB, and so does every support gem's effect on a
   skill. The GUI shows it: the sidebar, the Configuration tab and the Calcs tab match PoB's text
-  for those builds. `pob calc` and `parity compare` show it per build. Next: M7 (defence
-  depth, full DPS). Formulas: `docs/11-calc-formulas.md`.
+  for those builds. `pob calc` and `parity compare` show it per build. Next: M7 (full DPS,
+  party inputs, the misc calculator). Formulas: `docs/11-calc-formulas.md`.
 
 ## Commands
 

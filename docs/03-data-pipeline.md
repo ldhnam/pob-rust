@@ -92,7 +92,8 @@ names, and reject unknown fields, so a format change in PoB shows up on the next
 | Passive trees | `TreeData/<ver>/tree.lua` | `tree/<ver>/tree.json` for 3_28, 3_29, 3_30; every other version in `tree/old_trees.jsonl.xz` (xz, one JSON object per line, art lists dropped; `trees_old` dataset) | `RawTree` (`GameData::old_tree`) | built (versions before 3.10 converted to the current layout) |
 | Tree sprites | `TreeData/<ver>/sprites.lua` + images | `tree/<ver>/sprites.json` + `assets/tree/<ver>/` | read by the GUI | built |
 | ModCache | `Data/ModCache.lua` | test fixture `crates/pob-modparser/tests/fixtures/modcache.json` | `Mod` (in `pob-mods`) | built |
-| Timeless jewels | `Data/TimelessJewelData/*` (zipped binary tables) | — | — | planned |
+| Timeless jewel keystones | `Data/TimelessJewelData/LegionPassives.lua` (its keystone nodes) | `legion_keystones.json` (name → id and stat lines) | added to every tree's keystone map, as PoB does (`raw::JSON_TABLES`) | built |
+| Timeless jewels | `Data/TimelessJewelData/*` (zipped binary tables, the other legion passives) | — | — | planned |
 | Others | Crucible, BeastCraft, ModScalability, FlavourText, Viscera, TattooPassives | — | — | not needed yet |
 | Trade | `TradeSiteStats.lua`, `QueryMods.lua` | — | — | deferred |
 

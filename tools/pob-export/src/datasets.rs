@@ -212,6 +212,9 @@ const SIMPLE_TABLES: &[SimpleTable] = &[
         r#"LoadModule("Data/TattooPassives").nodes"#,
         r#"main.tree[latestTreeVersion].tattoo.nodes"#,
     ),
+    // The keystones of the timeless jewels' passives by name (`dn`): their id and stat lines.
+    // PoB adds them to every tree's keystone map, so items can grant them too.
+    plain("legion_keystones.json", LEGION_KEYSTONES_LUA, LEGION_KEYSTONES_LUA),
     // Unique titles whose crucible trees also roll caster or minion weapon mods.
     plain(
         "crucible_tag_uniques.json",
@@ -225,6 +228,15 @@ const SIMPLE_TABLES: &[SimpleTable] = &[
         r#"(function() local t = {} for k in pairs(LoadModule("Data/Misc")) do t[k] = data[k] end return t end)()"#,
     ),
 ];
+
+/// The keystone nodes of `Data/TimelessJewelData/LegionPassives.lua`, by name.
+const LEGION_KEYSTONES_LUA: &str = r#"(function()
+    local out = {}
+    for _, node in pairs(LoadModule("Data/TimelessJewelData/LegionPassives").nodes) do
+        if node.ks then out[node.dn] = { id = node.id, sd = node.sd } end
+    end
+    return out
+end)()"#;
 
 /// `Modules/ConfigOptions.lua` without its functions.
 const CONFIG_OPTIONS_LUA: &str = r#"(function()

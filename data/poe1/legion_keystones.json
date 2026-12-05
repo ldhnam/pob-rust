@@ -1,0 +1,152 @@
+{
+  "Black Scythe Training": {
+    "id": "kalguur_keystone_1",
+    "sd": [
+      "Removes all Energy Shield",
+      "Chance to Evade Hits is based off of 200% of your Ward instead of your Evasion Rating",
+      "Physical Damage Reduction from Hits is based off of 200% of your Ward instead of your Armour"
+    ]
+  },
+  "Celestial Mathematics": {
+    "id": "kalguur_keystone_2",
+    "sd": [
+      "While you have Unbroken Ward, your next non-channelling Attack you Use yourself breaks your Ward to gain Added Cold Damage equal to 15% of Ward"
+    ]
+  },
+  "Chainbreaker": {
+    "id": "karui_keystone_3_v2",
+    "sd": [
+      "Mana Recovery from Regeneration is not applied",
+      "1 Rage Regenerated for every 25 Mana Regeneration per Second",
+      "Does not delay Inherent Loss of Rage",
+      "Skills Cost +3 Rage"
+    ]
+  },
+  "Corrupted Soul": {
+    "id": "vaal_keystone_3",
+    "sd": ["50% of Non-Chaos Damage taken bypasses Energy Shield","Gain 15% of Maximum Life as Extra Maximum Energy Shield"]
+  },
+  "Dance with Death": {
+    "id": "maraketh_keystone_2",
+    "sd": [
+      "Can't use Helmets",
+      "Your Critical Strike Chance is Lucky",
+      "Your Damage with Critical Strikes is Lucky",
+      "Enemies' Damage with Critical Strikes against you is Lucky"
+    ]
+  },
+  "Divine Flesh": {
+    "id": "vaal_keystone_1",
+    "sd": [
+      "All Damage taken bypasses Energy Shield",
+      "50% of Elemental Damage taken as Chaos Damage",
+      "+5% to maximum Chaos Resistance"
+    ]
+  },
+  "Eternal Youth": {
+    "id": "vaal_keystone_2",
+    "sd": [
+      "50% less Life Regeneration Rate",
+      "50% less maximum Total Life Recovery per Second from Leech",
+      "Energy Shield Recharge instead applies to Life"
+    ]
+  },
+  "Glancing Blows": {
+    "id": "karui_keystone_3",
+    "sd": [
+      "Chance to Block Attack Damage is doubled",
+      "Chance to Block Spell Damage is doubled",
+      "You take 65% of Damage from Blocked Hits"
+    ]
+  },
+  "Immortal Ambition": {
+    "id": "vaal_keystone_2_v2",
+    "sd": [
+      "Energy Shield starts at zero",
+      "Cannot Recharge or Regenerate Energy Shield",
+      "Lose 5% of Energy Shield per second",
+      "Life Leech effects are not removed when Unreserved Life is Filled",
+      "Life Leech effects Recover Energy Shield instead while on Full Life"
+    ]
+  },
+  "Inner Conviction": {
+    "id": "templar_keystone_2",
+    "sd": ["3% more Spell Damage per Power Charge","Gain Power Charges instead of Frenzy Charges"]
+  },
+  "Overwhelming Hate": {
+    "id": "abyss_murderous_keystone",
+    "sd": ["20% less maximum Life","Increases and reductions to Maximum Life also apply to Maximum Rage at 20% Value"]
+  },
+  "Power of Purpose": {"id":"templar_keystone_3","sd":["80% of Maximum Mana is Converted to twice that much Armour"]},
+  "Reconstructed Essence": {"id":"abyss_hypnotic_keystone","sd":["Life Recoup also recovers Mana","50% less recovery from Recoup"]},
+  "Second Sight": {
+    "id": "maraketh_keystone_3",
+    "sd": ["You are Blind","Blind does not affect your Light Radius","25% more Melee Critical Strike Chance while Blinded"]
+  },
+  "Strength of Blood": {
+    "id": "karui_keystone_1",
+    "sd": [
+      "Life Recovery from Non-Instant Leech is not applied",
+      "2% additional Physical Damage Reduction for every 3% Life Recovery per second from Leech"
+    ]
+  },
+  "Supreme Decadence": {
+    "id": "eternal_keystone_1",
+    "sd": ["Life Recovery from Flasks also applies to Energy Shield","30% less Life Recovery from Flasks"]
+  },
+  "Supreme Ego": {
+    "id": "eternal_keystone_3",
+    "sd": [
+      "Auras from your Skills can only affect you",
+      "Aura Skills have 1% more Aura Effect per 2% of maximum Mana they Reserve",
+      "40% more Mana Reservation of Aura Skills"
+    ]
+  },
+  "Supreme Grandstanding": {
+    "id": "eternal_keystone_2",
+    "sd": [
+      "Nearby Allies and Enemies Share Charges with you",
+      "Enemies Hitting you have 10% chance to gain an Endurance, ",
+      "Frenzy or Power Charge"
+    ]
+  },
+  "Supreme Ostentation": {"id":"eternal_keystone_3_v2","sd":["Ignore Attribute Requirements","Gain no inherent bonuses from Attributes"]},
+  "Tempered by War": {
+    "id": "karui_keystone_2",
+    "sd": ["50% of Cold and Lightning Damage taken as Fire Damage","50% less Cold Resistance","50% less Lightning Resistance"]
+  },
+  "The Agnostic": {
+    "id": "templar_keystone_1",
+    "sd": ["Removes all Energy Shield","While not on Full Life, Sacrifice 20% of Mana per Second to Recover that much Life"]
+  },
+  "The Loyal Few": {
+    "id": "abyss_ghastly_keystone",
+    "sd": [
+      "Minions take 10% less Damage while you have a Zombie",
+      "Minions deal 10% more Damage while you have a Skeleton",
+      "Minions gain 10% of Non-Chaos Damage as extra Chaos Damage while you have a Spectre",
+      "Maximum number of raised Spectres, Skeletons and Zombies is 1"
+    ]
+  },
+  "The Traitor": {"id":"maraketh_keystone_1_v2","sd":["Flasks Gain 4 Charges per empty Flask Slot every 5 seconds"]},
+  "The Unbreaking Circle": {"id":"kalguur_keystone_3","sd":["40% less Ward","Ward has a 60% chance to not Break"]},
+  "Transcendence": {
+    "id": "templar_keystone_1_v2",
+    "sd": [
+      "Armour applies to Fire, Cold and Lightning Damage taken from Hits instead of Physical Damage",
+      "-15% to all maximum Elemental Resistances"
+    ]
+  },
+  "Weighted Exchange": {
+    "id": "abyss_searching_keystone",
+    "sd": ["Take 15% more damage from Non-Critical Strikes","Take 30% less damage from Critical Strikes"]
+  },
+  "Wind Dancer": {
+    "id": "maraketh_keystone_1",
+    "sd": [
+      "20% less Attack Damage taken if you haven't been Hit by an Attack Recently",
+      "10% more chance to Evade Attacks if you have been Hit by an Attack Recently",
+      "20% more Attack Damage taken if you have been Hit by an Attack Recently"
+    ]
+  }
+}

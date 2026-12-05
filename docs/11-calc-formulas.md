@@ -54,7 +54,8 @@ PoB: `calcs.initEnv` and `calcs.buildModListForNode` (`CalcSetup.lua`). Rust: `t
 - Counts: `Multiplier:AllocatedNotable`, `…Keystone`, `…Mastery`, `…MasteryType` and
   `…LifeMastery`.
 - At the start of perform, each named keystone adds its mods once (`modLib.mergeKeystones`).
-  A keystone from an item gets the item's source.
+  A keystone from an item gets the item's source. The names are the tree's keystones, then the
+  timeless jewels' (Divine Flesh, Corrupted Soul, Inner Conviction, ...), which items grant too.
 - Tattoos replace a node's mods (the node keeps its type); cluster jewels add their nodes,
   with their own mods.
 - Radius jewels (from the items step) run their functions on the nodes in their radius:

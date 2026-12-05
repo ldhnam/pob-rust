@@ -1359,8 +1359,9 @@ fn hits_to_die(env: &mut Env<'_>, est: &Estimates, tables: &BTreeMap<String, Val
         d.mana_when_hit = mana_when_hit;
         d.energy_shield_when_hit = es_when_hit;
     }
-    // TODO: Emperor's Vigilance lowers the bypass of blocked damage, but PoB stores that on
-    // the incoming damage where the pool code never reads it.
+    // Emperor's Vigilance ("Damage taken from Blocked Hits cannot bypass Energy Shield") lowers
+    // the bypass on PoB's incoming damage table, which the pool code never reads, so it changes
+    // nothing (see docs/upstream-quirks.md, Q65).
     let worst_of = input(env, "EHPUnluckyWorstOf").unwrap_or(1.0);
     let specific = p.truthy("specificTypeAvoidance");
     let avoid_cap = misc(tables, "AvoidChanceCap");

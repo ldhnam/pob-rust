@@ -6,9 +6,12 @@
 //! leech caps, regeneration and degeneration, energy shield recharge, recoup, damage reduction,
 //! movement speed, recovery on block, avoidance, and ailments on the actor.
 //!
-//! Not ported yet, marked with a TODO where it belongs: defences from equipped gear (items come
-//! with T6.2), minions and party members. The damage estimates that follow in PoB
-//! (`calcs.buildDefenceEstimations`: damage taken, maximum hit, effective health) come later.
+//! A minion runs the same code in the player's place, and reads its parent (the player) for
+//! the stats that copy it. The damage estimates that follow in PoB
+//! (`calcs.buildDefenceEstimations`: damage taken, maximum hit, effective health) are in
+//! [`crate::estimates`].
+//!
+//! Not ported yet, marked with a TODO where it belongs: the party tab's members.
 
 use std::collections::BTreeMap;
 

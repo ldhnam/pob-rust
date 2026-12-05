@@ -851,7 +851,7 @@ fn init_env_with<'c>(
         }
     }
     if let Some((_, t)) = &tree {
-        env.keystones = crate::tree::keystone_map(t);
+        env.keystones = crate::tree::keystone_map(t, tables.get("legion_keystones.json"));
     }
     // The items, merged into the player's mod database (PoB's `mergeDB`: mods, then conditions
     // and multipliers, which replace the player's).

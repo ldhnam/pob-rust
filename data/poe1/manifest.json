@@ -14,6 +14,7 @@
     "essences.json": {"bytes":128570,"sha256":"26078ab30d75e314bb5ceaa04e3bdaba3c2d7e1cd1a38f174e2a88b41012362c"},
     "foulborn_map.json": {"bytes":38831,"sha256":"12b3b64a1db5bb5374e705b975a7e226972265744ad44f901689d76a642285cf"},
     "gems.json": {"bytes":434819,"sha256":"5516a0f1705bf8d287eea52798070ce7304d40886fa585ca152064635fcb8cfc"},
+    "legion_keystones.json": {"bytes":5848,"sha256":"16564daf357cafd31593d5daed2e28fe2a8714c4fdbff1b89946720226c8f1ea"},
     "minions.json": {"bytes":59037,"sha256":"8b536dd77efb1288fb3f0414430bdfb8fe644d53f3906e7679957627a8ae9bb0"},
     "misc.json": {"bytes":32366,"sha256":"197284ed6625e201324b41e204339faebd7910ef363ee55dd8768aab648b1f1e"},
     "mod_scalability.json": {"bytes":1237959,"sha256":"37a34b0ed55c5b70a8ee2758a833c97ed6f9194d625fe6e253083f270b599f7f"},
