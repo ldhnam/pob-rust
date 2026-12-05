@@ -565,7 +565,7 @@ impl PassiveSpec {
     /// Allocated nodes that can reach an allocated start node through allocated nodes.
     ///
     /// Masteries can be reached but never passed through, as in PoB's path rules.
-    fn connected_to_start(&self, graph: &TreeGraph) -> BTreeSet<u32> {
+    pub fn connected_to_start(&self, graph: &TreeGraph) -> BTreeSet<u32> {
         // PoB's check in `BuildAllDependsAndPaths`: an allocated node is connected when one of
         // its own links (`node.linked`) is an allocated start, or an allocated node from which
         // `FindStartFromNode` reaches a start. Links are one-way: each node lists its tree

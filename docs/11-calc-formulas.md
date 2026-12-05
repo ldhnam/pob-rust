@@ -1125,6 +1125,29 @@ CombinedDPS = (base + ImpaleDPS + TotalDotDPS) × max(CullMultiplier, 1) × Rese
 - `calcs.buildOutput`: `FullDPS` and `FullDotDPS` (below), `ExtraPoints`, and the tree's
   increased life, mana and defences (`Spec:*`).
 
+### The misc calculator and node power (`getMiscCalculator`, `PowerBuilder`; Rust `MiscCalculator`, `power`)
+
+The misc calculator calculates the build in `CALCULATOR` mode (no breakdowns) with an override:
+conditions, nodes added or removed (the allocation counts follow), a mastery's effect, an item in
+a slot. The socket groups stay the build's. Its calculations share one `CALCULATOR` cache.
+
+Node power compares each calculation with the build's (`calcBase`):
+
+- A node without mods, a granted passive or a node past the depth limit gets none; a node's
+  distance is its path length (1000 when unreachable).
+- Unallocated node: the build with the node added. With a stat: `singleStat = stat(added) −
+  stat(base)`, and, for a reachable non-ascendancy node, `pathPower` = the same with the whole
+  path added (the single stat at distance 1). Without one: `offence = (CombinedDPS + minion's) /
+  base's − 1`, `defence = Δunreserved life / max(3000, life) + Δarmour / max(10000, armour) +
+  ΔES / max(3000, ES) + Δevasion / max(10000, evasion) + Δlife regen / 500 + ΔES regen / 1000`
+  (recoverable ES when known), `singleStat = offence`.
+- Allocated node (with a stat only): the build without it; `pathPower` with it and the nodes
+  that depend on it removed.
+- Unallocated mastery: each effect no other mastery took, as an added node; the mastery keeps
+  the largest of its effects'.
+- Nodes with the same mods share the first one's calculation (quirk Q69). The heat map's scale
+  is the largest single stat, offence and defence (and per point) over reachable nodes.
+
 ### The party tab (`PartyTab:ParseBuffs`, Rust `party`)
 
 The tab's saved text (another build's exported buffs) gives a party member:

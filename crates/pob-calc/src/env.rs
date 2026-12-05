@@ -115,8 +115,23 @@ pub struct CalcOverride {
     /// Passive nodes allocated or unallocated, by id.
     pub add_nodes: std::collections::BTreeSet<u32>,
     pub remove_nodes: std::collections::BTreeSet<u32>,
+    /// The effect an added mastery node takes, by node id (PoB adds a copy of the node with
+    /// the effect's lines).
+    pub mastery_effects: std::collections::BTreeMap<u32, u32>,
     /// An item in place of a slot's (PoB's `repSlotName` and `repItem`).
     pub rep_slot: Option<(String, pob_items::ParsedItem)>,
+    /// The granted skills and explosion sources the socket groups were made from. PoB makes
+    /// the groups for them only in its main calculation, so a calculation with an override
+    /// keeps the build's groups: a node or item that grants a skill adds none.
+    pub base_groups: Option<std::rc::Rc<GrantedGroups>>,
+}
+
+/// The skills granted by passives, items and the config tab, and the explosion sources, that
+/// a calculation made socket groups for.
+#[derive(Debug, Clone, Default)]
+pub struct GrantedGroups {
+    pub skills: Vec<crate::skills::GrantedSkill>,
+    pub explode_sources: Vec<String>,
 }
 
 /// The Calcs tab's inputs (PoB's `calcsTab.input`, saved under `<Calcs>`).
@@ -267,6 +282,10 @@ pub struct Env<'a> {
     /// shared by those calculations; reads in that mode calculate again, but for a few that
     /// reuse what is there (see [`crate::skill_cache`]).
     pub calculator_cache: crate::skill_cache::SharedCache<'a>,
+    /// The granted skills and explosion sources this calculation made socket groups for.
+    pub granted_groups: std::rc::Rc<GrantedGroups>,
+    /// The passive nodes items grant (PoB's `env.grantedPassives`), which count as allocated.
+    pub granted_passives: std::collections::BTreeSet<u32>,
     /// The parent of the main skill's mods when it isn't the player's (a mirage's copy: its
     /// [`crate::active_skill::ActiveSkill::actor_db`]).
     pub skill_actor_db: Option<std::rc::Rc<ModDb>>,

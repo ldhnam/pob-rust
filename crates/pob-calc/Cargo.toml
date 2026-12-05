@@ -23,5 +23,9 @@ pob-types = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
+# Node power runs its calculations in parallel on native targets; the browser has no threads.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rayon = { workspace = true }
+
 [dev-dependencies]
 flate2 = { workspace = true }

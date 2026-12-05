@@ -42,6 +42,8 @@ pub struct MiscCalculator<'c> {
     ctx: &'c LoadContext<'c>,
     used_full_dps: bool,
     cache: crate::skill_cache::SharedCache<'c>,
+    /// The first pass: the build without an override (PoB's `calcBase`), with its full DPS.
+    pub base: Env<'c>,
 }
 
 impl<'c> MiscCalculator<'c> {
@@ -58,13 +60,23 @@ impl<'c> MiscCalculator<'c> {
         env.skill_cache = std::rc::Rc::clone(&cache);
         env.calculator_cache = std::rc::Rc::clone(&cache);
         crate::perform::perform(&mut env, &ctx.game.tables);
-        let used_full_dps = !crate::full_dps::full_dps(&env).skills.is_empty();
-        MiscCalculator { build, ctx, used_full_dps, cache }
+        let full = crate::full_dps::full_dps(&env);
+        let used_full_dps = !full.skills.is_empty();
+        if used_full_dps {
+            env.player.set("FullDPS", full.combined);
+            env.player.set("FullDotDPS", full.total_dot);
+            env.full_dps = full;
+        }
+        MiscCalculator { build, ctx, used_full_dps, cache, base: env }
     }
 
     /// The build calculated with `calc_override`; `use_full_dps` (PoB's `useFullDPS ~=
     /// false`) adds the full DPS outputs.
-    pub fn calc(&self, calc_override: crate::env::CalcOverride, use_full_dps: bool) -> Env<'c> {
+    pub fn calc(&self, mut calc_override: crate::env::CalcOverride, use_full_dps: bool) -> Env<'c> {
+        // The socket groups stay the build's (PoB makes them in its main calculation only).
+        if calc_override.base_groups.is_none() {
+            calc_override.base_groups = Some(std::rc::Rc::clone(&self.base.granted_groups));
+        }
         let ov = std::rc::Rc::new(calc_override);
         let mut env =
             crate::setup::init_env_override(self.build, self.ctx, CalcMode::Calculator, &ov);

@@ -911,6 +911,7 @@ fn init_env_with<'c>(
         for id in &granted {
             gear.extra_radius_nodes.remove(id);
         }
+        env.granted_passives.clone_from(&granted);
         let mods =
             crate::tree::tree_mods(view, &gear.radius_jewels, &gear.extra_radius_nodes, &granted);
         db.add_list(mods.mods);
@@ -945,7 +946,13 @@ fn init_env_with<'c>(
     env.monsters = Some(&ctx.game.monsters);
     env.shared_stat_map = Some(&ctx.game.skill_stat_map);
     env.gear = gear;
-    // The skills from the socket groups.
+    // The skills from the socket groups: with an override, the groups the build made (see
+    // `CalcOverride::base_groups`).
+    env.granted_groups = match &calc_override.base_groups {
+        Some(groups) => Rc::clone(groups),
+        None => Rc::new(crate::env::GrantedGroups { skills: granted_skills, explode_sources }),
+    };
+    let groups = Rc::clone(&env.granted_groups);
     let bonus = crate::tools::misc(tables, "MatchingSocketQualityBonus");
     let setup = crate::skills::setup_skills(
         build,
@@ -954,8 +961,8 @@ fn init_env_with<'c>(
         &env.gear,
         &env.weapons,
         bonus,
-        &granted_skills,
-        &explode_sources,
+        &groups.skills,
+        &groups.explode_sources,
         (env.mode == CalcMode::Calcs).then_some(env.calcs_input.skill_number),
     );
     env.active_skills = setup.skills;

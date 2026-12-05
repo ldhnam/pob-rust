@@ -100,6 +100,8 @@ pub struct TreeView<'t> {
     /// The override's nodes added (not already allocated) and removed (allocated).
     added: BTreeSet<u32>,
     removed: BTreeSet<u32>,
+    /// The override's mastery effects for added mastery nodes.
+    mastery_override: BTreeMap<u32, u32>,
 }
 
 impl<'t> TreeView<'t> {
@@ -162,12 +164,30 @@ impl<'t> TreeView<'t> {
         let removed: BTreeSet<u32> =
             calc_override.remove_nodes.iter().filter(|id| base.contains(id)).copied().collect();
         let alloc = base.iter().filter(|id| !removed.contains(id)).chain(&added).copied().collect();
-        TreeView { tree, spec, graph, subgraph_stats, tattoos, alloc, added, removed }
+        let mastery_override = calc_override.mastery_effects.clone();
+        TreeView {
+            tree,
+            spec,
+            graph,
+            subgraph_stats,
+            tattoos,
+            alloc,
+            added,
+            removed,
+            mastery_override,
+        }
     }
 
     /// Whether a node is allocated.
     pub fn allocated(&self, id: u32) -> bool {
         self.alloc.contains(&id)
+    }
+
+    /// PoB's `node.modKey`: the node's mods written out, which tells nodes with the same mods
+    /// apart from others; `None` (PoB's `""`) for a node without mods.
+    pub fn mod_key(&self, id: u32) -> Option<String> {
+        let (mods, _, _) = self.base_mods(id)?;
+        (!mods.is_empty()).then(|| mods_key(&mods))
     }
 
     /// A node's own mods (PoB's `node.modList`, or `keystoneMod` for a keystone), its type as
@@ -189,10 +209,9 @@ impl<'t> TreeView<'t> {
             NodeKind::Keystone => stats.and_then(|s| s.keystone.clone()).into_iter().collect(),
             // A mastery takes its selected effect's lines, parsed as the node itself.
             NodeKind::Mastery => self
-                .spec
-                .spec
-                .mastery_effects
+                .mastery_override
                 .get(&id)
+                .or_else(|| self.spec.spec.mastery_effects.get(&id))
                 .and_then(|effect| self.graph.mastery_effects.get(effect))
                 .map(|lines| process_stats(id, lines, None).mods)
                 .unwrap_or_default(),
@@ -200,6 +219,19 @@ impl<'t> TreeView<'t> {
         };
         Some((mods, kind, false))
     }
+}
+
+/// Mods written out without their source (PoB's `modLib.formatMod` joined): equal for nodes
+/// with the same mods.
+pub(crate) fn mods_key(mods: &[Mod]) -> String {
+    mods.iter()
+        .map(|m| {
+            format!(
+                "[{:?}|{:?}|{:?}|{:?}|{:?}|{:?}]",
+                m.value, m.name, m.ty, m.flags, m.keyword_flags, m.tags
+            )
+        })
+        .collect()
 }
 
 /// PoB's name for a node type (`node.type`).

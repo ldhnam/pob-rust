@@ -39,6 +39,7 @@ pub mod output;
 pub mod party;
 pub mod perform;
 mod pools;
+pub mod power;
 pub mod setup;
 pub mod sidebar;
 pub mod skill_cache;

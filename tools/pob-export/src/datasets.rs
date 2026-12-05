@@ -73,6 +73,7 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "offence_parts", export: export_offence_parts },
     Dataset { name: "calc_output", export: export_calc_output },
     Dataset { name: "calc_calculator", export: export_calc_calculator },
+    Dataset { name: "node_power", export: export_node_power },
 ];
 
 /// Where the ModParser conformance fixture goes (relative to the workspace root, not `data/`).
@@ -3912,6 +3913,63 @@ fn export_calc_calculator(vm: &UpstreamVm) -> Result<ExportedFiles> {
     eprintln!("  calc calculator fixture: {} cases", v["cases"].as_array().map_or(0, Vec::len));
     Ok(vec![("crates/pob-calc/tests/fixtures/calc_calculator.json.gz".into(), v)])
 }
+
+/// PoB's node power (`CalcsTab:PowerBuilder`, the tree's heat map and power report) on the calc
+/// test builds with passive trees: each node's power with PoB's default (offence and defence)
+/// and with one stat (life), for nodes up to two points away (the tree tab's depth limit).
+fn export_node_power(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    set_build_files_from(vm, &["crates/pob-calc/tests/fixtures/builds"])?;
+    let raw: Table = vm.eval("node power fixture", NODE_POWER_LUA)?;
+    let v = json::table_to_json(&raw)?;
+    eprintln!("  node power fixture: {} runs", v["runs"].as_array().map_or(0, Vec::len));
+    Ok(vec![("crates/pob-calc/tests/fixtures/node_power.json.gz".into(), v)])
+}
+
+const NODE_POWER_LUA: &str = r##"
+local wanted = { ["06-passives-witch.xml"] = true, ["07-passives-duelist.xml"] = true,
+    ["10-jewels-witch.xml"] = true }
+local lifeStat
+for _, s in ipairs(data.powerStatList) do if s.stat == "Life" then lifeStat = s end end
+local runs = {}
+for _, file in ipairs(BUILD_FILES) do
+    local short = file.name:match("([^/]+)$")
+    if wanted[short] then
+        __mainObject__.main:SetMode("BUILD", false, file.name, file.xml, true)
+        runCallback("OnFrame")
+        for _, stat in ipairs({ { name = "offDef" }, { name = "Life", stat = lifeStat } }) do
+            build.calcsTab.powerStat = stat.stat
+            -- The tree tab's depth limit, which keeps the fixture (and the test) small.
+            build.calcsTab.nodePowerMaxDepth = 2
+            build.calcsTab:PowerBuilder()
+            local nodes = {}
+            local ids = {}
+            for id in pairs(build.spec.nodes) do ids[#ids + 1] = id end
+            table.sort(ids)
+            for _, id in ipairs(ids) do
+                local p = build.spec.nodes[id].power
+                if p and next(p) then
+                    local effects
+                    if p.masteryEffects and next(p.masteryEffects) then
+                        effects = {}
+                        for eid, e in pairs(p.masteryEffects) do
+                            effects[#effects + 1] = { effect = eid, singleStat = e.singleStat, pathPower = e.pathPower,
+                                offence = e.offence, defence = e.defence }
+                        end
+                        table.sort(effects, function(a, b) return a.effect < b.effect end)
+                    end
+                    nodes[#nodes + 1] = { id = id, singleStat = p.singleStat, pathPower = p.pathPower,
+                        offence = p.offence, defence = p.defence, distance = p.distance, masteryEffects = effects }
+                end
+            end
+            local max = build.calcsTab.powerMax
+            runs[#runs + 1] = { file = file.name, stat = stat.name, nodes = nodes,
+                max = { singleStat = max.singleStat, offence = max.offence, defence = max.defence,
+                    offencePerPoint = max.offencePerPoint, defencePerPoint = max.defencePerPoint } }
+        end
+    end
+end
+return { runs = runs }
+"##;
 
 const CALC_CALCULATOR_LUA: &str = r##"
 local wanted = { ["06-passives-witch.xml"] = true, ["07-passives-duelist.xml"] = true,
