@@ -183,6 +183,17 @@ impl<'t> TreeView<'t> {
         self.alloc.contains(&id)
     }
 
+    /// A node's type: a graph node's, or a cluster jewel template node's (a tree node without
+    /// a group, which PoB's misc calculator can add, as the power report does with its
+    /// `clusterNodeMap`).
+    pub fn kind(&self, id: u32) -> Option<NodeKind> {
+        if let Some(node) = self.graph.nodes.get(&id) {
+            return Some(node.kind);
+        }
+        let raw = self.tree.raw.nodes.get(&id.to_string())?;
+        raw.group.is_none().then(|| pob_tree::layout::node_kind(raw))
+    }
+
     /// PoB's `node.modKey`: the node's mods written out, which tells nodes with the same mods
     /// apart from others; `None` (PoB's `""`) for a node without mods.
     pub fn mod_key(&self, id: u32) -> Option<String> {
@@ -193,11 +204,11 @@ impl<'t> TreeView<'t> {
     /// A node's stat lines (PoB's `node.sd`): a tattoo's, a cluster jewel node's, or the
     /// tree's; for a mastery, its selected effect's (none when no effect is selected).
     pub fn node_lines(&self, id: u32) -> Vec<String> {
-        let Some(node) = self.graph.nodes.get(&id) else { return Vec::new() };
+        let Some(kind) = self.kind(id) else { return Vec::new() };
         if let Some(t) = self.tattoos.get(&id) {
             return t.stats.lines.clone();
         }
-        if node.kind == NodeKind::Mastery {
+        if kind == NodeKind::Mastery {
             return self
                 .spec
                 .spec
@@ -214,11 +225,11 @@ impl<'t> TreeView<'t> {
     /// A node's own mods (PoB's `node.modList`, or `keystoneMod` for a keystone), its type as
     /// PoB names it, and whether it is tattooed.
     fn base_mods(&self, id: u32) -> Option<(Vec<Mod>, &'static str, bool)> {
-        let node = self.graph.nodes.get(&id)?;
-        let kind = kind_name(node.kind);
+        let node_kind = self.kind(id)?;
+        let kind = kind_name(node_kind);
         // A tattoo replaces the node's mods (and keystone mod) but keeps its type.
         if let Some(t) = self.tattoos.get(&id) {
-            let mods = if node.kind == NodeKind::Keystone {
+            let mods = if node_kind == NodeKind::Keystone {
                 t.stats.keystone.clone().into_iter().collect()
             } else {
                 t.stats.mods.clone()
@@ -226,7 +237,7 @@ impl<'t> TreeView<'t> {
             return Some((mods, kind, true));
         }
         let stats = self.subgraph_stats.get(&id).or_else(|| self.tree.node_stats().get(&id));
-        let mods = match node.kind {
+        let mods = match node_kind {
             NodeKind::Keystone => stats.and_then(|s| s.keystone.clone()).into_iter().collect(),
             // A mastery takes its selected effect's lines, parsed as the node itself.
             NodeKind::Mastery => self
@@ -455,12 +466,13 @@ pub fn tree_mods(
     // checking its effect).
     for (ids, step) in [(&view.added, 1i32), (&view.removed, -1)] {
         for id in ids {
-            let Some(node) = view.graph.nodes.get(id) else { continue };
+            let Some(kind) = view.kind(*id) else { continue };
             let bump = |n: &mut u32| *n = n.saturating_add_signed(step);
-            match node.kind {
+            match kind {
                 NodeKind::Mastery => {
+                    let name = view.graph.nodes.get(id).map(|n| n.name.clone());
                     bump(&mut out.masteries);
-                    bump(out.mastery_types.entry(node.name.clone()).or_default());
+                    bump(out.mastery_types.entry(name.unwrap_or_default()).or_default());
                 }
                 NodeKind::Notable => bump(&mut out.notables),
                 NodeKind::Keystone => bump(&mut out.keystones),

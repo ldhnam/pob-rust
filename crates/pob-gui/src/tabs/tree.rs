@@ -409,29 +409,33 @@ impl TreeView {
             self.report.sort = Some(2);
         }
 
-        // PoB's `ReList`: rows with power, unallocated or allocated as chosen. Cluster jewel
-        // notables aren't in the report yet, so the second choice lists the same as the first.
+        // PoB's `ReList`: rows with power, unallocated or allocated as chosen; cluster jewel
+        // notables only with "Show Unallocated & Clusters".
         let allocated = self.report.filter == 2;
+        let clusters = self.report.filter == 1;
         let mut rows: Vec<&ReportEntry> = ready
             .and_then(|h| h.report.as_deref())
             .unwrap_or_default()
             .iter()
             .filter(|r| if allocated { r.allocated } else { !r.allocated && r.power > 0.0 })
+            .filter(|r| clusters || !r.cluster)
             .filter(|r| !(self.report.hide_masteries && r.kind == "Mastery"))
             .collect();
         // PoB's `ReSort`: by power, most first (least first for allocated nodes, whose power is
         // what removing them loses). `sort_by` is stable; PoB's sort isn't, so equal rows can
         // come in another order there.
         let by_power = |a: f64, b: f64| if allocated { a.total_cmp(&b) } else { b.total_cmp(&a) };
+        // By points, "Anoint" (1000) and "Cluster" rows last.
+        let points = |r: &ReportEntry| if r.cluster { 1000 } else { r.points };
         match self.report.sort {
             Some(0) => rows.sort_by(|a, b| a.kind.cmp(b.kind).then(by_power(a.power, b.power))),
             Some(2) => rows.sort_by(|a, b| by_power(a.power, b.power)),
             Some(3) => {
-                rows.sort_by(|a, b| a.points.cmp(&b.points).then(by_power(a.power, b.power)));
+                rows.sort_by(|a, b| points(a).cmp(&points(b)).then(by_power(a.power, b.power)));
             }
             Some(4) => rows.sort_by(|a, b| {
                 if a.path_power == b.path_power {
-                    a.points.cmp(&b.points)
+                    points(a).cmp(&points(b))
                 } else {
                     by_power(a.path_power, b.path_power)
                 }
@@ -469,6 +473,7 @@ impl TreeView {
                     1 => r.name.clone(),
                     2 => r.power_str.clone(),
                     // PoB shows "Anoint" for a node that can't be reached.
+                    3 if r.cluster => "Cluster".to_string(),
                     3 if r.points == 1000 => "Anoint".to_string(),
                     3 => r.points.to_string(),
                     _ => r.path_power_str.clone(),

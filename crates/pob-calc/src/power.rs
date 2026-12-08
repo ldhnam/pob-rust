@@ -14,8 +14,9 @@
 //! Nodes with the same mods share one calculation (PoB's `modKey` cache), even where a radius
 //! jewel changes one of them. An unallocated mastery is tried with each effect it can take.
 //! The tree tab's depth limit leaves out nodes further away. [`power_report`] lists the
-//! results for the tree tab's power report. Not ported yet: the cluster jewel notables of the
-//! power report, and distances through Intuitive Leap-like jewels.
+//! results for the tree tab's power report. With a chosen stat, each cluster jewel notable and
+//! keystone (PoB's `clusterNodeMap`, tree nodes without a group) is also tried on its own, for
+//! the report. Not ported yet: distances through Intuitive Leap-like jewels.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -486,6 +487,21 @@ fn assemble(
             power.mastery_effects.insert(effect, ep);
         }
     }
+    // The cluster jewel notables and keystones (PoB's `clusterNodeMap`), for the power
+    // report: each one added on its own, at any depth, with the chosen stat only (PoB works
+    // them out with offence and defence too but keeps nothing). They aren't on the tree, so
+    // they never count towards the heat map's maximum.
+    if let Some(st) = stat_mode {
+        for id in pob_tree::cluster_node_map(&tree.raw).into_values().collect::<BTreeSet<_>>() {
+            let Some(key) = view.mod_key(id) else { continue };
+            if granted.contains(&id) {
+                continue;
+            }
+            let output = calc(key, Job { add_nodes: [id].into(), ..Job::default() });
+            let single = stat_value(&output, st) - stat_value(base, st);
+            powers.insert(id, NodePower { single_stat: Some(single), ..NodePower::default() });
+        }
+    }
     (powers, max)
 }
 
@@ -506,8 +522,11 @@ pub struct ReportEntry {
     pub path_power_str: String,
     pub allocated: bool,
     /// The points: the path's length, or for an allocated node the nodes depending on it.
-    /// 1000 for a node that can't be reached (PoB shows "Anoint").
+    /// 1000 for a node that can't be reached (PoB shows "Anoint"); 0 for a cluster notable.
     pub points: u32,
+    /// A cluster jewel notable or keystone (PoB's "Cluster" in the Points column): listed
+    /// only with "Show Unallocated & Clusters", without path power ("--").
+    pub cluster: bool,
     /// The node's stat lines, for the row's tooltip (PoB's `node.sd`).
     pub lines: Vec<String>,
 }
@@ -516,9 +535,11 @@ pub struct ReportEntry {
 /// keystone node and each mastery effect with power, outside the ascendancies, the most
 /// powerful first. Changes are written in the stat's sidebar format (×100 for percentages).
 ///
+/// Then a row for each cluster jewel notable and keystone (PoB's `clusterNodeMap`), never
+/// allocated.
+///
 /// PoB walks its nodes in hash order and sorts with Lua's unstable sort; rows of equal power
-/// here stay in node id order. Not ported yet: the cluster jewel notables PoB adds for its
-/// "Show Unallocated & Clusters" choice, and a tattooed node's own name.
+/// here stay in node id order. Not ported yet: a tattooed node's own name.
 pub fn power_report(
     build: &Build,
     ctx: &LoadContext<'_>,
@@ -583,6 +604,7 @@ pub fn power_report(
                 path_power_str: format(path_power),
                 allocated,
                 points: points as u32,
+                cluster: false,
                 lines,
             });
         };
@@ -611,6 +633,26 @@ pub fn power_report(
             let path = effect_power.path_power.or(effect_power.single_stat).unwrap_or(0.0);
             push(name, node_power, path / points * multiplier, effect_lines.clone());
         }
+    }
+    // The cluster notables, by id. PoB checks only `node.alloc` here, which its template
+    // nodes never have, so granted ones are listed too (with no power).
+    for id in pob_tree::cluster_node_map(&tree.raw).into_values().collect::<BTreeSet<_>>() {
+        let Some(kind) = view.kind(id) else { continue };
+        let name = tree.raw.nodes.get(&id.to_string()).and_then(|n| n.name.clone());
+        let power = powers.get(&id).and_then(|p| p.single_stat).unwrap_or(0.0) * multiplier;
+        report.push(ReportEntry {
+            id,
+            name: name.unwrap_or_default(),
+            kind: crate::tree::kind_name(kind),
+            power,
+            power_str: format(power),
+            path_power: 0.0,
+            path_power_str: "--".into(),
+            allocated: false,
+            points: 0,
+            cluster: true,
+            lines: view.node_lines(id),
+        });
     }
     // Most powerful first; `sort_by` is stable, so ties keep node id order.
     report.sort_by(|a, b| b.power.total_cmp(&a.power));

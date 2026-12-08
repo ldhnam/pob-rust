@@ -242,6 +242,25 @@ fn notable_indices(
     out
 }
 
+/// The cluster jewel notables and keystones by name (PoB's `tree.clusterNodeMap`): the tree's
+/// notables and keystones without a group, which only cluster jewels place on the tree.
+///
+/// Taking ids in order keeps duplicate names stable (the highest id wins, as the last one
+/// written; PoB walks its nodes in hash order).
+pub fn cluster_node_map(tree: &RawTree) -> BTreeMap<String, u32> {
+    let mut ids: Vec<(u32, &pob_data::raw::RawTreeNode)> =
+        tree.nodes.iter().filter_map(|(k, n)| Some((k.parse().ok()?, n))).collect();
+    ids.sort_by_key(|(id, _)| *id);
+    let mut map = BTreeMap::new();
+    for (id, n) in ids {
+        let kind = crate::layout::node_kind(n);
+        if n.group.is_none() && matches!(kind, NodeKind::Notable | NodeKind::Keystone) {
+            map.insert(n.name.clone().unwrap_or_default(), id);
+        }
+    }
+    map
+}
+
 /// What [`build_subgraphs`] reads from the tree data.
 struct TreeInfo<'a> {
     tree: &'a RawTree,
@@ -262,18 +281,7 @@ impl<'a> TreeInfo<'a> {
                 .filter_map(|x| x.as_f64())
                 .collect()
         };
-        let mut cluster_nodes = HashMap::new();
-        // PoB fills `clusterNodeMap` from every group-less notable and keystone. Taking ids in
-        // order keeps duplicate names stable (the highest id wins, as the last one written).
-        let mut ids: Vec<(u32, &pob_data::raw::RawTreeNode)> =
-            tree.nodes.iter().filter_map(|(k, n)| Some((k.parse().ok()?, n))).collect();
-        ids.sort_by_key(|(id, _)| *id);
-        for (id, n) in ids {
-            let kind = crate::layout::node_kind(n);
-            if n.group.is_none() && matches!(kind, NodeKind::Notable | NodeKind::Keystone) {
-                cluster_nodes.insert(n.name.clone().unwrap_or_default(), id);
-            }
-        }
+        let cluster_nodes = cluster_node_map(tree).into_iter().collect();
         TreeInfo {
             tree,
             skills_per_orbit: list("skillsPerOrbit").into_iter().map(|x| x as u32).collect(),

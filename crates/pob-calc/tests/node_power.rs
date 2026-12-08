@@ -2,7 +2,8 @@
 //!
 //! The fixture `tests/fixtures/node_power.json.gz` holds PoB's `node.power` for every node of
 //! the calc test builds with passive trees, with the default (offence and defence) and with
-//! life, up to two points away. Regenerate it with `cargo run -p pob-export -- export --only
+//! life, up to two points away, and with life the cluster jewel notables' power. Regenerate it
+//! with `cargo run -p pob-export -- export --only
 //! node_power`.
 
 use std::io::Read;
@@ -112,6 +113,28 @@ fn node_power_matches_pob() {
             }
             nodes += 1;
         }
+        // The cluster jewel notables, by name (fixtures exported before they were added have
+        // none: rerun the export to check them).
+        if let Some(clusters) = run["clusters"].as_array() {
+            let spec = &build.tree.specs[build.tree.active_spec.saturating_sub(1)];
+            let tree = ctx.tree(&spec.tree_version).unwrap();
+            let ids = pob_tree::cluster_node_map(&tree.raw);
+            for c in clusters {
+                let name = c["name"].as_str().unwrap();
+                let what = format!("{file} {} cluster node {name}", run["stat"]);
+                let Some(id) = ids.get(name) else {
+                    failures.push(format!("{what}: missing"));
+                    continue;
+                };
+                let ours = powers.get(id).and_then(|p| p.single_stat);
+                if !same(ours, &c["singleStat"]) {
+                    failures.push(format!("{what} ours {ours:?} pob {}", c["singleStat"]));
+                }
+                nodes += 1;
+            }
+        } else if run["stat"] != "offDef" {
+            eprintln!("{file}: no cluster notables in the fixture; rerun the export");
+        }
     }
     for (k, hit) in KNOWN_ORDER.iter().zip(&used) {
         if !hit {
@@ -157,7 +180,14 @@ fn power_report_writes_node_power() {
     let close = |a: f64, b: f64| a == b || format!("{a:.13e}") == format!("{b:.13e}");
     let num = |v: &Value| v.as_f64().unwrap_or(0.0);
     let mut checked = 0;
+    assert!(report.iter().any(|r| r.cluster), "cluster notables are listed");
     for row in &report {
+        // Cluster notables: no points and no path power ("Cluster" and "--" in PoB's list);
+        // their power is checked by `node_power_matches_pob`.
+        if row.cluster {
+            assert!(row.points == 0 && row.path_power_str == "--" && !row.allocated, "{row:?}");
+            continue;
+        }
         assert!(row.points >= 1, "{row:?}");
         // Masteries have a row per effect; nodes with known differences are left out.
         let known = KNOWN_ORDER.iter().any(|k| k.0 == file && k.2 == row.id);

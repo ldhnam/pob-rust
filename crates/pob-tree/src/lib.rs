@@ -20,7 +20,9 @@ pub mod radius;
 pub mod spec;
 pub mod stats;
 
-pub use cluster::{ClusterJewelData, ClusterJewels, Subgraph, SubgraphNode, build_subgraphs};
+pub use cluster::{
+    ClusterJewelData, ClusterJewels, Subgraph, SubgraphNode, build_subgraphs, cluster_node_map,
+};
 pub use import::{ClassChoice, UnknownClass, poeplanner_tree_version};
 pub use layout::{ConnectorShape, NodeKind, TreeGroup, TreeLayout, TreeNode};
 pub use radius::{JEWEL_RADII, JewelRadius, RadiusSets};

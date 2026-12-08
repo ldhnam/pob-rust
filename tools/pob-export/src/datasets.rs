@@ -3916,7 +3916,8 @@ fn export_calc_calculator(vm: &UpstreamVm) -> Result<ExportedFiles> {
 
 /// PoB's node power (`CalcsTab:PowerBuilder`, the tree's heat map and power report) on the calc
 /// test builds with passive trees: each node's power with PoB's default (offence and defence)
-/// and with one stat (life), for nodes up to two points away (the tree tab's depth limit).
+/// and with one stat (life), for nodes up to two points away (the tree tab's depth limit), and
+/// with life the cluster jewel notables' power (by name, as PoB's `clusterNodeMap` keys them).
 fn export_node_power(vm: &UpstreamVm) -> Result<ExportedFiles> {
     set_build_files_from(vm, &["crates/pob-calc/tests/fixtures/builds"])?;
     let raw: Table = vm.eval("node power fixture", NODE_POWER_LUA)?;
@@ -3961,8 +3962,17 @@ for _, file in ipairs(BUILD_FILES) do
                         offence = p.offence, defence = p.defence, distance = p.distance, masteryEffects = effects }
                 end
             end
+            -- The cluster jewel notables' power (for the power report), with a chosen stat only.
+            local clusters
+            if stat.stat then
+                clusters = {}
+                for name, node in pairs(build.spec.tree.clusterNodeMap) do
+                    clusters[#clusters + 1] = { name = name, singleStat = node.power and node.power.singleStat }
+                end
+                table.sort(clusters, function(a, b) return a.name < b.name end)
+            end
             local max = build.calcsTab.powerMax
-            runs[#runs + 1] = { file = file.name, stat = stat.name, nodes = nodes,
+            runs[#runs + 1] = { file = file.name, stat = stat.name, nodes = nodes, clusters = clusters,
                 max = { singleStat = max.singleStat, offence = max.offence, defence = max.defence,
                     offencePerPoint = max.offencePerPoint, defencePerPoint = max.defencePerPoint } }
         end
