@@ -9,7 +9,8 @@ use std::io::Read;
 use std::path::PathBuf;
 
 use pob_build::model::{LoadContext, load_build};
-use pob_calc::power::{NodePower, POWER_STATS, node_power};
+use pob_calc::power::{NodePower, POWER_STATS, node_power, node_power_with_report};
+use pob_calc::sidebar::NumberFormat;
 use serde_json::Value;
 
 fn same(a: Option<f64>, b: &Value) -> bool {
@@ -51,14 +52,19 @@ const KNOWN_ORDER: &[(&str, &str, u32, &str, &str)] = &[
     ("10-jewels-witch.xml", "Life", 31875, "singleStat", "Q69"),
 ];
 
-#[test]
-fn node_power_matches_pob() {
+/// The fixture, unzipped.
+fn fixture() -> Value {
     let file =
         std::fs::File::open(root().join("crates/pob-calc/tests/fixtures/node_power.json.gz"))
             .unwrap();
     let mut text = String::new();
     flate2::read::GzDecoder::new(file).read_to_string(&mut text).unwrap();
-    let fixture: Value = serde_json::from_str(&text).unwrap();
+    serde_json::from_str(&text).unwrap()
+}
+
+#[test]
+fn node_power_matches_pob() {
+    let fixture = fixture();
     let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
     let ctx = LoadContext::new(&game);
     let mut failures = Vec::new();
@@ -117,4 +123,65 @@ fn node_power_matches_pob() {
         eprintln!("{f}");
     }
     assert!(failures.is_empty(), "{} differences", failures.len());
+}
+
+/// The power report (PoB's `BuildPowerReportList`) writes PoB's node power from the fixture
+/// the way PoB does: each row's change, its change per point and its points, coloured by sign
+/// in the stat's format, the most powerful first.
+#[test]
+fn power_report_writes_node_power() {
+    let fixture = fixture();
+    let file = "07-passives-duelist.xml";
+    let run = fixture["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["file"].as_str().unwrap().ends_with(file) && r["stat"] == "Life")
+        .unwrap();
+    let theirs: std::collections::BTreeMap<u32, &Value> = run["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| (n["id"].as_u64().unwrap() as u32, n))
+        .collect();
+    let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
+    let ctx = LoadContext::new(&game);
+    let xml = std::fs::read_to_string(root().join(run["file"].as_str().unwrap())).unwrap();
+    let build = load_build(&xml, &ctx).unwrap();
+    let st = POWER_STATS.iter().find(|s| s.stat == Some("Life"));
+    let result = node_power_with_report(&build, &ctx, st, Some(2.0), &NumberFormat::default());
+    let report = result.report.expect("a stat was chosen");
+    assert!(report.windows(2).all(|w| w[0].power >= w[1].power), "most powerful first");
+    assert!(report.iter().any(|r| r.allocated), "allocated nodes are listed");
+    assert!(report.iter().any(|r| !r.allocated && r.power > 0.0), "some node adds life");
+    let close = |a: f64, b: f64| a == b || format!("{a:.13e}") == format!("{b:.13e}");
+    let num = |v: &Value| v.as_f64().unwrap_or(0.0);
+    let mut checked = 0;
+    for row in &report {
+        assert!(row.points >= 1, "{row:?}");
+        // Masteries have a row per effect; nodes with known differences are left out.
+        let known = KNOWN_ORDER.iter().any(|k| k.0 == file && k.2 == row.id);
+        if row.kind == "Mastery" || known {
+            continue;
+        }
+        let node = theirs[&row.id];
+        assert!(close(row.power, num(&node["singleStat"])), "{row:?} pob {node}");
+        let per_point = num(&node["pathPower"]) / f64::from(row.points);
+        assert!(close(row.path_power, per_point), "{row:?} pob {node}");
+        if !row.allocated && let Some(d) = node["distance"].as_f64() {
+            assert_eq!(f64::from(row.points), d, "{row:?}");
+        }
+        // Life is written as a whole number ("d"), green when it grows, red when it shrinks.
+        let colour = match row.power {
+            p if p > 0.0 => "^x33FF77",
+            p if p < 0.0 => "^xDD0022",
+            _ => "",
+        };
+        let digits: String = row.power_str[colour.len()..].chars().filter(|c| *c != ',').collect();
+        assert!(row.power_str.starts_with(colour), "{row:?}");
+        assert_eq!(digits, (row.power.trunc() as i64).to_string(), "{row:?}");
+        checked += 1;
+    }
+    assert!(checked > 0);
+    eprintln!("{} rows, {checked} checked", report.len());
 }

@@ -13,8 +13,9 @@
 //!
 //! Nodes with the same mods share one calculation (PoB's `modKey` cache), even where a radius
 //! jewel changes one of them. An unallocated mastery is tried with each effect it can take.
-//! The tree tab's depth limit leaves out nodes further away. Not ported yet: the cluster jewel
-//! notables of the power report, and distances through Intuitive Leap-like jewels.
+//! The tree tab's depth limit leaves out nodes further away. [`power_report`] lists the
+//! results for the tree tab's power report. Not ported yet: the cluster jewel notables of the
+//! power report, and distances through Intuitive Leap-like jewels.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -23,6 +24,7 @@ use pob_tree::NodeKind;
 
 use crate::env::{CalcOverride, Env, Output, OutputValue};
 use crate::output::MiscCalculator;
+use crate::sidebar::{NumberFormat, c_format, colors, format_num_sep};
 
 /// A stat the heat map can show (an entry of PoB's `data.powerStatList`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -191,6 +193,42 @@ pub fn node_power(
     st: Option<&PowerStat>,
     max_depth: Option<f64>,
 ) -> (BTreeMap<u32, NodePower>, PowerMax) {
+    let (powers, max, _granted) = powers_and_granted(build, ctx, st, max_depth);
+    (powers, max)
+}
+
+/// Node power and the power report made from it (see [`power_report`]).
+#[derive(Debug, Clone, Default)]
+pub struct PowerResult {
+    pub powers: BTreeMap<u32, NodePower>,
+    pub max: PowerMax,
+    /// `None` with "Offence/Defence", which the report doesn't support.
+    pub report: Option<Vec<ReportEntry>>,
+}
+
+/// [`node_power`] and, for a chosen stat, the power report, written with `nf`.
+pub fn node_power_with_report(
+    build: &Build,
+    ctx: &LoadContext<'_>,
+    st: Option<&PowerStat>,
+    max_depth: Option<f64>,
+    nf: &NumberFormat,
+) -> PowerResult {
+    let (powers, max, granted) = powers_and_granted(build, ctx, st, max_depth);
+    let report = st
+        .filter(|s| s.stat.is_some())
+        .map(|s| power_report(build, ctx, s, &powers, &granted, nf));
+    PowerResult { powers, max, report }
+}
+
+/// [`node_power`] with the passives items and skills grant (PoB's `grantedPassives`), which
+/// count as allocated in the power report.
+fn powers_and_granted(
+    build: &Build,
+    ctx: &LoadContext<'_>,
+    st: Option<&PowerStat>,
+    max_depth: Option<f64>,
+) -> (BTreeMap<u32, NodePower>, PowerMax, BTreeSet<u32>) {
     let (base, granted) = {
         let calculator = MiscCalculator::new(build, ctx);
         (Outputs::of(&calculator.base), calculator.base.granted_passives.clone())
@@ -199,7 +237,8 @@ pub fn node_power(
     let mut req = Requests::default();
     assemble(build, ctx, st, max_depth, &base, &granted, &mut req);
     req.results = Some(run_jobs(build, ctx, &req.jobs, use_full_dps));
-    assemble(build, ctx, st, max_depth, &base, &granted, &mut req)
+    let (powers, max) = assemble(build, ctx, st, max_depth, &base, &granted, &mut req);
+    (powers, max, granted)
 }
 
 /// What a node's calculation changes: nodes added or removed, a mastery's effect.
@@ -448,6 +487,134 @@ fn assemble(
         }
     }
     (powers, max)
+}
+
+/// One row of the power report (an entry of PoB's `TreeTab:BuildPowerReportList`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReportEntry {
+    pub id: u32,
+    /// The node's name; for a mastery, with the effect's lines after a colon.
+    pub name: String,
+    /// PoB's node type: "Normal", "Notable", "Keystone" or "Mastery".
+    pub kind: &'static str,
+    /// The stat's change with the node (without it, for an allocated node), and as text with
+    /// PoB's colour code (green for better, red for worse).
+    pub power: f64,
+    pub power_str: String,
+    /// The change for the whole path (or the node and those depending on it) per point.
+    pub path_power: f64,
+    pub path_power_str: String,
+    pub allocated: bool,
+    /// The points: the path's length, or for an allocated node the nodes depending on it.
+    /// 1000 for a node that can't be reached (PoB shows "Anoint").
+    pub points: u32,
+    /// The node's stat lines, for the row's tooltip (PoB's `node.sd`).
+    pub lines: Vec<String>,
+}
+
+/// PoB's `TreeTab:BuildPowerReportList` for a chosen stat: a row for each normal, notable and
+/// keystone node and each mastery effect with power, outside the ascendancies, the most
+/// powerful first. Changes are written in the stat's sidebar format (×100 for percentages).
+///
+/// PoB walks its nodes in hash order and sorts with Lua's unstable sort; rows of equal power
+/// here stay in node id order. Not ported yet: the cluster jewel notables PoB adds for its
+/// "Show Unallocated & Clusters" choice, and a tattooed node's own name.
+pub fn power_report(
+    build: &Build,
+    ctx: &LoadContext<'_>,
+    st: &PowerStat,
+    powers: &BTreeMap<u32, NodePower>,
+    granted: &BTreeSet<u32>,
+    nf: &NumberFormat,
+) -> Vec<ReportEntry> {
+    let Some(stat) = st.stat else { return Vec::new() };
+    let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
+    let Some(spec) = spec else { return Vec::new() };
+    let Some(tree) = ctx.tree(&spec.tree_version) else { return Vec::new() };
+    let view = crate::tree::TreeView::new(build, ctx, spec, &tree, &CalcOverride::default());
+    let graph = &view.graph;
+    let paths = spec.spec.paths(graph);
+    let (fmt, multiplier) = crate::sidebar::power_format(stat);
+    // PoB's `formatPower`: no stat in the list is "lower is better", so more is green.
+    let format = |power: f64| {
+        let text = format_num_sep(&c_format(fmt, power), nf);
+        if power > 0.0 {
+            format!("{}{text}", colors::POSITIVE)
+        } else if power < 0.0 {
+            format!("{}{text}", colors::NEGATIVE)
+        } else {
+            text
+        }
+    };
+    let mut report = Vec::new();
+    let mut ids: Vec<u32> = graph.nodes.keys().copied().collect();
+    ids.sort_unstable();
+    for id in ids {
+        let node = &graph.nodes[&id];
+        let kind = crate::tree::kind_name(node.kind);
+        let listed = matches!(
+            node.kind,
+            NodeKind::Normal | NodeKind::Notable | NodeKind::Keystone | NodeKind::Mastery
+        );
+        if !listed || node.ascendancy.is_some() {
+            continue;
+        }
+        let allocated = spec.spec.alloc.contains(&id) || granted.contains(&id);
+        let default = NodePower::default();
+        let power = powers.get(&id).unwrap_or(&default);
+        // PoB's `getNodePathDist`: the nodes depending on an allocated node, else the
+        // distance (or the path's length), at least 1.
+        let points = if allocated {
+            depends(&spec.spec, graph, id).len() as f64
+        } else {
+            power.distance.unwrap_or_else(|| {
+                paths.path.get(&id).map_or(1.0, |p| p.len().max(1) as f64)
+            })
+        };
+        let lines = view.node_lines(id);
+        let mut push = |name: String, node_power: f64, path_power: f64, lines: Vec<String>| {
+            report.push(ReportEntry {
+                id,
+                name,
+                kind,
+                power: node_power,
+                power_str: format(node_power),
+                path_power,
+                path_power_str: format(path_power),
+                allocated,
+                points: points as u32,
+                lines,
+            });
+        };
+        if node.kind != NodeKind::Mastery {
+            let node_power = power.single_stat.unwrap_or(0.0) * multiplier;
+            let path_power = power.path_power.unwrap_or(0.0) / points * multiplier;
+            push(node.name.clone(), node_power, path_power, lines);
+            continue;
+        }
+        // A mastery: a row per effect it has power for, in the tree's order. An allocated
+        // mastery is named by its selected effect's lines, the others by each effect's.
+        for effect in &node.mastery_options {
+            let Some(effect_power) = power.mastery_effects.get(effect) else { continue };
+            let Some(effect_lines) = graph.mastery_effects.get(effect) else { continue };
+            let label = if allocated && spec.spec.mastery_effects.contains_key(&id) {
+                &lines
+            } else {
+                effect_lines
+            };
+            let name = if label.is_empty() {
+                node.name.clone()
+            } else {
+                format!("{}: {}", node.name, label.join(" / "))
+            };
+            let node_power = effect_power.single_stat.unwrap_or(0.0) * multiplier;
+            let path = effect_power.path_power.or(effect_power.single_stat).unwrap_or(0.0);
+            push(name, node_power, path / points * multiplier, effect_lines.clone());
+        }
+    }
+    // Most powerful first; `sort_by` is stable, so ties keep node id order.
+    report.sort_by(|a, b| b.power.total_cmp(&a.power));
+    report
 }
 
 /// The allocated nodes that depend on `id` (PoB's `node.depends`): the node itself and those

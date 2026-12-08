@@ -15,6 +15,7 @@ use crate::env::{Actor, Env, OutputValue};
 
 /// PoB's `colorCodes` used by the sidebar.
 pub mod colors {
+    pub const POSITIVE: &str = "^x33FF77";
     pub const NEGATIVE: &str = "^xDD0022";
     pub const CUSTOM: &str = "^x5CF0BB";
     pub const WARNING: &str = "^xFF9922";
@@ -677,6 +678,16 @@ fn display_stats() -> Vec<DisplayStat> {
     ]
 }
 
+/// How the power report writes a stat's change (PoB's `BuildPowerReportList`): the number
+/// format of the first player display stat for it, and 100 for a percentage (`pc` or `mod`);
+/// `".1f"` and 1 for a stat the sidebar doesn't show.
+pub(crate) fn power_format(stat: &str) -> (&'static str, f64) {
+    display_stats()
+        .into_iter()
+        .find(|d| d.stat == Some(stat))
+        .map_or((".1f", 1.0), |d| (d.fmt, if d.pc || d.modv { 100.0 } else { 1.0 }))
+}
+
 /// The minion's display stats (PoB's `minionDisplayStats`), in PoB's order.
 fn minion_display_stats() -> Vec<DisplayStat> {
     // `(o.X or 0) == 0` for each name.
@@ -765,7 +776,7 @@ fn match_flags(
 
 /// Lua's `string.format("%" .. fmt, value)` for the formats display stats use: an optional
 /// `+`, an optional precision, `d` or `f`, then literal text (`%%` is a percent sign).
-fn c_format(fmt: &str, value: f64) -> String {
+pub(crate) fn c_format(fmt: &str, value: f64) -> String {
     let (plus, rest) = match fmt.strip_prefix('+') {
         Some(r) => (true, r),
         None => (false, fmt),
@@ -1223,5 +1234,16 @@ mod tests {
         assert_eq!(poison.flag, Some("notAverage"));
         let impale = stats.iter().find(|s| s.label == "Impale Damage").unwrap();
         assert_eq!(impale.flag, Some("showAverage"));
+    }
+
+    /// The power report takes the first display stat's format, ×100 for `pc` and `mod`
+    /// stats, and PoB's `".1f"` for a stat the sidebar doesn't list.
+    #[test]
+    fn power_formats() {
+        assert_eq!(power_format("Life"), ("d", 1.0));
+        assert_eq!(power_format("CombinedDPS"), (".1f", 1.0));
+        assert_eq!(power_format("CritMultiplier"), ("d%%", 100.0));
+        assert_eq!(power_format("EffectiveMovementSpeedMod"), ("+d%%", 100.0));
+        assert_eq!(power_format("LifeRegen"), (".1f", 1.0));
     }
 }

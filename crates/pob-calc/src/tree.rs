@@ -190,6 +190,27 @@ impl<'t> TreeView<'t> {
         (!mods.is_empty()).then(|| mods_key(&mods))
     }
 
+    /// A node's stat lines (PoB's `node.sd`): a tattoo's, a cluster jewel node's, or the
+    /// tree's; for a mastery, its selected effect's (none when no effect is selected).
+    pub fn node_lines(&self, id: u32) -> Vec<String> {
+        let Some(node) = self.graph.nodes.get(&id) else { return Vec::new() };
+        if let Some(t) = self.tattoos.get(&id) {
+            return t.stats.lines.clone();
+        }
+        if node.kind == NodeKind::Mastery {
+            return self
+                .spec
+                .spec
+                .mastery_effects
+                .get(&id)
+                .and_then(|effect| self.graph.mastery_effects.get(effect))
+                .cloned()
+                .unwrap_or_default();
+        }
+        let stats = self.subgraph_stats.get(&id).or_else(|| self.tree.node_stats().get(&id));
+        stats.map(|s| s.lines.clone()).unwrap_or_default()
+    }
+
     /// A node's own mods (PoB's `node.modList`, or `keystoneMod` for a keystone), its type as
     /// PoB names it, and whether it is tattooed.
     fn base_mods(&self, id: u32) -> Option<(Vec<Mod>, &'static str, bool)> {
@@ -235,7 +256,7 @@ pub(crate) fn mods_key(mods: &[Mod]) -> String {
 }
 
 /// PoB's name for a node type (`node.type`).
-fn kind_name(kind: NodeKind) -> &'static str {
+pub(crate) fn kind_name(kind: NodeKind) -> &'static str {
     match kind {
         NodeKind::Normal => "Normal",
         NodeKind::Notable => "Notable",
