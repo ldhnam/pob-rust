@@ -31,6 +31,7 @@ pub mod env;
 pub mod estimates;
 mod flasks;
 pub mod full_dps;
+pub mod gem_sort;
 pub mod items;
 pub mod minion;
 mod mirages;

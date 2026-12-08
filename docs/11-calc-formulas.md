@@ -1147,6 +1147,30 @@ Node power compares each calculation with the build's (`calcBase`):
   the largest of its effects'.
 - Nodes with the same mods share the first one's calculation (quirk Q69). The heat map's scale
   is the largest single stat, offence and defence (and per point) over reachable nodes.
+- With a stat, each cluster jewel notable and keystone (a tree node without a group, PoB's
+  `clusterNodeMap`), unless granted, also gets `singleStat` with it added, at any depth, for
+  the power report.
+
+### Sort gems by DPS (`GemSelectControl`'s sort cache; Rust `gem_sort`)
+
+For a gem slot of a socket group:
+
+- `canSupport`: the supports among the picker's gems that can support one of the group's
+  skills (from the main calculation). A group without skills but with a slot uses the skills
+  granted by items in that slot, and the skills of groups in slots that its slot's supports are
+  cross-linked to.
+- Every gem that can support, and every active gem with a global effect, is calculated with the
+  misc calculator with the gem in the slot (`CalcOverride::gem`): a filled slot keeps its
+  gem's quality, count and boxes and takes the new gem and its default level; the empty slot
+  gets a new gem with the default quality. Full DPS is added when sorting by it.
+- A gem's DPS: `FullDPS` when sorting by it and present, else the minion's `CombinedDPS` when
+  there is a minion, else the chosen output, else 0. Gems not calculated keep the build's.
+  Colours: more than the build's green, less red, the same yellow.
+- The list: supports that fit first; then, with "Sort gems by DPS", higher DPS first; then by
+  name.
+- Default gem level: normal maximum, corrupted maximum (+1, but an awakened support stays at
+  its maximum), awakened maximum (+1), level 1, or the highest level up to the normal maximum
+  whose requirement the character level meets.
 
 ### The party tab (`PartyTab:ParseBuffs`, Rust `party`)
 

@@ -202,7 +202,7 @@ fn gem_info(gem: &RawGem) -> GemInfo {
 /// PoB also sets the flag when it first reads a stat from the shared stat map for the skill;
 /// this checks the shared entries of the skill's own stats, which is what PoB has seen once
 /// the skill was calculated.
-fn has_global_effect(
+pub(crate) fn has_global_effect(
     skill: &RawSkill,
     shared: &BTreeMap<String, pob_data::raw::RawStatMapEntry>,
 ) -> bool {
@@ -638,8 +638,48 @@ fn socket_mods(
     cfg.strength_gems = Some(cfg.strength_gems.unwrap_or(0.0) + tag("strength"));
 }
 
+/// Puts the override's gem into its group (see [`crate::env::GemOverride`]).
+fn apply_gem_override(ctx: &LoadContext<'_>, groups: &mut [Group], o: &crate::env::GemOverride) {
+    let Some(group) = groups.get_mut(o.group) else { return };
+    let Some(data) = ctx.skills.gems.get(&o.gem_id) else { return };
+    match group.gems.get_mut(o.index) {
+        Some(gem) => {
+            gem.gem_id = Some(o.gem_id.clone());
+            gem.level = o.level;
+        }
+        None => group.gems.push(Gem {
+            name_spec: data.name.clone(),
+            gem_id: Some(o.gem_id.clone()),
+            skill_id: Some(data.granted_effect_id.clone()),
+            level: o.level,
+            quality: Some(o.quality),
+            enabled: true,
+            enable_global1: true,
+            enable_global2: true,
+            count: 1.0,
+            ..Gem::default()
+        }),
+    }
+}
+
+/// The slots whose supports also apply to another slot's skills, as (source slot, target
+/// slot) pairs (PoB's `env.crossLinkedSupportGroups`, from `LinkedSupport` mods).
+pub(crate) fn cross_linked_slots(db: &ModDb) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for row in ModQuery::new(db).tabulate(Some(ModType::List), None, &names(&["LinkedSupport"])) {
+        if let ModValue::List(l) = &row.value
+            && let ListValue::LinkedSupport(link) = l.as_ref()
+            && let Some(from) = &row.m.source_slot
+        {
+            out.push((from.clone(), link.target_slot_name.clone()));
+        }
+    }
+    out
+}
+
 /// The skill part of PoB's `calcs.initEnv` (see the file comment). Adds the `SocketProperty`
-/// and `GroupProperty` mods to `db`.
+/// and `GroupProperty` mods to `db`. `gem` puts a gem into a group first (the gem sort's
+/// override).
 #[allow(clippy::too_many_arguments)]
 pub fn setup_skills<'a>(
     build: &Build,
@@ -651,6 +691,7 @@ pub fn setup_skills<'a>(
     granted: &[GrantedSkill],
     explode_sources: &[String],
     calcs_group: Option<usize>,
+    gem: Option<&crate::env::GemOverride>,
 ) -> SkillSetup<'a> {
     let c = Ctx {
         skills: &ctx.skills,
@@ -677,7 +718,10 @@ pub fn setup_skills<'a>(
         })
         .cloned()
         .collect();
-    let (groups, group_flags) = groups_in_use(ctx, saved, &granted, explode_sources);
+    let (mut groups, group_flags) = groups_in_use(ctx, saved, &granted, explode_sources);
+    if let Some(o) = gem {
+        apply_gem_override(ctx, &mut groups, o);
+    }
     // Imbued supports by slot (PoB's `skillsTab.imbuedSupportBySlot`), from the saved groups.
     let mut imbued: BTreeMap<String, &'a RawGem> = BTreeMap::new();
     for g in saved {
@@ -687,17 +731,8 @@ pub fn setup_skills<'a>(
             imbued.insert(slot.clone(), gem);
         }
     }
-    // Cross-linked supports: the slots whose supports also apply to another slot's skills
-    // (PoB's `env.crossLinkedSupportGroups`, from `LinkedSupport` mods).
-    let mut cross_linked: Vec<(String, String)> = Vec::new();
-    for row in ModQuery::new(&*db).tabulate(Some(ModType::List), None, &names(&["LinkedSupport"])) {
-        if let ModValue::List(l) = &row.value
-            && let ListValue::LinkedSupport(link) = l.as_ref()
-            && let Some(from) = &row.m.source_slot
-        {
-            cross_linked.push((from.clone(), link.target_slot_name.clone()));
-        }
-    }
+    // Cross-linked supports: the slots whose supports also apply to another slot's skills.
+    let cross_linked = cross_linked_slots(db);
     let groups: &[Group] = &groups;
     // PoB's `m_min(m_max(#groups, 1), mainSocketGroup)`: 0 picks no group. The Calcs tab's
     // calculation uses the tab's group (`calcsInput.skill_number`).

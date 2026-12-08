@@ -227,7 +227,7 @@ fn same_slot_as_main(env: &Env<'_>, skill: &ActiveSkill<'_>) -> bool {
 
 /// Whether `support` can support `skill` (PoB's `calcLib.canGrantedEffectSupportActiveSkill`
 /// with the skill's current types).
-fn can_support(env: &Env<'_>, support: &RawSkill, skill: &ActiveSkill<'_>) -> bool {
+pub(crate) fn can_support(env: &Env<'_>, support: &RawSkill, skill: &ActiveSkill<'_>) -> bool {
     let w = &env.weapons;
     let view = pob_skills::ActiveSkillView {
         effect: Some(skill.effects[0].skill),

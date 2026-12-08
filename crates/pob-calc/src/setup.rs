@@ -964,6 +964,7 @@ fn init_env_with<'c>(
         &groups.skills,
         &groups.explode_sources,
         (env.mode == CalcMode::Calcs).then_some(env.calcs_input.skill_number),
+        calc_override.gem.as_ref(),
     );
     env.active_skills = setup.skills;
     env.gem_requirements = setup.requirements;

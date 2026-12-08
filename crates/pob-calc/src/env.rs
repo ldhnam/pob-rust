@@ -124,6 +124,24 @@ pub struct CalcOverride {
     /// the groups for them only in its main calculation, so a calculation with an override
     /// keeps the build's groups: a node or item that grants a skill adds none.
     pub base_groups: Option<std::rc::Rc<GrantedGroups>>,
+    /// A gem put into a socket group (PoB's gem sort, which changes the group's gem list in
+    /// place before calculating: `GemSelectControl:CalcOutputWithThisGem`).
+    pub gem: Option<GemOverride>,
+}
+
+/// A gem in a socket group's slot for one calculation. In a slot that holds a gem, the gem
+/// takes the new gem's data and level and keeps the rest (quality, count, enabled boxes), as
+/// PoB does; past the last gem, a new gem is added.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GemOverride {
+    /// The group's place in the groups in use (the build's, then the granted ones), from 0.
+    pub group: usize,
+    /// The gem's place in the group, from 0.
+    pub index: usize,
+    pub gem_id: String,
+    pub level: u32,
+    /// The quality of a new gem (PoB's default gem quality).
+    pub quality: f64,
 }
 
 /// The skills granted by passives, items and the config tab, and the explosion sources, that
