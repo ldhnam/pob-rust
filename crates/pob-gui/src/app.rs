@@ -192,8 +192,8 @@ struct Calculated {
     power_job: Option<((usize, usize), std::sync::mpsc::Receiver<PowerResult>)>,
 }
 
-/// Node power for the heat map, or `None` when the calculation failed.
-type PowerResult = Option<(BTreeMap<u32, pob_calc::power::NodePower>, pob_calc::power::PowerMax)>;
+/// Node power for the heat map and the power report, or `None` when the calculation failed.
+type PowerResult = Option<pob_calc::power::PowerResult>;
 
 impl App {
     /// Sets up the theme and builds the initial state, then applies startup options.
@@ -457,9 +457,9 @@ impl App {
     }
 
     /// Makes the tree's heat map for the current calculation and the tree tab's stat and depth
-    /// choice, if it isn't made yet: each node's power (`pob_calc::power`). On native targets
-    /// it is worked out on another thread, and the map shows once it's done; in the browser,
-    /// which has no threads, right away.
+    /// choice, if it isn't made yet: each node's power (`pob_calc::power`) and the power
+    /// report. On native targets it is worked out on another thread, and the map shows once
+    /// it's done; in the browser, which has no threads, right away.
     fn heat_map(&mut self, egui_ctx: &egui::Context) {
         if !self.tree_view.node_power {
             return;
@@ -475,7 +475,8 @@ impl App {
             let started = Instant::now();
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let build = pob_build::model::load_build(xml, ctx).ok()?;
-                Some(pob_calc::power::node_power(&build, ctx, st, depth))
+                let nf = pob_calc::sidebar::NumberFormat::default();
+                Some(pob_calc::power::node_power_with_report(&build, ctx, st, depth, &nf))
             }));
             if std::env::var_os("POB_GUI_SCREENSHOT").is_some() {
                 println!("node power in {} ms", started.elapsed().as_millis());
@@ -483,8 +484,9 @@ impl App {
             result.ok().flatten()
         };
         let done = |calc: &mut Calculated, result: PowerResult| {
-            let (powers, max) = result.unwrap_or_default();
-            let heat = tabs::tree::HeatMap { powers, max, single_stat: st.is_some() };
+            let pob_calc::power::PowerResult { powers, max, report } = result.unwrap_or_default();
+            let heat =
+                tabs::tree::HeatMap { powers, max, single_stat: st.is_some(), report, choice: key };
             calc.power = Some((key, heat));
         };
         #[cfg(target_arch = "wasm32")]

@@ -53,16 +53,48 @@ pub struct TreeView {
     /// (index into the depth drop-down: All, 5, 10, 15).
     pub heat_stat: usize,
     pub heat_depth: usize,
+    /// The power report under the controls ("Show Power Report").
+    report: PowerReportView,
+    /// A node the report asked to centre the tree on (PoB's `jumpToNode`).
+    focus: Option<u32>,
     /// Paths for the last seen allocation (recomputed when the spec changes).
     paths_cache: Option<(PassiveSpec, Paths)>,
 }
 
-/// Node power for the heat map, worked out by the app (`pob_calc::power`).
+/// The power report's state (PoB's `PowerReportListControl`).
+#[derive(Default)]
+struct PowerReportView {
+    shown: bool,
+    /// The filter: 0 unallocated nodes, 1 the same with cluster jewel notables, 2 allocated.
+    filter: usize,
+    /// "Show Masteries:" unticked.
+    hide_masteries: bool,
+    /// The column the rows are sorted by; `None` keeps the report's order (most power first).
+    sort: Option<usize>,
+    /// The clicked row, by node and name (a mastery has a row per effect).
+    selected: Option<(u32, String)>,
+}
+
+/// The power report's filter choices (PoB's `filterSelect`).
+const REPORT_FILTERS: [&str; 3] =
+    ["Show Unallocated", "Show Unallocated & Clusters", "Show Allocated"];
+
+/// The power report's width and height (PoB's 700 × 170 list), and the drawer's height under
+/// the controls: the list with the filter row above it.
+const REPORT_SIZE: Vec2 = vec2(700.0, 170.0);
+const REPORT_DRAWER_H: f32 = 194.0;
+
+/// Node power for the heat map and the power report, worked out by the app
+/// (`pob_calc::power`).
 pub struct HeatMap {
     pub powers: BTreeMap<u32, pob_calc::power::NodePower>,
     pub max: pob_calc::power::PowerMax,
     /// A single stat was chosen (else offence and defence).
     pub single_stat: bool,
+    /// The power report's rows (`None` for offence and defence, which it doesn't support).
+    pub report: Option<Vec<pob_calc::power::ReportEntry>>,
+    /// The stat and depth choice it was made with (`TreeView::heat_stat`, `heat_depth`).
+    pub choice: (usize, usize),
 }
 
 impl HeatMap {
@@ -118,6 +150,8 @@ impl TreeView {
             node_power: false,
             heat_stat: 0,
             heat_depth: 0,
+            report: PowerReportView::default(),
+            focus: None,
             paths_cache: None,
         };
         // Debug hook (see debug.rs): start with the heat map on, for a stat's label.
@@ -125,6 +159,8 @@ impl TreeView {
             view.node_power = true;
             let stats = pob_calc::power::POWER_STATS;
             view.heat_stat = stats.iter().position(|s| s.label == label).unwrap_or(0);
+            // Debug hook (see debug.rs): with the heat map, also open the power report.
+            view.report.shown = std::env::var_os("POB_GUI_POWER_REPORT").is_some();
         }
         // Debug hook (see debug.rs): start centred on a tree position.
         if let Ok(spec) = std::env::var("POB_GUI_TREE_VIEW") {
@@ -169,7 +205,8 @@ impl TreeView {
     /// Draws the control bar under the tree, laid out like PoB's.
     ///
     /// It uses one line when everything fits; otherwise the search and node power controls
-    /// wrap onto more lines. Returns the bar's height and any action for the app.
+    /// wrap onto more lines. The power report, when shown, opens a drawer under the controls
+    /// (drawn by [`Self::power_report`]). Returns the bar's height and any action for the app.
     fn bottom_bar(
         &mut self,
         ui: &mut egui::Ui,
@@ -184,7 +221,9 @@ impl TreeView {
         let version_label_w = w::text_width(ui, "Version:", font.clone());
         // Widths of the first line's and second line's controls, to decide how to wrap.
         let first = 190.0 + 8.0 + 20.0 + 74.0 + 145.0 + 8.0 + version_label_w + 8.0 + 100.0 + 8.0;
-        let second = 300.0 + 8.0 + 150.0 + 8.0 + 20.0 + 130.0 + 55.0 + 8.0;
+        // With the heat map on, PoB counts the stat choice and the report button too.
+        let heat_controls = if self.node_power { 180.0 + 8.0 + 150.0 + 8.0 } else { 0.0 };
+        let second = 300.0 + 8.0 + 150.0 + 8.0 + 20.0 + 130.0 + 55.0 + 8.0 + heat_controls;
         let width = full.width();
         let (one_line, search_line_fits) = (width >= first + second + 10.0, width >= second + 10.0);
         let lines = match (one_line, search_line_fits) {
@@ -192,7 +231,8 @@ impl TreeView {
             (false, true) => 24.0,
             (false, false) => 48.0,
         };
-        let bar_h = 30.0 + lines;
+        let drawer = if self.report.shown { REPORT_DRAWER_H } else { 0.0 };
+        let bar_h = 30.0 + lines + drawer;
         let p = ui.painter();
         p.rect_filled(
             Rect::from_min_max(pos2(full.left(), full.bottom() - bar_h), full.max),
@@ -207,7 +247,7 @@ impl TreeView {
             0.0,
             style::RULE,
         );
-        let y1 = full.bottom() - 24.0 - lines;
+        let y1 = full.bottom() - 24.0 - lines - drawer;
         let at = |x: f32, y: f32, width: f32| {
             Rect::from_min_size(pos2(full.left() + 4.0 + x, y), vec2(width, 20.0))
         };
@@ -271,6 +311,8 @@ impl TreeView {
         };
         w::checkbox(ui, heat_rect, "Show Node Power:", &mut self.node_power, true)
             .on_hover_text("Colours each passive by what it would add to the build.");
+        // Turning the heat map off closes the report too, as in PoB.
+        self.report.shown &= self.node_power;
         let depth =
             Rect::from_min_size(pos2(heat_rect.right() + 8.0, heat_rect.top()), vec2(55.0, 20.0));
         if let Some(i) = w::dropdown(
@@ -297,9 +339,159 @@ impl TreeView {
         ) {
             self.heat_stat = i;
         }
+        // PoB's "Show Power Report" button, shown with the heat map.
+        if self.node_power {
+            let report_rect = Rect::from_min_size(
+                pos2(stat_rect.right() + 8.0, stat_rect.top()),
+                vec2(150.0, 20.0),
+            );
+            let text = if self.report.shown { "Hide Power Report" } else { "Show Power Report" };
+            if w::button(ui, report_rect, text, true, false).clicked() {
+                self.report.shown = !self.report.shown;
+            }
+        }
 
         self.popups(ui, graph, spec, &mut action);
         (bar_h + 4.0, action)
+    }
+
+    /// Draws the power report in the drawer under the controls, when it's shown: PoB's
+    /// `PowerReportListControl`, a list of the passives by what they add to (or, allocated,
+    /// what removing them takes from) the heat map's stat, with its filter and mastery choice
+    /// above it. Returns the node of a clicked row, for the tree to centre on.
+    fn power_report(
+        &mut self,
+        ui: &mut egui::Ui,
+        full: Rect,
+        heat: Option<&HeatMap>,
+    ) -> Option<u32> {
+        use crate::ui::{style, widgets as w};
+        use pob_calc::power::ReportEntry;
+        if !self.report.shown {
+            return None;
+        }
+        let list = Rect::from_min_size(pos2(full.left() + 4.0, full.bottom() - 172.0), REPORT_SIZE);
+        let stat = pob_calc::power::POWER_STATS.get(self.heat_stat);
+        let stat_label = stat.map_or("", |s| s.label);
+        // The report for the current stat and depth, once worked out.
+        let ready = heat.filter(|h| h.choice == (self.heat_stat, self.heat_depth));
+        let label = match (stat, ready) {
+            (Some(s), _) if s.stat.is_none() => format!(
+                "^7\"{}\" not supported.  Select a specific stat from the dropdown.",
+                s.label
+            ),
+            (_, Some(h)) if h.report.is_some() => "^7Click to focus node on tree".into(),
+            _ => "^7Building Power Report...".into(),
+        };
+        w::label(ui, pos2(list.left(), list.top() - 18.0), &label, style::TEXT_SIZE);
+
+        // The filter and "Show Masteries:"; a change sorts by power again, as in PoB.
+        let filter_rect =
+            Rect::from_min_size(pos2(list.right() - 200.0, list.top() - 22.0), vec2(200.0, 20.0));
+        if let Some(i) = w::dropdown(
+            ui,
+            filter_rect,
+            "power_report_filter",
+            &REPORT_FILTERS,
+            Some(self.report.filter),
+            true,
+        ) {
+            self.report.filter = i;
+            self.report.sort = Some(2);
+        }
+        let mastery_rect = Rect::from_min_size(
+            pos2(filter_rect.left() - 120.0 - 18.0, filter_rect.top() + 1.0),
+            vec2(18.0, 18.0),
+        );
+        let mut masteries = !self.report.hide_masteries;
+        if w::checkbox(ui, mastery_rect, "Show Masteries:", &mut masteries, true).clicked() {
+            self.report.hide_masteries = !masteries;
+            self.report.sort = Some(2);
+        }
+
+        // PoB's `ReList`: rows with power, unallocated or allocated as chosen. Cluster jewel
+        // notables aren't in the report yet, so the second choice lists the same as the first.
+        let allocated = self.report.filter == 2;
+        let mut rows: Vec<&ReportEntry> = ready
+            .and_then(|h| h.report.as_deref())
+            .unwrap_or_default()
+            .iter()
+            .filter(|r| if allocated { r.allocated } else { !r.allocated && r.power > 0.0 })
+            .filter(|r| !(self.report.hide_masteries && r.kind == "Mastery"))
+            .collect();
+        // PoB's `ReSort`: by power, most first (least first for allocated nodes, whose power is
+        // what removing them loses). `sort_by` is stable; PoB's sort isn't, so equal rows can
+        // come in another order there.
+        let by_power = |a: f64, b: f64| if allocated { a.total_cmp(&b) } else { b.total_cmp(&a) };
+        match self.report.sort {
+            Some(0) => rows.sort_by(|a, b| a.kind.cmp(b.kind).then(by_power(a.power, b.power))),
+            Some(2) => rows.sort_by(|a, b| by_power(a.power, b.power)),
+            Some(3) => {
+                rows.sort_by(|a, b| a.points.cmp(&b.points).then(by_power(a.power, b.power)));
+            }
+            Some(4) => rows.sort_by(|a, b| {
+                if a.path_power == b.path_power {
+                    a.points.cmp(&b.points)
+                } else {
+                    by_power(a.path_power, b.path_power)
+                }
+            }),
+            _ => {}
+        }
+
+        let width = REPORT_SIZE.x;
+        let column =
+            |label, share: f32, sortable| w::Column { label, width: width * share, sortable };
+        let columns = [
+            column("Type", 0.15, true),
+            column("Node Name", 0.45, false),
+            column(stat_label, 0.16, true),
+            column("Points", 0.05, true),
+            column("Per Point", 0.16, true),
+        ];
+        let selected = self
+            .report
+            .selected
+            .as_ref()
+            .and_then(|(id, name)| rows.iter().position(|r| r.id == *id && r.name == *name));
+        let res = w::column_list(
+            ui,
+            list,
+            "power_report",
+            &columns,
+            rows.len(),
+            16.0,
+            selected,
+            |i, c| {
+                let r = rows[i];
+                match c {
+                    0 => r.kind.to_string(),
+                    1 => r.name.clone(),
+                    2 => r.power_str.clone(),
+                    // PoB shows "Anoint" for a node that can't be reached.
+                    3 if r.points == 1000 => "Anoint".to_string(),
+                    3 => r.points.to_string(),
+                    _ => r.path_power_str.clone(),
+                }
+            },
+        );
+        if let Some(c) = res.sort {
+            self.report.sort = Some(c);
+        }
+        let clicked = res.list.clicked.map(|i| rows[i]);
+        if let Some(r) = clicked {
+            self.report.selected = Some((r.id, r.name.clone()));
+        }
+        // PoB's tooltip: the node's stat lines.
+        if let Some(r) = res.list.hovered.map(|i| rows[i])
+            && !r.lines.is_empty()
+        {
+            let text = r.lines.join("\n");
+            res.list.response.on_hover_ui_at_pointer(|ui| {
+                ui.label(crate::text::job(&text, 14.0));
+            });
+        }
+        clicked.map(|r| r.id)
     }
 
     /// Draws PoB's "Manage Passive Trees" and "Convert to Version" popups when they're open.
@@ -407,6 +599,9 @@ impl TreeView {
         }
         let full = ui.max_rect();
         let (bar_h, action) = self.bottom_bar(ui, full, versions, graph, spec);
+        if let Some(id) = self.power_report(ui, full, heat) {
+            self.focus = Some(id);
+        }
         let tree_rect = Rect::from_min_max(full.min, pos2(full.right(), full.bottom() - bar_h));
         if let Some(art) = self.art.get_mut(&self.version) {
             if art.poll(ui.ctx()) {
@@ -425,6 +620,14 @@ impl TreeView {
             self.center = vec2(((x0 + x1) / 2.0) as f32, ((y0 + y1) / 2.0) as f32);
             self.zoom =
                 (rect.width() / (x1 - x0) as f32).min(rect.height() / (y1 - y0) as f32) * 0.95;
+            self.fitted = true;
+        }
+        // A power report row was clicked: centre on its node, zoomed in like PoB's `Focus`
+        // (zoom level 12 of its view, which fits a square 1.1 times the tree's smaller side).
+        if let Some(n) = self.focus.take().and_then(|id| layout.node(id)) {
+            let size = ((x1 - x0).min(y1 - y0) * 1.1) as f32;
+            self.center = vec2(n.x as f32, n.y as f32);
+            self.zoom = (rect.width().min(rect.height()) / size * 1.2f32.powi(12)).clamp(0.02, 1.5);
             self.fitted = true;
         }
         // Drag pans the view; the scroll wheel zooms around the pointer, keeping the tree point

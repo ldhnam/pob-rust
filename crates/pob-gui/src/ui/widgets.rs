@@ -3,8 +3,9 @@
 //! Each function draws one control in a given `Rect` and returns what the user did with it this
 //! frame: a `Response` (clicked, changed, hovered...), a picked index, or a [`ListResult`].
 //! Controls: `button`, `dropdown`, `edit` and `edit_number`, `checkbox`, `label`, `section`,
-//! `list`. egui needs a stable `Id` per control to remember hover and focus between frames, so
-//! each control builds one from an `id_salt` string or its label and position.
+//! `list` and `column_list`. egui needs a stable `Id` per control to remember hover and focus
+//! between frames, so each control builds one from an `id_salt` string or its label and
+//! position.
 
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Response, Sense, Ui, pos2, vec2};
 
@@ -402,18 +403,7 @@ pub fn list(
     let response = ui.interact(rect, id, Sense::click());
     let inner = rect.shrink(2.0);
     let visible = (inner.height() / row_h).floor().max(1.0) as usize;
-    // Scroll state lives in egui's memory: the first visible row, plus leftover wheel pixels
-    // that don't yet add up to a whole row.
-    let (mut scroll, mut scroll_px) =
-        ui.data(|d| d.get_temp::<(usize, f32)>(id)).unwrap_or((0, 0.0));
-    if response.hovered() {
-        scroll_px -= ui.input(|i| i.smooth_scroll_delta.y);
-        let rows = (scroll_px / row_h) as isize;
-        scroll_px -= rows as f32 * row_h;
-        scroll = scroll.saturating_add_signed(rows);
-    }
-    scroll = scroll.min(len.saturating_sub(visible));
-    ui.data_mut(|d| d.insert_temp(id, (scroll, scroll_px)));
+    let scroll = scroll_rows(ui, id, &response, len, visible, row_h);
     let scrollbar = len > visible;
     let text_w = inner.width() - if scrollbar { 14.0 } else { 0.0 };
     // The row under the pointer, if any (ignoring the scrollbar).
@@ -432,15 +422,7 @@ pub fn list(
     }
     if scrollbar {
         let track = Rect::from_min_max(pos2(inner.right() - 12.0, inner.top()), inner.max);
-        frame_box(ui, track, BORDER, Color32::BLACK);
-        let h = (track.height() * visible as f32 / len as f32).max(12.0);
-        let top = track.top() + (track.height() - h) * scroll as f32 / (len - visible) as f32;
-        ui.painter().rect_filled(
-            Rect::from_min_size(pos2(track.left() + 2.0, top), vec2(track.width() - 4.0, h))
-                .shrink2(vec2(0.0, 1.0)),
-            0.0,
-            BORDER,
-        );
+        draw_scrollbar(ui, track, len, visible, scroll);
     }
     ListResult {
         hovered,
@@ -449,6 +431,145 @@ pub fn list(
         secondary_clicked: hovered.filter(|_| response.secondary_clicked()),
         response,
     }
+}
+
+/// A list's first visible row after this frame's mouse wheel, kept in egui's memory under
+/// `id`: the row, plus leftover wheel pixels that don't yet add up to a whole row.
+fn scroll_rows(
+    ui: &Ui,
+    id: egui::Id,
+    response: &Response,
+    len: usize,
+    visible: usize,
+    row_h: f32,
+) -> usize {
+    let (mut scroll, mut scroll_px) =
+        ui.data(|d| d.get_temp::<(usize, f32)>(id)).unwrap_or((0, 0.0));
+    if response.hovered() {
+        scroll_px -= ui.input(|i| i.smooth_scroll_delta.y);
+        let rows = (scroll_px / row_h) as isize;
+        scroll_px -= rows as f32 * row_h;
+        scroll = scroll.saturating_add_signed(rows);
+    }
+    scroll = scroll.min(len.saturating_sub(visible));
+    ui.data_mut(|d| d.insert_temp(id, (scroll, scroll_px)));
+    scroll
+}
+
+/// A list's scrollbar in `track`: the thumb's size and place show the visible rows.
+fn draw_scrollbar(ui: &Ui, track: Rect, len: usize, visible: usize, scroll: usize) {
+    frame_box(ui, track, BORDER, Color32::BLACK);
+    let h = (track.height() * visible as f32 / len as f32).max(12.0);
+    let top = track.top() + (track.height() - h) * scroll as f32 / (len - visible) as f32;
+    ui.painter().rect_filled(
+        Rect::from_min_size(pos2(track.left() + 2.0, top), vec2(track.width() - 4.0, h))
+            .shrink2(vec2(0.0, 1.0)),
+        0.0,
+        BORDER,
+    );
+}
+
+/// A column of a [`column_list`]: its header text, its width, and whether clicking the header
+/// sorts the list by it.
+pub struct Column<'a> {
+    pub label: &'a str,
+    pub width: f32,
+    pub sortable: bool,
+}
+
+/// What happened in a [`column_list`] this frame: the rows, and a sortable column whose
+/// header was clicked.
+pub struct ColumnListResult {
+    pub list: ListResult,
+    pub sort: Option<usize>,
+}
+
+/// A [`list`] with columns under an 18 px header row, like PoB's lists with `colLabels`.
+/// Sortable headers light up under the pointer. Each cell's text is clipped to its column.
+/// `cell(row, column)` gives a cell's colour-coded text.
+#[allow(clippy::too_many_arguments)] // One argument per part of the list, as in `list`.
+pub fn column_list(
+    ui: &mut Ui,
+    rect: Rect,
+    id_salt: &str,
+    columns: &[Column<'_>],
+    len: usize,
+    row_h: f32,
+    selected: Option<usize>,
+    cell: impl Fn(usize, usize) -> String,
+) -> ColumnListResult {
+    const HEADER_H: f32 = 18.0;
+    let id = egui::Id::unique(("column_list", id_salt));
+    frame_box(ui, rect, BORDER, Color32::BLACK);
+    let response = ui.interact(rect, id, Sense::click());
+    let inner = rect.shrink(2.0);
+    let body = Rect::from_min_max(pos2(inner.left(), inner.top() + HEADER_H), inner.max);
+    let visible = (body.height() / row_h).floor().max(1.0) as usize;
+    let scroll = scroll_rows(ui, id, &response, len, visible, row_h);
+    let scrollbar = len > visible;
+    let text_w = inner.width() - if scrollbar { 14.0 } else { 0.0 };
+    let pointer = response.hover_pos();
+    let hovered = pointer
+        .filter(|p| p.x < inner.left() + text_w && p.y >= body.top())
+        .map(|p| ((p.y - body.top()) / row_h).max(0.0) as usize + scroll)
+        .filter(|i| *i < len);
+    // Each column's left edge, from the list's left.
+    let lefts: Vec<f32> = columns
+        .iter()
+        .scan(inner.left(), |x, c| {
+            let left = *x;
+            *x += c.width;
+            Some(left)
+        })
+        .collect();
+    for i in scroll..len.min(scroll + visible) {
+        let top = body.top() + (i - scroll) as f32 * row_h;
+        let row = Rect::from_min_size(pos2(inner.left(), top), vec2(text_w, row_h));
+        list_row(ui, row, Some(i) == selected, Some(i) == hovered);
+        for (c, (column, left)) in columns.iter().zip(&lefts).enumerate() {
+            let right = (left + column.width - 2.0).min(row.right());
+            let clip = Rect::from_min_max(pos2(*left, top), pos2(right, top + row_h));
+            if clip.width() > 0.0 {
+                coded_text(ui, pos2(left + 2.0, clip.center().y), &cell(i, c), row_h - 3.0, clip);
+            }
+        }
+    }
+    // The header: PoB's grey boxes, white-edged under the pointer when the column sorts.
+    let mut sort = None;
+    let painter = ui.painter().with_clip_rect(inner);
+    for (c, (column, left)) in columns.iter().zip(&lefts).enumerate() {
+        let head = Rect::from_min_size(pos2(*left, inner.top() + 1.0), vec2(column.width, 18.0));
+        let over = pointer.is_some_and(|p| head.contains(p));
+        let (border, fill) =
+            if over && column.sortable { (Color32::WHITE, FILL_HOT) } else { (BORDER, grey(0.15)) };
+        painter.rect_filled(head, 0.0, border);
+        painter.rect_filled(head.shrink(1.0), 0.0, fill);
+        if !column.label.is_empty() {
+            let clip = painter.with_clip_rect(head.shrink(1.0).intersect(inner));
+            clip.text(
+                head.center(),
+                Align2::CENTER_CENTER,
+                column.label,
+                FontId::proportional(11.0),
+                Color32::WHITE,
+            );
+        }
+        if over && column.sortable && response.clicked() {
+            sort = Some(c);
+        }
+    }
+    if scrollbar {
+        let track = Rect::from_min_max(pos2(inner.right() - 12.0, body.top()), inner.max);
+        draw_scrollbar(ui, track, len, visible, scroll);
+    }
+    let list = ListResult {
+        hovered,
+        clicked: hovered.filter(|_| response.clicked()),
+        double_clicked: hovered.filter(|_| response.double_clicked()),
+        secondary_clicked: hovered.filter(|_| response.secondary_clicked()),
+        response,
+    };
+    ColumnListResult { list, sort }
 }
 
 /// Text wrapped to `width`, drawn from `pos`. Returns its height.
