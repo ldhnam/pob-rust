@@ -3,8 +3,12 @@
 //! A *socket group* is a set of gems linked together in one item; a *support* gem modifies the
 //! active skill gems it's linked with. [`SkillsTab`] keeps the tab's own state (the selected
 //! group, the gem being typed, gem options). Its `ui` draws the group list on the left and the
-//! selected group's gems on the right, with a searchable gem picker. DPS sorting waits on the
-//! calculation engine.
+//! selected group's gems on the right, with a searchable gem picker.
+//!
+//! "Sort gems by DPS" works like PoB's: while a gem slot's picker is open, the tab asks the app
+//! ([`SkillsTab::sort_request`]) to calculate the build with each gem in that slot
+//! (`pob_calc::gem_sort`). The picker lists the supports that fit the group first, sorted by
+//! the chosen DPS (or by name), with PoB's coloured mark for a gem that adds or loses DPS.
 
 use eframe::egui::{self, Color32, FontId, Rect, Sense, pos2, vec2};
 use pob_data::GameData;
@@ -43,11 +47,37 @@ pub struct SkillsTab {
     default_quality: u32,
     show_support: usize,
     show_legacy: bool,
+    /// "Sort gems by DPS" and the output it sorts by (an index into `SORT_FIELDS`).
+    sort_by_dps: bool,
+    sort_field: usize,
+}
+
+/// A gem slot to sort the picker for, with the options the sort depends on.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GemSortRequest {
+    /// The socket group and the gem slot in it, from 0.
+    pub group: usize,
+    pub index: usize,
+    /// The output to sort by (PoB's `sortGemsByDPSField`).
+    pub field: &'static str,
+    /// PoB's name for the default gem level choice, and the default gem quality.
+    pub default_level: &'static str,
+    pub default_quality: u32,
+}
+
+/// A worked-out gem sort, for the request it answers.
+#[derive(Debug, Clone)]
+pub struct GemSortResult {
+    pub request: GemSortRequest,
+    pub sort: pob_calc::gem_sort::GemSort,
 }
 
 /// PoB's choices for the level a newly added gem gets.
 const DEFAULT_LEVELS: [&str; 5] =
     ["Normal Maximum", "Corrupted Maximum", "Awakened Maximum", "Match Character Level", "Level 1"];
+/// PoB's outputs to sort gems by: (label, output name). Combined DPS is PoB's default.
+const SORT_FIELDS: [(&str, &str); 9] = pob_calc::gem_sort::SORT_FIELDS;
+const DEFAULT_SORT_FIELD: usize = 1;
 /// PoB's filter choices for which support gems the picker shows.
 const SUPPORT_TYPES: [&str; 3] = ["All", "Non-Exceptional", "Exceptional"];
 
@@ -85,7 +115,28 @@ impl SkillsTab {
             default_quality: 0,
             show_support: 0,
             show_legacy: false,
+            sort_by_dps: true,
+            sort_field: DEFAULT_SORT_FIELD,
         }
+    }
+
+    /// Every gem the picker can offer, by gem id: the gems the sort works out (PoB's list
+    /// before its filters for legacy and exceptional gems, which only hide rows).
+    pub fn gem_ids(&self) -> Vec<String> {
+        self.choices.iter().map(|c| c.gem_id.clone()).collect()
+    }
+
+    /// The gem slot whose picker is open, for the app to work out its gem sort (PoB sorts
+    /// with or without "Sort gems by DPS": the supports that fit come first either way).
+    pub fn sort_request(&self) -> Option<GemSortRequest> {
+        let (index, _) = self.gem_edit.as_ref()?;
+        Some(GemSortRequest {
+            group: self.selected,
+            index: *index,
+            field: SORT_FIELDS[self.sort_field].1,
+            default_level: pob_calc::gem_sort::DEFAULT_GEM_LEVELS[self.default_level].1,
+            default_quality: self.default_quality,
+        })
     }
 
     /// The level a newly added gem gets, following the "Default gem level" option.
@@ -140,7 +191,8 @@ impl SkillsTab {
 
     /// Draws the Skills tab and edits `skills` and `main_socket_group` in place.
     ///
-    /// `character_level` is used for the "Match Character Level" gem option.
+    /// `character_level` is used for the "Match Character Level" gem option. `gem_sort` is
+    /// the app's latest answer to [`Self::sort_request`], if any.
     pub fn ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -148,6 +200,7 @@ impl SkillsTab {
         skills: &mut SkillSet,
         main_socket_group: &mut usize,
         character_level: u32,
+        gem_sort: Option<&GemSortResult>,
     ) {
         use crate::ui::{style, widgets as w};
         let o = ui.max_rect().min;
@@ -187,20 +240,12 @@ impl SkillsTab {
                 Color32::WHITE,
             );
         };
-        // A throwaway value: the check box is disabled, so this just draws it unticked.
-        let mut sort_dps = false;
-        w::checkbox(ui, opt(70.0, 20.0), "Sort gems by DPS:", &mut sort_dps, false)
-            .on_disabled_hover_text(
-                "Sorting by DPS needs a quick recalculation of the build for each gem, which isn't available yet.",
-            );
-        w::dropdown(
-            ui,
-            at(220.0, options_y + 70.0, 140.0, 20.0),
-            "sort_gems",
-            &["Full DPS"],
-            Some(0),
-            false,
-        );
+        w::checkbox(ui, opt(70.0, 20.0), "Sort gems by DPS:", &mut self.sort_by_dps, true);
+        let labels: Vec<&str> = SORT_FIELDS.iter().map(|(label, _)| *label).collect();
+        let r = at(220.0, options_y + 70.0, 140.0, 20.0);
+        if let Some(i) = w::dropdown(ui, r, "sort_gems", &labels, Some(self.sort_field), true) {
+            self.sort_field = i;
+        }
         let r = opt(94.0, 170.0);
         label_left(ui, r, "Default gem level:");
         if let Some(i) =
@@ -222,12 +267,16 @@ impl SkillsTab {
 
         // Socket group details.
         if self.selected < skills.groups.len() {
+            // The sort for the open picker's slot, if the app has worked it out.
+            let request = self.sort_request();
+            let sort = gem_sort.filter(|s| Some(&s.request) == request.as_ref()).map(|s| &s.sort);
             self.group_detail(
                 ui,
                 o + vec2(400.0, 54.0),
                 data,
                 &mut skills.groups[self.selected],
                 character_level,
+                sort,
             );
         }
     }
@@ -295,7 +344,8 @@ impl SkillsTab {
         }
     }
 
-    /// Draws the selected socket group: label, slot, enabled flags and gem slots.
+    /// Draws the selected socket group: label, slot, enabled flags and gem slots. `sort` is
+    /// the gem sort for the slot whose picker is open.
     fn group_detail(
         &mut self,
         ui: &mut egui::Ui,
@@ -303,6 +353,7 @@ impl SkillsTab {
         data: &GameData,
         group: &mut SocketGroup,
         character_level: u32,
+        sort: Option<&pob_calc::gem_sort::GemSort>,
     ) {
         use crate::ui::{style, widgets as w};
         let at = |x: f32, y: f32, width: f32, height: f32| {
@@ -378,7 +429,7 @@ impl SkillsTab {
             if let Some((_, query)) = self.gem_edit.as_ref().filter(|(s, _)| *s == i) {
                 let query = query.clone();
                 let enter = resp.lost_focus() && ui.input(|inp| inp.key_pressed(egui::Key::Enter));
-                let (choice, over) = self.gem_list(ui, name_rect, &query, enter);
+                let (choice, over) = self.gem_list(ui, name_rect, &query, enter, sort);
                 if let Some(c) = choice {
                     picked = Some((i, c));
                 } else if !resp.has_focus() && !over {
@@ -439,6 +490,11 @@ impl SkillsTab {
 
     /// Draws the gem picker list under a gem name box, in a floating `Area` above other widgets.
     ///
+    /// With a gem sort, the gems are in PoB's order (see `pob_calc::gem_sort::sort_gem_list`)
+    /// and a gem PoB calculated gets its mark on the right: a check mark for a support that
+    /// fits, a "+" for a gem with a global effect, green for more DPS, red for less, yellow
+    /// for the same.
+    ///
     /// Returns the index of the picked gem in `choices` (on click, or the first match on Enter)
     /// and whether the pointer is over the list.
     fn gem_list(
@@ -447,9 +503,18 @@ impl SkillsTab {
         below: Rect,
         query: &str,
         enter: bool,
+        sort: Option<&pob_calc::gem_sort::GemSort>,
     ) -> (Option<usize>, bool) {
         use crate::ui::{style, widgets as w};
-        let matches = self.matches(query);
+        let mut matches = self.matches(query);
+        if let Some(sort) = sort {
+            let by_id: std::collections::HashMap<&str, &GemChoice> =
+                matches.iter().map(|c| (c.gem_id.as_str(), *c)).collect();
+            let mut ids: Vec<String> = matches.iter().map(|c| c.gem_id.clone()).collect();
+            let name = |id: &str| by_id.get(id).map_or("", |c| c.name.as_str());
+            pob_calc::gem_sort::sort_gem_list(&mut ids, sort, self.sort_by_dps, name);
+            matches = ids.iter().filter_map(|id| by_id.get(id.as_str()).copied()).collect();
+        }
         let row_h = 18.0;
         let height = (matches.len().min(20) as f32 * row_h + 4.0).max(row_h + 4.0);
         let mut picked = None;
@@ -481,6 +546,9 @@ impl SkillsTab {
                             FontId::proportional(style::TEXT_SIZE),
                             c.color,
                         );
+                        if let Some(sort) = sort {
+                            gem_mark(ui, row, sort, &c.gem_id);
+                        }
                         // Store a raw pointer to the clicked choice, not a reference: it's
                         // only compared with `std::ptr::eq` below to find its index, never
                         // read, so no `unsafe` is needed.
@@ -495,6 +563,30 @@ impl SkillsTab {
         }
         let index = picked.and_then(|p| self.choices.iter().position(|c| std::ptr::eq(c, p)));
         (index, area.response.contains_pointer())
+    }
+}
+
+/// PoB's mark on a gem picker row for a gem the sort calculated: a check mark for a support
+/// that fits the group, a "+" for a gem with a global effect, in the gem's DPS colour.
+fn gem_mark(ui: &egui::Ui, row: Rect, sort: &pob_calc::gem_sort::GemSort, gem_id: &str) {
+    let Some(code) = sort.colours.get(gem_id) else { return };
+    let colour = crate::text::parse(&format!("{code}+")).first().map_or(Color32::WHITE, |r| r.0);
+    let centre = pos2(row.right() - row.height() / 2.0 - 4.0, row.center().y);
+    let size = row.height() * 0.4;
+    let painter = ui.painter().with_clip_rect(row);
+    if sort.can_support.contains(gem_id) {
+        let stroke = egui::Stroke::new(2.0, colour);
+        let low = centre + vec2(-size * 0.2, size * 0.5);
+        painter.line_segment([centre + vec2(-size * 0.7, 0.0), low], stroke);
+        painter.line_segment([low, centre + vec2(size * 0.7, -size * 0.7)], stroke);
+    } else {
+        painter.text(
+            centre,
+            egui::Align2::CENTER_CENTER,
+            "+",
+            FontId::proportional(crate::ui::style::TEXT_SIZE),
+            colour,
+        );
     }
 }
 

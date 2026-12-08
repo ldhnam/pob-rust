@@ -190,7 +190,15 @@ struct Calculated {
     /// A heat map being worked out on another thread, for its choice (native only).
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     power_job: Option<((usize, usize), std::sync::mpsc::Receiver<PowerResult>)>,
+    /// The Skills tab's gem sort for the open gem picker, for the request it answers.
+    gem_sort: Option<tabs::skills::GemSortResult>,
+    /// A gem sort being worked out on another thread, for its request (native only).
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    gem_sort_job: Option<(tabs::skills::GemSortRequest, std::sync::mpsc::Receiver<GemSortOutcome>)>,
 }
+
+/// A gem sort, or `None` when the calculation failed.
+type GemSortOutcome = Option<pob_calc::gem_sort::GemSort>;
 
 /// Node power for the heat map and the power report, or `None` when the calculation failed.
 type PowerResult = Option<pob_calc::power::PowerResult>;
@@ -453,7 +461,81 @@ impl App {
             calcs: None,
             power: None,
             power_job: None,
+            gem_sort: None,
+            gem_sort_job: None,
         });
+    }
+
+    /// Works out the gem sort the Skills tab asks for (its open gem picker's slot), if it
+    /// isn't worked out yet for the current calculation: on another thread on native targets
+    /// (the picker sorts by name until it's done), right away in the browser.
+    fn gem_sort(&mut self, egui_ctx: &egui::Context) {
+        let Some(request) = self.skills_tab.sort_request() else { return };
+        let (Some(calc), Some(ctx)) = (&mut self.calculated, self.load_ctx) else { return };
+        if calc.gem_sort.as_ref().is_some_and(|s| s.request == request) {
+            return;
+        }
+        let gems = self.skills_tab.gem_ids();
+        let req = request.clone();
+        let work = move |xml: &str| -> GemSortOutcome {
+            let started = Instant::now();
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let build = pob_build::model::load_build(xml, ctx).ok()?;
+                let input = pob_calc::gem_sort::GemSortInput {
+                    group: req.group,
+                    index: req.index,
+                    dps_field: req.field,
+                    default_level: req.default_level,
+                    default_quality: f64::from(req.default_quality),
+                };
+                Some(pob_calc::gem_sort::gem_sort(&build, ctx, &input, &gems))
+            }));
+            if std::env::var_os("POB_GUI_SCREENSHOT").is_some() {
+                println!("gem sort in {} ms", started.elapsed().as_millis());
+            }
+            result.ok().flatten()
+        };
+        // A failed sort is kept as an empty one, so it isn't tried again every frame.
+        let done = |calc: &mut Calculated, request, sort: GemSortOutcome| {
+            let sort = sort.unwrap_or_default();
+            calc.gem_sort = Some(tabs::skills::GemSortResult { request, sort });
+        };
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = egui_ctx;
+            let sort = work(&calc.xml);
+            done(calc, request, sort);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            // A job for this request: take its result when ready, else draw again soon.
+            if let Some((r, rx)) = &calc.gem_sort_job
+                && *r == request
+            {
+                match rx.try_recv() {
+                    Ok(sort) => {
+                        calc.gem_sort_job = None;
+                        done(calc, request, sort);
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        egui_ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        calc.gem_sort_job = None;
+                        done(calc, request, None);
+                    }
+                }
+                return;
+            }
+            // A new job (an older one's result is dropped when it ends).
+            let (tx, rx) = std::sync::mpsc::channel();
+            let xml = calc.xml.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(work(&xml));
+            });
+            calc.gem_sort_job = Some((request, rx));
+            egui_ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
     }
 
     /// Makes the tree's heat map for the current calculation and the tree tab's stat and depth
@@ -1160,13 +1242,18 @@ impl App {
                 }
             }
             Tab::Notes => tabs::notes::ui(ui, &mut self.build.notes),
-            Tab::Skills => self.skills_tab.ui(
-                ui,
-                &self.data,
-                &mut self.build.skills,
-                &mut self.build.main_socket_group,
-                self.build.level,
-            ),
+            Tab::Skills => {
+                self.gem_sort(&ui.ctx().clone());
+                let sort = self.calculated.as_ref().and_then(|c| c.gem_sort.as_ref());
+                self.skills_tab.ui(
+                    ui,
+                    &self.data,
+                    &mut self.build.skills,
+                    &mut self.build.main_socket_group,
+                    self.build.level,
+                    sort,
+                );
+            }
             Tab::Items => self.items_tab.ui(ui, &self.data, &mut self.build.items),
             Tab::ImportExport => {
                 let action = self.import_export.ui(ui);
