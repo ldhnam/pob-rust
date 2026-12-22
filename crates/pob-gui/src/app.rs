@@ -1172,6 +1172,10 @@ impl App {
 
 /// eframe calls `ui` every frame (on input, or when a repaint was requested).
 impl eframe::App for App {
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.debug.input(raw_input);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         use crate::ui::style;
         if self.startup.is_none() {
@@ -1300,7 +1304,12 @@ impl App {
             Tab::Notes => tabs::notes::ui(ui, &mut self.build.notes),
             Tab::Skills => {
                 self.gem_sort(&ui.ctx().clone());
-                let sort = self.calculated.as_ref().and_then(|c| c.gem_sort.as_ref());
+                let mut none = compare::Comparisons::default();
+                let (sort, compare) = match &mut self.calculated {
+                    Some(c) => (c.gem_sort.as_ref(), &mut c.comparisons),
+                    None => (None, &mut none),
+                };
+                compare.start_frame();
                 self.skills_tab.ui(
                     ui,
                     &self.data,
@@ -1308,7 +1317,9 @@ impl App {
                     &mut self.build.main_socket_group,
                     self.build.level,
                     sort,
+                    compare,
                 );
+                self.comparison(&ui.ctx().clone());
             }
             Tab::Items => {
                 // Before the first calculation there is nothing to compare with.
@@ -1324,17 +1335,29 @@ impl App {
                     self.handle_import_export(a, ui.ctx());
                 }
             }
-            Tab::Config => self.config_tab.ui(
-                ui,
-                &self.config_entries,
+            Tab::Config => {
                 // Before a calculation (or after a failed one) nothing counts as relevant.
-                self.calculated
-                    .as_ref()
-                    .map(|c| c.relevant.as_slice())
-                    .filter(|r| r.len() == self.config_entries.len()),
-                self.calculated.as_ref().map(|c| &c.placeholders),
-                &mut self.build.config,
-            ),
+                let mut none = compare::Comparisons::default();
+                let (relevant, placeholders, compare) = match &mut self.calculated {
+                    Some(c) => (
+                        Some(c.relevant.as_slice())
+                            .filter(|r| r.len() == self.config_entries.len()),
+                        Some(&c.placeholders),
+                        &mut c.comparisons,
+                    ),
+                    None => (None, None, &mut none),
+                };
+                compare.start_frame();
+                self.config_tab.ui(
+                    ui,
+                    &self.config_entries,
+                    relevant,
+                    placeholders,
+                    &mut self.build.config,
+                    compare,
+                );
+                self.comparison(&ui.ctx().clone());
+            }
             Tab::Calcs => {
                 self.calcs_view();
                 let view = self.calculated.as_ref().and_then(|c| c.calcs.as_deref());

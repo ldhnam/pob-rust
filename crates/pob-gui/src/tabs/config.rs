@@ -11,8 +11,10 @@ use std::collections::BTreeMap;
 
 use eframe::egui::{self, Rect, pos2, vec2};
 use pob_build::model::ConfigValue;
+use pob_calc::compare::BuildChange;
 use pob_calc::config_view::{ConfigEntry, show_all_excluded};
 
+use crate::compare::{CompareRequest, Comparisons, tooltip};
 use crate::ui::{style, widgets as w};
 
 /// The tab's own state, kept between frames.
@@ -54,7 +56,9 @@ fn plain_lower(text: &str) -> String {
 impl ConfigTab {
     /// Draws the tab. `relevant` holds, per entry, whether the last calculation found the
     /// option relevant (none before the first calculation); `placeholders` are the grey values
-    /// of empty number boxes from that calculation; `config` is the build's inputs.
+    /// of empty number boxes from that calculation; `config` is the build's inputs. `compare`
+    /// holds the stat differences for tooltips and collects the ones still to work out.
+    #[allow(clippy::too_many_arguments)]
     pub fn ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -62,6 +66,7 @@ impl ConfigTab {
         relevant: Option<&[bool]>,
         placeholders: Option<&BTreeMap<String, ConfigValue>>,
         config: &mut BTreeMap<String, ConfigValue>,
+        compare: &mut Comparisons,
     ) {
         // Controls are placed at fixed pixel offsets from the tab's top-left corner `o`, as in
         // PoB. `at` turns an offset and size into a screen rectangle.
@@ -105,6 +110,7 @@ impl ConfigTab {
                     shown_inner,
                     placeholder,
                     config,
+                    compare,
                 );
                 cy += row.height.max(16.0) + 4.0;
             }
@@ -202,6 +208,7 @@ fn draw_control(
     shown_inner: bool,
     placeholder: Option<&ConfigValue>,
     config: &mut BTreeMap<String, ConfigValue>,
+    compare: &mut Comparisons,
 ) {
     let (width, height) = match entry.kind.as_str() {
         "check" => (18.0, 18.0),
@@ -238,14 +245,32 @@ fn draw_control(
         return;
     }
     let value = current.or(default.clone());
+    // What the tooltip says before the stat differences, which an option without effect and
+    // the number boxes don't get (a typed number applies at once).
+    let mut text = entry.tooltip.clone().unwrap_or_default();
+    if invalid {
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(
+            "^xDD0022This config option is conditional with missing source and is invalid.",
+        );
+    }
+    let change = |value: ConfigValue| {
+        let change = BuildChange::Config { var: var.clone(), value };
+        (!invalid).then_some(CompareRequest::Change(change))
+    };
     let response = match entry.kind.as_str() {
         "check" => {
             let mut on = matches!(value, Some(ConfigValue::Bool(true)));
-            let resp = w::checkbox(ui, rect, "", &mut on, true);
+            // The box makes its id from its label, which is empty here (the label is drawn
+            // above), so each option gives it an id of its own.
+            let resp = ui.push_id(&var, |ui| w::checkbox(ui, rect, "", &mut on, true)).inner;
             if resp.clicked() {
                 config.insert(var.clone(), ConfigValue::Bool(on));
             }
-            Some(resp)
+            tooltip(&resp, &text, compare, change(ConfigValue::Bool(!on)));
+            None
         }
         "list" => {
             let labels: Vec<&str> = entry.list.iter().map(|(l, _)| l.as_str()).collect();
@@ -254,8 +279,13 @@ fn draw_control(
                 .iter()
                 .position(|(_, v)| Some(v) == value.as_ref())
                 .or(entry.default_index.map(|i| i.saturating_sub(1)));
-            if let Some(i) =
-                w::dropdown(ui, rect, &format!("config_{var}"), &labels, selected, true)
+            let id = format!("config_{var}");
+            let picked = w::dropdown_tips(ui, rect, &id, &labels, selected, true, |i, row| {
+                let request =
+                    if Some(i) == selected { None } else { change(entry.list[i].1.clone()) };
+                tooltip(row, &text, compare, request);
+            });
+            if let Some(i) = picked
                 && Some(i) != selected
             {
                 config.insert(var.clone(), entry.list[i].1.clone());
@@ -265,7 +295,7 @@ fn draw_control(
         kind => {
             // The box shows the input, or the placeholder in grey when there is none.
             let id = egui::Id::unique(("config_text", &var));
-            let mut text =
+            let mut typed =
                 ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| match config.get(&var) {
                     Some(ConfigValue::Number(n)) => number_text(*n),
                     _ => String::new(),
@@ -274,29 +304,29 @@ fn draw_control(
                 Some(ConfigValue::Number(n)) => number_text(*n),
                 _ => String::new(),
             };
-            let resp = w::edit(ui, rect, &format!("config_{var}"), "", &mut text, &hint);
+            let resp = w::edit(ui, rect, &format!("config_{var}"), "", &mut typed, &hint);
             if resp.changed() {
                 // PoB's filters: digits; a minus sign too for integers; a decimal point for floats.
-                text.retain(|c| {
+                typed.retain(|c| {
                     c.is_ascii_digit()
                         || (c == '-' && matches!(kind, "integer" | "countAllowZero"))
                         || (c == '.' && kind == "float")
                 });
-                text.truncate(10);
-                match text.parse::<f64>() {
+                typed.truncate(10);
+                match typed.parse::<f64>() {
                     Ok(n) => config.insert(var.clone(), ConfigValue::Number(n)),
                     Err(_) => config.remove(&var),
                 };
             }
             if resp.has_focus() {
-                ui.data_mut(|d| d.insert_temp(id, text));
+                ui.data_mut(|d| d.insert_temp(id, typed));
             } else {
                 ui.data_mut(|d| d.remove::<String>(id));
             }
             Some(resp)
         }
     };
-    if let (Some(resp), Some(tip)) = (response, &entry.tooltip) {
-        resp.on_hover_text(tip.as_str());
+    if let Some(resp) = response {
+        tooltip(&resp, &text, compare, None);
     }
 }

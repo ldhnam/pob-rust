@@ -11,8 +11,12 @@
 //! the chosen DPS (or by name), with PoB's coloured mark for a gem that adds or loses DPS.
 
 use eframe::egui::{self, Color32, FontId, Rect, Sense, pos2, vec2};
+use pob_calc::compare::BuildChange;
+use pob_calc::env::GemOverride;
 use pob_data::GameData;
 use pob_skills::{GemInstance, SLOTS, SkillSet, SocketGroup};
+
+use crate::compare::{CompareRequest, Comparisons, tooltip};
 
 /// A gem as the picker lists it.
 struct GemChoice {
@@ -196,6 +200,7 @@ impl SkillsTab {
     ///
     /// `character_level` is used for the "Match Character Level" gem option. `gem_sort` is
     /// the app's latest answer to [`Self::sort_request`], if any.
+    #[allow(clippy::too_many_arguments)]
     pub fn ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -204,6 +209,7 @@ impl SkillsTab {
         main_socket_group: &mut usize,
         character_level: u32,
         gem_sort: Option<&GemSortResult>,
+        compare: &mut Comparisons,
     ) {
         use crate::ui::{style, widgets as w};
         let o = ui.max_rect().min;
@@ -280,6 +286,7 @@ impl SkillsTab {
                 &mut skills.groups[self.selected],
                 character_level,
                 sort,
+                compare,
             );
         }
     }
@@ -348,7 +355,9 @@ impl SkillsTab {
     }
 
     /// Draws the selected socket group: label, slot, enabled flags and gem slots. `sort` is
-    /// the gem sort for the slot whose picker is open.
+    /// the gem sort for the slot whose picker is open; `compare` holds the stat differences
+    /// for tooltips and collects the ones still to work out.
+    #[allow(clippy::too_many_arguments)]
     fn group_detail(
         &mut self,
         ui: &mut egui::Ui,
@@ -357,8 +366,10 @@ impl SkillsTab {
         group: &mut SocketGroup,
         character_level: u32,
         sort: Option<&pob_calc::gem_sort::GemSort>,
+        compare: &mut Comparisons,
     ) {
         use crate::ui::{style, widgets as w};
+        let group_index = self.selected;
         let at = |x: f32, y: f32, width: f32, height: f32| {
             Rect::from_min_size(o + vec2(x, y), vec2(width, height))
         };
@@ -442,7 +453,20 @@ impl SkillsTab {
             if let Some((_, query)) = self.gem_edit.as_ref().filter(|(s, _)| *s == i) {
                 let query = query.clone();
                 let enter = resp.lost_focus() && ui.input(|inp| inp.key_pressed(egui::Key::Enter));
-                let (choice, over) = self.gem_list(ui, name_rect, &query, enter, sort);
+                // A row's tooltip: the gem's tags, then what picking it changes. PoB counts
+                // the full DPS there only when the gems are sorted by it.
+                let mut tip = |c: &GemChoice, row: &egui::Response| {
+                    let gem = GemOverride {
+                        group: group_index,
+                        index: i,
+                        gem_id: c.gem_id.clone(),
+                        level: self.default_gem_level(data, c, character_level),
+                        quality: f64::from(self.default_quality),
+                    };
+                    let full_dps = SORT_FIELDS[self.sort_field].1 == "FullDPS";
+                    tooltip(row, &c.tags, compare, Some(CompareRequest::Gem(gem, full_dps)));
+                };
+                let (choice, over) = self.gem_list(ui, name_rect, &query, enter, sort, &mut tip);
                 if let Some(c) = choice {
                     picked = Some((i, c));
                 } else if !resp.has_focus() && !over {
@@ -459,7 +483,7 @@ impl SkillsTab {
                 2,
                 1..=40,
             );
-            w::edit_number(
+            let quality = w::edit_number(
                 ui,
                 at(386.0, y, 60.0, 20.0),
                 &format!("gem_quality_{i}"),
@@ -468,7 +492,16 @@ impl SkillsTab {
                 2,
                 0..=23,
             );
-            w::checkbox(ui, at(464.0, y, 20.0, 20.0), "", &mut gem.enabled, true);
+            let change = BuildChange::GemQuality { group: group_index, gem: i };
+            tooltip(&quality, "", compare, Some(CompareRequest::Change(change)));
+            // Each box needs its own id, which the label (none here) would give it.
+            let enabled = ui
+                .push_id(("gem_enabled", i), |ui| {
+                    w::checkbox(ui, at(464.0, y, 20.0, 20.0), "", &mut gem.enabled, true)
+                })
+                .inner;
+            let change = BuildChange::ToggleGem { group: group_index, gem: i };
+            tooltip(&enabled, "", compare, Some(CompareRequest::Change(change)));
             w::edit_number(
                 ui,
                 at(502.0, y, 60.0, 20.0),
@@ -506,7 +539,7 @@ impl SkillsTab {
     /// With a gem sort, the gems are in PoB's order (see `pob_calc::gem_sort::sort_gem_list`)
     /// and a gem PoB calculated gets its mark on the right: a check mark for a support that
     /// fits, a "+" for a gem with a global effect, green for more DPS, red for less, yellow
-    /// for the same.
+    /// for the same. `tip` gives each row its tooltip.
     ///
     /// Returns the index of the picked gem in `choices` (on click, or the first match on Enter)
     /// and whether the pointer is over the list.
@@ -517,6 +550,7 @@ impl SkillsTab {
         query: &str,
         enter: bool,
         sort: Option<&pob_calc::gem_sort::GemSort>,
+        tip: &mut dyn FnMut(&GemChoice, &egui::Response),
     ) -> (Option<usize>, bool) {
         use crate::ui::{style, widgets as w};
         let mut matches = self.matches(query);
@@ -568,7 +602,8 @@ impl SkillsTab {
                         // Store a raw pointer to the clicked choice, not a reference: it's
                         // only compared with `std::ptr::eq` below to find its index, never
                         // read, so no `unsafe` is needed.
-                        if resp.on_hover_text(&c.tags).clicked() {
+                        tip(c, &resp);
+                        if resp.clicked() {
                             picked = Some(*c as *const GemChoice);
                         }
                     }

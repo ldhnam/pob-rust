@@ -21,7 +21,8 @@ Results are checked against the original PoB, which the project runs as a refere
 - The mod text parser: matches PoB on all 23,277 lines of its parsed-mod cache.
 - The GUI, on desktop and in the browser: passive tree, skills, items, configuration, and the
   Calcs tab.
-- Node power, sorting gems by DPS, and the stat changes in item and passive tooltips.
+- Node power, sorting gems by DPS, and the stat changes in the tooltips of items, passives, gems
+  and config options.
 - PoB build files and share codes, both ways, and a CLI for them.
 
 **Not yet:**

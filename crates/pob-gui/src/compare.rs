@@ -5,12 +5,12 @@
 //! works that out with `pob_calc::compare`, on another thread on native targets. The app throws
 //! the answers away when the build's stats change.
 
-use std::collections::HashMap;
-
 use eframe::egui;
+use pob_calc::compare::{self, BuildChange};
+use pob_calc::env::GemOverride;
 
 /// What a tooltip compares the build with.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum CompareRequest {
     /// An item equipped, or taken off.
     Item {
@@ -22,12 +22,18 @@ pub enum CompareRequest {
     },
     /// A passive allocated or unallocated, by node id.
     Node(u32),
+    /// A gem of the picker in its slot, and whether to count the full DPS.
+    Gem(GemOverride, bool),
+    /// What a click on a gem's box, a config option, ... would do.
+    Change(BuildChange),
 }
 
 /// The stat differences worked out so far, and the ones still missing.
 #[derive(Default)]
 pub struct Comparisons {
-    done: HashMap<CompareRequest, Vec<String>>,
+    /// A plain list: requests hold numbers that can't be a map's key (`f64`), and there are
+    /// only as many as the user has pointed at since the build changed.
+    done: Vec<(CompareRequest, Vec<String>)>,
     /// What this frame's tooltips still miss.
     wanted: Vec<CompareRequest>,
 }
@@ -38,23 +44,28 @@ impl Comparisons {
         self.wanted.clear();
     }
 
-    /// The lines for a request, with PoB's tip on how to switch them off (`shown` is the tab's
-    /// switch). While the lines aren't known there is only the tip.
+    /// The lines for a request: none while they aren't known, or when nothing changes.
+    pub fn get(&mut self, request: CompareRequest) -> Vec<String> {
+        if let Some((_, lines)) = self.done.iter().find(|(r, _)| *r == request) {
+            return lines.clone();
+        }
+        self.wanted.push(request);
+        Vec::new()
+    }
+
+    /// [`Self::get`] for items and passives, with PoB's tip on how to switch the lines off
+    /// (`shown` is the tab's switch).
     pub fn lines(&mut self, request: CompareRequest, shown: bool) -> Vec<String> {
         const TIP: &str = "^x80A080Tip: Press Ctrl+D to";
         if !shown {
             return vec![format!("{TIP} enable the display of stat differences.")];
         }
         let tip = format!("{TIP} disable the display of stat differences.");
-        let Some(lines) = self.done.get(&request) else {
-            self.wanted.push(request);
-            return vec![tip];
-        };
         // PoB's tooltips put the tip first for an item and last for a passive.
-        match request {
-            CompareRequest::Item { .. } => std::iter::once(tip).chain(lines.clone()).collect(),
-            CompareRequest::Node(_) => lines.iter().cloned().chain([tip]).collect(),
-        }
+        let tip_first = matches!(request, CompareRequest::Item { .. });
+        let mut lines = self.get(request);
+        lines.insert(if tip_first { 0 } else { lines.len() }, tip);
+        lines
     }
 
     /// The next comparison to work out.
@@ -63,13 +74,39 @@ impl Comparisons {
     }
 
     pub fn add(&mut self, request: CompareRequest, lines: Vec<String>) {
-        self.done.insert(request, lines);
+        self.done.push((request, lines));
     }
 }
 
 /// Whether Ctrl+D (Cmd+D on a Mac), PoB's switch for stat differences, was pressed this frame.
 pub fn toggle_pressed(ui: &egui::Ui) -> bool {
     ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::D))
+}
+
+/// Shows a control's tooltip next to the pointer: its own text, then the stat differences of
+/// `request`, which are only asked for while the pointer is on the control.
+pub fn tooltip(
+    response: &egui::Response,
+    text: &str,
+    compare: &mut Comparisons,
+    request: Option<CompareRequest>,
+) {
+    if !response.hovered() {
+        return;
+    }
+    let mut all = text.to_string();
+    for line in request.map(|r| compare.get(r)).unwrap_or_default() {
+        if !all.is_empty() {
+            all.push('\n');
+        }
+        all.push_str(&line);
+    }
+    if !all.is_empty() {
+        response.clone().on_hover_ui_at_pointer(|ui| {
+            ui.set_max_width(420.0);
+            ui.label(crate::text::job(&all, 14.0));
+        });
+    }
 }
 
 /// Works out a request's lines for the build in `xml`. A calculation that fails gives none.
@@ -80,21 +117,31 @@ pub fn work_out(
 ) -> Vec<String> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let build = pob_build::model::load_build(xml, ctx).ok()?;
+        // Made before the calculator, which borrows it for as long as it lives.
+        let changed = match request {
+            CompareRequest::Change(change) => Some(change.apply(&build, ctx)?),
+            _ => None,
+        };
         let calculator = pob_calc::output::MiscCalculator::new(&build, ctx);
         let nf = pob_calc::sidebar::NumberFormat::default();
-        match request {
+        Some(match request {
             CompareRequest::Item { id, text, slot } => {
                 let own = id.and_then(|id| build.items.items.get(&id)).cloned();
                 let item = match own {
                     Some(item) => item,
                     None => pob_items::load_item_checked(text, None, false, &ctx.items).ok()?,
                 };
-                Some(pob_calc::compare::compare_item(&calculator, &item, slot.as_deref(), &nf))
+                compare::compare_item(&calculator, &item, slot.as_deref(), &nf)
             }
-            CompareRequest::Node(id) => {
-                Some(pob_calc::compare::compare_node(&calculator, *id, None, &nf))
+            CompareRequest::Node(id) => compare::compare_node(&calculator, *id, None, &nf),
+            CompareRequest::Gem(gem, use_full_dps) => {
+                compare::compare_gem(&calculator, gem.clone(), *use_full_dps, &nf)
             }
-        }
+            CompareRequest::Change(_) => {
+                let (changed, header) = changed.as_ref()?;
+                compare::compare_change(&calculator, changed, header, &nf)
+            }
+        })
     }))
     .ok()
     .flatten()

@@ -107,6 +107,20 @@ pub fn dropdown<S: AsRef<str>>(
     selected: Option<usize>,
     enabled: bool,
 ) -> Option<usize> {
+    dropdown_tips(ui, rect, id_salt, items, selected, enabled, |_, _| {})
+}
+
+/// [`dropdown`] with a tooltip for each choice: `tip` gets a choice's place in the list and its
+/// row while the list is open.
+pub fn dropdown_tips<S: AsRef<str>>(
+    ui: &mut Ui,
+    rect: Rect,
+    id_salt: &str,
+    items: &[S],
+    selected: Option<usize>,
+    enabled: bool,
+    mut tip: impl FnMut(usize, &Response),
+) -> Option<usize> {
     dropdown_with(
         ui,
         rect,
@@ -116,7 +130,9 @@ pub fn dropdown<S: AsRef<str>>(
         |ui| {
             let mut picked = None;
             for (i, item) in items.iter().enumerate() {
-                if ui.selectable_label(Some(i) == selected, item.as_ref()).clicked() {
+                let row = ui.selectable_label(Some(i) == selected, item.as_ref());
+                tip(i, &row);
+                if row.clicked() {
                     picked = Some(i);
                 }
             }

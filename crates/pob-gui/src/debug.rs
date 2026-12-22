@@ -17,6 +17,9 @@
 //!   gem slot (from 0).
 //! - `POB_GUI_SHOW_ITEM=<item text>`: start with this item shown on the Items tab (`\n` for
 //!   line breaks).
+//! - `POB_GUI_POINTER=<x>,<y>[;<x>,<y>...]`: click each point in turn (in points from the
+//!   window's top left) but the last, where the pointer rests, to see a control's tooltip. Use
+//!   it with `POB_GUI_SCREENSHOT`.
 //! - `POB_GUI_CONFIG=<name>=<value>[,<name>=<value>...]`: set Configuration tab inputs after
 //!   the build opens, as if typed (`true`/`false`, a number, or text).
 //!
@@ -35,6 +38,8 @@ pub struct DebugHooks {
     screenshot: Option<String>,
     started: Option<web_time::Instant>,
     requested: bool,
+    /// Frames the `POB_GUI_POINTER` hook has run for.
+    pointer_frame: usize,
     /// Set by the screenshot callback, which egui runs later. `Arc<AtomicBool>` is a flag that
     /// both sides can share and update safely without a lock.
     done: Arc<AtomicBool>,
@@ -47,6 +52,38 @@ impl DebugHooks {
             screenshot: std::env::var("POB_GUI_SCREENSHOT").ok(),
             bench: std::env::var_os("POB_GUI_BENCH").map(|_| Bench::default()),
             ..Default::default()
+        }
+    }
+
+    /// Puts the pointer where `POB_GUI_POINTER` says, in place of the real one's moves.
+    pub fn input(&mut self, raw: &mut egui::RawInput) {
+        let Ok(at) = std::env::var("POB_GUI_POINTER") else { return };
+        let points: Vec<egui::Pos2> = at
+            .split(';')
+            .filter_map(|p| {
+                let (x, y) = p.split_once(',')?;
+                Some(egui::pos2(x.trim().parse().ok()?, y.trim().parse().ok()?))
+            })
+            .collect();
+        raw.events
+            .retain(|e| !matches!(e, egui::Event::PointerMoved(_) | egui::Event::PointerGone));
+        // Each point gets 30 frames: move there, then (but for the last one) press and release.
+        // The pointer rests otherwise, as tooltips wait for that.
+        let (point, step) = (self.pointer_frame / 30, self.pointer_frame % 30);
+        let Some(&pos) = points.get(point) else { return };
+        self.pointer_frame += 1;
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let last = point + 1 == points.len();
+        match step {
+            0 => raw.events.push(egui::Event::PointerMoved(pos)),
+            10 if !last => raw.events.push(button(true)),
+            12 if !last => raw.events.push(button(false)),
+            _ => {}
         }
     }
 
