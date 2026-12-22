@@ -220,54 +220,6 @@ pub struct ItemSetup {
     pub socket_limit_warnings: Vec<String>,
 }
 
-/// How many more anoints an item can take (PoB's `ItemsTab:getMissingAnointCount`): amulets
-/// and items that "can be anointed" take one, or up to four with extra enchantments.
-fn missing_anoints(ctx: &LoadContext<'_>, item: &ParsedItem) -> usize {
-    let Some(base) = ctx.items.bases.get(base_name(item)) else { return 0 };
-    let anointable = base.cannot_be_anointed != Some(true)
-        && base.sub_type.as_deref() != Some("Talisman")
-        && (item.can_be_anointed == Some(true) || base.item_type == "Amulet");
-    if !anointable {
-        return 0;
-    }
-    let max = if item.can_have_four_enchants == Some(true) {
-        4
-    } else if item.can_have_three_enchants == Some(true) {
-        3
-    } else if item.can_have_two_enchants == Some(true) {
-        2
-    } else {
-        1
-    };
-    // PoB's `getAnoint`: lines with "Allocates <name>", or a Putrid Seed's grown passives.
-    let blightcore = base.sub_type.as_deref() == Some("Blightcore");
-    let anoints = [
-        &item.enchant_mod_lines,
-        &item.scourge_mod_lines,
-        &item.implicit_mod_lines,
-        &item.explicit_mod_lines,
-        &item.crucible_mod_lines,
-    ]
-    .into_iter()
-    .flatten()
-    .filter(|m| {
-        // Lua's `line:find("Allocates ([a-zA-Z ]+)")`: "Allocates " and a letter or space.
-        let allocates = m.line.match_indices("Allocates ").any(|(i, s)| {
-            m.line[i + s.len()..]
-                .chars()
-                .next()
-                .is_some_and(|c| c.is_ascii_alphabetic() || c == ' ')
-        });
-        allocates
-            || (blightcore && {
-                let lower = m.line.to_lowercase();
-                lower.strip_prefix("1 added passive skill is ").is_some_and(|rest| !rest.is_empty())
-            })
-    })
-    .count();
-    max - anoints.min(max)
-}
-
 /// The skills an item grants (PoB's `item.grantedSkills`, into `env.grantedSkillsItems`), and
 /// whether monsters it kills can explode (`CanExplode` on its base list, into
 /// `env.explodeSources`).
@@ -470,7 +422,7 @@ pub fn equip_items(
     // swap slot's label is its main slot's name.
     for slot in &slots {
         if let Some(item) = items.get(&slot.name) {
-            let missing = missing_anoints(ctx, item);
+            let missing = item.missing_anoints(&ctx.items);
             if missing > 0 {
                 let mut label = slot.name.trim_end_matches(" Swap").to_string();
                 if missing > 1 {

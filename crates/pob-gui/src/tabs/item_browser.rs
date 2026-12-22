@@ -38,6 +38,10 @@ pub struct BrowserInput<'a> {
     pub character: DbCharacter,
     /// The calculated build's XML, for sorting by a stat; `None` when it has no calculation.
     pub xml: Option<&'a str>,
+    /// For the enchantment popup, which lists the build's skills.
+    pub skills: &'a pob_skills::SkillSet,
+    /// For the anoint popup, e.g. `3_30`.
+    pub tree_version: &'a str,
 }
 
 /// The browser's state between frames.
@@ -116,7 +120,7 @@ impl ItemBrowser {
         compare: &mut Comparisons,
         shown: bool,
     ) -> Option<BrowserAction> {
-        let BrowserInput { ctx, character, xml } = input;
+        let BrowserInput { ctx, character, xml, .. } = input;
         if !self.load(ctx, ui.ctx()) {
             w::label(ui, o + vec2(0.0, 1.0), "^7Loading the item lists...", style::TEXT_SIZE);
             return None;

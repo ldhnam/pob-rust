@@ -2,11 +2,13 @@
 //! like Path of Building's (PoB's).
 //!
 //! [`ItemControls`] reads the shown item's text and draws a control for each thing that can be
-//! changed: variants, sockets and links, influences, quality, catalyst, affixes, added mods and rolls. The
-//! rules are in `pob_items::edit` and `pob_items::craft`; a change gives the item's new text.
+//! changed: variants, sockets and links, enchantments, anoints, influences,
+//! quality, catalyst, affixes, added mods and rolls. The rules are in `pob_items` (`edit`, `craft`,
+//! `enchant`, `added`); a change gives the item's new text.
 //! [`CraftPopup`] makes a new item from a base.
 
 use eframe::egui::{self, Rect, vec2};
+use pob_data::GameData;
 use pob_items::craft::{AffixGroup, AffixSlot};
 use pob_items::edit::{CATALYST_NAMES, INFLUENCE_NAMES};
 use pob_items::item::AffixInfo;
@@ -14,11 +16,20 @@ use pob_items::range::{Range, apply_range};
 use pob_items::{ItemData, ParsedItem, Rarity};
 
 use super::item_added::{AddModPopup, PopupResult};
+use super::item_browser::BrowserInput;
+use super::item_enchant::{AnointPopup, EnchantPopup};
 use crate::ui::{style, widgets as w};
 
 /// Socket colours: the letter in item text, and as shown.
 const SOCKET_COLOURS: [(&str, &str); 4] =
     [("R", "^xE05030R"), ("G", "^x70FF70G"), ("B", "^x7070FFB"), ("W", "^xFFFFFFW")];
+
+/// A popup that changes the shown item.
+enum Popup {
+    Add(AddModPopup),
+    Enchant(EnchantPopup),
+    Anoint(AnointPopup),
+}
 
 /// The shown item's controls between frames.
 #[derive(Default)]
@@ -31,8 +42,7 @@ pub struct ItemControls {
     affixes: Vec<(AffixSlot, Vec<AffixGroup>)>,
     /// The line chosen in the drop-down of lines with a roll.
     range_line: usize,
-    /// "Add modifier...", while it's open.
-    adding: Option<AddModPopup>,
+    popup: Option<Popup>,
 }
 
 impl ItemControls {
@@ -41,7 +51,7 @@ impl ItemControls {
         if self.text != text {
             let item = pob_items::load_item_checked(text, None, false, data).ok();
             self.range_line = 0;
-            self.adding = None;
+            self.popup = None;
             self.set(text.to_string(), item.filter(|i| i.base_name.is_some()), data);
         }
     }
@@ -70,8 +80,10 @@ impl ItemControls {
         ui: &mut egui::Ui,
         o: egui::Pos2,
         text: &str,
-        data: &ItemData,
+        game: &GameData,
+        input: BrowserInput<'_>,
     ) -> (f32, Option<String>) {
+        let data = &input.ctx.items;
         self.load(text, data);
         let Some(item) = &self.item else { return (0.0, None) };
         let at = |x: f32, y: f32, width: f32, height: f32| {
@@ -144,6 +156,28 @@ impl ItemControls {
                     change(&|it| it.add_socket(data));
                 }
             }
+            y += 28.0;
+        }
+
+        // Enchantments and anoints.
+        let (enchants, anoints) = (item.enchant_slots(data), item.anoint_slots(data));
+        let mut x = 0.0;
+        for &slot in &enchants {
+            let label = ["Change Enchantment...", "Change Enchantment 2..."][slot];
+            if w::button(ui, at(x, y, 160.0, 20.0), label, true, false).clicked() {
+                let popup = EnchantPopup::new(item, data, slot, game, input.skills);
+                self.popup = Some(Popup::Enchant(popup));
+            }
+            x += 168.0;
+        }
+        for &slot in &anoints {
+            let label = ["Anoint...", "Anoint 2...", "Anoint 3...", "Anoint 4..."][slot];
+            if w::button(ui, at(x, y, 100.0, 20.0), label, true, false).clicked() {
+                self.popup = Some(Popup::Anoint(AnointPopup::new(slot, game, input.tree_version)));
+            }
+            x += 108.0;
+        }
+        if x > 0.0 {
             y += 28.0;
         }
 
@@ -267,7 +301,7 @@ impl ItemControls {
         // Added mods, each with a button to take it off.
         if item.takes_added_mods(data) {
             if w::button(ui, at(0.0, y, 120.0, 20.0), "Add modifier...", true, false).clicked() {
-                self.adding = Some(AddModPopup::new(item, data));
+                self.popup = Some(Popup::Add(AddModPopup::new(item, data)));
             }
             y += 24.0;
         }
@@ -282,12 +316,17 @@ impl ItemControls {
         if item.takes_added_mods(data) {
             y += 4.0;
         }
-        if let Some(popup) = &mut self.adding {
-            match popup.ui(ui.ctx(), item, data) {
+        if let Some(popup) = &mut self.popup {
+            let result = match popup {
+                Popup::Add(popup) => popup.ui(ui.ctx(), item, data),
+                Popup::Enchant(popup) => popup.ui(ui.ctx(), item, data),
+                Popup::Anoint(popup) => popup.ui(ui.ctx(), item, data),
+            };
+            match result {
                 PopupResult::Open => {}
-                PopupResult::Cancelled => self.adding = None,
-                PopupResult::Added(new) => {
-                    self.adding = None;
+                PopupResult::Cancelled => self.popup = None,
+                PopupResult::Done(new) => {
+                    self.popup = None;
                     change(&|it| it.clone_from(&new));
                 }
             }

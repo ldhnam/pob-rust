@@ -22,6 +22,7 @@ use pob_data::raw::{RawAffix, RawItemBase};
 use pob_mods::Mod;
 use serde::Serialize;
 
+use crate::enchant::Enchantments;
 use crate::range::{ModScalability, Range};
 
 /// PoB's `main.defaultItemAffixQuality`: the roll used when an item doesn't say.
@@ -150,6 +151,8 @@ pub struct ItemData {
     /// The crafting bench's mods, each with the item types it is for.
     pub master_mods: Vec<(AffixInfo, BTreeSet<String>)>,
     pub essences: Vec<Essence>,
+    /// Enchantments by item type; every weapon type is "Weapon" and every flask "UtilityFlask".
+    pub enchantments: BTreeMap<String, Enchantments>,
     /// Mods that only drop: mod id → the item types that can have it.
     pub delve_drops: BTreeMap<String, Vec<String>>,
     pub incursion_drops: BTreeMap<String, Vec<String>>,
@@ -313,6 +316,7 @@ impl ItemData {
             cluster_jewels,
             master_mods,
             essences,
+            enchantments: crate::enchant::from_json(&json("enchantments.json")),
             delve_drops: drops("delve_drop_only.json"),
             incursion_drops: drops("incursion_drop_only.json"),
             scalability,

@@ -9,7 +9,7 @@
 //! mod lists and item stats ([`modlist`]). [`ParsedItem::craft`] writes an item's lines from
 //! its chosen affixes ([`craft`] also has new items and which affixes they can get), [`edit`]
 //! has the changes the Items tab's controls make, [`added`] the mods from the crafting bench and other
-//! sources, and
+//! sources, [`enchant`] enchantments and anoints, and
 //! [`db`] is the item browser: PoB's uniques and rare templates with its filters.
 
 pub mod added;
@@ -17,6 +17,7 @@ mod build;
 pub mod craft;
 pub mod db;
 pub mod edit;
+pub mod enchant;
 mod generated;
 pub mod item;
 mod lua;

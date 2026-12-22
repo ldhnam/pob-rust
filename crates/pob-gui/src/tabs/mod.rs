@@ -9,6 +9,7 @@ pub mod import_export;
 mod item_added;
 mod item_browser;
 mod item_craft;
+mod item_enchant;
 mod item_sorting;
 pub mod items;
 pub mod notes;

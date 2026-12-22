@@ -1337,8 +1337,14 @@ impl App {
                     None => (None, &mut none),
                 };
                 compare.start_frame();
-                let browser =
-                    self.load_ctx.map(|ctx| tabs::items::BrowserInput { ctx, character, xml });
+                let (skills, tree_version) = (&self.build.skills, self.build.tree_version.as_str());
+                let browser = self.load_ctx.map(|ctx| tabs::items::BrowserInput {
+                    ctx,
+                    character,
+                    xml,
+                    skills,
+                    tree_version,
+                });
                 self.items_tab.ui(ui, &self.data, browser, &mut self.build.items, compare);
                 self.comparison(&ui.ctx().clone());
             }

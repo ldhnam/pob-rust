@@ -220,7 +220,7 @@ fn build_wasm(test: bool) -> Result<()> {
 const CALC_FIXTURES: [&str; 4] = [
     "calc_setup,item_sort,item_added",
     "calc_output,timeless_nodes,timeless,item_db",
-    "change_compare,node_compare,item_edit",
+    "change_compare,node_compare,item_edit,item_enchant",
     "item_compare,gem_sort,node_power,tree_jewels,calc_calculator",
 ];
 

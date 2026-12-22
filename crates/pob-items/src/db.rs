@@ -259,7 +259,7 @@ impl ItemDb {
 }
 
 /// A search text, split into its alternatives.
-struct Search {
+pub(crate) struct Search {
     /// Any of these is a match.
     patterns: Vec<String>,
     /// The same without spaces, for the names of the mods.
@@ -268,7 +268,7 @@ struct Search {
 
 impl Search {
     /// `None` for a blank text, which finds everything.
-    fn new(text: &str) -> Option<Search> {
+    pub(crate) fn new(text: &str) -> Option<Search> {
         let text = text.to_ascii_lowercase();
         if text.trim().is_empty() {
             return None;
@@ -285,6 +285,11 @@ impl Search {
             mod_name_patterns: or_patterns(&pattern.replace(' ', "")),
             patterns: or_patterns(&pattern),
         })
+    }
+
+    /// Whether a lower-case text has it.
+    pub(crate) fn finds_text(&self, text: &str) -> bool {
+        any_match(&self.patterns, text)
     }
 
     /// Whether the item's name or mods have the text, by the search mode.

@@ -231,7 +231,7 @@ impl ItemsTab {
         egui::ScrollArea::vertical()
             .id_salt("shown_item")
             .auto_shrink(false)
-            .show(&mut child, |ui| self.display_item(ui, data, item_data, items, compare));
+            .show(&mut child, |ui| self.display_item(ui, data, browser, items, compare));
         self.editor_popup(ui, item_data);
         if let Some(item) = item_data.and_then(|d| self.craft.ui(ui.ctx(), d)) {
             let text = item.build_raw();
@@ -360,10 +360,11 @@ impl ItemsTab {
         &mut self,
         ui: &mut egui::Ui,
         data: &GameData,
-        item_data: Option<&ItemData>,
+        browser: Option<BrowserInput<'_>>,
         items: &mut BuildItems,
         compare: &mut Comparisons,
     ) {
+        let item_data = browser.map(|b| &b.ctx.items);
         use crate::ui::{style, widgets as w};
         let o = ui.max_rect().min;
         ui.set_min_width(470.0);
@@ -419,10 +420,10 @@ impl ItemsTab {
                     self.display = None;
                 }
                 let (mut height, mut shown) = (0.0, None);
-                if let Some(item_data) = item_data {
+                if let Some(input) = browser {
                     let new;
-                    (height, new) = self.controls.ui(ui, o + vec2(0.0, 28.0), &text, item_data);
-                    shown = self.controls.tooltip_text(item_data);
+                    (height, new) = self.controls.ui(ui, o + vec2(0.0, 28.0), &text, data, input);
+                    shown = self.controls.tooltip_text(&input.ctx.items);
                     if let Some(new) = new {
                         // The buttons above may have closed the item in this very frame.
                         if self.display.is_some() {

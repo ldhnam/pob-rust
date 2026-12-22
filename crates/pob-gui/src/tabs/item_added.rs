@@ -22,8 +22,8 @@ pub struct AddModPopup {
 pub enum PopupResult {
     Open,
     Cancelled,
-    /// The item with the mod on it.
-    Added(Box<ParsedItem>),
+    /// The changed item.
+    Done(Box<ParsedItem>),
 }
 
 impl AddModPopup {
@@ -79,7 +79,7 @@ impl AddModPopup {
                         Some(added) => new.add_mod(data, added),
                         None => new.add_custom_mod(data, &self.custom),
                     }
-                    result = PopupResult::Added(Box::new(new));
+                    result = PopupResult::Done(Box::new(new));
                 }
                 if w::button(ui, button(360.0), "Cancel", true, false).clicked() {
                     result = PopupResult::Cancelled;
