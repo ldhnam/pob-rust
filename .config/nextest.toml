@@ -1,0 +1,6 @@
+# Settings for `cargo nextest`.
+#
+# Several tests start threads of their own, so one test per core made them compete: the suite took
+# as long as with four at a time, used more CPU and made the computer noisy.
+[profile.default]
+test-threads = 4

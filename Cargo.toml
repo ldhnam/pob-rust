@@ -105,6 +105,9 @@ debug = "line-tables-only"
 # takes a few seconds, as before.
 [profile.dev]
 opt-level = 1
+# Without this, a small edit makes the compiler optimize many unchanged parts of the same crate
+# again ("thin-local LTO"). It more than halves the work of a rebuild after an edit in `pob-calc`.
+lto = "off"
 
 # Dependencies change rarely, so they get more optimization.
 [profile.dev.package."*"]

@@ -4,11 +4,13 @@
 //! - `fetch-upstream`: clone the Lua Path of Building (PoB) into `upstream/PathOfBuilding/` if it
 //!   is missing, then check out the commit pinned in `upstream.toml` ([`fetch_upstream`]).
 //! - `web`: build the GUI for the browser into `target/web/` ([`build_web`]).
+//! - `check`: every check to pass before a commit, one at a time on a few cores ([`check`]).
 //! - `dist`: pack the `pob` program and its game data into `target/dist/` ([`build_dist`]).
 //! - `wasm`: build the JavaScript package into `target/wasm/` ([`build_wasm`]).
 
 use std::path::Path;
 use std::process::Command;
+use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
 use sha2::{Digest, Sha256};
@@ -18,6 +20,7 @@ fn main() -> Result<()> {
     match args.first().map(String::as_str) {
         Some("fetch-upstream") => fetch_upstream(),
         Some("web") => build_web(),
+        Some("check") => check(args.get(1).is_some_and(|a| a == "--fixtures")),
         Some("dist") => build_dist(match args.get(1).map(String::as_str) {
             Some("--target") => Some(args.get(2).context("--target needs a name")?),
             Some(other) => bail!("unknown option `{other}`\n\n{USAGE}"),
@@ -40,6 +43,9 @@ commands:
                    and check out the commit pinned in upstream.toml
   web              build the GUI for the browser into target/web/
                    (serve it with: python3 -m http.server -d target/web 8080)
+  check [--fixtures]
+                   run the checks to pass before a commit, one at a time on a few cores;
+                   --fixtures also compares the calculation fixtures with PoB
   dist [--target <triple>]
                    pack the `pob` program with its game data into target/dist/, for this system
                    or another one (which needs its Rust target and a linker)
@@ -191,6 +197,55 @@ fn build_wasm(test: bool) -> Result<()> {
         }
     }
     println!("done: {}", out.display());
+    Ok(())
+}
+
+/// The fixtures `check --fixtures` compares with what PoB gives now.
+const CALC_FIXTURES: &str = "calc_setup,calc_output,tree_jewels,timeless,timeless_nodes,\
+calc_calculator,gem_sort,item_compare,node_compare,change_compare,node_power";
+
+/// Runs the checks to pass before a commit, one after another. They use four cores and a low
+/// priority, so the computer stays quiet and usable; set `CARGO_BUILD_JOBS` for more.
+fn check(fixtures: bool) -> Result<()> {
+    let root = pob_upstream::workspace_root();
+    let wasm = "wasm32-unknown-unknown";
+    let export = ["run", "-q", "--release", "-p", "pob-export", "--"];
+    let mut steps: Vec<(&str, Vec<&str>)> = vec![
+        ("formatting", vec!["fmt", "--all", "--check"]),
+        ("clippy", vec!["clippy", "-q", "--workspace", "--all-targets", "--", "-D", "warnings"]),
+        ("tests", vec!["nextest", "run", "--workspace", "--cargo-quiet", "--status-level", "fail"]),
+        ("doc tests", vec!["test", "-q", "--doc", "-p", "pob-engine"]),
+        ("wasm build", vec!["check", "-q", "--target", wasm, "-p", "pob-gui", "-p", "pob-wasm"]),
+        ("generated code", [&export[..], &["codegen", "--check"]].concat()),
+    ];
+    if fixtures {
+        let args = ["export", "--only", CALC_FIXTURES, "--check"];
+        steps.push(("fixtures against PoB", [&export[..], &args].concat()));
+    }
+    let jobs = std::env::var("CARGO_BUILD_JOBS").unwrap_or_else(|_| "4".into());
+    let start = Instant::now();
+    for (name, args) in &steps {
+        println!("== {name}");
+        let step = Instant::now();
+        // `nice` gives other programs the CPU first. Windows has no such command.
+        let mut command = if cfg!(unix) {
+            let mut nice = Command::new("nice");
+            nice.args(["-n", "10", env!("CARGO")]);
+            nice
+        } else {
+            Command::new(env!("CARGO"))
+        };
+        command
+            .args(args)
+            .current_dir(&root)
+            .env("CARGO_BUILD_JOBS", &jobs)
+            // Tests run next to each other already, so many threads inside each only compete. Two
+            // still test the code that runs in parallel.
+            .env("RAYON_NUM_THREADS", "2");
+        run(&mut command).with_context(|| format!("the check \"{name}\" failed"))?;
+        println!("   {:.0} s", step.elapsed().as_secs_f64());
+    }
+    println!("all checks passed in {:.0} s", start.elapsed().as_secs_f64());
     Ok(())
 }
 

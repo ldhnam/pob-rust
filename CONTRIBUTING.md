@@ -21,13 +21,10 @@ CI is switched off, so nothing checks a pull request for you. Run this, and say 
 that it passes:
 
 ```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo nextest run --workspace
-cargo run -q --release -p pob-export -- codegen --check   # needs the PoB clone
+cargo xtask check   # formatting, clippy, tests, wasm build, generated code; one at a time
 ```
 
-If you changed `pob-gui`, also run `cargo check -p pob-gui --target wasm32-unknown-unknown`. The
+It needs the PoB clone, and the wasm target (`rustup target add wasm32-unknown-unknown`). The
 [security checklist](docs/10-security.md#3-secure-development-checklist-per-pr) applies to each pull
 request too.
 

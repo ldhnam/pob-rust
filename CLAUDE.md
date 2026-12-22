@@ -25,21 +25,23 @@ Progress lives in `TASKS.md`:
 
 ## Commands
 
-The commit gate. Use `pipefail`: piping clippy into `head` once hid a failure.
+The commit gate, one check at a time on four cores (the owner's computer gets noisy, so don't run
+heavy jobs side by side):
 
 ```sh
-set -o pipefail
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo nextest run --workspace                             # all tests, binaries in parallel
-cargo run -q --release -p pob-export -- codegen --check   # generated code is up to date
+cargo xtask check              # fmt, clippy, tests, doc tests, wasm build, generated code: about 30 s
+cargo xtask check --fixtures   # the same, and the calculation fixtures against PoB (slower)
 ```
 
-`cargo nextest` (install: `cargo install --locked cargo-nextest`) runs every test binary at once,
-so the suite takes about 8 s, less than with `cargo test --workspace` (which still works).
-Our crates build with `opt-level = 1` in the dev profile (see `Cargo.toml`), which keeps the
-fixture tests fast.
-It doesn't run doc tests. `pob-engine` has one (the API example): run `cargo test --doc -p pob-engine`.
+It stops at the first check that fails. Don't pipe it into `head` or `grep` without
+`set -o pipefail`: that once hid a failure. Run the fixture check when `tools/` or a fixture
+changes, and before a merge that changes the calculation.
+
+The tests run with `cargo nextest` (install: `cargo install --locked cargo-nextest`), four at a time
+(`.config/nextest.toml`); `cargo test --workspace` works too. While working, test one crate
+(`cargo nextest run -p pob-calc`). Nextest skips doc tests; `pob-engine` has one (the API example),
+which `check` runs. Our crates build with `opt-level = 1` and without thin-local LTO in the dev
+profile (see `Cargo.toml`): the fixture tests stay fast and a rebuild after an edit stays small.
 
 Run part of the test suite:
 

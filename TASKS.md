@@ -496,11 +496,16 @@ instead of as a wrong final number.
   - Progress 2026-12-22: `cargo xtask dist` packs the program, its data and the licences, and tries the archive outside the repo. The macOS (Apple silicon) one works. `pob calc` now also finds the timeless jewel tables the app downloaded.
   - Left: Linux and Windows. Building them on a Mac needs a cross-linker (such as `zig` with `cargo-zigbuild`); GitHub's runners could do it too, but CI is off. The owner decides. Publishing waits for docs/10 §2.7.
 - [ ] **T8.4** Corpus ≥ 98% within tolerance. Needs player builds (see T7.6).
-- [ ] **T8.5** Faster builds and tests that use less CPU (requested 2026-12-22: the computer gets noisy). Measured that day on 12 cores: `cargo nextest` runs 222 tests in 17 s; `cargo xtask wasm --test` takes 70 s and 179 s of CPU time; builds and tests side by side brought the load to 23.
+- [x] **T8.5** ✅ 2026-12-22 Faster builds and tests that use less CPU (requested 2026-12-22: the computer gets noisy). Measured that day on 12 cores: `cargo nextest` runs 222 tests in 17 s; `cargo xtask wasm --test` takes 70 s and 179 s of CPU time; builds and tests side by side brought the load to 23.
   - Measure first: `cargo build --timings` for the slowest crates, and the slowest tests in `cargo nextest`.
   - Ideas: tests that share the loaded game data instead of each loading it; fewer test binaries to link; less debug info in the dev and release profiles; optimization levels per crate; splitting the large generated ModParser files; running only the tests of changed crates while working, and all of them before a merge.
   - Quiet by default: a limit on cores for builds and tests, and one command for the commit gate that runs its steps one after another at low priority.
   - Done when: the CPU time (user + system) of a rebuild after a small `pob-calc` change, of the test suite and of the full gate is written down before and after, each is clearly lower, and every test and check still runs before a merge.
+  - Result, in seconds of CPU time (wall time in brackets), before and after:
+    - Rebuilding everything the tests need after an edit in `perform`: 36 (10 s) to 15 (4 s). `lto = "off"` in the dev profile.
+    - The test suite, 222 tests: 146 (18 s) to about 90 (16 s). Four tests at a time, and three things the calculation repeated needlessly: copying every config value for each option, building the gem name table for each calculation, and (in one test) a load context per thread. The first two also speed up the app's tooltips, node power and gem sorting.
+    - The gate after such an edit: about 205, added up from its parts, to 120 (31 s). `cargo xtask check` runs it in sequence on four cores at low priority.
+    - Tried and left out: `opt-level = 2` (11 less per test run, 100 more per full rebuild) and smaller debug info (no difference).
 
 ## M10 · GUI depth *(break down when reached)*
 

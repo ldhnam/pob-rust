@@ -182,9 +182,10 @@ each other on the table's lock. Interned strings are never freed, so only parser
 ## 6. Tooling and conventions
 
 - Rust stable (`rust-toolchain.toml`), edition 2024.
-- Before a commit: `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`,
-  `cargo nextest run --workspace` (runs test binaries in parallel; `cargo test --workspace` also
-  works), `cargo deny check`.
+- Before a commit: `cargo xtask check` runs formatting, clippy, the tests (`cargo nextest`), the doc
+  test, the wasm build and the generated code check, one at a time on four cores. `--fixtures` also
+  compares the calculation fixtures with PoB. After a dependency change, also run
+  `cargo deny check`.
 - Ported code names its Lua source (file and function) in a comment, so PoB changes can be traced
   to Rust.
 - No fixed-point numbers. Lua uses doubles, so we use `f64` everywhere and copy PoB's rounding
