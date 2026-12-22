@@ -33,6 +33,12 @@ below:
 Several names in one query are summed together, e.g. `inc(Armour, Defences)`. Constants such as
 `LowPoolThreshold` come from PoB's `data.misc` (`data/poe1/data_misc.json`).
 
+`more(X)` rounds as it goes: for each name, the product of one list's mods is rounded to two
+decimals (more for a few names). A skill's query reads three lists: the mods it gained during the
+calculation, its own mods, and its actor's. So where a mod is kept can change the result: 35% more
+and 30% less damage in one list make 0.95, in two lists 0.945. That is why `perform` starts a new
+list on top of each skill's own (`ModList::start_layer`), as PoB does.
+
 Outputs PoB never sets stay missing rather than 0 or false. PoB's `Flag` returns nil when no mod
 matches, so flag outputs (`ChaosInoculation`, the immunities) only appear when true.
 
@@ -63,6 +69,7 @@ PoB: `calcs.initEnv` and `calcs.buildModListForNode` (`CalcSetup.lua`). Rust: `t
   "Self"/"SelfUnalloc" ones after. Conversion and threshold jewels also see the unallocated
   nodes in their radius, and each jewel may add mods once every node is done. Passives with
   `ExtraJewelFunc` give jewels more functions; PoB then runs the whole setup again with them.
+  The radius sizes depend on the tree: those before 3.16 have their own (`radii_of`, quirk Q72).
 - Granted nodes count as allocated (Rust `setup::granted_nodes`): "Allocates <notable>"
   (anoints, Putrid Seed) looks the name up among the notables, then the ascendancy notables.
   Forbidden Flame and Forbidden Flesh grant an ascendancy notable both name, from opposite

@@ -168,6 +168,8 @@ fn copy_env<'a>(env: &Env<'a>, skill: &ActiveSkill<'a>) -> Option<(Env<'a>, Acti
         let sctx = crate::setup::skill_context(&new_env, &actor_db, source.build, source.ctx);
         build_active_skill_mod_list(&sctx, &new_env.weapons, &mut copy);
     }
+    // The mirage's own mods go above the skill's, so `More` rounds them apart.
+    copy.mods.start_layer();
     copy.actor_db = Some(actor_db);
     copy.cfg.skill_cond.insert(Var::new("usedByMirage"), true);
     copy.flags.remove("multiPart");

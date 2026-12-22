@@ -41,6 +41,11 @@ pub trait ModRead {
     /// Whether queries on this store track global limits. PoB does this for `ModDB` queries
     /// only, not `ModList` ones.
     fn uses_global_limits(&self) -> bool;
+    /// The store below this one that it owns (see [`ModList::start_layer`]), if any. A query
+    /// reads it right after this one.
+    fn base_store(&self) -> Option<&dyn ModRead> {
+        None
+    }
 }
 
 impl ModRead for ModDb {
@@ -79,6 +84,9 @@ impl ModRead for ModList {
     fn uses_global_limits(&self) -> bool {
         false
     }
+    fn base_store(&self) -> Option<&dyn ModRead> {
+        self.base.as_deref().map(|b| b as &dyn ModRead)
+    }
 }
 
 /// One `Tabulate` row: the evaluated value and the mod it came from.
@@ -107,9 +115,9 @@ fn truthy(v: &ModValue) -> bool {
 }
 
 impl<'a> ModQuery<'a> {
-    /// A view over `store` alone, with no actor or gem lookups.
+    /// A view over `store` alone (and its base, if it has one), with no actor or gem lookups.
     pub fn new(store: &'a dyn ModRead) -> Self {
-        ModQuery { layers: vec![store], actor: None, gems: None }
+        ModQuery { layers: Vec::with_capacity(3), actor: None, gems: None }.with_parent(store)
     }
 
     /// Attaches the actor that owns this store.
@@ -152,9 +160,13 @@ impl<'a> ModQuery<'a> {
         cfg.and_then(|c| c.skill_stats.get(&stat).copied()).unwrap_or(0.0)
     }
 
-    /// Adds the next parent store to the end of the chain.
+    /// Adds the next parent store (and its base) to the end of the chain.
     pub fn with_parent(mut self, parent: &'a dyn ModRead) -> Self {
-        self.layers.push(parent);
+        let mut next = Some(parent);
+        while let Some(store) = next {
+            self.layers.push(store);
+            next = store.base_store();
+        }
         self
     }
 
@@ -476,6 +488,27 @@ mod tests {
         // SupportManaMultiplier keeps 4 digits, and so does every name after it.
         assert_eq!(q.more(None, &names(&["SupportManaMultiplier", "Damage"])), 1.5399);
         assert_eq!(q.more(None, &names(&["Damage", "SupportManaMultiplier"])), 1.5361);
+    }
+
+    /// Mods added after `start_layer` are rounded apart from the ones before it.
+    #[test]
+    fn more_rounds_each_layer() {
+        let mut list = ModList::new();
+        list.add_mod(Mod::new("Damage", ModType::More, 35.0));
+        let mut flat = list.clone();
+        flat.add_mod(Mod::new("Damage", ModType::More, -30.0));
+        assert_eq!(flat.query().more(None, &names(&["Damage"])), 0.95);
+
+        list.start_layer();
+        list.add_mod(Mod::new("Damage", ModType::More, -30.0));
+        assert_eq!(list.query().more(None, &names(&["Damage"])), 0.7 * 1.35);
+        assert_eq!(list.len(), 2);
+        // A replaced mod is looked for in the base too.
+        assert!(list.replace_mod_internal(Mod::new("Damage", ModType::More, 10.0)).is_none());
+        assert_eq!(list.len(), 2);
+        // Starting again drops what the calculation added.
+        list.start_layer();
+        assert_eq!(list.query().more(None, &names(&["Damage"])), 1.35);
     }
 
     #[test]

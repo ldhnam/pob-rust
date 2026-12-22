@@ -262,17 +262,33 @@ impl<T: ModStorage> ModStorageDyn for T {
 /// Mods in one flat list, in insertion order (PoB's `ModList`).
 ///
 /// Cheap to build and append to; queries scan the whole list.
+///
+/// A list can lie on top of a base list it owns, which queries read as its parent. An active
+/// skill needs this: PoB keeps the mods it gains during a calculation in a second list above
+/// the skill's own. It shows in the numbers, because `More` rounds each list by itself.
 #[derive(Debug, Clone, Default)]
 pub struct ModList {
     pub mods: Vec<Mod>,
     pub conditions: HashMap<Var, bool>,
     pub multipliers: HashMap<Var, f64>,
+    /// The list below this one, if any (see [`ModList::start_layer`]). `Box` because a struct
+    /// can't directly contain itself.
+    pub base: Option<Box<ModList>>,
 }
 
 impl ModList {
     /// An empty list.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Puts a new, empty list on top of this one, which becomes its base (PoB's
+    /// `new("ModList"):ModList(baseSkillModList)`). A list that already has a base loses what
+    /// was above it, as when PoB calculates a skill again.
+    pub fn start_layer(&mut self) {
+        // `take` moves a value out and leaves an empty one in its place.
+        let base = self.base.take().unwrap_or_else(|| Box::new(std::mem::take(self)));
+        *self = ModList { base: Some(base), ..Self::default() };
     }
 
     /// Merges a mod into the list (PoB's `ModList:MergeMod`).
@@ -296,19 +312,19 @@ impl ModList {
         }
     }
 
-    /// All mods, in insertion order.
+    /// All mods, in insertion order: the base's first, if there is one.
     pub fn iter(&self) -> impl Iterator<Item = &Mod> {
-        self.mods.iter()
+        self.base.iter().flat_map(|b| &b.mods).chain(&self.mods)
     }
 
-    /// Number of mods.
+    /// Number of mods, the base's included.
     pub fn len(&self) -> usize {
-        self.mods.len()
+        self.iter().count()
     }
 
-    /// True if the list has no mods.
+    /// True if neither the list nor its base has mods.
     pub fn is_empty(&self) -> bool {
-        self.mods.is_empty()
+        self.iter().next().is_none()
     }
 }
 
@@ -323,7 +339,10 @@ impl ModStorage for ModList {
                 *slot = m;
                 None
             }
-            None => Some(m),
+            None => match &mut self.base {
+                Some(base) => base.replace_mod_internal(m),
+                None => Some(m),
+            },
         }
     }
 
@@ -340,7 +359,10 @@ impl ModStorage for ModList {
                 *slot = m;
                 None
             }
-            None => Some(m),
+            None => match &mut self.base {
+                Some(base) => base.convert_mod_internal(old_name, m),
+                None => Some(m),
+            },
         }
     }
 

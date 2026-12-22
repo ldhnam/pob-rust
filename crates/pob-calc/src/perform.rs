@@ -52,6 +52,16 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     crate::tree::merge_keystones(&mut env.player.mod_db, &env.keystones, &mut env.keystones_added);
     env.player.output.clear();
     env.enemy.output.clear();
+    // The mods a skill gains from here on go in a list above its own. A mirage's copy, which
+    // isn't one of the environment's skills, has that list already.
+    for skill in &mut env.active_skills {
+        skill.mods.start_layer();
+    }
+    if env.main_skill_index.is_some()
+        && let Some(main) = &mut env.main_skill
+    {
+        main.mods.start_layer();
+    }
     // The main skill's minion (its skills and mod database), the other summoning skills'
     // minion skills, and the active Animated Guardian.
     crate::minion::setup_minion(env, tables);
