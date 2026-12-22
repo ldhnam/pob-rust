@@ -22,6 +22,7 @@ use pob_data::raw::{RawAffix, RawItemBase};
 use pob_mods::Mod;
 use serde::Serialize;
 
+use crate::crucible::CrucibleMod;
 use crate::enchant::Enchantments;
 use crate::range::{ModScalability, Range};
 
@@ -71,7 +72,7 @@ impl AffixInfo {
     }
 
     /// Reads one entry of an exported affix table written as JSON.
-    fn from_json(a: &serde_json::Value) -> AffixInfo {
+    pub(crate) fn from_json(a: &serde_json::Value) -> AffixInfo {
         let strings = |k: &str| -> Vec<String> {
             a[k].as_array()
                 .into_iter()
@@ -153,6 +154,8 @@ pub struct ItemData {
     pub essences: Vec<Essence>,
     /// Enchantments by item type; every weapon type is "Weapon" and every flask "UtilityFlask".
     pub enchantments: BTreeMap<String, Enchantments>,
+    /// Mods for crucible trees, by id.
+    pub crucible: Vec<CrucibleMod>,
     /// Mods that only drop: mod id → the item types that can have it.
     pub delve_drops: BTreeMap<String, Vec<String>>,
     pub incursion_drops: BTreeMap<String, Vec<String>>,
@@ -317,6 +320,7 @@ impl ItemData {
             master_mods,
             essences,
             enchantments: crate::enchant::from_json(&json("enchantments.json")),
+            crucible: crate::crucible::from_json(&json("crucible.json")),
             delve_drops: drops("delve_drop_only.json"),
             incursion_drops: drops("incursion_drop_only.json"),
             scalability,

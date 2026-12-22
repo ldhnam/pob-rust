@@ -529,3 +529,33 @@ local function calcMain(env, skill)
     return keep(env.player.output), triggers, env.minion and keep(env.minion.output) or nil
 end
 "##;
+
+/// Defines `sortPairsOf(f)`: from then on, `pairs` goes through string keys in order in PoB's
+/// function `f` (and in its whole file, if that has a local `pairs`). LuaJIT's own order changes
+/// from run to run, and so would the lists PoB makes with it.
+pub const SORTED_PAIRS_LUA: &str = r##"
+local function sortedPairs(t)
+    local keys, plain = {}, true
+    for k in pairs(t) do
+        keys[#keys + 1] = k
+        plain = plain and type(k) == "string"
+    end
+    if not plain then return pairs(t) end
+    table.sort(keys)
+    local i = 0
+    return function()
+        i = i + 1
+        if keys[i] ~= nil then return keys[i], t[keys[i]] end
+    end
+end
+local function sortPairsOf(f)
+    for i = 1, 255 do
+        local name = debug.getupvalue(f, i)
+        -- No local one: the function gets globals of its own, with this `pairs`.
+        if not name then
+            return setfenv(f, setmetatable({ pairs = sortedPairs }, { __index = _G, __newindex = _G }))
+        end
+        if name == "pairs" then return debug.setupvalue(f, i, sortedPairs) end
+    end
+end
+"##;

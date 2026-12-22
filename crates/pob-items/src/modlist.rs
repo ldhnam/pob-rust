@@ -340,8 +340,10 @@ impl ParsedItem {
                 let ranged = if ml.extra.is_none() { self.ranged_mods(&ml, data) } else { None };
                 let mut mods = ml.mods.clone();
                 if let Some(r) = ranged {
-                    out.range_lines.push(crate::edit::RangeLine { list, index: i });
+                    out.range_lines.push(crate::edit::RangeLine { list, index: i, slider: true });
                     mods = r;
+                } else if ml.mod_id.is_some() && ml.new_mod_id.is_some() {
+                    out.range_lines.push(crate::edit::RangeLine { list, index: i, slider: false });
                 }
                 if ml.extra.is_none() {
                     // `modLib.setSource` changes the line's own mods too.

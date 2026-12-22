@@ -40,11 +40,14 @@ pub const CATALYST_NAMES: [&str; 13] = [
     "Unstable (Critical)",
 ];
 
-/// A mod line with a roll to choose: which of the item's line lists it is in, and where.
+/// A mod line with a roll to choose, or that can become Foulborn: which of the item's line lists it
+/// is in, and where.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RangeLine {
     pub(crate) list: &'static str,
     pub(crate) index: usize,
+    /// Whether it has a roll.
+    pub slider: bool,
 }
 
 /// One variant choice of an item.
@@ -259,7 +262,8 @@ impl ParsedItem {
         self.rebuild(data);
     }
 
-    /// The lines that have a roll to choose, with their text and roll (0 to 1).
+    /// The lines that have a roll to choose or a Foulborn version, with their text and roll (0 to
+    /// 1).
     pub fn range_lines(&self) -> Vec<(RangeLine, &str, f64)> {
         let places = self.mods.iter().flat_map(|m| &m.range_lines);
         places
@@ -281,6 +285,47 @@ impl ParsedItem {
             line.range = Some(RollRange::One(range));
             self.rebuild(data);
         }
+    }
+
+    /// Whether a line is Foulborn; `None` if it has no Foulborn version.
+    pub fn foulborn_line(&self, place: RangeLine) -> Option<bool> {
+        let line = self.lines_of(place.list).get(place.index)?;
+        (line.mod_id.is_some() && line.new_mod_id.is_some()).then(|| line.has("mutated"))
+    }
+
+    /// Turns a line's mod into its Foulborn version, or back (PoB's `MutateMod`).
+    pub fn switch_foulborn(&mut self, data: &ItemData, place: RangeLine) {
+        let Some(line) = self.lines_of(place.list).get(place.index).cloned() else { return };
+        let foulborn = !line.has("mutated");
+        let table = if foulborn { "Foulborn" } else { "ItemExclusive" };
+        let (Some(id), Some(new_id)) = (&line.mod_id, &line.new_mod_id) else { return };
+        let Some(info) = data.item_mods.get(table).and_then(|t| t.get(new_id)) else { return };
+        // A mod can be several lines, all of which the new one replaces.
+        let (mut first, mut kept) = (None, Vec::new());
+        for old in std::mem::take(&mut self.explicit_mod_lines) {
+            if old.mod_id.as_ref() == Some(id) && self.check_line(&old) {
+                first.get_or_insert((kept.len(), old));
+            } else {
+                kept.push(old);
+            }
+        }
+        if let Some((at, old)) = first {
+            let mut new = ModLine {
+                line: info.lines.join("\n"),
+                mod_tags: info.mod_tags.clone(),
+                variant_list: old.variant_list,
+                version_list: old.version_list,
+                variant_group_list: old.variant_group_list,
+                mod_group: Some(new_id.clone()),
+                ..ModLine::default()
+            };
+            if foulborn {
+                new.set("mutated");
+            }
+            kept.insert(at, new);
+        }
+        self.explicit_mod_lines = kept;
+        self.rebuild(data);
     }
 
     /// What an affix place is called: some uniques don't tell prefixes from suffixes.

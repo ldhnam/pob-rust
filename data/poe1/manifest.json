@@ -7,6 +7,7 @@
     "cluster_jewels.json": {"bytes":36360,"sha256":"52758a255479fbffd8cee1cb74bcdeebc235e0b20d0dbbf99363e4e261ed6f6f"},
     "config_options.json": {"bytes":179562,"sha256":"9f3e99c00d762c9811c9cde49b4286798090c58f88b2db4a983b223c67f534e9"},
     "costs.json": {"bytes":1658,"sha256":"b36ccafb98d70393e0decec28ff24176607b5ccca085ef6014784477ef763a5d"},
+    "crucible.json": {"bytes":823060,"sha256":"9bd5e30efab8ab20ac287f1f717fa0c94c1180198474c3947bf06b7f822014ab"},
     "crucible_tag_uniques.json": {"bytes":1166,"sha256":"b0202710353d0ce802f24fe268195a42f89acee45a2a55e1686e5e000128825c"},
     "curse_priority.json": {"bytes":559,"sha256":"9bde1c338acb692a97d926dc844b87c14e735c60b12c75680dd75ccee9c91b73"},
     "data_misc.json": {"bytes":1779,"sha256":"c3cbfd01fa495b4de6c7eec1aef144a8296910d3cc7cc2d7e8932e7676b014b0"},

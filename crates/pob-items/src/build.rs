@@ -41,7 +41,7 @@ fn n(v: f64) -> String {
 }
 
 /// PoB's `round(val, dec)`.
-fn round(v: f64, dec: i32) -> f64 {
+pub(crate) fn round(v: f64, dec: i32) -> f64 {
     let p = 10f64.powi(dec);
     (v * p + 0.5).floor() / p
 }

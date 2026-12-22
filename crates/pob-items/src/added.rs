@@ -30,6 +30,15 @@ pub struct AddedMod {
     pub crafted: bool,
 }
 
+/// What an added line is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddedKind {
+    /// From the crafting bench.
+    Crafted,
+    Custom,
+    Crucible,
+}
+
 /// The sources in PoB's order: its id and name.
 const SOURCES: [(&str, &str); 10] = [
     ("MASTER", "Crafting Bench"),
@@ -179,16 +188,28 @@ impl ParsedItem {
         self.rebuild(data);
     }
 
-    /// The added lines: their place for [`Self::remove_added`], whether they're from the bench,
-    /// and their text at their roll.
-    pub fn added_lines(&self, data: &ItemData) -> Vec<(usize, bool, String)> {
-        if !self.takes_added_mods(data) && self.rare_like(data).is_none() {
+    /// The added lines: their place for [`Self::remove_added`], what they are, and their text at
+    /// their roll. The places of crucible lines come after those of the explicit lines.
+    pub fn added_lines(&self, data: &ItemData) -> Vec<(usize, AddedKind, String)> {
+        let magic_or_rare = matches!(self.rarity.as_str(), "MAGIC" | "RARE");
+        let has_crucible = !self.crucible_mod_lines.is_empty();
+        if !magic_or_rare && !has_crucible && self.rare_like(data).is_none() {
             return Vec::new();
         }
-        let lines = self.explicit_mod_lines.iter().enumerate();
+        let lines = self.explicit_mod_lines.iter().chain(&self.crucible_mod_lines).enumerate();
         lines
-            .filter(|(_, line)| line.has("custom") || line.has("crafted"))
-            .map(|(i, line)| (i, line.has("crafted"), self.rolled_line(line, data)))
+            .filter_map(|(i, line)| {
+                let kind = if line.has("crafted") {
+                    AddedKind::Crafted
+                } else if line.has("crucible") {
+                    AddedKind::Crucible
+                } else if line.has("custom") {
+                    AddedKind::Custom
+                } else {
+                    return None;
+                };
+                Some((i, kind, self.rolled_line(line, data)))
+            })
             .filter(|(_, _, text)| !is_zero_value_line(text))
             .collect()
     }
@@ -196,7 +217,9 @@ impl ParsedItem {
     pub fn remove_added(&mut self, data: &ItemData, place: usize) {
         if place < self.explicit_mod_lines.len() {
             self.explicit_mod_lines.remove(place);
-            self.rebuild(data);
+        } else if place - self.explicit_mod_lines.len() < self.crucible_mod_lines.len() {
+            self.crucible_mod_lines.remove(place - self.explicit_mod_lines.len());
         }
+        self.rebuild(data);
     }
 }

@@ -18,7 +18,9 @@ mod config_apply;
 mod gem_sort;
 mod item_added;
 mod item_compare;
+mod item_corrupt;
 mod item_craft;
+mod item_crucible;
 mod item_db;
 mod item_edit;
 mod item_enchant;
@@ -69,6 +71,8 @@ pub const FIXTURES: &[Dataset] = fixtures![
     item_edit,
     item_added,
     item_enchant,
+    item_corrupt,
+    item_crucible,
     tree_clusters,
     skills_gems,
     build_load,

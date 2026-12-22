@@ -4,11 +4,13 @@
 //! [`ItemControls`] reads the shown item's text and draws a control for each thing that can be
 //! changed: variants, sockets and links, enchantments, anoints, influences,
 //! quality, catalyst, affixes, added mods and rolls. The rules are in `pob_items` (`edit`, `craft`,
-//! `enchant`, `added`); a change gives the item's new text.
+//! `enchant`, `corrupt`,
+//! `crucible`, `added`); a change gives the item's new text.
 //! [`CraftPopup`] makes a new item from a base.
 
 use eframe::egui::{self, Rect, vec2};
 use pob_data::GameData;
+use pob_items::added::AddedKind;
 use pob_items::craft::{AffixGroup, AffixSlot};
 use pob_items::edit::{CATALYST_NAMES, INFLUENCE_NAMES};
 use pob_items::item::AffixInfo;
@@ -17,6 +19,7 @@ use pob_items::{ItemData, ParsedItem, Rarity};
 
 use super::item_added::{AddModPopup, PopupResult};
 use super::item_browser::BrowserInput;
+use super::item_corrupt::{CorruptPopup, CruciblePopup};
 use super::item_enchant::{AnointPopup, EnchantPopup};
 use crate::ui::{style, widgets as w};
 
@@ -29,6 +32,8 @@ enum Popup {
     Add(AddModPopup),
     Enchant(EnchantPopup),
     Anoint(AnointPopup),
+    Corrupt(CorruptPopup),
+    Crucible(CruciblePopup),
 }
 
 /// The shown item's controls between frames.
@@ -84,6 +89,7 @@ impl ItemControls {
         input: BrowserInput<'_>,
     ) -> (f32, Option<String>) {
         let data = &input.ctx.items;
+        let tree = game.trees.get(input.tree_version);
         self.load(text, data);
         let Some(item) = &self.item else { return (0.0, None) };
         let at = |x: f32, y: f32, width: f32, height: f32| {
@@ -159,7 +165,7 @@ impl ItemControls {
             y += 28.0;
         }
 
-        // Enchantments and anoints.
+        // Enchantments, anoints and corruption.
         let (enchants, anoints) = (item.enchant_slots(data), item.anoint_slots(data));
         let mut x = 0.0;
         for &slot in &enchants {
@@ -174,6 +180,12 @@ impl ItemControls {
             let label = ["Anoint...", "Anoint 2...", "Anoint 3...", "Anoint 4..."][slot];
             if w::button(ui, at(x, y, 100.0, 20.0), label, true, false).clicked() {
                 self.popup = Some(Popup::Anoint(AnointPopup::new(slot, game, input.tree_version)));
+            }
+            x += 108.0;
+        }
+        if item.can_corrupt() {
+            if w::button(ui, at(x, y, 100.0, 20.0), "Corrupt...", true, false).clicked() {
+                self.popup = Some(Popup::Corrupt(CorruptPopup::new(item, data)));
             }
             x += 108.0;
         }
@@ -299,21 +311,35 @@ impl ItemControls {
         }
 
         // Added mods, each with a button to take it off.
-        if item.takes_added_mods(data) {
-            if w::button(ui, at(0.0, y, 120.0, 20.0), "Add modifier...", true, false).clicked() {
-                self.popup = Some(Popup::Add(AddModPopup::new(item, data)));
+        let (takes_mods, takes_crucible) =
+            (item.takes_added_mods(data), item.takes_crucible_mods(data));
+        if takes_mods
+            && w::button(ui, at(0.0, y, 120.0, 20.0), "Add modifier...", true, false).clicked()
+        {
+            self.popup = Some(Popup::Add(AddModPopup::new(item, data)));
+        }
+        if takes_crucible {
+            let rect = at(if takes_mods { 128.0 } else { 0.0 }, y, 150.0, 20.0);
+            if w::button(ui, rect, "Add Crucible mod...", true, false).clicked() {
+                self.popup = Some(Popup::Crucible(CruciblePopup::new(item, data, tree)));
             }
+        }
+        if takes_mods || takes_crucible {
             y += 24.0;
         }
-        for (place, crafted, text) in item.added_lines(data) {
+        for (place, kind, text) in item.added_lines(data) {
             if w::button(ui, at(0.0, y, 70.0, 20.0), "Remove", true, false).clicked() {
                 change(&|it| it.remove_added(data, place));
             }
-            let label = if crafted { "^7Crafted: ^xB8DAF1" } else { "^7Custom: ^x5CF0BB" };
+            let label = match kind {
+                AddedKind::Crafted => "^7Crafted: ^xB8DAF1",
+                AddedKind::Custom => "^7Custom: ^x5CF0BB",
+                AddedKind::Crucible => "^7Crucible: ^xFFA500",
+            };
             w::label(ui, o + vec2(76.0, y + 2.0), &format!("{label}{text}"), style::TEXT_SIZE);
             y += 22.0;
         }
-        if item.takes_added_mods(data) {
+        if takes_mods || takes_crucible {
             y += 4.0;
         }
         if let Some(popup) = &mut self.popup {
@@ -321,6 +347,8 @@ impl ItemControls {
                 Popup::Add(popup) => popup.ui(ui.ctx(), item, data),
                 Popup::Enchant(popup) => popup.ui(ui.ctx(), item, data),
                 Popup::Anoint(popup) => popup.ui(ui.ctx(), item, data),
+                Popup::Corrupt(popup) => popup.ui(ui.ctx(), item, data),
+                Popup::Crucible(popup) => popup.ui(ui.ctx(), item, data, tree),
             };
             match result {
                 PopupResult::Open => {}
@@ -342,8 +370,21 @@ impl ItemControls {
                 self.range_line = n;
             }
             let (place, _, range) = ranges[selected];
-            let rect = at(358.0, y, 100.0, 18.0);
-            if let (_, _, Some(value)) = w::slider(ui, rect, "range_roll", range, 1) {
+            let mut x = 358.0;
+            if let Some(mut foulborn) = item.foulborn_line(place) {
+                let tick = ui.push_id("foulborn", |ui| {
+                    w::checkbox(ui, at(x, y, 18.0, 18.0), "", &mut foulborn, true)
+                        .on_hover_text("Foulborn: the changed version of this modifier")
+                });
+                if tick.inner.clicked() {
+                    change(&|it| it.switch_foulborn(data, place));
+                }
+                x += 24.0;
+            }
+            if place.slider
+                && let (_, _, Some(value)) =
+                    w::slider(ui, at(x, y, 100.0, 18.0), "range_roll", range, 1)
+            {
                 change(&|it| it.set_range(data, place, value));
             }
             y += 28.0;

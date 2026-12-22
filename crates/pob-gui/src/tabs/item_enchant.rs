@@ -12,7 +12,7 @@ use super::item_added::PopupResult;
 use crate::ui::{style, widgets as w};
 
 /// Opens a popup window with room for `size`, and gives `contents` the place to draw in.
-fn window(
+pub(super) fn window(
     ctx: &egui::Context,
     title: &str,
     size: egui::Vec2,

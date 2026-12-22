@@ -41,7 +41,8 @@ fn edit(item: &mut ParsedItem, data: &ItemData, step: &Value) {
             item.choose_variant(data, &choices[a - 1], b - 1);
         }
         "range" => {
-            let place = item.range_lines()[a - 1].0;
+            let mut lines = item.range_lines().into_iter().filter(|l| l.0.slider);
+            let place = lines.nth(a - 1).unwrap().0;
             item.set_range(data, place, number.unwrap());
         }
         op => panic!("unknown edit {op}"),
