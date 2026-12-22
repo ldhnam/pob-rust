@@ -44,6 +44,9 @@ pub struct Lookup {
     pub enemy: bool,
     /// Only mods from this source kind (`Item`, `Tree`).
     pub mod_source: Option<String>,
+    /// Who the lookup is for (`player`), for mods that only count on one side ("Flasks applied
+    /// to you have ...").
+    pub actor: Option<String>,
     pub label: Option<String>,
     pub breakdown: Option<String>,
 }
@@ -196,6 +199,9 @@ fn mod_total(env: &Env<'_>, cell: &Cell, indices: &[usize]) -> Option<f64> {
         let mut cfg = entry.cfg.as_deref().and_then(|c| named_cfg(env, c)).unwrap_or_default();
         if let Some(source) = &entry.mod_source {
             cfg.source = Some(source.clone());
+        }
+        if entry.actor.is_some() {
+            cfg.actor.clone_from(&entry.actor);
         }
         let names =
             crate::tools::names(&entry.mod_name.iter().map(String::as_str).collect::<Vec<_>>());

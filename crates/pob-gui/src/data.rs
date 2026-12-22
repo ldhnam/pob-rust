@@ -86,11 +86,14 @@ pub fn load_game_data() -> Result<Arc<GameData>, String> {
     if let Some(path) = &cache {
         if let Ok(bytes) = std::fs::read(path) {
             if let Ok(data) = GameData::decode(&bytes) {
+                data.timeless_tables.add_data_dir(&dir);
+                add_downloaded_tables(&data);
                 return Ok(Arc::new(data));
             }
         }
     }
     let data = GameData::load(&dir).map_err(|e| format!("loading game data: {e}"))?;
+    add_downloaded_tables(&data);
     if let Some(path) = &cache {
         // A cache write failure only costs startup time next run.
         if let (Some(parent), Ok(bytes)) = (path.parent(), data.encode()) {
@@ -98,6 +101,14 @@ pub fn load_game_data() -> Result<Arc<GameData>, String> {
         }
     }
     Ok(Arc::new(data))
+}
+
+/// Lets the calculation find the timeless jewel tables downloaded earlier.
+#[cfg(not(target_arch = "wasm32"))]
+fn add_downloaded_tables(data: &GameData) {
+    if let Some(dir) = crate::timeless::cache_dir() {
+        data.timeless_tables.add_dir(dir);
+    }
 }
 
 /// Loads game data in the browser.

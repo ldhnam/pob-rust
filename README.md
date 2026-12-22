@@ -26,7 +26,8 @@ Results are checked against the original PoB, which the project runs as a refere
 - PoB build files and share codes, both ways, and a CLI for them.
 
 **Not yet:**
-- Timeless jewels.
+- Showing the passives a timeless jewel changed on the tree (the numbers count them), and the
+  timeless jewel search.
 - Choosing mastery effects, tattoos and cluster jewel passives on the tree.
 - Crafting items, and more than one item set, skill set or tree in the GUI.
 - The Party and Compare tabs.

@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 pob-data = { workspace = true }
 pob-mods = { path = "../pob-mods" }
+pob-lua-pattern = { workspace = true }
 pob-types = { workspace = true }
 pob-modparser = { path = "../pob-modparser" }
 serde_json = { workspace = true }

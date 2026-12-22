@@ -214,6 +214,8 @@ pub struct ItemSetup {
     pub missing_anoints: Vec<String>,
     /// Jewels left out for their limit, by limit name (`jewelLimitWarning`).
     pub jewel_limit_warnings: Vec<String>,
+    /// Those jewels' item ids (PoB's `limitDisabled`).
+    pub over_limit: BTreeSet<u32>,
     /// Slots with more gems socketed than sockets (`socketLimitWarning`).
     pub socket_limit_warnings: Vec<String>,
 }
@@ -705,6 +707,7 @@ fn socket_jewel(
         let count = limits.entry(key.clone()).or_insert(0.0);
         if *count >= limit {
             out.jewel_limit_warnings.push(key);
+            out.over_limit.extend(item.id);
             return false;
         }
         *count += 1.0;

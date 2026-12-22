@@ -569,7 +569,10 @@ fn init_env_with<'c>(
         ..Env::default()
     };
     let mut db = ModDb::new();
-    let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
+    let spec = match &calc_override.spec {
+        Some(changed) => Some(&changed.spec),
+        None => build.tree.specs.get(build.tree.active_spec.saturating_sub(1)),
+    };
     let class = spec.and_then(|s| {
         let tree = ctx.tree(&s.tree_version)?;
         tree.raw.classes.get(s.spec.class_id as usize).map(|c| (c.base_str, c.base_dex, c.base_int))

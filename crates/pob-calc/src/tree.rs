@@ -10,16 +10,19 @@
 //! Nodes can also grant skills and let kills explode; the skill setup ([`crate::skills`]) turns
 //! those into socket groups.
 //!
-//! Not ported yet, marked with a TODO where it belongs: timeless jewels (which conquer nodes).
+//! Timeless jewels change passives before any of that: a conquered node stands in for the tree's
+//! (see `pob_tree::timeless`), and other jewels that change nodes leave it alone.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
-use pob_build::model::{Build, LoadContext, Spec, TreeData};
+use pob_build::model::{Build, Conquered, LoadContext, Spec, TreeData};
 use pob_modparser::lua_rt::LV;
 use pob_modparser::{JewelFunc, JewelNode};
 use pob_mods::{ListValue, Mod, ModList, ModQuery, ModStorage, ModValue};
 use pob_tree::spec::TreeGraph;
 use pob_tree::stats::{NodeStats, process_stats, process_stats_named};
+use pob_tree::timeless::{NodeState, TimelessJewel, jewel_type};
 use pob_tree::{NodeKind, Subgraph};
 use pob_types::ModType;
 use serde_json::Value;
@@ -48,6 +51,7 @@ pub struct TreeMods {
 /// A tattoo on a node (PoB's `hashOverrides` entry): its mods replace the node's.
 #[derive(Debug, Clone)]
 struct Tattoo {
+    name: String,
     stats: NodeStats,
     override_type: Option<String>,
 }
@@ -94,6 +98,8 @@ pub struct TreeView<'t> {
     /// The cluster jewel nodes' stats, by node id.
     subgraph_stats: BTreeMap<u32, NodeStats>,
     tattoos: BTreeMap<u32, Tattoo>,
+    /// The nodes timeless jewels conquered, tattooed ones included.
+    conquered: Arc<Conquered>,
     /// The allocated nodes: the spec's, with the calculation's override applied (PoB's
     /// `override.addNodes` and `removeNodes`).
     alloc: BTreeSet<u32>,
@@ -114,30 +120,13 @@ impl<'t> TreeView<'t> {
         tree: &'t TreeData,
         calc_override: &crate::env::CalcOverride,
     ) -> Self {
-        let clusters: BTreeMap<u32, pob_tree::ClusterJewelData> = spec
-            .jewels
-            .iter()
-            .filter_map(|(socket, id)| {
-                let item = build.items.items.get(id)?;
-                Some((*socket, pob_build::model::cluster_jewel_data(item)?))
-            })
-            .collect();
-        let subgraphs: Vec<Subgraph> = if clusters.is_empty() {
-            Vec::new()
-        } else {
-            pob_tree::build_subgraphs(&tree.raw, &ctx.clusters, &spec.spec.alloc, &[], &clusters)
-        };
-        let graph = if subgraphs.is_empty() {
-            std::borrow::Cow::Borrowed(&tree.graph)
-        } else {
-            std::borrow::Cow::Owned(tree.graph.with_subgraphs(&subgraphs))
-        };
+        let (graph, subgraphs) = cluster_graph(build, ctx, spec, tree);
         let subgraph_stats = subgraphs
             .iter()
             .flat_map(|sg| sg.nodes.iter().map(|n| (n.id, n.mods.clone())))
             .collect();
         let tattoo_data = ctx.game.tables.get("tattoo_passives.json");
-        let tattoos = spec
+        let tattoos: BTreeMap<u32, Tattoo> = spec
             .overrides
             .iter()
             .filter_map(|(node, name)| {
@@ -155,9 +144,14 @@ impl<'t> TreeView<'t> {
                 let stats = process_stats_named(id, &lines, if keystone { dn } else { None });
                 let override_type =
                     t.get("overrideType").and_then(Value::as_str).map(str::to_string);
-                Some((*node, Tattoo { stats, override_type }))
+                Some((*node, Tattoo { name: dn.unwrap_or(name).to_string(), stats, override_type }))
             })
             .collect();
+        let jewels = match &calc_override.spec {
+            Some(changed) => changed.timeless.clone(),
+            None => timeless_jewels(spec, |_, id| build.items.items.get(&id)),
+        };
+        let conquered = conquered(&jewels, ctx, spec, tree, &graph, &tattoos);
         let base = &spec.spec.alloc;
         let added: BTreeSet<u32> =
             calc_override.add_nodes.iter().filter(|id| !base.contains(id)).copied().collect();
@@ -171,6 +165,7 @@ impl<'t> TreeView<'t> {
             graph,
             subgraph_stats,
             tattoos,
+            conquered,
             alloc,
             added,
             removed,
@@ -199,7 +194,12 @@ impl<'t> TreeView<'t> {
     /// from its stat lines, so a keystone whose lines give no mods (Pitfighter) has none.
     pub fn mod_key(&self, id: u32) -> Option<String> {
         let (mods, kind, tattooed) = self.base_mods(id)?;
-        if kind == "Keystone" && !tattooed {
+        if let Some(c) = self.conquered.get(&id) {
+            // A conquered keystone's key is its lines' too.
+            if kind == "Keystone" && c.stats.mods.is_empty() {
+                return None;
+            }
+        } else if kind == "Keystone" && !tattooed {
             let stats = self.subgraph_stats.get(&id).or_else(|| self.tree.node_stats().get(&id));
             if stats.is_none_or(|s| s.mods.is_empty()) {
                 return None;
@@ -212,6 +212,9 @@ impl<'t> TreeView<'t> {
     /// tree's; for a mastery, its selected effect's (none when no effect is selected).
     pub fn node_lines(&self, id: u32) -> Vec<String> {
         let Some(kind) = self.kind(id) else { return Vec::new() };
+        if let Some(c) = self.conquered.get(&id) {
+            return c.stats.lines.clone();
+        }
         if let Some(t) = self.tattoos.get(&id) {
             return t.stats.lines.clone();
         }
@@ -234,6 +237,15 @@ impl<'t> TreeView<'t> {
     fn base_mods(&self, id: u32) -> Option<(Vec<Mod>, &'static str, bool)> {
         let node_kind = self.kind(id)?;
         let kind = kind_name(node_kind);
+        // So does a timeless jewel, tattooed node or not.
+        if let Some(c) = self.conquered.get(&id) {
+            let mods = if node_kind == NodeKind::Keystone {
+                c.stats.keystone.clone().into_iter().collect()
+            } else {
+                c.stats.mods.clone()
+            };
+            return Some((mods, kind, c.is_tattoo));
+        }
         // A tattoo replaces the node's mods (and keystone mod) but keeps its type.
         if let Some(t) = self.tattoos.get(&id) {
             let mods = if node_kind == NodeKind::Keystone {
@@ -258,6 +270,137 @@ impl<'t> TreeView<'t> {
         };
         Some((mods, kind, false))
     }
+}
+
+/// The tree's graph with the nodes of the build's cluster jewels, and those jewels' subgraphs.
+fn cluster_graph<'t>(
+    build: &Build,
+    ctx: &LoadContext<'_>,
+    spec: &Spec,
+    tree: &'t TreeData,
+) -> (std::borrow::Cow<'t, TreeGraph>, Vec<Subgraph>) {
+    let clusters: BTreeMap<u32, pob_tree::ClusterJewelData> = spec
+        .jewels
+        .iter()
+        .filter_map(|(socket, id)| {
+            let item = build.items.items.get(id)?;
+            Some((*socket, pob_build::model::cluster_jewel_data(item)?))
+        })
+        .collect();
+    let subgraphs = if clusters.is_empty() {
+        Vec::new()
+    } else {
+        pob_tree::build_subgraphs(&tree.raw, &ctx.clusters, &spec.spec.alloc, &[], &clusters)
+    };
+    let graph = if subgraphs.is_empty() {
+        std::borrow::Cow::Borrowed(&tree.graph)
+    } else {
+        std::borrow::Cow::Owned(tree.graph.with_subgraphs(&subgraphs))
+    };
+    (graph, subgraphs)
+}
+
+/// The timeless jewels in the spec's allocated sockets; `item` gives the item in a socket,
+/// from the socket and the item id saved for it.
+///
+/// PoB counts jewels over the limit ("Limited to: 1 Historic") too until the tree next changes
+/// after a calculation; a loaded build's numbers have them all (see docs/upstream-quirks.md,
+/// Q75).
+fn timeless_jewels<'i>(
+    spec: &Spec,
+    item: impl Fn(u32, u32) -> Option<&'i pob_items::ParsedItem>,
+) -> Vec<TimelessJewel> {
+    spec.jewels
+        .iter()
+        .filter(|(socket, _)| spec.spec.alloc.contains(socket))
+        .filter_map(|(&socket, &id)| pob_build::model::timeless_jewel(socket, item(socket, id)?))
+        .collect()
+}
+
+/// The build's tree with another jewel in a socket, for comparing jewels that change the tree:
+/// timeless jewels, and those that let passives be allocated without a connection (PoB's
+/// `buildSpecForJewelComparison`).
+#[derive(Debug, Clone)]
+pub struct JewelSpec {
+    pub(crate) spec: Spec,
+    /// The timeless jewels that conquer passives.
+    timeless: Vec<TimelessJewel>,
+}
+
+impl JewelSpec {
+    /// Puts `item` in the socket (or empties it), then deallocates what isn't connected any
+    /// more. PoB rebuilds the tree here after a calculation, so the jewels that one left out
+    /// for their limit (`over_limit`, by item id) conquer nothing.
+    pub(crate) fn new(
+        build: &Build,
+        ctx: &LoadContext<'_>,
+        spec: &Spec,
+        tree: &TreeData,
+        (socket, item): (u32, Option<&pob_items::ParsedItem>),
+        over_limit: &BTreeSet<u32>,
+    ) -> JewelSpec {
+        let (graph, _) = cluster_graph(build, ctx, spec, tree);
+        let mut spec = spec.clone();
+        match item {
+            Some(item) => {
+                spec.spec.jewels.insert(socket, pob_build::model::radius_jewel(item));
+                // A new item has no id; `timeless_jewels` only needs the socket to be there.
+                spec.jewels.entry(socket).or_default();
+            }
+            None => {
+                spec.spec.jewels.remove(&socket);
+            }
+        }
+        spec.spec.refresh(&graph);
+        let timeless = timeless_jewels(&spec, |s, id| {
+            let item = if s == socket { item } else { build.items.items.get(&id) };
+            item.filter(|i| i.id.is_none_or(|id| !over_limit.contains(&id)))
+        });
+        JewelSpec { spec, timeless }
+    }
+}
+
+/// The nodes the timeless jewels conquer.
+fn conquered(
+    jewels: &[TimelessJewel],
+    ctx: &LoadContext<'_>,
+    spec: &Spec,
+    tree: &TreeData,
+    graph: &TreeGraph,
+    tattoos: &BTreeMap<u32, Tattoo>,
+) -> Arc<Conquered> {
+    if jewels.is_empty() {
+        return Arc::default();
+    }
+    let (data, tables) = (&ctx.game.timeless, &ctx.game.timeless_tables);
+    // What the result depends on: the jewels, whether their tables are here (they can still be
+    // downloading), the tattoos, and for Zorath's jewel the path to the class start.
+    let inputs: Vec<_> = jewels
+        .iter()
+        .map(|j| {
+            let ty = jewel_type(&j.by.conqueror.kind).unwrap_or_default();
+            let path = (ty == pob_data::timeless::ZORATH)
+                .then(|| spec.spec.shortest_path_to_class_start(graph, j.socket));
+            (j, tables.has(data, ty), path)
+        })
+        .collect();
+    let key = format!("{inputs:?} {:?}", spec.overrides);
+    tree.conquered(key, || {
+        let base = |id: u32| match tattoos.get(&id) {
+            Some(t) => NodeState {
+                name: t.name.clone(),
+                stats: t.stats.clone(),
+                is_tattoo: true,
+                override_type: t.override_type.clone(),
+            },
+            None => NodeState {
+                name: graph.nodes.get(&id).map(|n| n.name.clone()).unwrap_or_default(),
+                stats: tree.node_stats().get(&id).cloned().unwrap_or_default(),
+                ..NodeState::default()
+            },
+        };
+        pob_tree::timeless::conquer(data, tables, graph, &spec.spec, jewels, &base)
+    })
 }
 
 /// Mods written out without their source (PoB's `modLib.formatMod` joined): equal for nodes
@@ -351,7 +494,8 @@ fn node_mod_list(
     radius: &[Running<'_>],
 ) -> Vec<Mod> {
     let Some((base, kind, is_tattoo)) = view.base_mods(id) else { return Vec::new() };
-    let node = JewelNode { id, node_type: kind, mods: &base, is_tattoo };
+    let conquered = view.conquered.contains_key(&id);
+    let node = JewelNode { id, node_type: kind, mods: &base, is_tattoo, conquered };
     let mut list = base.clone();
     // First pass: jewels that change the nodes in their radius ("Other").
     for r in radius {
@@ -488,7 +632,9 @@ pub fn tree_mods(
         }
     }
     for (node, tattoo) in &view.tattoos {
-        if let (true, Some(t)) = (view.allocated(*node), &tattoo.override_type) {
+        // A conquered tattoo is only a tattoo as long as the jewel adds to it.
+        let kept = view.conquered.get(node).is_none_or(|c| c.is_tattoo);
+        if let (true, Some(t)) = (view.allocated(*node) && kept, &tattoo.override_type) {
             *out.tattoo_types.entry(t.clone()).or_default() += 1;
         }
     }

@@ -144,6 +144,8 @@ pub struct App {
     /// The thread sends its result through the channel; `poll_download` checks it each frame.
     #[cfg(not(target_arch = "wasm32"))]
     download: Option<(&'static str, std::sync::mpsc::Receiver<Result<String, String>>)>,
+    /// Timeless jewel tables on their way.
+    timeless: crate::timeless::TableDownloads,
     /// The name shown in the top bar: the file name, or "Unnamed build".
     build_name: String,
     /// Where Save writes (the opened or last saved file).
@@ -257,6 +259,7 @@ impl App {
             file: BuildFile::new_empty(),
             #[cfg(not(target_arch = "wasm32"))]
             download: None,
+            timeless: Default::default(),
             build_name: "Unnamed build".into(),
             save_path: None,
             level_text: String::new(),
@@ -680,7 +683,8 @@ impl App {
     fn stat_box(&mut self, ui: &mut egui::Ui, rect: Rect) {
         use crate::ui::{style, widgets as w};
         let Some(calc) = &self.calculated else { return };
-        let warnings = &calc.sidebar.warnings;
+        let mut warnings = calc.sidebar.warnings.clone();
+        warnings.extend(self.timeless.warnings(&self.data));
         let warn_h = if warnings.is_empty() { 0.0 } else { 18.0 };
         let bx = Rect::from_min_max(rect.min, egui::pos2(rect.max.x, rect.max.y - 4.0 - warn_h));
         w::frame_box(ui, bx, Color32::from_gray(168), Color32::from_gray(13));
@@ -722,7 +726,7 @@ impl App {
             let area = Rect::from_min_size(pos, egui::vec2(width, 18.0));
             ui.interact(area, ui.scope_id().with("warnings"), egui::Sense::hover()).on_hover_ui(
                 |ui| {
-                    for line in warnings {
+                    for line in &warnings {
                         ui.label(line);
                     }
                 },
@@ -1244,6 +1248,10 @@ impl eframe::App for App {
         );
         let top = self.top_bar(ui, screen);
         self.recalculate();
+        if self.timeless.poll(&self.data, ui.ctx()) {
+            self.calculated = None;
+            self.recalculate();
+        }
         self.sidebar(ui, screen, top);
         self.debug.frame(ui.ctx());
     }

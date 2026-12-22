@@ -48,6 +48,8 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "stat_descriptions", export: export_stat_descriptions },
     Dataset { name: "trees", export: export_trees },
     Dataset { name: "trees_old", export: export_old_trees },
+    Dataset { name: "timeless", export: crate::timeless::export_timeless },
+    Dataset { name: "timeless_nodes", export: crate::timeless::export_timeless_nodes },
     Dataset { name: "modcache", export: export_modcache },
     Dataset { name: "tree_positions", export: export_tree_positions },
     Dataset { name: "tree_spec", export: export_tree_spec },
@@ -425,6 +427,20 @@ pub fn write_or_check(rel: &str, value: &Json, check: bool) -> Result<PathBuf> {
             std::fs::create_dir_all(path.parent().expect("has parent"))?;
             std::fs::write(&path, xz(text.as_bytes())?)
                 .with_context(|| format!("writing {}", path.display()))?;
+        }
+        return Ok(path);
+    }
+    // A `.zip` file is copied from PoB as it is: the value is the file to copy.
+    if rel.ends_with(".zip") {
+        let source = value.as_str().context("a copied file needs its source path")?;
+        let bytes = std::fs::read(source).with_context(|| format!("reading {source}"))?;
+        if check {
+            if std::fs::read(&path).ok().as_deref() != Some(bytes.as_slice()) {
+                bail!("{} is out of date; run `cargo run -p pob-export -- export`", path.display());
+            }
+        } else {
+            std::fs::create_dir_all(path.parent().expect("has parent"))?;
+            std::fs::write(&path, bytes).with_context(|| format!("writing {}", path.display()))?;
         }
         return Ok(path);
     }
@@ -4167,7 +4183,14 @@ const ITEM_COMPARE_LUA: &str = r##"
 local wanted = { ["08-items-marauder.xml"] = true, ["09-items-shadow.xml"] = true,
     ["10-jewels-witch.xml"] = true, ["11-flasks-ranger.xml"] = true,
     ["31-zombies-flasks-witch.xml"] = true, ["63-block-suppress-duelist.xml"] = true,
-    ["66-full-dps-witch.xml"] = true }
+    ["66-full-dps-witch.xml"] = true, ["71-old-tree-ring-ranger.xml"] = true,
+    ["76-lethal-pride-marauder.xml"] = true, ["80-two-timeless-ranger.xml"] = true,
+    ["85-abyss-zorath-shadow.xml"] = true }
+-- Jewels that change the tree, for builds that have one.
+local treeJewels = {
+    "Rarity: UNIQUE\nElegant Hubris\nTimeless Jewel\nLimited to: 1 Historic\nRadius: Large\nImplicits: 0\nCommissioned 81000 coins to commemorate Caspiro\nPassives in radius are Conquered by the Eternal Empire\nHistoric",
+    "Rarity: UNIQUE\nIntuitive Leap\nViridian Jewel\nRadius: Small\nImplicits: 0\nPassives in Radius can be Allocated without being connected to your tree",
+}
 -- Items that aren't in the build.
 local newItems = {
     "Rarity: RARE\nTest Bow\nImperial Bow\nImplicits: 0\nAdds 20 to 60 Physical Damage",
@@ -4200,10 +4223,29 @@ for _, file in ipairs(BUILD_FILES) do
         __mainObject__.main:SetMode("BUILD", false, file.name, file.xml, true)
         runCallback("OnFrame")
         local tab = build.itemsTab
+        -- With two timeless jewels over their limit, a comparison changes what the next one
+        -- shows (which jewel is left out is kept on the items), so each starts afresh.
+        local function fresh()
+            if file.name:match("two%-timeless") then
+                __mainObject__.main:SetMode("BUILD", false, file.name, file.xml, true)
+                runCallback("OnFrame")
+                tab = build.itemsTab
+            end
+        end
         for _, id in ipairs(tab.itemOrderList) do
+            fresh()
             cases[#cases + 1] = { file = file.name, id = id, lines = lines(tab, tab.items[id]) }
         end
         for _, raw in ipairs(newItems) do
+            fresh()
+            local item = new("Item"):Item(raw)
+            item:NormaliseQuality()
+            item:BuildModList()
+            cases[#cases + 1] = { file = file.name, item = raw, lines = lines(tab, item) }
+        end
+        local number = tonumber(file.name:match("([^/]+)$"):match("^%d+"))
+        for _, raw in ipairs(number >= 71 and treeJewels or {}) do
+            fresh()
             local item = new("Item"):Item(raw)
             item:NormaliseQuality()
             item:BuildModList()

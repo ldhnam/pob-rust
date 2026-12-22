@@ -9,8 +9,8 @@
 //! effect per mastery ([`PassiveSpec::refresh_masteries`], [`PassiveSpec::counts`]). Other ways
 //! to load a tree (PoE Planner links, saved node lists) are in `import.rs`.
 //!
-//! Not ported yet: cluster jewel subgraphs, jewels like Intuitive Leap, and timeless jewel
-//! conquests.
+//! Cluster jewel nodes come from `cluster.rs`, and the passives timeless jewels conquer from
+//! `timeless.rs`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 

@@ -12,6 +12,7 @@
 mod game_data;
 pub mod raw;
 mod serde_util;
+pub mod timeless;
 
 pub use game_data::{
     DataCounts, GameData, Manifest, ManifestFile, SUPPORTED_EXPORT_FORMAT, UpstreamPin,

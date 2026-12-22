@@ -8,10 +8,10 @@
 //! - `tree`: the passive tree's (sources `Tree...`, and the allocation counts);
 //! - `items`: the equipped items'.
 //!
-//! The tree and item groups are compared for builds without timeless jewels. The fixture also
-//! holds the active skills made from the socket groups (effects, slot, flags, mod config, own
-//! mods, which is the main skill) and the gems' requirements, compared for builds without
-//! skills granted by items or passives.
+//! The fixture also holds the active skills made from the socket groups (effects, slot, flags,
+//! mod config, own mods, which is the main skill) and the gems' requirements. Builds with a
+//! timeless jewel whose table isn't in this repo are skipped where PoB's checkout, which has
+//! it, is missing too.
 //!
 //! Regenerate it with `cargo run -p pob-export -- export --only calc_setup`.
 
@@ -124,16 +124,12 @@ fn compare_jewel_funcs(
     }
 }
 
-/// Whether the port builds this spec's tree mods yet: anything but timeless jewels, which
-/// conquer nodes.
-fn tree_supported(build: &pob_build::model::Build) -> bool {
-    let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
-    spec.is_none_or(|s| {
-        s.jewels
-            .values()
-            .filter_map(|id| build.items.items.get(id))
-            .all(|item| !item.base_name.as_deref().is_some_and(|b| b.starts_with("Timeless Jewel")))
-    })
+/// Whether every timeless jewel table the last setup needed was there.
+fn had_tables(game: &pob_data::GameData) -> bool {
+    let missing = game.timeless_tables.take_wanted();
+    let checkout = root().join("upstream/PathOfBuilding/src/Data/TimelessJewelData");
+    assert!(missing.is_empty() || !checkout.exists(), "no table for jewel types {missing:?}");
+    missing.is_empty()
 }
 
 /// Compares every condition (set or not) and multiplier.
@@ -271,15 +267,13 @@ fn compare_skills(env: &pob_calc::Env<'_>, pob: &Value, failures: &mut Vec<Strin
     }
 }
 
-/// Compares a mod database: the base setup's mods always, the tree and item mods and every
-/// condition and multiplier when `tree` (the build's tree is supported).
-fn compare(what: &str, db: &ModDb, pob: &Value, tree: bool, failures: &mut Vec<String>) {
-    compare_mods(what, db, pob, "mods", failures);
-    if tree {
-        compare_mods(what, db, pob, "tree", failures);
-        compare_mods(what, db, pob, "items", failures);
-        compare_vars(what, db, pob, failures);
+/// Compares a mod database: the base setup's mods, the tree and item mods and every condition
+/// and multiplier.
+fn compare(what: &str, db: &ModDb, pob: &Value, failures: &mut Vec<String>) {
+    for group in ["mods", "tree", "items"] {
+        compare_mods(what, db, pob, group, failures);
     }
+    compare_vars(what, db, pob, failures);
     let level = pob["multipliers"]["Level"].as_f64();
     if let Some(l) = level
         && db.multipliers.get(&"Level".into()).copied() != Some(l)
@@ -307,22 +301,20 @@ fn calc_setup_matches_pob() {
     let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
     let ctx = LoadContext::new(&game);
     let mut failures = Vec::new();
-    let mut tree_checked = 0;
-    let mut skills_checked = 0;
+    let mut skipped = 0;
     let builds = fixture["builds"].as_array().unwrap();
     for pob in builds {
         let name = pob["file"].as_str().unwrap();
         let build = load_build(&std::fs::read_to_string(root().join(name)).unwrap(), &ctx).unwrap();
         let env = init_env(&build, &ctx);
-        let tree = tree_supported(&build);
-        tree_checked += usize::from(tree);
-        let mut f = Vec::new();
-        compare("player", &env.player.mod_db, &pob["player"], tree, &mut f);
-        compare("enemy", &env.enemy.mod_db, &pob["enemy"], tree, &mut f);
-        if tree {
-            skills_checked += 1;
-            compare_skills(&env, pob, &mut f);
+        if !had_tables(&game) {
+            skipped += 1;
+            continue;
         }
+        let mut f = Vec::new();
+        compare("player", &env.player.mod_db, &pob["player"], &mut f);
+        compare("enemy", &env.enemy.mod_db, &pob["enemy"], &mut f);
+        compare_skills(&env, pob, &mut f);
         if (env.enemy_level - pob["enemyLevel"].as_f64().unwrap()).abs() > 1e-9 {
             f.push(format!("enemy level {} vs {}", env.enemy_level, pob["enemyLevel"]));
         }
@@ -333,9 +325,8 @@ fn calc_setup_matches_pob() {
     for f in failures.iter().take(10) {
         eprintln!("{f}");
     }
-    eprintln!(
-        "{} builds, tree mods checked on {tree_checked}, skills on {skills_checked}",
-        builds.len()
-    );
+    eprintln!("{} of {} builds checked", builds.len() - skipped, builds.len());
+    // Only the builds with a jewel whose table isn't in this repo can be skipped.
+    assert!(skipped <= 6, "{skipped} builds skipped");
     assert!(failures.is_empty(), "{} of {} builds differ", failures.len(), builds.len());
 }

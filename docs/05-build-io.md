@@ -20,7 +20,7 @@ Round trips are tested (see [07](07-testing-and-parity.md)).
 | Item header (rarity, name, base), slots, item sets | **Built** (`pob-items`) |
 | Import from pobb.in and poe.ninja links | **Built** (`pob-import`), desktop only |
 | Full item parsing, cluster jewels | **Built** (`pob-items`, `pob_tree::cluster`) |
-| Timeless jewels | Planned (M4) |
+| Timeless jewels | **Built** (`pob_tree::timeless`) |
 | Legacy format migration, config options, more limits, fuzz targets | Planned (M5) |
 | Account import, build library | Planned (M10) |
 
@@ -142,9 +142,9 @@ PoB saves a `PathOfBuilding` root element with children such as:
   [upstream-quirks.md](upstream-quirks.md), Q7).
 - PoB's load filters are applied: the legacy alternate ascendancies and the `root` node are dropped.
 
-**Planned (M4):** mastery effect picker, jewel sockets and radius, cluster jewel subgraphs
-(`PassiveSpec:BuildClusterJewelGraphs`), timeless jewel node replacement, tattoos, anointments,
-Intuitive Leap.
+Jewel radii, Intuitive Leap, cluster jewel subgraphs, timeless jewels, tattoos and anointments
+all count in the calculation. **Planned:** choosing masteries, tattoos and cluster jewel
+passives on the tree, and showing conquered passives there.
 
 ## 5. Items (`pob-items`)
 

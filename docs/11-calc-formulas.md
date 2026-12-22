@@ -8,8 +8,8 @@ two side by side. Everything here is checked against PoB by the `calc_output` te
 The page covers what is ported so far: the start of `calcs.perform`, the defence pass, the
 damage estimates, offence (skill setup, durations, costs, hit chance, speed, crits, the
 damage passes, leech, ailments, damage over time, self hits and combined DPS), and the output
-step after it. For builds with passives, items, jewels, flasks, gems and granted skills (but
-no timeless jewels or minions), the whole output table matches PoB.
+step after it. For builds with passives, items, jewels, flasks, gems, granted skills and
+minions, the whole output table matches PoB.
 
 ## 0. Notation
 
@@ -62,6 +62,9 @@ PoB: `calcs.initEnv` and `calcs.buildModListForNode` (`CalcSetup.lua`). Rust: `t
 - At the start of perform, each named keystone adds its mods once (`modLib.mergeKeystones`).
   A keystone from an item gets the item's source. The names are the tree's keystones, then the
   timeless jewels' (Divine Flesh, Corrupted Soul, Inner Conviction, ...), which items grant too.
+- Timeless jewels conquer the passives in their radius: PoB's tables give, for a jewel's seed and
+  a passive, the passive that replaces it or the stats added to it. This comes after tattoos
+  and before other radius jewels (`pob_tree::timeless`).
 - Tattoos replace a node's mods (the node keeps its type); cluster jewels add their nodes,
   with their own mods.
 - Radius jewels (from the items step) run their functions on the nodes in their radius:

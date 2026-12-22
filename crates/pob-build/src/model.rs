@@ -54,11 +54,39 @@ pub struct TreeData {
     pub graph: TreeGraph,
     /// Every node's parsed stats, built on first use (parsing all nodes takes a moment).
     node_stats: OnceLock<BTreeMap<u32, pob_tree::stats::NodeStats>>,
+    /// The last results of [`TreeData::conquered`], newest last, by what they depend on.
+    conquered: Mutex<Vec<(String, Arc<Conquered>)>>,
 }
+
+/// The passives timeless jewels change, by node id.
+pub type Conquered = BTreeMap<u32, pob_tree::timeless::NodeState>;
 
 impl TreeData {
     pub fn new(raw: RawTree) -> TreeData {
-        TreeData { graph: TreeGraph::from_raw(&raw), raw, node_stats: OnceLock::new() }
+        TreeData {
+            graph: TreeGraph::from_raw(&raw),
+            raw,
+            node_stats: OnceLock::new(),
+            conquered: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// The passives a build's timeless jewels change, worked out by `make` unless a recent call
+    /// had the same `key`. (Node power calculates the same tree a thousand times over, and
+    /// parsing the passives' new lines would take most of that time.)
+    pub fn conquered(&self, key: String, make: impl FnOnce() -> Conquered) -> Arc<Conquered> {
+        let cache = || self.conquered.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, found)) = cache().iter().find(|(k, _)| *k == key) {
+            return Arc::clone(found);
+        }
+        // Not locked while working it out, so other threads aren't held up.
+        let made = Arc::new(make());
+        let mut list = cache();
+        if list.len() >= 16 {
+            list.remove(0);
+        }
+        list.push((key, Arc::clone(&made)));
+        made
     }
 
     /// Every node's parsed stats (PoB's `node.modList` and `node.keystoneMod`), by node id.
@@ -828,7 +856,7 @@ fn load_tree(
 }
 
 /// What a socketed jewel does to tree allocation (Intuitive Leap and the like).
-fn radius_jewel(item: &ParsedItem) -> RadiusJewel {
+pub fn radius_jewel(item: &ParsedItem) -> RadiusJewel {
     let jd = item.mods.as_ref().and_then(|m| m.jewel_data.as_ref());
     let truthy = |k: &str| {
         jd.and_then(|j| j.values.get(k)).is_some_and(|v| !v.is_null() && v != &Value::Bool(false))
@@ -842,6 +870,16 @@ fn radius_jewel(item: &ParsedItem) -> RadiusJewel {
             .unwrap_or_default(),
         split_personality: item.title.as_deref() == Some("Split Personality"),
     }
+}
+
+/// The tree's view of a timeless jewel item in a socket, if it is one.
+pub fn timeless_jewel(socket: u32, item: &ParsedItem) -> Option<pob_tree::timeless::TimelessJewel> {
+    let value = item.mods.as_ref()?.jewel_data.as_ref()?.values.get("conqueredBy")?;
+    Some(pob_tree::timeless::TimelessJewel {
+        socket,
+        radius: item.jewel_radius_index,
+        by: serde_json::from_value(value.clone()).ok()?,
+    })
 }
 
 /// The tree's view of a cluster jewel item (its `jewelData`), if it is one.

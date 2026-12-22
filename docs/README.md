@@ -31,13 +31,13 @@ done. M6 (the calc engine) is in progress.
   the damage estimates (effective health, maximum hit) match PoB for builds with passives,
   items, jewels, flasks, gems in socket groups, granted skills, auras, buffs, curses, links,
   minions (spectres, the Animated Guardian and allies' life pools included), triggered
-  skills (by skills, supports and items) and mirages (no timeless jewels), and so does
+  skills (by skills, supports and items), mirages and timeless jewels, and so does
   offence, up to the combined DPS and the full DPS of several skills, checked for every active
   skill, support and summoned minion. For such builds
   the whole output table matches PoB. The formulas are in
   [11-calc-formulas.md](11-calc-formulas.md).
 
-**Not built yet:** timeless jewels and the party tab's screen (its saved members are calculated).
+**Not built yet:** the timeless jewel search and the party tab's screen (its saved members are calculated).
 The misc calculator, node power, the gem sort and the stat comparisons in tooltips (items,
 passives, gems and config options) are built.
 

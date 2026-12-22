@@ -94,6 +94,7 @@ fn run_case(case: &Case, nodes: &[NodeSpec]) -> Result<(Vec<Step>, Option<Value>
             node_type: &n.node_type,
             mods: &n.mods,
             is_tattoo: n.is_tattoo,
+            conquered: false,
         });
         let mut out = node.map(|n| n.mods.clone()).unwrap_or_default();
         match func.run(jn.as_ref(), &mut out, data) {
@@ -194,11 +195,18 @@ fn extra_jewel_funcs_rebuild_and_run() {
     let func = pob_modparser::extra_jewel_func(r).unwrap();
     let data = JewelFunc::new_data("Item:1:Jewel");
     let mut out = Vec::new();
-    let notable = JewelNode { id: 1, node_type: "Notable", mods: &[], is_tattoo: false };
-    func.run(Some(&notable), &mut out, &data).unwrap();
-    let keystone = JewelNode { id: 2, node_type: "Keystone", mods: &[], is_tattoo: false };
-    func.run(Some(&keystone), &mut out, &data).unwrap();
-    // Only the notable gets +4 Strength, with the jewel as its source.
+    let node = |node_type, conquered| JewelNode {
+        id: 1,
+        node_type,
+        mods: &[],
+        is_tattoo: false,
+        conquered,
+    };
+    func.run(Some(&node("Notable", false)), &mut out, &data).unwrap();
+    func.run(Some(&node("Keystone", false)), &mut out, &data).unwrap();
+    func.run(Some(&node("Notable", true)), &mut out, &data).unwrap();
+    // Only the notable that no timeless jewel conquered gets +4 Strength, with the jewel as its
+    // source.
     let json = serde_json::to_value(&out).unwrap();
     assert_eq!(
         json,

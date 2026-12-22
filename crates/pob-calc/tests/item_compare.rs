@@ -43,6 +43,14 @@ fn item_comparisons_match_pob() {
         let xml = std::fs::read_to_string(root().join(file)).unwrap();
         let build = load_build(&xml, &ctx).unwrap();
         let calc = MiscCalculator::new(&build, &ctx);
+        // The abyss jewels' tables aren't in this repo, only in PoB's checkout.
+        let missing = game.timeless_tables.take_wanted();
+        if !missing.is_empty() {
+            let checkout = root().join("upstream/PathOfBuilding/src/Data/TimelessJewelData");
+            assert!(!checkout.exists(), "no table for jewel types {missing:?}");
+            eprintln!("{file} skipped: its timeless jewel table isn't here");
+            continue;
+        }
         for case in group {
             let item = match case["id"].as_u64() {
                 Some(id) => build.items.items[&(id as u32)].clone(),

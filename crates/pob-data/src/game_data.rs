@@ -15,6 +15,7 @@ use crate::raw::{
     RawAffix, RawGem, RawItemBase, RawMonster, RawSkill, RawStatMapEntry, RawStatScope, RawTree,
     RawUniques,
 };
+use crate::timeless::{TimelessData, TimelessTables};
 
 /// `data/poe1/manifest.json`: where the data came from, and a hash per file.
 ///
@@ -90,6 +91,14 @@ pub struct GameData {
     /// 1 MB). Read one with [`GameData::old_tree`]. Empty when the file is absent.
     #[serde(default, with = "serde_bytes_vec")]
     pub old_trees: Vec<u8>,
+    /// What timeless jewels can turn passives into.
+    #[serde(default)]
+    pub timeless: TimelessData,
+    /// Their tables, one entry per seed and passive. They are read when a build needs one, so
+    /// the binary cache leaves them out; after decoding it, name their folder with
+    /// [`TimelessTables::add_data_dir`].
+    #[serde(skip)]
+    pub timeless_tables: TimelessTables,
 }
 
 /// The tree versions in unpacked bundle text ([`GameData::old_trees_text`]).
@@ -198,7 +207,14 @@ impl GameData {
         for file in raw::JSON_TABLES {
             tables.insert((*file).to_string(), raw::load_table(data_dir, file)?);
         }
+        let timeless_tables = TimelessTables::default();
+        timeless_tables.add_data_dir(data_dir);
         Ok(GameData {
+            timeless: crate::parse_json(
+                "timeless.json",
+                &crate::read_file(data_dir, "timeless.json")?,
+            )?,
+            timeless_tables,
             gems: raw::load_gems(data_dir)?,
             skills: raw::load_skills(data_dir)?,
             skill_stat_map: raw::load_skill_stat_map(data_dir)?,

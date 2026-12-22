@@ -16,6 +16,8 @@ default = ["fs"]
 fs = []
 
 [dependencies]
+# Unpacks the timeless jewel tables.
+flate2 = { workspace = true }
 # Pure-Rust xz decoder for the old passive tree bundle (works in the web build too).
 lzma-rs = "0.3"
 rmp-serde = { workspace = true }

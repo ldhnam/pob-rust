@@ -95,7 +95,7 @@ names, and reject unknown fields, so a format change in PoB shows up on the next
 | Tree sprites | `TreeData/<ver>/sprites.lua` + images | `tree/<ver>/sprites.json` + `assets/tree/<ver>/` | read by the GUI | built |
 | ModCache | `Data/ModCache.lua` | test fixture `crates/pob-modparser/tests/fixtures/modcache.json` | `Mod` (in `pob-mods`) | built |
 | Timeless jewel keystones | `Data/TimelessJewelData/LegionPassives.lua` (its keystone nodes) | `legion_keystones.json` (name → id and stat lines) | added to every tree's keystone map, as PoB does (`raw::JSON_TABLES`) | built |
-| Timeless jewels | `Data/TimelessJewelData/*` (zipped binary tables, the other legion passives) | — | — | planned |
+| Timeless jewels | `Data/TimelessJewelData/*` (the legion and abyss passives, node indexes, zlib-packed tables) | `timeless.json` (passives, indexes, seed ranges, each table file's size and SHA-256) and `timeless/*.zip` (the five small tables, about 10 MB, copied as they are) | `TimelessData`, `TimelessTables` (`pob_data::timeless`) | built. Glorious Vanity (22 MB) and the five abyss jewels (138 MB) are not in the repo: read from the PoB checkout, else downloaded by the GUI at the pinned commit |
 | Others | Crucible, BeastCraft, ModScalability, FlavourText, Viscera, TattooPassives | — | — | not needed yet |
 | Trade | `TradeSiteStats.lua`, `QueryMods.lua` | — | — | deferred |
 
@@ -135,8 +135,8 @@ pub struct GameData {
 
 *Planned:*
 
-- Load tree versions and timeless jewel tables lazily (`OnceLock`) once more versions are
-  exported. Today all three trees load at startup.
+- Load tree versions lazily (`OnceLock`) once more versions are exported. Today all three trees
+  load at startup. (Timeless jewel tables are already unpacked only when a build needs them.)
 - A shared cache of parsed mod text (affixes, uniques, tree nodes), so each line is parsed once.
 
 ## 6. Updating to a new PoB release

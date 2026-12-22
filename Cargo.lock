@@ -2925,6 +2925,7 @@ dependencies = [
 name = "pob-data"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "lzma-rs",
  "pob-types",
  "rmp-serde",
@@ -2979,6 +2980,7 @@ version = "0.1.0"
 dependencies = [
  "pob-build",
  "pob-data",
+ "sha2",
  "thiserror 2.0.21",
  "ureq",
 ]
@@ -3055,6 +3057,7 @@ dependencies = [
  "flate2",
  "pob-data",
  "pob-items",
+ "pob-lua-pattern",
  "pob-modparser",
  "pob-mods",
  "pob-types",

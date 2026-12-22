@@ -9,8 +9,8 @@
 //! [`BuildChange`] with [`compare_change`] what a click on a gem's box, a config option or
 //! another tree would do. Lines keep PoB's colour codes (`^7`, `^xRRGGBB`).
 //!
-//! Left out: PoB's "Effective flask stats" lines, and jewels that change which passives can be
-//! allocated (timeless, Intuitive Leap, Impossible Escape), for which PoB rebuilds the tree.
+//! Jewels that change the tree (timeless jewels, Intuitive Leap, Impossible Escape) are compared
+//! on a tree rebuilt with them ([`JewelSpec`]). Left out: PoB's "Effective flask stats" lines.
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
@@ -27,6 +27,7 @@ use crate::sidebar::{
     Ctx, DisplayStat, NumberFormat, c_format, display_stats, dot_dps_cap, format_num_sep,
     match_flags, minion_display_stats, trim_zeros,
 };
+use crate::tree::JewelSpec;
 
 /// The stats compared with a percentage too (PoB's `compPercent`).
 const COMP_PERCENT: &[&str] = &[
@@ -692,12 +693,22 @@ pub fn compare_item(
     let unique = |i: &ParsedItem| matches!(i.rarity.as_str(), "UNIQUE" | "RELIC");
     let compare_slot = |slot: CompareSlot| -> Option<SlotResult> {
         let current = slot.current.and_then(|id| calc.build.items.items.get(&id));
-        if slot.name.starts_with("Jewel ") && (changes_tree(Some(item)) || changes_tree(current)) {
-            return None;
-        }
         let removing = item.id.is_some() && current.is_some_and(|c| c.id == item.id);
-        let rep = (slot.name.clone(), (!removing).then(|| item.clone()));
-        let env = calc.calc(CalcOverride { rep_slot: Some(rep), ..CalcOverride::default() }, true);
+        let new_item = (!removing).then_some(item);
+        let socket = slot.name.strip_prefix("Jewel ").and_then(|id| id.parse::<u32>().ok());
+        let spec = match (socket, slots.spec) {
+            (Some(socket), Some(spec)) if changes_tree(Some(item)) || changes_tree(current) => {
+                let over_limit = &calc.base.gear.over_limit;
+                calc.ctx.tree(&spec.tree_version).map(|tree| {
+                    let change = (socket, new_item);
+                    let (build, ctx) = (calc.build, calc.ctx);
+                    std::rc::Rc::new(JewelSpec::new(build, ctx, spec, &tree, change, over_limit))
+                })
+            }
+            _ => None,
+        };
+        let rep_slot = Some((slot.name.clone(), new_item.cloned()));
+        let env = calc.calc(CalcOverride { rep_slot, spec, ..CalcOverride::default() }, true);
         let header = if removing {
             format!("^7Removing this item from {} will give you:", slot.label)
         } else {

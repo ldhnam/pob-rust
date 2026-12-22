@@ -128,6 +128,10 @@ pub struct CalcOverride {
     /// An item in place of a slot's, or `None` to empty the slot (PoB's `repSlotName` and
     /// `repItem`).
     pub rep_slot: Option<(String, Option<pob_items::ParsedItem>)>,
+    /// The passive tree to use instead of the build's (PoB's `override.spec`), when the item
+    /// in `rep_slot` is a jewel that changes the tree. `Rc` is a shared pointer, so copying
+    /// the override doesn't copy the tree.
+    pub spec: Option<std::rc::Rc<crate::tree::JewelSpec>>,
     /// A flask or tincture switched on, or off if it's on (PoB's `toggleFlask` and
     /// `toggleTincture`). It needn't be in a slot.
     pub toggle_flask: Option<pob_items::ParsedItem>,

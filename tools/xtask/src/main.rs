@@ -132,6 +132,24 @@ fn build_web() -> Result<()> {
         data.encode().map_err(|e| anyhow::anyhow!("{e}"))?,
     )?;
 
+    // The page fetches a timeless jewel's table when a build needs it. The big ones come from
+    // PoB's checkout; without one, those jewels do nothing in this web build.
+    println!("copying timeless jewel tables");
+    let tables = out.join("data/poe1/timeless");
+    std::fs::create_dir_all(&tables)?;
+    let sources = [
+        root.join("data/poe1/timeless"),
+        pob_upstream::checkout_dir().join("src/Data/TimelessJewelData"),
+    ];
+    for f in data.timeless.files.values().flatten() {
+        match sources.iter().map(|d| d.join(&f.file)).find(|p| p.is_file()) {
+            Some(path) => {
+                std::fs::copy(path, tables.join(&f.file))?;
+            }
+            None => println!("  {} is missing (run `cargo xtask fetch-upstream`)", f.file),
+        }
+    }
+
     println!("copying tree sprites and art");
     for ver in pob_data::raw::TREE_VERSIONS {
         let rel = format!("data/poe1/tree/{ver}/sprites.json");

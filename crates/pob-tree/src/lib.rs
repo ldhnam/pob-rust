@@ -9,9 +9,10 @@
 //! - [`stats`]: the mods each node's stat lines give ([`NodeStats`]).
 //! - [`radius`]: the nodes inside each jewel radius of every socket and keystone.
 //! - [`cluster`]: the passives cluster jewels add (subgraphs).
+//! - [`timeless`]: the passives timeless jewels conquer.
 //!
 //! Jewels that change allocation (Intuitive Leap, Thread of Hope, Impossible Escape, Split
-//! Personality) and cluster jewels are handled; timeless jewels are not ported yet.
+//! Personality) are part of [`spec`].
 
 pub mod cluster;
 pub mod import;
@@ -19,6 +20,7 @@ pub mod layout;
 pub mod radius;
 pub mod spec;
 pub mod stats;
+pub mod timeless;
 
 pub use cluster::{
     ClusterJewelData, ClusterJewels, Subgraph, SubgraphNode, build_subgraphs, cluster_node_map,

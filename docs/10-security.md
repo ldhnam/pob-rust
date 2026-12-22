@@ -45,6 +45,16 @@ the PoE API, build site responses, data files.
   like pasted input (§2.1 limits apply).
 - Generic User-Agent `pob-rust/<version>` with no personal data.
 
+**Built** (timeless jewel tables, desktop only, `download_table_file`): the first time a build has
+a Glorious Vanity or an abyss jewel, the app downloads that jewel's table (22 to 30 MB) without
+asking, and shows a warning line meanwhile.
+- One host, `raw.githubusercontent.com`, and only PoB's repository at the commit our data comes
+  from. Build links can't reach this host.
+- The size and SHA-256 of every file are in `data/poe1/timeless.json`; anything else is refused.
+  The size also caps the response, with a 120 s timeout per file.
+- The request says nothing about the build beyond which table is needed. Files are kept in the
+  app's cache folder.
+
 **Planned** (account import, M10):
 
 | Threat | Mitigation |
@@ -56,7 +66,7 @@ the PoE API, build site responses, data files.
 ### 2.3 Privacy
 
 - **No telemetry. Built:** the app sends nothing anywhere except the build site downloads the user
-  asks for. Any future opt-in telemetry must be documented and anonymous.
+  asks for and the timeless jewel tables a build needs (§2.2). Any future opt-in telemetry must be documented and anonymous.
 - Build files can contain account and character names (`<Import>`). Planned: exports offer to
   strip them. The corpus is anonymized before commit (see `tests/corpus/README.md`).
 - **Built:** the web build fetches game data and art from its own origin only. No third-party CDNs

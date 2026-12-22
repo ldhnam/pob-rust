@@ -5,16 +5,15 @@
 //! a new build and of every committed build. Regenerate it with `cargo run -p pob-export --
 //! export --only calc_output`.
 //!
-//! Builds with something the port doesn't calculate yet are skipped (see [`supported`]). For the
-//! others, the output tables must match PoB's in full: every output PoB has, with the same value,
-//! and no other. Builds skipped for their skills still get their reservation outputs
-//! checked ([`RESERVATION_KEYS`]), which PoB works out before buffs.
+//! The output tables must match PoB's in full: every output PoB has, with the same value, and no
+//! other. Only builds with a timeless jewel whose table is missing are skipped (see
+//! [`had_tables`]).
 
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::PathBuf;
 
-use pob_build::model::{Build, LoadContext, load_build};
+use pob_build::model::{LoadContext, load_build};
 use pob_calc::env::OutputValue;
 use pob_calc::{build_output, init_env, perform};
 use serde_json::Value;
@@ -29,41 +28,14 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// Whether the build has nothing the port doesn't calculate yet: no timeless jewels (which
-/// conquer nodes).
-fn supported(build: &Build, _env: &pob_calc::Env<'_>) -> bool {
-    no_timeless(build)
+/// Whether every timeless jewel table the last calculation needed was there. The big tables
+/// aren't in this repo; they are read from PoB's checkout.
+fn had_tables(game: &pob_data::GameData) -> bool {
+    let missing = game.timeless_tables.take_wanted();
+    let checkout = root().join("upstream/PathOfBuilding/src/Data/TimelessJewelData");
+    assert!(missing.is_empty() || !checkout.exists(), "no table for jewel types {missing:?}");
+    missing.is_empty()
 }
-
-/// Whether the build's tree has no timeless jewels (which conquer nodes).
-fn no_timeless(build: &Build) -> bool {
-    let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
-    spec.is_none_or(|s| {
-        s.jewels
-            .values()
-            .filter_map(|id| build.items.items.get(id))
-            .all(|item| !item.base_name.as_deref().is_some_and(|b| b.starts_with("Timeless Jewel")))
-    })
-}
-
-/// The reservation outputs, which PoB works out before buffs apply: they are checked on builds
-/// that are otherwise skipped for their skills (links).
-const RESERVATION_KEYS: [&str; 14] = [
-    "LifeReserved",
-    "LifeReservedPercent",
-    "LifeUnreserved",
-    "LifeUnreservedPercent",
-    "LifeUncancellableReservation",
-    "LifeCancellableReservation",
-    "LifeReservationEfficiency",
-    "ManaReserved",
-    "ManaReservedPercent",
-    "ManaUnreserved",
-    "ManaUnreservedPercent",
-    "ManaUncancellableReservation",
-    "ManaCancellableReservation",
-    "ManaReservationEfficiency",
-];
 
 #[test]
 fn calc_output_matches_pob() {
@@ -76,8 +48,7 @@ fn calc_output_matches_pob() {
     let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
     let ctx = LoadContext::new(&game);
 
-    let mut checked = 0;
-    let mut reservation_checked = 0;
+    let mut skipped = 0;
     let mut failures = Vec::new();
     for pob in fixture["builds"].as_array().unwrap() {
         let name = pob["file"].as_str().unwrap();
@@ -88,26 +59,10 @@ fn calc_output_matches_pob() {
         };
         let build = load_build(&xml, &ctx).unwrap();
         let mut env = init_env(&build, &ctx);
-        if !supported(&build, &env) {
-            // Only the reservation outputs, for builds whose skills reserve.
-            if no_timeless(&build) {
-                perform(&mut env, &game.tables);
-                for key in RESERVATION_KEYS {
-                    let ours = env.player.get(key);
-                    let theirs = pob["player"][key].as_f64();
-                    let same = match (ours, theirs) {
-                        (Some(a), Some(b)) => same_number(a, b),
-                        (a, b) => a.is_none() && b.is_none(),
-                    };
-                    if !same {
-                        failures.push(format!("{name}: {key} ours {ours:?} pob {theirs:?}"));
-                    }
-                }
-                reservation_checked += 1;
-            }
+        if !had_tables(&game) {
+            skipped += 1;
             continue;
         }
-        checked += 1;
         perform(&mut env, &game.tables);
         build_output(&mut env);
 
@@ -146,11 +101,10 @@ fn calc_output_matches_pob() {
         let calcs_env = pob_calc::calculate_mode(&build, &ctx, pob_calc::CalcMode::Calcs);
         compare_calcs_tab(name, &calcs_env, &game.tables, pob, &mut failures);
     }
-    eprintln!(
-        "{checked} of {} builds checked in full, {reservation_checked} for reservation only",
-        fixture["builds"].as_array().unwrap().len()
-    );
-    assert!(checked >= 3, "only {checked} builds checked");
+    let builds = fixture["builds"].as_array().unwrap().len();
+    eprintln!("{} of {builds} builds checked", builds - skipped);
+    // Only the builds with a jewel whose table isn't in this repo can be skipped.
+    assert!(skipped <= 6, "{skipped} of {builds} builds skipped");
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
 }
 

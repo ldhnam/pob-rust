@@ -13,11 +13,10 @@ headless in an embedded LuaJIT and acts as the "oracle".
 Progress lives in `TASKS.md`:
 - Done: the data export, the GUI (desktop and wasm), the mod system, the ModParser, and build
   load/save.
-- The calc engine (M6 done, M7 in progress). For builds with passives, items, jewels, flasks,
-  gems, granted skills, auras, buffs, debuffs, curses, skill Lua functions, states like
+- The calc engine (M6 done, M7 in progress). For builds with passives, items, jewels (timeless
+  ones too), flasks, gems, granted skills, auras, buffs, debuffs, curses, skill Lua functions, states like
   fortification, onslaught and rage, links, minions (spectres, the Animated Guardian, allies'
-  life pools), triggered skills (by skills, supports and items) and mirages (but no timeless
-  jewels), the whole output table (defences, effective health, offence up to the
+  life pools), triggered skills (by skills, supports and items) and mirages, the whole output table (defences, effective health, offence up to the
   combined DPS and the full DPS, and the minion's) matches PoB, and so does every support gem's effect on a
   skill. The GUI shows it: the sidebar, the Configuration tab and the Calcs tab match PoB's text
   for those builds. `pob calc` and `parity compare` show it per build. The misc
@@ -150,7 +149,10 @@ reruns. So sort anything that comes from a hash order.
   skills, buffs, perform, defence, damage estimates, offence, and `build_output`; `calculate`
   runs it all, the main skill's minion, triggers, mirages, full DPS and the party tab's
   members included; `MiscCalculator` recalculates with overrides, for `power` (node power and
-  its report), `gem_sort` and `compare` (the stat changes in tooltips); no timeless jewels so far).
+  its report), `gem_sort` and `compare` (the stat changes in tooltips)).
+- Timeless jewel tables: the small ones are in `data/poe1/timeless/`. Glorious Vanity's and the
+  abyss jewels' are read from the PoB checkout, or downloaded by the GUI into its cache folder
+  (`pob-gui/src/timeless.rs`). `GameData::timeless_tables` lists those a calculation missed.
 
 ### Parity rules
 

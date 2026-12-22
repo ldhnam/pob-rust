@@ -145,6 +145,13 @@ fn main() -> Result<()> {
             let ctx = LoadContext::new(&game);
             let build = load_build(&xml, &ctx).context("loading the build")?;
             let env = pob_calc::calculate(&build, &ctx);
+            for ty in game.timeless_tables.take_wanted() {
+                eprintln!(
+                    "warning: the numbers don't include the {} jewel; its table isn't here \
+                     (open the build in the app once, or run `cargo xtask fetch-upstream`)",
+                    game.timeless.names.get(&ty).map_or("timeless", String::as_str)
+                );
+            }
             let main_skill = env.main_skill.as_ref().map(|s| s.effects[0].skill.name.clone());
             if json {
                 let out = serde_json::json!({

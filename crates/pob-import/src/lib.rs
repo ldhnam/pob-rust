@@ -45,6 +45,13 @@ pub const MAX_RESPONSE_BYTES: u64 = 4 * 1024 * 1024;
 pub const TIMEOUT: Duration = Duration::from_secs(20);
 /// Most redirects followed for one download.
 const MAX_REDIRECTS: usize = 3;
+/// Where Path of Building's timeless jewel tables are downloaded from: its GitHub repository.
+/// Build links can't point here.
+const DATA_HOST: &str = "raw.githubusercontent.com";
+const DATA_REPO: &str = "PathOfBuildingCommunity/PathOfBuilding";
+const TABLES_DIR: &str = "src/Data/TimelessJewelData";
+/// Total time allowed for one table file (up to 5 MB).
+const DATA_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Recognises a build link.
 ///
@@ -162,6 +169,8 @@ pub enum ImportError {
     TooLarge,
     #[error("the site didn't return a build code")]
     NotACode,
+    #[error("{0} isn't the file it should be (wrong size or checksum)")]
+    WrongFile(String),
 }
 
 /// Downloads the raw build code for a link.
@@ -169,8 +178,43 @@ pub enum ImportError {
 /// This blocks until done, so run it off the UI thread. Redirects are followed by hand, and
 /// every hop is checked against [`ALLOWED_HOSTS`]. The response must look like a base64 code.
 pub fn download_code(link: &BuildLink) -> Result<String, ImportError> {
+    let body = fetch(&link.download_url, ALLOWED_HOSTS, MAX_RESPONSE_BYTES, TIMEOUT)?;
+    let text = String::from_utf8(body).map_err(|_| ImportError::NotACode)?;
+    let code = text.trim();
+    if code.is_empty() || !code.chars().all(|c| c.is_ascii_alphanumeric() || "-_+/=".contains(c)) {
+        return Err(ImportError::NotACode);
+    }
+    Ok(code.to_string())
+}
+
+/// Downloads one of PoB's timeless jewel table files, as the pinned `commit` of its GitHub
+/// repository has it, and checks its size and SHA-256 hash. This blocks until done.
+pub fn download_table_file(
+    commit: &str,
+    file: &str,
+    bytes: u64,
+    sha256: &str,
+) -> Result<Vec<u8>, ImportError> {
+    use sha2::{Digest, Sha256};
+    let url = format!("https://{DATA_HOST}/{DATA_REPO}/{commit}/{TABLES_DIR}/{file}");
+    let body = fetch(&url, &[DATA_HOST], bytes, DATA_TIMEOUT)?;
+    let hash: String = Sha256::digest(&body).iter().map(|b| format!("{b:02x}")).collect();
+    if body.len() as u64 != bytes || hash != sha256 {
+        return Err(ImportError::WrongFile(file.to_string()));
+    }
+    Ok(body)
+}
+
+/// Fetches a URL on one of `hosts`, at most `max_bytes` of it. Redirects are followed by hand,
+/// and every hop must be on one of the hosts too.
+fn fetch(
+    url: &str,
+    hosts: &[&str],
+    max_bytes: u64,
+    timeout: Duration,
+) -> Result<Vec<u8>, ImportError> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(TIMEOUT))
+        .timeout_global(Some(timeout))
         .max_redirects(0) // followed manually, so every hop is checked against the allowlist
         // Return error statuses as normal responses, so we can handle redirects and report
         // the status ourselves.
@@ -178,9 +222,9 @@ pub fn download_code(link: &BuildLink) -> Result<String, ImportError> {
         .user_agent(concat!("pob-rust/", env!("CARGO_PKG_VERSION")))
         .build()
         .into();
-    let mut url = link.download_url.clone();
+    let mut url = url.to_string();
     for _ in 0..=MAX_REDIRECTS {
-        check_allowed(&url)?;
+        check_allowed(&url, hosts)?;
         let mut resp = agent.get(&url).call().map_err(|e| ImportError::Network(e.to_string()))?;
         let status = resp.status().as_u16();
         if (300..400).contains(&status) {
@@ -200,20 +244,13 @@ pub fn download_code(link: &BuildLink) -> Result<String, ImportError> {
         let mut body = Vec::new();
         resp.body_mut()
             .as_reader()
-            .take(MAX_RESPONSE_BYTES + 1)
+            .take(max_bytes + 1)
             .read_to_end(&mut body)
             .map_err(|e| ImportError::Network(e.to_string()))?;
-        if body.len() as u64 > MAX_RESPONSE_BYTES {
+        if body.len() as u64 > max_bytes {
             return Err(ImportError::TooLarge);
         }
-        let text = String::from_utf8(body).map_err(|_| ImportError::NotACode)?;
-        let code = text.trim();
-        if code.is_empty()
-            || !code.chars().all(|c| c.is_ascii_alphanumeric() || "-_+/=".contains(c))
-        {
-            return Err(ImportError::NotACode);
-        }
-        return Ok(code.to_string());
+        return Ok(body);
     }
     Err(ImportError::TooManyRedirects)
 }
@@ -222,11 +259,11 @@ pub fn download_code(link: &BuildLink) -> Result<String, ImportError> {
 ///
 /// A host containing `@` (user info) or `:` (a port) is rejected too, since either could hide
 /// the real host.
-fn check_allowed(url: &str) -> Result<(), ImportError> {
+fn check_allowed(url: &str, hosts: &[&str]) -> Result<(), ImportError> {
     let rest =
         url.strip_prefix("https://").ok_or_else(|| ImportError::HostNotAllowed(url.to_string()))?;
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default().to_ascii_lowercase();
-    if host.contains(['@', ':']) || !ALLOWED_HOSTS.contains(&host.as_str()) {
+    if host.contains(['@', ':']) || !hosts.contains(&host.as_str()) {
         return Err(ImportError::HostNotAllowed(host));
     }
     Ok(())
@@ -305,12 +342,17 @@ mod tests {
 
     #[test]
     fn only_allowed_hosts() {
-        assert!(check_allowed("https://pobb.in/pob/x").is_ok());
-        assert!(check_allowed("https://poe.ninja/poe1/pob/raw/x").is_ok());
-        assert!(check_allowed("http://pobb.in/pob/x").is_err(), "HTTPS only");
-        assert!(check_allowed("https://pobb.in.evil.example/x").is_err());
-        assert!(check_allowed("https://user@pobb.in/x").is_err());
-        assert!(check_allowed("https://pobb.in:8443/x").is_err());
+        let allowed = |url: &str| check_allowed(url, ALLOWED_HOSTS).is_ok();
+        assert!(allowed("https://pobb.in/pob/x"));
+        assert!(allowed("https://poe.ninja/poe1/pob/raw/x"));
+        assert!(!allowed("http://pobb.in/pob/x"), "HTTPS only");
+        assert!(!allowed("https://pobb.in.evil.example/x"));
+        assert!(!allowed("https://user@pobb.in/x"));
+        assert!(!allowed("https://pobb.in:8443/x"));
+        // The timeless jewel tables' host is only for those, and they come from nowhere else.
+        assert!(!allowed("https://raw.githubusercontent.com/x"));
+        assert!(check_allowed("https://raw.githubusercontent.com/x", &[DATA_HOST]).is_ok());
+        assert!(check_allowed("https://pobb.in/x", &[DATA_HOST]).is_err());
         assert_eq!(resolve_redirect("https://pobb.in/pob/x", "/pob/y"), "https://pobb.in/pob/y");
     }
 }

@@ -131,6 +131,9 @@ pub struct JewelNode<'a> {
     pub node_type: &'a str,
     pub mods: &'a [Mod],
     pub is_tattoo: bool,
+    /// A timeless jewel changed it (PoB's `node.conqueredBy`), so jewels that change other
+    /// passives leave it alone.
+    pub conquered: bool,
 }
 
 /// Builds the function a `JewelFunc` mod refers to.
@@ -201,6 +204,10 @@ impl JewelFunc {
                     rt::new_mod_list(n.mods.iter().map(mod_to_lv).collect()),
                 )?;
                 rt::setindex(&t, rt::s("isTattoo"), LV::Bool(n.is_tattoo))?;
+                // The functions only check that it is there.
+                if n.conquered {
+                    rt::setindex(&t, rt::s("conqueredBy"), LV::Bool(true))?;
+                }
                 t
             }
         };
