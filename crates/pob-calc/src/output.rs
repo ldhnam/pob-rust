@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use pob_build::model::{Build, LoadContext};
 use pob_mods::ModCfg;
-use pob_types::ModType;
+use pob_types::{ModType, SkillDataKey};
 use serde_json::Value;
 
 use crate::env::{Actor, CalcMode, Env, OutputValue};
@@ -290,7 +290,8 @@ fn cost_warnings(env: &mut Env<'_>) {
             // the reservation?
             let raw_pool = pool.strip_suffix("Unreserved").unwrap_or(pool);
             let reserved = entry.main_skill.as_ref().and_then(|s| {
-                match s.skill_data.get(&format!("{raw_pool}ReservedPercent")) {
+                let key = SkillDataKey::from_name(&format!("{raw_pool}ReservedPercent"))?;
+                match s.skill_data.get(&key) {
                     Some(pob_mods::DataValue::Number(n)) => Some(*n),
                     _ => None,
                 }

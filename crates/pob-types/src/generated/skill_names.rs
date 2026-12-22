@@ -583,3 +583,1329 @@ impl SkillFlag {
         })
     }
 }
+
+/// The keys of PoB's skill data (`activeSkill.skillData`), ordered by PoB's name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(u8)]
+pub enum SkillDataKey {
+    /// `AreaOfEffect`
+    AreaOfEffect,
+    /// `ChaosBonusMax`
+    ChaosBonusMax,
+    /// `ChaosBonusMin`
+    ChaosBonusMin,
+    /// `ChaosDot`
+    ChaosDot,
+    /// `ChaosEffectiveExplodePercentage`
+    ChaosEffectiveExplodePercentage,
+    /// `ChaosMax`
+    ChaosMax,
+    /// `ChaosMin`
+    ChaosMin,
+    /// `ColdBonusMax`
+    ColdBonusMax,
+    /// `ColdBonusMin`
+    ColdBonusMin,
+    /// `ColdDot`
+    ColdDot,
+    /// `ColdEffectiveExplodePercentage`
+    ColdEffectiveExplodePercentage,
+    /// `ColdMax`
+    ColdMax,
+    /// `ColdMin`
+    ColdMin,
+    /// `CritChance`
+    CritChance,
+    /// `CritMultiplier`
+    CritMultiplier,
+    /// `Damage`
+    Damage,
+    /// `FifthStrikeDamage`
+    FifthStrikeDamage,
+    /// `FifthStrikeProjectiles`
+    FifthStrikeProjectiles,
+    /// `FireBonusMax`
+    FireBonusMax,
+    /// `FireBonusMin`
+    FireBonusMin,
+    /// `FireDot`
+    FireDot,
+    /// `FireEffectiveExplodePercentage`
+    FireEffectiveExplodePercentage,
+    /// `FireMax`
+    FireMax,
+    /// `FireMin`
+    FireMin,
+    /// `LifeReservationFlatForced`
+    LifeReservationFlatForced,
+    /// `LifeReservationPercentForced`
+    LifeReservationPercentForced,
+    /// `LifeReservedBase`
+    LifeReservedBase,
+    /// `LifeReservedPercent`
+    LifeReservedPercent,
+    /// `LightningBonusMax`
+    LightningBonusMax,
+    /// `LightningBonusMin`
+    LightningBonusMin,
+    /// `LightningDot`
+    LightningDot,
+    /// `LightningEffectiveExplodePercentage`
+    LightningEffectiveExplodePercentage,
+    /// `LightningMax`
+    LightningMax,
+    /// `LightningMin`
+    LightningMin,
+    /// `ManaForgedArrowsPercentThreshold`
+    ManaForgedArrowsPercentThreshold,
+    /// `ManaReservationFlatForced`
+    ManaReservationFlatForced,
+    /// `ManaReservationPercentForced`
+    ManaReservationPercentForced,
+    /// `ManaReservedBase`
+    ManaReservedBase,
+    /// `ManaReservedPercent`
+    ManaReservedPercent,
+    /// `ManabondMissingManaGainPercent`
+    ManabondMissingManaGainPercent,
+    /// `ManabondMissingUnreservedManaPercentage`
+    ManabondMissingUnreservedManaPercentage,
+    /// `MaxRageVortexSacrificePercentage`
+    MaxRageVortexSacrificePercentage,
+    /// `MoltenShellDamageMitigated`
+    MoltenShellDamageMitigated,
+    /// `PhysicalBonusMax`
+    PhysicalBonusMax,
+    /// `PhysicalBonusMin`
+    PhysicalBonusMin,
+    /// `PhysicalDot`
+    PhysicalDot,
+    /// `PhysicalEffectiveExplodePercentage`
+    PhysicalEffectiveExplodePercentage,
+    /// `PhysicalMax`
+    PhysicalMax,
+    /// `PhysicalMin`
+    PhysicalMin,
+    /// `RFESMultiplier`
+    RFESMultiplier,
+    /// `RFLifeMultiplier`
+    RFLifeMultiplier,
+    /// `RFManaMultiplier`
+    RFManaMultiplier,
+    /// `RFMultiplier`
+    RFMultiplier,
+    /// `SelfDamageTakenES`
+    SelfDamageTakenES,
+    /// `SelfDamageTakenLife`
+    SelfDamageTakenLife,
+    /// `ShrapnelBallistaProjectileOverlap`
+    ShrapnelBallistaProjectileOverlap,
+    /// `VaalBladeVortexBlade`
+    VaalBladeVortexBlade,
+    /// `VaalMoltenShellDamageMitigated`
+    VaalMoltenShellDamageMitigated,
+    /// `VaalStoredUses`
+    VaalStoredUses,
+    /// `activeArrowMultiplier`
+    ActiveArrowMultiplier,
+    /// `additionalRuinChance`
+    AdditionalRuinChance,
+    /// `allowTotemBuff`
+    AllowTotemBuff,
+    /// `arrowSpeedAppliesToAreaOfEffect`
+    ArrowSpeedAppliesToAreaOfEffect,
+    /// `attachedBrandCount`
+    AttachedBrandCount,
+    /// `attackSpeedMultiplier`
+    AttackSpeedMultiplier,
+    /// `attackTime`
+    AttackTime,
+    /// `auraCannotAffectSelf`
+    AuraCannotAffectSelf,
+    /// `auraDuration`
+    AuraDuration,
+    /// `averageBurstHits`
+    AverageBurstHits,
+    /// `baseMultiplier`
+    BaseMultiplier,
+    /// `baseStunDuration`
+    BaseStunDuration,
+    /// `beamOverlapMultiplier`
+    BeamOverlapMultiplier,
+    /// `bleedBasePercent`
+    BleedBasePercent,
+    /// `bleedDurationIsSkillDuration`
+    BleedDurationIsSkillDuration,
+    /// `bleedIsSkillEffect`
+    BleedIsSkillEffect,
+    /// `buffAllies`
+    BuffAllies,
+    /// `buffMinions`
+    BuffMinions,
+    /// `buffNotPlayer`
+    BuffNotPlayer,
+    /// `cannotBeEvaded`
+    CannotBeEvaded,
+    /// `castTimeOverride`
+    CastTimeOverride,
+    /// `castTimeOverridesAttackTime`
+    CastTimeOverridesAttackTime,
+    /// `chanceToTriggerCallThePyreOnHit`
+    ChanceToTriggerCallThePyreOnHit,
+    /// `chanceToTriggerCounterAttackOnHit`
+    ChanceToTriggerCounterAttackOnHit,
+    /// `chanceToTriggerCounterattackOnBlock`
+    ChanceToTriggerCounterattackOnBlock,
+    /// `chanceToTriggerCurseOnCurse`
+    ChanceToTriggerCurseOnCurse,
+    /// `chanceToTriggerOnCrit`
+    ChanceToTriggerOnCrit,
+    /// `chanceToTriggerOnFocus`
+    ChanceToTriggerOnFocus,
+    /// `chanceToTriggerOnMeleeKill`
+    ChanceToTriggerOnMeleeKill,
+    /// `chanceToTriggerOnParentAttack`
+    ChanceToTriggerOnParentAttack,
+    /// `chanceToTriggerOnStun`
+    ChanceToTriggerOnStun,
+    /// `chanceToTriggerOnWardBreak`
+    ChanceToTriggerOnWardBreak,
+    /// `cooldown`
+    Cooldown,
+    /// `corpseExplosionDamageType`
+    CorpseExplosionDamageType,
+    /// `corpseExplosionLifeMultiplier`
+    CorpseExplosionLifeMultiplier,
+    /// `corpseLife`
+    CorpseLife,
+    /// `corpseMonsterVariety`
+    CorpseMonsterVariety,
+    /// `count`
+    Count,
+    /// `countsAttachedBrandsInDamage`
+    CountsAttachedBrandsInDamage,
+    /// `cremationFireRate`
+    CremationFireRate,
+    /// `cremationFireRateIncrease`
+    CremationFireRateIncrease,
+    /// `damageEffectiveness`
+    DamageEffectiveness,
+    /// `damageInterval`
+    DamageInterval,
+    /// `damagePerProjectile`
+    DamagePerProjectile,
+    /// `debuff`
+    Debuff,
+    /// `debuffSecondary`
+    DebuffSecondary,
+    /// `debuffTertiary`
+    DebuffTertiary,
+    /// `decay`
+    Decay,
+    /// `delayPerProjectile`
+    DelayPerProjectile,
+    /// `dotIsArea`
+    DotIsArea,
+    /// `dotIsAttack`
+    DotIsAttack,
+    /// `dotIsHit`
+    DotIsHit,
+    /// `dotIsProjectile`
+    DotIsProjectile,
+    /// `dotIsSpell`
+    DotIsSpell,
+    /// `doubleHitsWhenDualWielding`
+    DoubleHitsWhenDualWielding,
+    /// `dps`
+    Dps,
+    /// `dpsBaseMultiplier`
+    DpsBaseMultiplier,
+    /// `dpsMultiplier`
+    DpsMultiplier,
+    /// `duration`
+    Duration,
+    /// `durationSecondary`
+    DurationSecondary,
+    /// `durationTertiary`
+    DurationTertiary,
+    /// `enable`
+    Enable,
+    /// `energyShieldDealtAsChaos`
+    EnergyShieldDealtAsChaos,
+    /// `explodeCorpse`
+    ExplodeCorpse,
+    /// `fixedCastTime`
+    FixedCastTime,
+    /// `gainPercentBaseDaggerDamageToSpells`
+    GainPercentBaseDaggerDamageToSpells,
+    /// `gainPercentBaseWandDamageToSpells`
+    GainPercentBaseWandDamageToSpells,
+    /// `hextoadTriggerInterval`
+    HextoadTriggerInterval,
+    /// `hitChanceIsExplodeChance`
+    HitChanceIsExplodeChance,
+    /// `hitFrequency`
+    HitFrequency,
+    /// `hitFrequencyPerBlade`
+    HitFrequencyPerBlade,
+    /// `hitTimeMultiplier`
+    HitTimeMultiplier,
+    /// `hitTimeOverride`
+    HitTimeOverride,
+    /// `hoaMoreBurn`
+    HoaMoreBurn,
+    /// `hoaOverkill`
+    HoaOverkill,
+    /// `hoaOverkillPercent`
+    HoaOverkillPercent,
+    /// `ignoreHexLimit`
+    IgnoreHexLimit,
+    /// `ignoreHexproof`
+    IgnoreHexproof,
+    /// `ignoresTickRate`
+    IgnoresTickRate,
+    /// `incVolleyFrequency`
+    IncVolleyFrequency,
+    /// `lifeDealtAsChaos`
+    LifeDealtAsChaos,
+    /// `lifeDealtAsFire`
+    LifeDealtAsFire,
+    /// `lifeLeechPerUse`
+    LifeLeechPerUse,
+    /// `lifeReservationFlat`
+    LifeReservationFlat,
+    /// `lifeReservationPercent`
+    LifeReservationPercent,
+    /// `manaLeechPerUse`
+    ManaLeechPerUse,
+    /// `manaReservationFlat`
+    ManaReservationFlat,
+    /// `manaReservationPercent`
+    ManaReservationPercent,
+    /// `mineDurationAppliesToSkill`
+    MineDurationAppliesToSkill,
+    /// `minionDamageEffectiveness`
+    MinionDamageEffectiveness,
+    /// `minionLevel`
+    MinionLevel,
+    /// `minionLevelIsEnemyLevel`
+    MinionLevelIsEnemyLevel,
+    /// `minionLevelIsPlayerLevel`
+    MinionLevelIsPlayerLevel,
+    /// `minionUseBowAndQuiver`
+    MinionUseBowAndQuiver,
+    /// `minionUseMainHandWeapon`
+    MinionUseMainHandWeapon,
+    /// `mirageUses`
+    MirageUses,
+    /// `moltenShellReflect`
+    MoltenShellReflect,
+    /// `name`
+    Name,
+    /// `numStages`
+    NumStages,
+    /// `percentSacrificed`
+    PercentSacrificed,
+    /// `percentageLifeSacrificed`
+    PercentageLifeSacrificed,
+    /// `percentageSacrificedDealtAsChaos`
+    PercentageSacrificedDealtAsChaos,
+    /// `podOverlapMultiplier`
+    PodOverlapMultiplier,
+    /// `poisonDurationIsSkillDuration`
+    PoisonDurationIsSkillDuration,
+    /// `poisonIsSkillEffect`
+    PoisonIsSkillEffect,
+    /// `projectileSpeed`
+    ProjectileSpeed,
+    /// `projectileSpeedAppliesToMSAreaOfEffect`
+    ProjectileSpeedAppliesToMSAreaOfEffect,
+    /// `pulseDamage`
+    PulseDamage,
+    /// `pulseInterval`
+    PulseInterval,
+    /// `radius`
+    Radius,
+    /// `radiusExtra`
+    RadiusExtra,
+    /// `radiusIsWeaponRange`
+    RadiusIsWeaponRange,
+    /// `radiusLabel`
+    RadiusLabel,
+    /// `radiusSecondary`
+    RadiusSecondary,
+    /// `radiusSecondaryLabel`
+    RadiusSecondaryLabel,
+    /// `radiusTertiary`
+    RadiusTertiary,
+    /// `radiusTertiaryBaseMargin`
+    RadiusTertiaryBaseMargin,
+    /// `radiusTertiaryLabel`
+    RadiusTertiaryLabel,
+    /// `remainingDurationDamage`
+    RemainingDurationDamage,
+    /// `repeatFrequency`
+    RepeatFrequency,
+    /// `repeatInterval`
+    RepeatInterval,
+    /// `requiresManaReservation`
+    RequiresManaReservation,
+    /// `reserveDuration`
+    ReserveDuration,
+    /// `sacrificeLifeAsChaos`
+    SacrificeLifeAsChaos,
+    /// `sacrificeLifePercent`
+    SacrificeLifePercent,
+    /// `selfFireExplosionLifeMultiplier`
+    SelfFireExplosionLifeMultiplier,
+    /// `setOffHandAttackTime`
+    SetOffHandAttackTime,
+    /// `setOffHandBaseCritChance`
+    SetOffHandBaseCritChance,
+    /// `setOffHandColdMax`
+    SetOffHandColdMax,
+    /// `setOffHandColdMin`
+    SetOffHandColdMin,
+    /// `setOffHandFireMax`
+    SetOffHandFireMax,
+    /// `setOffHandFireMin`
+    SetOffHandFireMin,
+    /// `setOffHandPhysicalMax`
+    SetOffHandPhysicalMax,
+    /// `setOffHandPhysicalMin`
+    SetOffHandPhysicalMin,
+    /// `showAverage`
+    ShowAverage,
+    /// `skeletonLife`
+    SkeletonLife,
+    /// `skillEffectAppliesToSoulGainPrevention`
+    SkillEffectAppliesToSoulGainPrevention,
+    /// `skillPart`
+    SkillPart,
+    /// `soulPreventionDuration`
+    SoulPreventionDuration,
+    /// `source`
+    Source,
+    /// `sourceRateIsFinal`
+    SourceRateIsFinal,
+    /// `stackCount`
+    StackCount,
+    /// `stackMultiplier`
+    StackMultiplier,
+    /// `stagesMax`
+    StagesMax,
+    /// `stagesMin`
+    StagesMin,
+    /// `storedUses`
+    StoredUses,
+    /// `strikeInterval`
+    StrikeInterval,
+    /// `summonSpeed`
+    SummonSpeed,
+    /// `supportBonechill`
+    SupportBonechill,
+    /// `thisIsNotABuff`
+    ThisIsNotABuff,
+    /// `timeOverride`
+    TimeOverride,
+    /// `tornadoShotSecondaryHitChance`
+    TornadoShotSecondaryHitChance,
+    /// `totemFireOnce`
+    TotemFireOnce,
+    /// `totemLevel`
+    TotemLevel,
+    /// `trapCooldown`
+    TrapCooldown,
+    /// `trigger`
+    Trigger,
+    /// `triggerMarkOnRareOrUnique`
+    TriggerMarkOnRareOrUnique,
+    /// `triggerOnCrit`
+    TriggerOnCrit,
+    /// `triggerRate`
+    TriggerRate,
+    /// `triggerRateCapOverride`
+    TriggerRateCapOverride,
+    /// `triggerSource`
+    TriggerSource,
+    /// `triggerSourceUUID`
+    TriggerSourceUUID,
+    /// `triggerTime`
+    TriggerTime,
+    /// `triggered`
+    Triggered,
+    /// `triggeredByAutoexertion`
+    TriggeredByAutoexertion,
+    /// `triggeredByAutomation`
+    TriggeredByAutomation,
+    /// `triggeredByBattleMageCry`
+    TriggeredByBattleMageCry,
+    /// `triggeredByBrand`
+    TriggeredByBrand,
+    /// `triggeredByCoc`
+    TriggeredByCoc,
+    /// `triggeredByCospris`
+    TriggeredByCospris,
+    /// `triggeredByCovetousDark`
+    TriggeredByCovetousDark,
+    /// `triggeredByCraft`
+    TriggeredByCraft,
+    /// `triggeredByCurseOnHit`
+    TriggeredByCurseOnHit,
+    /// `triggeredByDamageTaken`
+    TriggeredByDamageTaken,
+    /// `triggeredByFoulbornKitavaThirst`
+    TriggeredByFoulbornKitavaThirst,
+    /// `triggeredByGeneralsCry`
+    TriggeredByGeneralsCry,
+    /// `triggeredByKineticFlux`
+    TriggeredByKineticFlux,
+    /// `triggeredByKitavaThirst`
+    TriggeredByKitavaThirst,
+    /// `triggeredByManaforged`
+    TriggeredByManaforged,
+    /// `triggeredByMeleeKill`
+    TriggeredByMeleeKill,
+    /// `triggeredByMirageArcher`
+    TriggeredByMirageArcher,
+    /// `triggeredByMjolner`
+    TriggeredByMjolner,
+    /// `triggeredBySacredWisps`
+    TriggeredBySacredWisps,
+    /// `triggeredBySaviour`
+    TriggeredBySaviour,
+    /// `triggeredBySettlersEnchantTrigger`
+    TriggeredBySettlersEnchantTrigger,
+    /// `triggeredBySevenTeachings`
+    TriggeredBySevenTeachings,
+    /// `triggeredBySnipe`
+    TriggeredBySnipe,
+    /// `triggeredBySpellSlinger`
+    TriggeredBySpellSlinger,
+    /// `triggeredBySquirmingTerror`
+    TriggeredBySquirmingTerror,
+    /// `triggeredByTemporalMirage`
+    TriggeredByTemporalMirage,
+    /// `triggeredByTrapTrigger`
+    TriggeredByTrapTrigger,
+    /// `triggeredByUnique`
+    TriggeredByUnique,
+    /// `triggeredOnDeath`
+    TriggeredOnDeath,
+    /// `triggeredWhenHexEnds`
+    TriggeredWhenHexEnds,
+    /// `triggeredWhileChannelling`
+    TriggeredWhileChannelling,
+}
+
+/// How many variants [`SkillDataKey`] has.
+pub const SKILL_DATA_KEY_COUNT: usize = 254;
+
+impl SkillDataKey {
+    /// Every variant, in order.
+    pub const ALL: [SkillDataKey; SKILL_DATA_KEY_COUNT] = [
+        SkillDataKey::AreaOfEffect,
+        SkillDataKey::ChaosBonusMax,
+        SkillDataKey::ChaosBonusMin,
+        SkillDataKey::ChaosDot,
+        SkillDataKey::ChaosEffectiveExplodePercentage,
+        SkillDataKey::ChaosMax,
+        SkillDataKey::ChaosMin,
+        SkillDataKey::ColdBonusMax,
+        SkillDataKey::ColdBonusMin,
+        SkillDataKey::ColdDot,
+        SkillDataKey::ColdEffectiveExplodePercentage,
+        SkillDataKey::ColdMax,
+        SkillDataKey::ColdMin,
+        SkillDataKey::CritChance,
+        SkillDataKey::CritMultiplier,
+        SkillDataKey::Damage,
+        SkillDataKey::FifthStrikeDamage,
+        SkillDataKey::FifthStrikeProjectiles,
+        SkillDataKey::FireBonusMax,
+        SkillDataKey::FireBonusMin,
+        SkillDataKey::FireDot,
+        SkillDataKey::FireEffectiveExplodePercentage,
+        SkillDataKey::FireMax,
+        SkillDataKey::FireMin,
+        SkillDataKey::LifeReservationFlatForced,
+        SkillDataKey::LifeReservationPercentForced,
+        SkillDataKey::LifeReservedBase,
+        SkillDataKey::LifeReservedPercent,
+        SkillDataKey::LightningBonusMax,
+        SkillDataKey::LightningBonusMin,
+        SkillDataKey::LightningDot,
+        SkillDataKey::LightningEffectiveExplodePercentage,
+        SkillDataKey::LightningMax,
+        SkillDataKey::LightningMin,
+        SkillDataKey::ManaForgedArrowsPercentThreshold,
+        SkillDataKey::ManaReservationFlatForced,
+        SkillDataKey::ManaReservationPercentForced,
+        SkillDataKey::ManaReservedBase,
+        SkillDataKey::ManaReservedPercent,
+        SkillDataKey::ManabondMissingManaGainPercent,
+        SkillDataKey::ManabondMissingUnreservedManaPercentage,
+        SkillDataKey::MaxRageVortexSacrificePercentage,
+        SkillDataKey::MoltenShellDamageMitigated,
+        SkillDataKey::PhysicalBonusMax,
+        SkillDataKey::PhysicalBonusMin,
+        SkillDataKey::PhysicalDot,
+        SkillDataKey::PhysicalEffectiveExplodePercentage,
+        SkillDataKey::PhysicalMax,
+        SkillDataKey::PhysicalMin,
+        SkillDataKey::RFESMultiplier,
+        SkillDataKey::RFLifeMultiplier,
+        SkillDataKey::RFManaMultiplier,
+        SkillDataKey::RFMultiplier,
+        SkillDataKey::SelfDamageTakenES,
+        SkillDataKey::SelfDamageTakenLife,
+        SkillDataKey::ShrapnelBallistaProjectileOverlap,
+        SkillDataKey::VaalBladeVortexBlade,
+        SkillDataKey::VaalMoltenShellDamageMitigated,
+        SkillDataKey::VaalStoredUses,
+        SkillDataKey::ActiveArrowMultiplier,
+        SkillDataKey::AdditionalRuinChance,
+        SkillDataKey::AllowTotemBuff,
+        SkillDataKey::ArrowSpeedAppliesToAreaOfEffect,
+        SkillDataKey::AttachedBrandCount,
+        SkillDataKey::AttackSpeedMultiplier,
+        SkillDataKey::AttackTime,
+        SkillDataKey::AuraCannotAffectSelf,
+        SkillDataKey::AuraDuration,
+        SkillDataKey::AverageBurstHits,
+        SkillDataKey::BaseMultiplier,
+        SkillDataKey::BaseStunDuration,
+        SkillDataKey::BeamOverlapMultiplier,
+        SkillDataKey::BleedBasePercent,
+        SkillDataKey::BleedDurationIsSkillDuration,
+        SkillDataKey::BleedIsSkillEffect,
+        SkillDataKey::BuffAllies,
+        SkillDataKey::BuffMinions,
+        SkillDataKey::BuffNotPlayer,
+        SkillDataKey::CannotBeEvaded,
+        SkillDataKey::CastTimeOverride,
+        SkillDataKey::CastTimeOverridesAttackTime,
+        SkillDataKey::ChanceToTriggerCallThePyreOnHit,
+        SkillDataKey::ChanceToTriggerCounterAttackOnHit,
+        SkillDataKey::ChanceToTriggerCounterattackOnBlock,
+        SkillDataKey::ChanceToTriggerCurseOnCurse,
+        SkillDataKey::ChanceToTriggerOnCrit,
+        SkillDataKey::ChanceToTriggerOnFocus,
+        SkillDataKey::ChanceToTriggerOnMeleeKill,
+        SkillDataKey::ChanceToTriggerOnParentAttack,
+        SkillDataKey::ChanceToTriggerOnStun,
+        SkillDataKey::ChanceToTriggerOnWardBreak,
+        SkillDataKey::Cooldown,
+        SkillDataKey::CorpseExplosionDamageType,
+        SkillDataKey::CorpseExplosionLifeMultiplier,
+        SkillDataKey::CorpseLife,
+        SkillDataKey::CorpseMonsterVariety,
+        SkillDataKey::Count,
+        SkillDataKey::CountsAttachedBrandsInDamage,
+        SkillDataKey::CremationFireRate,
+        SkillDataKey::CremationFireRateIncrease,
+        SkillDataKey::DamageEffectiveness,
+        SkillDataKey::DamageInterval,
+        SkillDataKey::DamagePerProjectile,
+        SkillDataKey::Debuff,
+        SkillDataKey::DebuffSecondary,
+        SkillDataKey::DebuffTertiary,
+        SkillDataKey::Decay,
+        SkillDataKey::DelayPerProjectile,
+        SkillDataKey::DotIsArea,
+        SkillDataKey::DotIsAttack,
+        SkillDataKey::DotIsHit,
+        SkillDataKey::DotIsProjectile,
+        SkillDataKey::DotIsSpell,
+        SkillDataKey::DoubleHitsWhenDualWielding,
+        SkillDataKey::Dps,
+        SkillDataKey::DpsBaseMultiplier,
+        SkillDataKey::DpsMultiplier,
+        SkillDataKey::Duration,
+        SkillDataKey::DurationSecondary,
+        SkillDataKey::DurationTertiary,
+        SkillDataKey::Enable,
+        SkillDataKey::EnergyShieldDealtAsChaos,
+        SkillDataKey::ExplodeCorpse,
+        SkillDataKey::FixedCastTime,
+        SkillDataKey::GainPercentBaseDaggerDamageToSpells,
+        SkillDataKey::GainPercentBaseWandDamageToSpells,
+        SkillDataKey::HextoadTriggerInterval,
+        SkillDataKey::HitChanceIsExplodeChance,
+        SkillDataKey::HitFrequency,
+        SkillDataKey::HitFrequencyPerBlade,
+        SkillDataKey::HitTimeMultiplier,
+        SkillDataKey::HitTimeOverride,
+        SkillDataKey::HoaMoreBurn,
+        SkillDataKey::HoaOverkill,
+        SkillDataKey::HoaOverkillPercent,
+        SkillDataKey::IgnoreHexLimit,
+        SkillDataKey::IgnoreHexproof,
+        SkillDataKey::IgnoresTickRate,
+        SkillDataKey::IncVolleyFrequency,
+        SkillDataKey::LifeDealtAsChaos,
+        SkillDataKey::LifeDealtAsFire,
+        SkillDataKey::LifeLeechPerUse,
+        SkillDataKey::LifeReservationFlat,
+        SkillDataKey::LifeReservationPercent,
+        SkillDataKey::ManaLeechPerUse,
+        SkillDataKey::ManaReservationFlat,
+        SkillDataKey::ManaReservationPercent,
+        SkillDataKey::MineDurationAppliesToSkill,
+        SkillDataKey::MinionDamageEffectiveness,
+        SkillDataKey::MinionLevel,
+        SkillDataKey::MinionLevelIsEnemyLevel,
+        SkillDataKey::MinionLevelIsPlayerLevel,
+        SkillDataKey::MinionUseBowAndQuiver,
+        SkillDataKey::MinionUseMainHandWeapon,
+        SkillDataKey::MirageUses,
+        SkillDataKey::MoltenShellReflect,
+        SkillDataKey::Name,
+        SkillDataKey::NumStages,
+        SkillDataKey::PercentSacrificed,
+        SkillDataKey::PercentageLifeSacrificed,
+        SkillDataKey::PercentageSacrificedDealtAsChaos,
+        SkillDataKey::PodOverlapMultiplier,
+        SkillDataKey::PoisonDurationIsSkillDuration,
+        SkillDataKey::PoisonIsSkillEffect,
+        SkillDataKey::ProjectileSpeed,
+        SkillDataKey::ProjectileSpeedAppliesToMSAreaOfEffect,
+        SkillDataKey::PulseDamage,
+        SkillDataKey::PulseInterval,
+        SkillDataKey::Radius,
+        SkillDataKey::RadiusExtra,
+        SkillDataKey::RadiusIsWeaponRange,
+        SkillDataKey::RadiusLabel,
+        SkillDataKey::RadiusSecondary,
+        SkillDataKey::RadiusSecondaryLabel,
+        SkillDataKey::RadiusTertiary,
+        SkillDataKey::RadiusTertiaryBaseMargin,
+        SkillDataKey::RadiusTertiaryLabel,
+        SkillDataKey::RemainingDurationDamage,
+        SkillDataKey::RepeatFrequency,
+        SkillDataKey::RepeatInterval,
+        SkillDataKey::RequiresManaReservation,
+        SkillDataKey::ReserveDuration,
+        SkillDataKey::SacrificeLifeAsChaos,
+        SkillDataKey::SacrificeLifePercent,
+        SkillDataKey::SelfFireExplosionLifeMultiplier,
+        SkillDataKey::SetOffHandAttackTime,
+        SkillDataKey::SetOffHandBaseCritChance,
+        SkillDataKey::SetOffHandColdMax,
+        SkillDataKey::SetOffHandColdMin,
+        SkillDataKey::SetOffHandFireMax,
+        SkillDataKey::SetOffHandFireMin,
+        SkillDataKey::SetOffHandPhysicalMax,
+        SkillDataKey::SetOffHandPhysicalMin,
+        SkillDataKey::ShowAverage,
+        SkillDataKey::SkeletonLife,
+        SkillDataKey::SkillEffectAppliesToSoulGainPrevention,
+        SkillDataKey::SkillPart,
+        SkillDataKey::SoulPreventionDuration,
+        SkillDataKey::Source,
+        SkillDataKey::SourceRateIsFinal,
+        SkillDataKey::StackCount,
+        SkillDataKey::StackMultiplier,
+        SkillDataKey::StagesMax,
+        SkillDataKey::StagesMin,
+        SkillDataKey::StoredUses,
+        SkillDataKey::StrikeInterval,
+        SkillDataKey::SummonSpeed,
+        SkillDataKey::SupportBonechill,
+        SkillDataKey::ThisIsNotABuff,
+        SkillDataKey::TimeOverride,
+        SkillDataKey::TornadoShotSecondaryHitChance,
+        SkillDataKey::TotemFireOnce,
+        SkillDataKey::TotemLevel,
+        SkillDataKey::TrapCooldown,
+        SkillDataKey::Trigger,
+        SkillDataKey::TriggerMarkOnRareOrUnique,
+        SkillDataKey::TriggerOnCrit,
+        SkillDataKey::TriggerRate,
+        SkillDataKey::TriggerRateCapOverride,
+        SkillDataKey::TriggerSource,
+        SkillDataKey::TriggerSourceUUID,
+        SkillDataKey::TriggerTime,
+        SkillDataKey::Triggered,
+        SkillDataKey::TriggeredByAutoexertion,
+        SkillDataKey::TriggeredByAutomation,
+        SkillDataKey::TriggeredByBattleMageCry,
+        SkillDataKey::TriggeredByBrand,
+        SkillDataKey::TriggeredByCoc,
+        SkillDataKey::TriggeredByCospris,
+        SkillDataKey::TriggeredByCovetousDark,
+        SkillDataKey::TriggeredByCraft,
+        SkillDataKey::TriggeredByCurseOnHit,
+        SkillDataKey::TriggeredByDamageTaken,
+        SkillDataKey::TriggeredByFoulbornKitavaThirst,
+        SkillDataKey::TriggeredByGeneralsCry,
+        SkillDataKey::TriggeredByKineticFlux,
+        SkillDataKey::TriggeredByKitavaThirst,
+        SkillDataKey::TriggeredByManaforged,
+        SkillDataKey::TriggeredByMeleeKill,
+        SkillDataKey::TriggeredByMirageArcher,
+        SkillDataKey::TriggeredByMjolner,
+        SkillDataKey::TriggeredBySacredWisps,
+        SkillDataKey::TriggeredBySaviour,
+        SkillDataKey::TriggeredBySettlersEnchantTrigger,
+        SkillDataKey::TriggeredBySevenTeachings,
+        SkillDataKey::TriggeredBySnipe,
+        SkillDataKey::TriggeredBySpellSlinger,
+        SkillDataKey::TriggeredBySquirmingTerror,
+        SkillDataKey::TriggeredByTemporalMirage,
+        SkillDataKey::TriggeredByTrapTrigger,
+        SkillDataKey::TriggeredByUnique,
+        SkillDataKey::TriggeredOnDeath,
+        SkillDataKey::TriggeredWhenHexEnds,
+        SkillDataKey::TriggeredWhileChannelling,
+    ];
+
+    /// PoB's name.
+    pub const fn name(self) -> &'static str {
+        match self {
+            SkillDataKey::AreaOfEffect => "AreaOfEffect",
+            SkillDataKey::ChaosBonusMax => "ChaosBonusMax",
+            SkillDataKey::ChaosBonusMin => "ChaosBonusMin",
+            SkillDataKey::ChaosDot => "ChaosDot",
+            SkillDataKey::ChaosEffectiveExplodePercentage => "ChaosEffectiveExplodePercentage",
+            SkillDataKey::ChaosMax => "ChaosMax",
+            SkillDataKey::ChaosMin => "ChaosMin",
+            SkillDataKey::ColdBonusMax => "ColdBonusMax",
+            SkillDataKey::ColdBonusMin => "ColdBonusMin",
+            SkillDataKey::ColdDot => "ColdDot",
+            SkillDataKey::ColdEffectiveExplodePercentage => "ColdEffectiveExplodePercentage",
+            SkillDataKey::ColdMax => "ColdMax",
+            SkillDataKey::ColdMin => "ColdMin",
+            SkillDataKey::CritChance => "CritChance",
+            SkillDataKey::CritMultiplier => "CritMultiplier",
+            SkillDataKey::Damage => "Damage",
+            SkillDataKey::FifthStrikeDamage => "FifthStrikeDamage",
+            SkillDataKey::FifthStrikeProjectiles => "FifthStrikeProjectiles",
+            SkillDataKey::FireBonusMax => "FireBonusMax",
+            SkillDataKey::FireBonusMin => "FireBonusMin",
+            SkillDataKey::FireDot => "FireDot",
+            SkillDataKey::FireEffectiveExplodePercentage => "FireEffectiveExplodePercentage",
+            SkillDataKey::FireMax => "FireMax",
+            SkillDataKey::FireMin => "FireMin",
+            SkillDataKey::LifeReservationFlatForced => "LifeReservationFlatForced",
+            SkillDataKey::LifeReservationPercentForced => "LifeReservationPercentForced",
+            SkillDataKey::LifeReservedBase => "LifeReservedBase",
+            SkillDataKey::LifeReservedPercent => "LifeReservedPercent",
+            SkillDataKey::LightningBonusMax => "LightningBonusMax",
+            SkillDataKey::LightningBonusMin => "LightningBonusMin",
+            SkillDataKey::LightningDot => "LightningDot",
+            SkillDataKey::LightningEffectiveExplodePercentage => {
+                "LightningEffectiveExplodePercentage"
+            }
+            SkillDataKey::LightningMax => "LightningMax",
+            SkillDataKey::LightningMin => "LightningMin",
+            SkillDataKey::ManaForgedArrowsPercentThreshold => "ManaForgedArrowsPercentThreshold",
+            SkillDataKey::ManaReservationFlatForced => "ManaReservationFlatForced",
+            SkillDataKey::ManaReservationPercentForced => "ManaReservationPercentForced",
+            SkillDataKey::ManaReservedBase => "ManaReservedBase",
+            SkillDataKey::ManaReservedPercent => "ManaReservedPercent",
+            SkillDataKey::ManabondMissingManaGainPercent => "ManabondMissingManaGainPercent",
+            SkillDataKey::ManabondMissingUnreservedManaPercentage => {
+                "ManabondMissingUnreservedManaPercentage"
+            }
+            SkillDataKey::MaxRageVortexSacrificePercentage => "MaxRageVortexSacrificePercentage",
+            SkillDataKey::MoltenShellDamageMitigated => "MoltenShellDamageMitigated",
+            SkillDataKey::PhysicalBonusMax => "PhysicalBonusMax",
+            SkillDataKey::PhysicalBonusMin => "PhysicalBonusMin",
+            SkillDataKey::PhysicalDot => "PhysicalDot",
+            SkillDataKey::PhysicalEffectiveExplodePercentage => {
+                "PhysicalEffectiveExplodePercentage"
+            }
+            SkillDataKey::PhysicalMax => "PhysicalMax",
+            SkillDataKey::PhysicalMin => "PhysicalMin",
+            SkillDataKey::RFESMultiplier => "RFESMultiplier",
+            SkillDataKey::RFLifeMultiplier => "RFLifeMultiplier",
+            SkillDataKey::RFManaMultiplier => "RFManaMultiplier",
+            SkillDataKey::RFMultiplier => "RFMultiplier",
+            SkillDataKey::SelfDamageTakenES => "SelfDamageTakenES",
+            SkillDataKey::SelfDamageTakenLife => "SelfDamageTakenLife",
+            SkillDataKey::ShrapnelBallistaProjectileOverlap => "ShrapnelBallistaProjectileOverlap",
+            SkillDataKey::VaalBladeVortexBlade => "VaalBladeVortexBlade",
+            SkillDataKey::VaalMoltenShellDamageMitigated => "VaalMoltenShellDamageMitigated",
+            SkillDataKey::VaalStoredUses => "VaalStoredUses",
+            SkillDataKey::ActiveArrowMultiplier => "activeArrowMultiplier",
+            SkillDataKey::AdditionalRuinChance => "additionalRuinChance",
+            SkillDataKey::AllowTotemBuff => "allowTotemBuff",
+            SkillDataKey::ArrowSpeedAppliesToAreaOfEffect => "arrowSpeedAppliesToAreaOfEffect",
+            SkillDataKey::AttachedBrandCount => "attachedBrandCount",
+            SkillDataKey::AttackSpeedMultiplier => "attackSpeedMultiplier",
+            SkillDataKey::AttackTime => "attackTime",
+            SkillDataKey::AuraCannotAffectSelf => "auraCannotAffectSelf",
+            SkillDataKey::AuraDuration => "auraDuration",
+            SkillDataKey::AverageBurstHits => "averageBurstHits",
+            SkillDataKey::BaseMultiplier => "baseMultiplier",
+            SkillDataKey::BaseStunDuration => "baseStunDuration",
+            SkillDataKey::BeamOverlapMultiplier => "beamOverlapMultiplier",
+            SkillDataKey::BleedBasePercent => "bleedBasePercent",
+            SkillDataKey::BleedDurationIsSkillDuration => "bleedDurationIsSkillDuration",
+            SkillDataKey::BleedIsSkillEffect => "bleedIsSkillEffect",
+            SkillDataKey::BuffAllies => "buffAllies",
+            SkillDataKey::BuffMinions => "buffMinions",
+            SkillDataKey::BuffNotPlayer => "buffNotPlayer",
+            SkillDataKey::CannotBeEvaded => "cannotBeEvaded",
+            SkillDataKey::CastTimeOverride => "castTimeOverride",
+            SkillDataKey::CastTimeOverridesAttackTime => "castTimeOverridesAttackTime",
+            SkillDataKey::ChanceToTriggerCallThePyreOnHit => "chanceToTriggerCallThePyreOnHit",
+            SkillDataKey::ChanceToTriggerCounterAttackOnHit => "chanceToTriggerCounterAttackOnHit",
+            SkillDataKey::ChanceToTriggerCounterattackOnBlock => {
+                "chanceToTriggerCounterattackOnBlock"
+            }
+            SkillDataKey::ChanceToTriggerCurseOnCurse => "chanceToTriggerCurseOnCurse",
+            SkillDataKey::ChanceToTriggerOnCrit => "chanceToTriggerOnCrit",
+            SkillDataKey::ChanceToTriggerOnFocus => "chanceToTriggerOnFocus",
+            SkillDataKey::ChanceToTriggerOnMeleeKill => "chanceToTriggerOnMeleeKill",
+            SkillDataKey::ChanceToTriggerOnParentAttack => "chanceToTriggerOnParentAttack",
+            SkillDataKey::ChanceToTriggerOnStun => "chanceToTriggerOnStun",
+            SkillDataKey::ChanceToTriggerOnWardBreak => "chanceToTriggerOnWardBreak",
+            SkillDataKey::Cooldown => "cooldown",
+            SkillDataKey::CorpseExplosionDamageType => "corpseExplosionDamageType",
+            SkillDataKey::CorpseExplosionLifeMultiplier => "corpseExplosionLifeMultiplier",
+            SkillDataKey::CorpseLife => "corpseLife",
+            SkillDataKey::CorpseMonsterVariety => "corpseMonsterVariety",
+            SkillDataKey::Count => "count",
+            SkillDataKey::CountsAttachedBrandsInDamage => "countsAttachedBrandsInDamage",
+            SkillDataKey::CremationFireRate => "cremationFireRate",
+            SkillDataKey::CremationFireRateIncrease => "cremationFireRateIncrease",
+            SkillDataKey::DamageEffectiveness => "damageEffectiveness",
+            SkillDataKey::DamageInterval => "damageInterval",
+            SkillDataKey::DamagePerProjectile => "damagePerProjectile",
+            SkillDataKey::Debuff => "debuff",
+            SkillDataKey::DebuffSecondary => "debuffSecondary",
+            SkillDataKey::DebuffTertiary => "debuffTertiary",
+            SkillDataKey::Decay => "decay",
+            SkillDataKey::DelayPerProjectile => "delayPerProjectile",
+            SkillDataKey::DotIsArea => "dotIsArea",
+            SkillDataKey::DotIsAttack => "dotIsAttack",
+            SkillDataKey::DotIsHit => "dotIsHit",
+            SkillDataKey::DotIsProjectile => "dotIsProjectile",
+            SkillDataKey::DotIsSpell => "dotIsSpell",
+            SkillDataKey::DoubleHitsWhenDualWielding => "doubleHitsWhenDualWielding",
+            SkillDataKey::Dps => "dps",
+            SkillDataKey::DpsBaseMultiplier => "dpsBaseMultiplier",
+            SkillDataKey::DpsMultiplier => "dpsMultiplier",
+            SkillDataKey::Duration => "duration",
+            SkillDataKey::DurationSecondary => "durationSecondary",
+            SkillDataKey::DurationTertiary => "durationTertiary",
+            SkillDataKey::Enable => "enable",
+            SkillDataKey::EnergyShieldDealtAsChaos => "energyShieldDealtAsChaos",
+            SkillDataKey::ExplodeCorpse => "explodeCorpse",
+            SkillDataKey::FixedCastTime => "fixedCastTime",
+            SkillDataKey::GainPercentBaseDaggerDamageToSpells => {
+                "gainPercentBaseDaggerDamageToSpells"
+            }
+            SkillDataKey::GainPercentBaseWandDamageToSpells => "gainPercentBaseWandDamageToSpells",
+            SkillDataKey::HextoadTriggerInterval => "hextoadTriggerInterval",
+            SkillDataKey::HitChanceIsExplodeChance => "hitChanceIsExplodeChance",
+            SkillDataKey::HitFrequency => "hitFrequency",
+            SkillDataKey::HitFrequencyPerBlade => "hitFrequencyPerBlade",
+            SkillDataKey::HitTimeMultiplier => "hitTimeMultiplier",
+            SkillDataKey::HitTimeOverride => "hitTimeOverride",
+            SkillDataKey::HoaMoreBurn => "hoaMoreBurn",
+            SkillDataKey::HoaOverkill => "hoaOverkill",
+            SkillDataKey::HoaOverkillPercent => "hoaOverkillPercent",
+            SkillDataKey::IgnoreHexLimit => "ignoreHexLimit",
+            SkillDataKey::IgnoreHexproof => "ignoreHexproof",
+            SkillDataKey::IgnoresTickRate => "ignoresTickRate",
+            SkillDataKey::IncVolleyFrequency => "incVolleyFrequency",
+            SkillDataKey::LifeDealtAsChaos => "lifeDealtAsChaos",
+            SkillDataKey::LifeDealtAsFire => "lifeDealtAsFire",
+            SkillDataKey::LifeLeechPerUse => "lifeLeechPerUse",
+            SkillDataKey::LifeReservationFlat => "lifeReservationFlat",
+            SkillDataKey::LifeReservationPercent => "lifeReservationPercent",
+            SkillDataKey::ManaLeechPerUse => "manaLeechPerUse",
+            SkillDataKey::ManaReservationFlat => "manaReservationFlat",
+            SkillDataKey::ManaReservationPercent => "manaReservationPercent",
+            SkillDataKey::MineDurationAppliesToSkill => "mineDurationAppliesToSkill",
+            SkillDataKey::MinionDamageEffectiveness => "minionDamageEffectiveness",
+            SkillDataKey::MinionLevel => "minionLevel",
+            SkillDataKey::MinionLevelIsEnemyLevel => "minionLevelIsEnemyLevel",
+            SkillDataKey::MinionLevelIsPlayerLevel => "minionLevelIsPlayerLevel",
+            SkillDataKey::MinionUseBowAndQuiver => "minionUseBowAndQuiver",
+            SkillDataKey::MinionUseMainHandWeapon => "minionUseMainHandWeapon",
+            SkillDataKey::MirageUses => "mirageUses",
+            SkillDataKey::MoltenShellReflect => "moltenShellReflect",
+            SkillDataKey::Name => "name",
+            SkillDataKey::NumStages => "numStages",
+            SkillDataKey::PercentSacrificed => "percentSacrificed",
+            SkillDataKey::PercentageLifeSacrificed => "percentageLifeSacrificed",
+            SkillDataKey::PercentageSacrificedDealtAsChaos => "percentageSacrificedDealtAsChaos",
+            SkillDataKey::PodOverlapMultiplier => "podOverlapMultiplier",
+            SkillDataKey::PoisonDurationIsSkillDuration => "poisonDurationIsSkillDuration",
+            SkillDataKey::PoisonIsSkillEffect => "poisonIsSkillEffect",
+            SkillDataKey::ProjectileSpeed => "projectileSpeed",
+            SkillDataKey::ProjectileSpeedAppliesToMSAreaOfEffect => {
+                "projectileSpeedAppliesToMSAreaOfEffect"
+            }
+            SkillDataKey::PulseDamage => "pulseDamage",
+            SkillDataKey::PulseInterval => "pulseInterval",
+            SkillDataKey::Radius => "radius",
+            SkillDataKey::RadiusExtra => "radiusExtra",
+            SkillDataKey::RadiusIsWeaponRange => "radiusIsWeaponRange",
+            SkillDataKey::RadiusLabel => "radiusLabel",
+            SkillDataKey::RadiusSecondary => "radiusSecondary",
+            SkillDataKey::RadiusSecondaryLabel => "radiusSecondaryLabel",
+            SkillDataKey::RadiusTertiary => "radiusTertiary",
+            SkillDataKey::RadiusTertiaryBaseMargin => "radiusTertiaryBaseMargin",
+            SkillDataKey::RadiusTertiaryLabel => "radiusTertiaryLabel",
+            SkillDataKey::RemainingDurationDamage => "remainingDurationDamage",
+            SkillDataKey::RepeatFrequency => "repeatFrequency",
+            SkillDataKey::RepeatInterval => "repeatInterval",
+            SkillDataKey::RequiresManaReservation => "requiresManaReservation",
+            SkillDataKey::ReserveDuration => "reserveDuration",
+            SkillDataKey::SacrificeLifeAsChaos => "sacrificeLifeAsChaos",
+            SkillDataKey::SacrificeLifePercent => "sacrificeLifePercent",
+            SkillDataKey::SelfFireExplosionLifeMultiplier => "selfFireExplosionLifeMultiplier",
+            SkillDataKey::SetOffHandAttackTime => "setOffHandAttackTime",
+            SkillDataKey::SetOffHandBaseCritChance => "setOffHandBaseCritChance",
+            SkillDataKey::SetOffHandColdMax => "setOffHandColdMax",
+            SkillDataKey::SetOffHandColdMin => "setOffHandColdMin",
+            SkillDataKey::SetOffHandFireMax => "setOffHandFireMax",
+            SkillDataKey::SetOffHandFireMin => "setOffHandFireMin",
+            SkillDataKey::SetOffHandPhysicalMax => "setOffHandPhysicalMax",
+            SkillDataKey::SetOffHandPhysicalMin => "setOffHandPhysicalMin",
+            SkillDataKey::ShowAverage => "showAverage",
+            SkillDataKey::SkeletonLife => "skeletonLife",
+            SkillDataKey::SkillEffectAppliesToSoulGainPrevention => {
+                "skillEffectAppliesToSoulGainPrevention"
+            }
+            SkillDataKey::SkillPart => "skillPart",
+            SkillDataKey::SoulPreventionDuration => "soulPreventionDuration",
+            SkillDataKey::Source => "source",
+            SkillDataKey::SourceRateIsFinal => "sourceRateIsFinal",
+            SkillDataKey::StackCount => "stackCount",
+            SkillDataKey::StackMultiplier => "stackMultiplier",
+            SkillDataKey::StagesMax => "stagesMax",
+            SkillDataKey::StagesMin => "stagesMin",
+            SkillDataKey::StoredUses => "storedUses",
+            SkillDataKey::StrikeInterval => "strikeInterval",
+            SkillDataKey::SummonSpeed => "summonSpeed",
+            SkillDataKey::SupportBonechill => "supportBonechill",
+            SkillDataKey::ThisIsNotABuff => "thisIsNotABuff",
+            SkillDataKey::TimeOverride => "timeOverride",
+            SkillDataKey::TornadoShotSecondaryHitChance => "tornadoShotSecondaryHitChance",
+            SkillDataKey::TotemFireOnce => "totemFireOnce",
+            SkillDataKey::TotemLevel => "totemLevel",
+            SkillDataKey::TrapCooldown => "trapCooldown",
+            SkillDataKey::Trigger => "trigger",
+            SkillDataKey::TriggerMarkOnRareOrUnique => "triggerMarkOnRareOrUnique",
+            SkillDataKey::TriggerOnCrit => "triggerOnCrit",
+            SkillDataKey::TriggerRate => "triggerRate",
+            SkillDataKey::TriggerRateCapOverride => "triggerRateCapOverride",
+            SkillDataKey::TriggerSource => "triggerSource",
+            SkillDataKey::TriggerSourceUUID => "triggerSourceUUID",
+            SkillDataKey::TriggerTime => "triggerTime",
+            SkillDataKey::Triggered => "triggered",
+            SkillDataKey::TriggeredByAutoexertion => "triggeredByAutoexertion",
+            SkillDataKey::TriggeredByAutomation => "triggeredByAutomation",
+            SkillDataKey::TriggeredByBattleMageCry => "triggeredByBattleMageCry",
+            SkillDataKey::TriggeredByBrand => "triggeredByBrand",
+            SkillDataKey::TriggeredByCoc => "triggeredByCoc",
+            SkillDataKey::TriggeredByCospris => "triggeredByCospris",
+            SkillDataKey::TriggeredByCovetousDark => "triggeredByCovetousDark",
+            SkillDataKey::TriggeredByCraft => "triggeredByCraft",
+            SkillDataKey::TriggeredByCurseOnHit => "triggeredByCurseOnHit",
+            SkillDataKey::TriggeredByDamageTaken => "triggeredByDamageTaken",
+            SkillDataKey::TriggeredByFoulbornKitavaThirst => "triggeredByFoulbornKitavaThirst",
+            SkillDataKey::TriggeredByGeneralsCry => "triggeredByGeneralsCry",
+            SkillDataKey::TriggeredByKineticFlux => "triggeredByKineticFlux",
+            SkillDataKey::TriggeredByKitavaThirst => "triggeredByKitavaThirst",
+            SkillDataKey::TriggeredByManaforged => "triggeredByManaforged",
+            SkillDataKey::TriggeredByMeleeKill => "triggeredByMeleeKill",
+            SkillDataKey::TriggeredByMirageArcher => "triggeredByMirageArcher",
+            SkillDataKey::TriggeredByMjolner => "triggeredByMjolner",
+            SkillDataKey::TriggeredBySacredWisps => "triggeredBySacredWisps",
+            SkillDataKey::TriggeredBySaviour => "triggeredBySaviour",
+            SkillDataKey::TriggeredBySettlersEnchantTrigger => "triggeredBySettlersEnchantTrigger",
+            SkillDataKey::TriggeredBySevenTeachings => "triggeredBySevenTeachings",
+            SkillDataKey::TriggeredBySnipe => "triggeredBySnipe",
+            SkillDataKey::TriggeredBySpellSlinger => "triggeredBySpellSlinger",
+            SkillDataKey::TriggeredBySquirmingTerror => "triggeredBySquirmingTerror",
+            SkillDataKey::TriggeredByTemporalMirage => "triggeredByTemporalMirage",
+            SkillDataKey::TriggeredByTrapTrigger => "triggeredByTrapTrigger",
+            SkillDataKey::TriggeredByUnique => "triggeredByUnique",
+            SkillDataKey::TriggeredOnDeath => "triggeredOnDeath",
+            SkillDataKey::TriggeredWhenHexEnds => "triggeredWhenHexEnds",
+            SkillDataKey::TriggeredWhileChannelling => "triggeredWhileChannelling",
+        }
+    }
+
+    /// The variant with PoB's name `name`, if there is one.
+    pub fn from_name(name: &str) -> Option<SkillDataKey> {
+        Some(match name {
+            "AreaOfEffect" => SkillDataKey::AreaOfEffect,
+            "ChaosBonusMax" => SkillDataKey::ChaosBonusMax,
+            "ChaosBonusMin" => SkillDataKey::ChaosBonusMin,
+            "ChaosDot" => SkillDataKey::ChaosDot,
+            "ChaosEffectiveExplodePercentage" => SkillDataKey::ChaosEffectiveExplodePercentage,
+            "ChaosMax" => SkillDataKey::ChaosMax,
+            "ChaosMin" => SkillDataKey::ChaosMin,
+            "ColdBonusMax" => SkillDataKey::ColdBonusMax,
+            "ColdBonusMin" => SkillDataKey::ColdBonusMin,
+            "ColdDot" => SkillDataKey::ColdDot,
+            "ColdEffectiveExplodePercentage" => SkillDataKey::ColdEffectiveExplodePercentage,
+            "ColdMax" => SkillDataKey::ColdMax,
+            "ColdMin" => SkillDataKey::ColdMin,
+            "CritChance" => SkillDataKey::CritChance,
+            "CritMultiplier" => SkillDataKey::CritMultiplier,
+            "Damage" => SkillDataKey::Damage,
+            "FifthStrikeDamage" => SkillDataKey::FifthStrikeDamage,
+            "FifthStrikeProjectiles" => SkillDataKey::FifthStrikeProjectiles,
+            "FireBonusMax" => SkillDataKey::FireBonusMax,
+            "FireBonusMin" => SkillDataKey::FireBonusMin,
+            "FireDot" => SkillDataKey::FireDot,
+            "FireEffectiveExplodePercentage" => SkillDataKey::FireEffectiveExplodePercentage,
+            "FireMax" => SkillDataKey::FireMax,
+            "FireMin" => SkillDataKey::FireMin,
+            "LifeReservationFlatForced" => SkillDataKey::LifeReservationFlatForced,
+            "LifeReservationPercentForced" => SkillDataKey::LifeReservationPercentForced,
+            "LifeReservedBase" => SkillDataKey::LifeReservedBase,
+            "LifeReservedPercent" => SkillDataKey::LifeReservedPercent,
+            "LightningBonusMax" => SkillDataKey::LightningBonusMax,
+            "LightningBonusMin" => SkillDataKey::LightningBonusMin,
+            "LightningDot" => SkillDataKey::LightningDot,
+            "LightningEffectiveExplodePercentage" => {
+                SkillDataKey::LightningEffectiveExplodePercentage
+            }
+            "LightningMax" => SkillDataKey::LightningMax,
+            "LightningMin" => SkillDataKey::LightningMin,
+            "ManaForgedArrowsPercentThreshold" => SkillDataKey::ManaForgedArrowsPercentThreshold,
+            "ManaReservationFlatForced" => SkillDataKey::ManaReservationFlatForced,
+            "ManaReservationPercentForced" => SkillDataKey::ManaReservationPercentForced,
+            "ManaReservedBase" => SkillDataKey::ManaReservedBase,
+            "ManaReservedPercent" => SkillDataKey::ManaReservedPercent,
+            "ManabondMissingManaGainPercent" => SkillDataKey::ManabondMissingManaGainPercent,
+            "ManabondMissingUnreservedManaPercentage" => {
+                SkillDataKey::ManabondMissingUnreservedManaPercentage
+            }
+            "MaxRageVortexSacrificePercentage" => SkillDataKey::MaxRageVortexSacrificePercentage,
+            "MoltenShellDamageMitigated" => SkillDataKey::MoltenShellDamageMitigated,
+            "PhysicalBonusMax" => SkillDataKey::PhysicalBonusMax,
+            "PhysicalBonusMin" => SkillDataKey::PhysicalBonusMin,
+            "PhysicalDot" => SkillDataKey::PhysicalDot,
+            "PhysicalEffectiveExplodePercentage" => {
+                SkillDataKey::PhysicalEffectiveExplodePercentage
+            }
+            "PhysicalMax" => SkillDataKey::PhysicalMax,
+            "PhysicalMin" => SkillDataKey::PhysicalMin,
+            "RFESMultiplier" => SkillDataKey::RFESMultiplier,
+            "RFLifeMultiplier" => SkillDataKey::RFLifeMultiplier,
+            "RFManaMultiplier" => SkillDataKey::RFManaMultiplier,
+            "RFMultiplier" => SkillDataKey::RFMultiplier,
+            "SelfDamageTakenES" => SkillDataKey::SelfDamageTakenES,
+            "SelfDamageTakenLife" => SkillDataKey::SelfDamageTakenLife,
+            "ShrapnelBallistaProjectileOverlap" => SkillDataKey::ShrapnelBallistaProjectileOverlap,
+            "VaalBladeVortexBlade" => SkillDataKey::VaalBladeVortexBlade,
+            "VaalMoltenShellDamageMitigated" => SkillDataKey::VaalMoltenShellDamageMitigated,
+            "VaalStoredUses" => SkillDataKey::VaalStoredUses,
+            "activeArrowMultiplier" => SkillDataKey::ActiveArrowMultiplier,
+            "additionalRuinChance" => SkillDataKey::AdditionalRuinChance,
+            "allowTotemBuff" => SkillDataKey::AllowTotemBuff,
+            "arrowSpeedAppliesToAreaOfEffect" => SkillDataKey::ArrowSpeedAppliesToAreaOfEffect,
+            "attachedBrandCount" => SkillDataKey::AttachedBrandCount,
+            "attackSpeedMultiplier" => SkillDataKey::AttackSpeedMultiplier,
+            "attackTime" => SkillDataKey::AttackTime,
+            "auraCannotAffectSelf" => SkillDataKey::AuraCannotAffectSelf,
+            "auraDuration" => SkillDataKey::AuraDuration,
+            "averageBurstHits" => SkillDataKey::AverageBurstHits,
+            "baseMultiplier" => SkillDataKey::BaseMultiplier,
+            "baseStunDuration" => SkillDataKey::BaseStunDuration,
+            "beamOverlapMultiplier" => SkillDataKey::BeamOverlapMultiplier,
+            "bleedBasePercent" => SkillDataKey::BleedBasePercent,
+            "bleedDurationIsSkillDuration" => SkillDataKey::BleedDurationIsSkillDuration,
+            "bleedIsSkillEffect" => SkillDataKey::BleedIsSkillEffect,
+            "buffAllies" => SkillDataKey::BuffAllies,
+            "buffMinions" => SkillDataKey::BuffMinions,
+            "buffNotPlayer" => SkillDataKey::BuffNotPlayer,
+            "cannotBeEvaded" => SkillDataKey::CannotBeEvaded,
+            "castTimeOverride" => SkillDataKey::CastTimeOverride,
+            "castTimeOverridesAttackTime" => SkillDataKey::CastTimeOverridesAttackTime,
+            "chanceToTriggerCallThePyreOnHit" => SkillDataKey::ChanceToTriggerCallThePyreOnHit,
+            "chanceToTriggerCounterAttackOnHit" => SkillDataKey::ChanceToTriggerCounterAttackOnHit,
+            "chanceToTriggerCounterattackOnBlock" => {
+                SkillDataKey::ChanceToTriggerCounterattackOnBlock
+            }
+            "chanceToTriggerCurseOnCurse" => SkillDataKey::ChanceToTriggerCurseOnCurse,
+            "chanceToTriggerOnCrit" => SkillDataKey::ChanceToTriggerOnCrit,
+            "chanceToTriggerOnFocus" => SkillDataKey::ChanceToTriggerOnFocus,
+            "chanceToTriggerOnMeleeKill" => SkillDataKey::ChanceToTriggerOnMeleeKill,
+            "chanceToTriggerOnParentAttack" => SkillDataKey::ChanceToTriggerOnParentAttack,
+            "chanceToTriggerOnStun" => SkillDataKey::ChanceToTriggerOnStun,
+            "chanceToTriggerOnWardBreak" => SkillDataKey::ChanceToTriggerOnWardBreak,
+            "cooldown" => SkillDataKey::Cooldown,
+            "corpseExplosionDamageType" => SkillDataKey::CorpseExplosionDamageType,
+            "corpseExplosionLifeMultiplier" => SkillDataKey::CorpseExplosionLifeMultiplier,
+            "corpseLife" => SkillDataKey::CorpseLife,
+            "corpseMonsterVariety" => SkillDataKey::CorpseMonsterVariety,
+            "count" => SkillDataKey::Count,
+            "countsAttachedBrandsInDamage" => SkillDataKey::CountsAttachedBrandsInDamage,
+            "cremationFireRate" => SkillDataKey::CremationFireRate,
+            "cremationFireRateIncrease" => SkillDataKey::CremationFireRateIncrease,
+            "damageEffectiveness" => SkillDataKey::DamageEffectiveness,
+            "damageInterval" => SkillDataKey::DamageInterval,
+            "damagePerProjectile" => SkillDataKey::DamagePerProjectile,
+            "debuff" => SkillDataKey::Debuff,
+            "debuffSecondary" => SkillDataKey::DebuffSecondary,
+            "debuffTertiary" => SkillDataKey::DebuffTertiary,
+            "decay" => SkillDataKey::Decay,
+            "delayPerProjectile" => SkillDataKey::DelayPerProjectile,
+            "dotIsArea" => SkillDataKey::DotIsArea,
+            "dotIsAttack" => SkillDataKey::DotIsAttack,
+            "dotIsHit" => SkillDataKey::DotIsHit,
+            "dotIsProjectile" => SkillDataKey::DotIsProjectile,
+            "dotIsSpell" => SkillDataKey::DotIsSpell,
+            "doubleHitsWhenDualWielding" => SkillDataKey::DoubleHitsWhenDualWielding,
+            "dps" => SkillDataKey::Dps,
+            "dpsBaseMultiplier" => SkillDataKey::DpsBaseMultiplier,
+            "dpsMultiplier" => SkillDataKey::DpsMultiplier,
+            "duration" => SkillDataKey::Duration,
+            "durationSecondary" => SkillDataKey::DurationSecondary,
+            "durationTertiary" => SkillDataKey::DurationTertiary,
+            "enable" => SkillDataKey::Enable,
+            "energyShieldDealtAsChaos" => SkillDataKey::EnergyShieldDealtAsChaos,
+            "explodeCorpse" => SkillDataKey::ExplodeCorpse,
+            "fixedCastTime" => SkillDataKey::FixedCastTime,
+            "gainPercentBaseDaggerDamageToSpells" => {
+                SkillDataKey::GainPercentBaseDaggerDamageToSpells
+            }
+            "gainPercentBaseWandDamageToSpells" => SkillDataKey::GainPercentBaseWandDamageToSpells,
+            "hextoadTriggerInterval" => SkillDataKey::HextoadTriggerInterval,
+            "hitChanceIsExplodeChance" => SkillDataKey::HitChanceIsExplodeChance,
+            "hitFrequency" => SkillDataKey::HitFrequency,
+            "hitFrequencyPerBlade" => SkillDataKey::HitFrequencyPerBlade,
+            "hitTimeMultiplier" => SkillDataKey::HitTimeMultiplier,
+            "hitTimeOverride" => SkillDataKey::HitTimeOverride,
+            "hoaMoreBurn" => SkillDataKey::HoaMoreBurn,
+            "hoaOverkill" => SkillDataKey::HoaOverkill,
+            "hoaOverkillPercent" => SkillDataKey::HoaOverkillPercent,
+            "ignoreHexLimit" => SkillDataKey::IgnoreHexLimit,
+            "ignoreHexproof" => SkillDataKey::IgnoreHexproof,
+            "ignoresTickRate" => SkillDataKey::IgnoresTickRate,
+            "incVolleyFrequency" => SkillDataKey::IncVolleyFrequency,
+            "lifeDealtAsChaos" => SkillDataKey::LifeDealtAsChaos,
+            "lifeDealtAsFire" => SkillDataKey::LifeDealtAsFire,
+            "lifeLeechPerUse" => SkillDataKey::LifeLeechPerUse,
+            "lifeReservationFlat" => SkillDataKey::LifeReservationFlat,
+            "lifeReservationPercent" => SkillDataKey::LifeReservationPercent,
+            "manaLeechPerUse" => SkillDataKey::ManaLeechPerUse,
+            "manaReservationFlat" => SkillDataKey::ManaReservationFlat,
+            "manaReservationPercent" => SkillDataKey::ManaReservationPercent,
+            "mineDurationAppliesToSkill" => SkillDataKey::MineDurationAppliesToSkill,
+            "minionDamageEffectiveness" => SkillDataKey::MinionDamageEffectiveness,
+            "minionLevel" => SkillDataKey::MinionLevel,
+            "minionLevelIsEnemyLevel" => SkillDataKey::MinionLevelIsEnemyLevel,
+            "minionLevelIsPlayerLevel" => SkillDataKey::MinionLevelIsPlayerLevel,
+            "minionUseBowAndQuiver" => SkillDataKey::MinionUseBowAndQuiver,
+            "minionUseMainHandWeapon" => SkillDataKey::MinionUseMainHandWeapon,
+            "mirageUses" => SkillDataKey::MirageUses,
+            "moltenShellReflect" => SkillDataKey::MoltenShellReflect,
+            "name" => SkillDataKey::Name,
+            "numStages" => SkillDataKey::NumStages,
+            "percentSacrificed" => SkillDataKey::PercentSacrificed,
+            "percentageLifeSacrificed" => SkillDataKey::PercentageLifeSacrificed,
+            "percentageSacrificedDealtAsChaos" => SkillDataKey::PercentageSacrificedDealtAsChaos,
+            "podOverlapMultiplier" => SkillDataKey::PodOverlapMultiplier,
+            "poisonDurationIsSkillDuration" => SkillDataKey::PoisonDurationIsSkillDuration,
+            "poisonIsSkillEffect" => SkillDataKey::PoisonIsSkillEffect,
+            "projectileSpeed" => SkillDataKey::ProjectileSpeed,
+            "projectileSpeedAppliesToMSAreaOfEffect" => {
+                SkillDataKey::ProjectileSpeedAppliesToMSAreaOfEffect
+            }
+            "pulseDamage" => SkillDataKey::PulseDamage,
+            "pulseInterval" => SkillDataKey::PulseInterval,
+            "radius" => SkillDataKey::Radius,
+            "radiusExtra" => SkillDataKey::RadiusExtra,
+            "radiusIsWeaponRange" => SkillDataKey::RadiusIsWeaponRange,
+            "radiusLabel" => SkillDataKey::RadiusLabel,
+            "radiusSecondary" => SkillDataKey::RadiusSecondary,
+            "radiusSecondaryLabel" => SkillDataKey::RadiusSecondaryLabel,
+            "radiusTertiary" => SkillDataKey::RadiusTertiary,
+            "radiusTertiaryBaseMargin" => SkillDataKey::RadiusTertiaryBaseMargin,
+            "radiusTertiaryLabel" => SkillDataKey::RadiusTertiaryLabel,
+            "remainingDurationDamage" => SkillDataKey::RemainingDurationDamage,
+            "repeatFrequency" => SkillDataKey::RepeatFrequency,
+            "repeatInterval" => SkillDataKey::RepeatInterval,
+            "requiresManaReservation" => SkillDataKey::RequiresManaReservation,
+            "reserveDuration" => SkillDataKey::ReserveDuration,
+            "sacrificeLifeAsChaos" => SkillDataKey::SacrificeLifeAsChaos,
+            "sacrificeLifePercent" => SkillDataKey::SacrificeLifePercent,
+            "selfFireExplosionLifeMultiplier" => SkillDataKey::SelfFireExplosionLifeMultiplier,
+            "setOffHandAttackTime" => SkillDataKey::SetOffHandAttackTime,
+            "setOffHandBaseCritChance" => SkillDataKey::SetOffHandBaseCritChance,
+            "setOffHandColdMax" => SkillDataKey::SetOffHandColdMax,
+            "setOffHandColdMin" => SkillDataKey::SetOffHandColdMin,
+            "setOffHandFireMax" => SkillDataKey::SetOffHandFireMax,
+            "setOffHandFireMin" => SkillDataKey::SetOffHandFireMin,
+            "setOffHandPhysicalMax" => SkillDataKey::SetOffHandPhysicalMax,
+            "setOffHandPhysicalMin" => SkillDataKey::SetOffHandPhysicalMin,
+            "showAverage" => SkillDataKey::ShowAverage,
+            "skeletonLife" => SkillDataKey::SkeletonLife,
+            "skillEffectAppliesToSoulGainPrevention" => {
+                SkillDataKey::SkillEffectAppliesToSoulGainPrevention
+            }
+            "skillPart" => SkillDataKey::SkillPart,
+            "soulPreventionDuration" => SkillDataKey::SoulPreventionDuration,
+            "source" => SkillDataKey::Source,
+            "sourceRateIsFinal" => SkillDataKey::SourceRateIsFinal,
+            "stackCount" => SkillDataKey::StackCount,
+            "stackMultiplier" => SkillDataKey::StackMultiplier,
+            "stagesMax" => SkillDataKey::StagesMax,
+            "stagesMin" => SkillDataKey::StagesMin,
+            "storedUses" => SkillDataKey::StoredUses,
+            "strikeInterval" => SkillDataKey::StrikeInterval,
+            "summonSpeed" => SkillDataKey::SummonSpeed,
+            "supportBonechill" => SkillDataKey::SupportBonechill,
+            "thisIsNotABuff" => SkillDataKey::ThisIsNotABuff,
+            "timeOverride" => SkillDataKey::TimeOverride,
+            "tornadoShotSecondaryHitChance" => SkillDataKey::TornadoShotSecondaryHitChance,
+            "totemFireOnce" => SkillDataKey::TotemFireOnce,
+            "totemLevel" => SkillDataKey::TotemLevel,
+            "trapCooldown" => SkillDataKey::TrapCooldown,
+            "trigger" => SkillDataKey::Trigger,
+            "triggerMarkOnRareOrUnique" => SkillDataKey::TriggerMarkOnRareOrUnique,
+            "triggerOnCrit" => SkillDataKey::TriggerOnCrit,
+            "triggerRate" => SkillDataKey::TriggerRate,
+            "triggerRateCapOverride" => SkillDataKey::TriggerRateCapOverride,
+            "triggerSource" => SkillDataKey::TriggerSource,
+            "triggerSourceUUID" => SkillDataKey::TriggerSourceUUID,
+            "triggerTime" => SkillDataKey::TriggerTime,
+            "triggered" => SkillDataKey::Triggered,
+            "triggeredByAutoexertion" => SkillDataKey::TriggeredByAutoexertion,
+            "triggeredByAutomation" => SkillDataKey::TriggeredByAutomation,
+            "triggeredByBattleMageCry" => SkillDataKey::TriggeredByBattleMageCry,
+            "triggeredByBrand" => SkillDataKey::TriggeredByBrand,
+            "triggeredByCoc" => SkillDataKey::TriggeredByCoc,
+            "triggeredByCospris" => SkillDataKey::TriggeredByCospris,
+            "triggeredByCovetousDark" => SkillDataKey::TriggeredByCovetousDark,
+            "triggeredByCraft" => SkillDataKey::TriggeredByCraft,
+            "triggeredByCurseOnHit" => SkillDataKey::TriggeredByCurseOnHit,
+            "triggeredByDamageTaken" => SkillDataKey::TriggeredByDamageTaken,
+            "triggeredByFoulbornKitavaThirst" => SkillDataKey::TriggeredByFoulbornKitavaThirst,
+            "triggeredByGeneralsCry" => SkillDataKey::TriggeredByGeneralsCry,
+            "triggeredByKineticFlux" => SkillDataKey::TriggeredByKineticFlux,
+            "triggeredByKitavaThirst" => SkillDataKey::TriggeredByKitavaThirst,
+            "triggeredByManaforged" => SkillDataKey::TriggeredByManaforged,
+            "triggeredByMeleeKill" => SkillDataKey::TriggeredByMeleeKill,
+            "triggeredByMirageArcher" => SkillDataKey::TriggeredByMirageArcher,
+            "triggeredByMjolner" => SkillDataKey::TriggeredByMjolner,
+            "triggeredBySacredWisps" => SkillDataKey::TriggeredBySacredWisps,
+            "triggeredBySaviour" => SkillDataKey::TriggeredBySaviour,
+            "triggeredBySettlersEnchantTrigger" => SkillDataKey::TriggeredBySettlersEnchantTrigger,
+            "triggeredBySevenTeachings" => SkillDataKey::TriggeredBySevenTeachings,
+            "triggeredBySnipe" => SkillDataKey::TriggeredBySnipe,
+            "triggeredBySpellSlinger" => SkillDataKey::TriggeredBySpellSlinger,
+            "triggeredBySquirmingTerror" => SkillDataKey::TriggeredBySquirmingTerror,
+            "triggeredByTemporalMirage" => SkillDataKey::TriggeredByTemporalMirage,
+            "triggeredByTrapTrigger" => SkillDataKey::TriggeredByTrapTrigger,
+            "triggeredByUnique" => SkillDataKey::TriggeredByUnique,
+            "triggeredOnDeath" => SkillDataKey::TriggeredOnDeath,
+            "triggeredWhenHexEnds" => SkillDataKey::TriggeredWhenHexEnds,
+            "triggeredWhileChannelling" => SkillDataKey::TriggeredWhileChannelling,
+            _ => return None,
+        })
+    }
+}

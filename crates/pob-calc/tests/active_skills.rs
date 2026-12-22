@@ -154,7 +154,7 @@ fn active_skills_match_pob() {
                         DataValue::Str(s) => serde_json::json!(s),
                         DataValue::ConqueredBy(_) => return None,
                     };
-                    Some((k.clone(), j))
+                    Some((k.name().to_string(), j))
                 })
                 .collect();
             let data_ok = ours.len() == pob_data.len()

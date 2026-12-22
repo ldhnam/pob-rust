@@ -23,7 +23,7 @@
 use std::collections::BTreeMap;
 
 use pob_mods::{DataValue, Mod, ModCfg, ModList, ModQuery, ModStorage, ModValue};
-use pob_types::{ModName, ModType, SkillFlag, SkillType, Var};
+use pob_types::{ModName, ModType, SkillDataKey as Key, SkillFlag, SkillType, Var};
 use serde_json::Value;
 
 use crate::active_skill::{
@@ -49,16 +49,16 @@ pub(crate) fn mirages(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) -> bo
         return false;
     }
     let name = main.effects[0].skill.name.as_str();
-    let kind = if data_true(main, "triggeredByMirageArcher") {
+    let kind = if data_true(main, Key::TriggeredByMirageArcher) {
         Kind::Archer
     } else if name == "Reflection" {
         Kind::Saviour
     } else if name == "Tawhoa's Chosen" {
         Kind::Tawhoa
-    } else if data_true(main, "triggeredBySacredWisps") {
+    } else if data_true(main, Key::TriggeredBySacredWisps) {
         Kind::Wisps
     } else {
-        if data_true(main, "triggeredByGeneralsCry") {
+        if data_true(main, Key::TriggeredByGeneralsCry) {
             generals_cry(env, tables);
         }
         return false;
@@ -85,12 +85,12 @@ fn used_by_mirage(skill: &ActiveSkill<'_>) -> bool {
 }
 
 /// Lua's truth test of a skill data value.
-fn data_true(skill: &ActiveSkill<'_>, key: &str) -> bool {
-    !matches!(skill.skill_data.get(key), None | Some(DataValue::Bool(false)))
+fn data_true(skill: &ActiveSkill<'_>, key: Key) -> bool {
+    !matches!(skill.skill_data.get(&key), None | Some(DataValue::Bool(false)))
 }
 
-fn data_num(skill: &ActiveSkill<'_>, key: &str) -> Option<f64> {
-    match skill.skill_data.get(key) {
+fn data_num(skill: &ActiveSkill<'_>, key: Key) -> Option<f64> {
+    match skill.skill_data.get(&key) {
         Some(DataValue::Number(n)) => Some(*n),
         _ => None,
     }
@@ -176,10 +176,10 @@ fn copy_env<'a>(env: &Env<'a>, skill: &ActiveSkill<'a>) -> Option<(Env<'a>, Acti
     copy.flags.remove(SkillFlag::MultiPart);
     copy.flags.remove(SkillFlag::HaveMinion);
     new_env.limited_skills.insert(skill_uuid(&copy));
-    let stored = env.main_skill.as_ref().and_then(|m| data_num(m, "storedUses"));
+    let stored = env.main_skill.as_ref().and_then(|m| data_num(m, Key::StoredUses));
     match stored {
-        Some(n) => copy.skill_data.insert("mirageUses".into(), DataValue::Number(n)),
-        None => copy.skill_data.remove("mirageUses"),
+        Some(n) => copy.skill_data.insert(Key::MirageUses, DataValue::Number(n)),
+        None => copy.skill_data.remove(&Key::MirageUses),
     };
     copy.skill_types.insert(SkillType::OtherThingUsesSkill);
     // PoB's skill config shares the skill's type table.
@@ -376,8 +376,8 @@ fn tawhoa(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     let tick_rate = crate::tools::misc(tables, "ServerTickRate");
     let icdr = skill_mod(env, &copy, "CooldownRecovery");
     let ticks = |cd: f64| (cd / icdr * tick_rate).ceil() / tick_rate;
-    let triggered_cd = data_num(&copy, "cooldown").unwrap_or(0.0);
-    let trigger_cd = data_num(main, "cooldown").unwrap_or(0.0);
+    let triggered_cd = data_num(&copy, Key::Cooldown).unwrap_or(0.0);
+    let trigger_cd = data_num(main, Key::Cooldown).unwrap_or(0.0);
     let action_cooldown = ticks(triggered_cd).max(ticks(trigger_cd));
     let rate_cap = if action_cooldown != 0.0 { 1.0 / action_cooldown } else { f64::INFINITY };
     let source_rate = source_rate.unwrap_or(0.0);
@@ -388,8 +388,8 @@ fn tawhoa(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         0.0
     };
     let more_damage = skill_sum(env, &main.mods, &main.cfg, "ChieftainMirageChieftainMoreDamage");
-    copy.skill_data.insert("triggerRate".into(), DataValue::Number(rate));
-    copy.skill_data.insert("triggered".into(), DataValue::Bool(true));
+    copy.skill_data.insert(Key::TriggerRate, DataValue::Number(rate));
+    copy.skill_data.insert(Key::Triggered, DataValue::Bool(true));
     copy.flags.insert(SkillFlag::Triggered);
     copy.mods.add_list([
         plain("HasNoCost", ModType::Flag, true, "Used by Tawhoa's Chosen"),
@@ -479,7 +479,7 @@ fn generals_cry(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         format!("{}s for {} Mirages to finish Attacking", lua_number(spawn_time), lua_number(max));
     edit_main(env, |m| {
         if !channel {
-            m.skill_data.insert("hitTimeOverride".into(), DataValue::Number(1.0));
+            m.skill_data.insert(Key::HitTimeOverride, DataValue::Number(1.0));
         }
         m.mods.add_list(new_mods.iter().cloned());
         m.info_message = Some(info.clone());

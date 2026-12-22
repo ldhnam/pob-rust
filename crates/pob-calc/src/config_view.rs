@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pob_build::model::ConfigValue;
 use pob_mods::{ActorRef, DataValue, Mod, ModQuery, ModSource, Tag};
+use pob_types::SkillDataKey;
 use serde_json::Value;
 
 use crate::env::Env;
@@ -388,10 +389,10 @@ pub fn is_relevant(
         return false;
     }
     if let Some(list) = entry.names("ifSkillData")
-        && !list.iter().any(|k| {
+        && !list.iter().filter_map(|k| SkillDataKey::from_name(k)).any(|k| {
             env.active_skills
                 .iter()
-                .any(|s| !matches!(s.skill_data.get(k), None | Some(DataValue::Bool(false))))
+                .any(|s| !matches!(s.skill_data.get(&k), None | Some(DataValue::Bool(false))))
         })
     {
         return false;

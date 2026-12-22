@@ -29,7 +29,7 @@ use std::collections::BTreeMap;
 use pob_build::model::ConfigValue;
 use pob_data::raw::RawSkill;
 use pob_mods::{DataValue, Mod, ModQuery, ModStorage, ModValue, Tag};
-use pob_types::{ModFlags, ModName, ModType, SkillFlag, SkillType};
+use pob_types::{ModFlags, ModName, ModType, SkillDataKey as Key, SkillFlag, SkillType};
 use serde_json::{Value, json};
 
 use crate::active_skill::ActiveSkill;
@@ -123,8 +123,8 @@ struct TriggerConfig<'a> {
 }
 
 /// A number in a skill's data.
-fn data_num(skill: &ActiveSkill<'_>, key: &str) -> Option<f64> {
-    match skill.skill_data.get(key) {
+fn data_num(skill: &ActiveSkill<'_>, key: Key) -> Option<f64> {
+    match skill.skill_data.get(&key) {
         Some(DataValue::Number(n)) => Some(*n),
         Some(DataValue::Bool(true)) => Some(1.0),
         _ => None,
@@ -132,8 +132,8 @@ fn data_num(skill: &ActiveSkill<'_>, key: &str) -> Option<f64> {
 }
 
 /// Lua's truth test of a skill data value.
-fn data_true(skill: &ActiveSkill<'_>, key: &str) -> bool {
-    !matches!(skill.skill_data.get(key), None | Some(DataValue::Bool(false)))
+fn data_true(skill: &ActiveSkill<'_>, key: Key) -> bool {
+    !matches!(skill.skill_data.get(&key), None | Some(DataValue::Bool(false)))
 }
 
 fn has_type(skill: &ActiveSkill<'_>, ty: SkillType) -> bool {
@@ -174,8 +174,8 @@ fn player_sum(env: &Env<'_>, name: &str) -> f64 {
 
 /// PoB's `isTriggered`. (PoB also checks `grantedEffect.triggered`, which no skill sets.)
 pub(crate) fn is_triggered(skill: &ActiveSkill<'_>) -> bool {
-    data_true(skill, "triggeredByUnique")
-        || data_true(skill, "triggered")
+    data_true(skill, Key::TriggeredByUnique)
+        || data_true(skill, Key::Triggered)
         || has_type(skill, SkillType::InbuiltTrigger)
         || has_type(skill, SkillType::Triggered)
         || skill.effects[0].src_triggered
@@ -185,7 +185,7 @@ pub(crate) fn is_triggered(skill: &ActiveSkill<'_>) -> bool {
 /// skill uses: the skill's `triggerSource`, else a non-support skill an item adds to its
 /// supports, else the item name in its group's source (`Item:<id>:<name>, <base>`).
 fn unique_trigger_name(skill: &ActiveSkill<'_>) -> Option<String> {
-    if let Some(DataValue::Str(s)) = skill.skill_data.get("triggerSource") {
+    if let Some(DataValue::Str(s)) = skill.skill_data.get(&Key::TriggerSource) {
         return Some(s.clone());
     }
     let added = skill.support_list.iter().find(|e| e.from_item && e.skill.support != Some(true));
@@ -254,7 +254,7 @@ fn added_cast_time(env: &Env<'_>, skill: &ActiveSkill<'_>) -> Option<f64> {
         return None;
     }
     let base =
-        data_num(skill, "castTimeOverride").or(skill.effects[0].skill.cast_time).unwrap_or(1.0);
+        data_num(skill, Key::CastTimeOverride).or(skill.effects[0].skill.cast_time).unwrap_or(1.0);
     let inc = skill_sum(env, skill, ModType::Inc, "Speed");
     let more = skill_query(env, skill).more(Some(&skill.cfg), &names(&["Speed"]));
     let csi = crate::tools::round_dec((1.0 + inc / 100.0) * more, 2);
@@ -265,7 +265,7 @@ fn added_cast_time(env: &Env<'_>, skill: &ActiveSkill<'_>) -> Option<f64> {
 fn sim_skill(env: &Env<'_>, skill: &ActiveSkill<'_>) -> SimSkill {
     SimSkill {
         uuid: skill_uuid(skill),
-        cd: data_num(skill, "cooldown"),
+        cd: data_num(skill, Key::Cooldown),
         cd_override: skill_override(env, skill, "CooldownRecovery"),
         adds_cast_time: added_cast_time(env, skill),
         icdr: skill_mod(env, skill, "CooldownRecovery"),
@@ -412,9 +412,9 @@ fn main_ref(env: &Env<'_>, minion: bool) -> SkillRef {
 }
 
 /// Sets a skill data value on the actor's main skill.
-fn set_main_data(env: &mut Env<'_>, minion: bool, key: &str, value: DataValue) {
+fn set_main_data(env: &mut Env<'_>, minion: bool, key: Key, value: DataValue) {
     if let Some(s) = actor_main_mut(env, minion) {
-        s.skill_data.insert(key.into(), value);
+        s.skill_data.insert(key, value);
     }
 }
 
@@ -525,7 +525,7 @@ fn run(env: &mut Env<'_>, minion: bool, tables: &BTreeMap<String, Value>) {
     }
     let Some(mut config) = config else {
         if let Some(main) = actor_main_mut(env, minion) {
-            main.skill_data.remove("triggered");
+            main.skill_data.remove(&Key::Triggered);
         }
         return;
     };
@@ -590,19 +590,19 @@ fn default_handler(
     }
     if source.is_none() && !(global && c.triggered_skill_cond.is_some()) {
         if let Some(main) = actor_main_mut(env, minion) {
-            main.skill_data.remove("triggered");
+            main.skill_data.remove(&Key::Triggered);
             main.info_message2 = Some("DPS reported assuming Self-Cast".into());
             main.info_message = Some(format!("No {trigger_name} Triggering Skill Found"));
             main.info_trigger = Some(String::new());
         }
         return;
     }
-    set_main_data(env, minion, "triggered", DataValue::Bool(true));
+    set_main_data(env, minion, Key::Triggered, DataValue::Bool(true));
     let entry = uuid.as_deref().and_then(|u| cached(env, u));
     // A copy, so the environment can change while the source is read.
     let source_owned = source.and_then(|s| skill_at(env, s)).cloned();
     let source_skill = source_owned.as_ref();
-    let by_brand = actor_main(env, minion).is_some_and(|m| data_true(m, "triggeredByBrand"));
+    let by_brand = actor_main(env, minion).is_some_and(|m| data_true(m, Key::TriggeredByBrand));
     let brand = c.brand.filter(|_| by_brand);
     let main = actor_main(env, minion).expect("checked above");
 
@@ -615,23 +615,26 @@ fn default_handler(
         });
         if env.weapons.weapon_data1.ty.is_some()
             && env.weapons.weapon_data2.ty.is_some()
-            && !data_true(src, "doubleHitsWhenDualWielding")
+            && !data_true(src, Key::DoubleHitsWhenDualWielding)
             && (has_type(src, SkillType::Melee) || has_type(src, SkillType::Attack))
             && (both || item_support)
         {
             trig_rate = Some(rate / 2.0);
         }
     }
-    let mut ignores_tick =
-        data_true(main, "ignoresTickRate") || data_num(main, "storedUses").is_some_and(|u| u > 1.0);
+    let mut ignores_tick = data_true(main, Key::IgnoresTickRate)
+        || data_num(main, Key::StoredUses).is_some_and(|u| u > 1.0);
     let mut has_seals = false;
     if let (Some(src), Some(entry)) = (source_skill, &entry) {
         // Unleash: each use releases its seals.
         if skill_query(env, src).flag(None, &names(&["HasSeals"]))
             && has_type(src, SkillType::CanRapidFire)
         {
-            let mult =
-                entry.main_skill.as_ref().and_then(|s| data_num(s, "dpsMultiplier")).unwrap_or(1.0);
+            let mult = entry
+                .main_skill
+                .as_ref()
+                .and_then(|s| data_num(s, Key::DpsMultiplier))
+                .unwrap_or(1.0);
             trig_rate = trig_rate.map(|r| r * mult);
             has_seals = true;
             ignores_tick = true;
@@ -664,7 +667,7 @@ fn default_handler(
         Some(hits / (cast_time + cooldown))
     };
     let src_melee = source_skill.is_some_and(|s| has_type(s, SkillType::Melee));
-    if data_true(main, "triggeredByBattleMageCry")
+    if data_true(main, Key::TriggeredByBattleMageCry)
         && src_melee
         && let Some(r) = exerted(trig_rate, "BattleMageCry", "BattleCryExertsCount")
     {
@@ -677,8 +680,8 @@ fn default_handler(
         trig_rate = Some(r);
     }
     let main_uuid = skill_uuid(main);
-    let threshold_pct = data_num(main, "ManaForgedArrowsPercentThreshold");
-    let manaforged = data_true(main, "triggeredByManaforged");
+    let threshold_pct = data_num(main, Key::ManaForgedArrowsPercentThreshold);
+    let manaforged = data_true(main, Key::TriggeredByManaforged);
     let _ = main;
     // Manaforged Arrows: one trigger per so much mana spent by the source.
     if manaforged && trig_rate.is_some_and(|r| r > 0.0) {
@@ -702,7 +705,7 @@ fn default_handler(
             main.flags.insert(SkillFlag::HasSeals);
         }
         if ignores_tick {
-            main.skill_data.insert("ignoresTickRate".into(), DataValue::Bool(true));
+            main.skill_data.insert(Key::IgnoresTickRate, DataValue::Bool(true));
         }
     }
 
@@ -721,7 +724,7 @@ fn default_handler(
     if trigger_cd.is_none() {
         trigger_cd = source_skill.and_then(|s| trigger_cooldown(s, None));
     }
-    let triggered_cd = data_num(main, "cooldown");
+    let triggered_cd = data_num(main, Key::Cooldown);
     if let Some(b) = brand {
         // Arcanist Brand's activation isn't changed by cooldown recovery.
         trigger_cd = Some(b.repeat_frequency / b.freq_more / b.freq_inc * icdr);
@@ -734,8 +737,11 @@ fn default_handler(
     let tick = |x: f64| (x * tick_rate).ceil() / tick_rate;
     let triggered_cd_adj = (triggered_cd.unwrap_or(0.0) + added.unwrap_or(0.0)) / icdr;
     let trigger_cd_adj = (trigger_cd.unwrap_or(0.0) + adds_cast_time.unwrap_or(0.0)) / icdr;
-    let triggered_cd_ticked =
-        if data_true(main, "ignoresTickRate") { triggered_cd_adj } else { tick(triggered_cd_adj) };
+    let triggered_cd_ticked = if data_true(main, Key::IgnoresTickRate) {
+        triggered_cd_adj
+    } else {
+        tick(triggered_cd_adj)
+    };
     // Only Arcanist Brand's entry marks its trigger as ignoring the tick rate.
     let trigger_ignores_tick = c.brand.is_some() && main.triggered_by.is_some();
     let trigger_cd_ticked =
@@ -745,7 +751,7 @@ fn default_handler(
         None => trigger_cd_ticked.max(triggered_cd_ticked),
     };
     let mut rate_cap = if source == Some(main_r) {
-        data_num(main, "triggerRateCapOverride").unwrap_or(f64::INFINITY)
+        data_num(main, Key::TriggerRateCapOverride).unwrap_or(f64::INFINITY)
     } else {
         f64::INFINITY
     };
@@ -847,7 +853,7 @@ fn default_handler(
         {
             let dual = env.weapons.weapon_data1.ty.is_some()
                 && env.weapons.weapon_data2.ty.is_some()
-                && data_true(src, "doubleHitsWhenDualWielding");
+                && data_true(src, Key::DoubleHitsWhenDualWielding);
             // Each weapon rolls hits and crits on its own: the chance either succeeds.
             let both_hands = |key: &str| {
                 let hand = |h: usize| match entry.hands[h].get(key) {
@@ -861,9 +867,9 @@ fn default_handler(
             if hit != 100.0 {
                 chance *= if dual { both_hands("HitChance") } else { hit } / 100.0;
             }
-            if data_true(main, "triggerOnCrit") {
-                let on_crit = data_num(main, "chanceToTriggerOnCrit").or_else(|| {
-                    entry.main_skill.as_ref().and_then(|s| data_num(s, "chanceToTriggerOnCrit"))
+            if data_true(main, Key::TriggerOnCrit) {
+                let on_crit = data_num(main, Key::ChanceToTriggerOnCrit).or_else(|| {
+                    entry.main_skill.as_ref().and_then(|s| data_num(s, Key::ChanceToTriggerOnCrit))
                 });
                 c.trigger_chance = c.trigger_chance.or(on_crit);
                 let crit = entry.get("CritChance").unwrap_or(0.0);
@@ -881,7 +887,7 @@ fn default_handler(
                 .filter(|m| m.skill_part == Some(part))
                 .and_then(|m| m.effects[0].stage_count)
         };
-        if charge_based(data_true(main, "ignoresTickRate"), c.triggered_skill_cond.is_some()) {
+        if charge_based(data_true(main, Key::IgnoresTickRate), c.triggered_skill_cond.is_some()) {
             let overlaps = c.stages_are_overlaps.and_then(stage_count).or(c.overlaps);
             rate_cap.min(effective * overlaps.unwrap_or(1.0))
         } else if global && c.triggered_skill_cond.is_none() {
@@ -911,7 +917,7 @@ fn default_handler(
         0.0
     };
     set_output(env, minion, "SkillTriggerRate", skill_rate);
-    set_main_data(env, minion, "triggerRate", DataValue::Number(skill_rate));
+    set_main_data(env, minion, Key::TriggerRate, DataValue::Number(skill_rate));
     set_output(env, minion, "Speed", skill_rate);
 
     // Trigger damage mods, read with the source's config.
@@ -938,7 +944,7 @@ fn default_handler(
     if let Some(main) = actor_main_mut(env, minion) {
         if source.is_some_and(|s| s != main_r) {
             if let Some(u) = source_uuid {
-                main.skill_data.insert("triggerSourceUUID".into(), DataValue::Str(u));
+                main.skill_data.insert(Key::TriggerSourceUUID, DataValue::Str(u));
             }
         }
         main.info_message = message;
@@ -973,7 +979,7 @@ fn channelling_handler(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         let matched = slot_match(env, skill);
         if source.is_none() {
             let supported = gem_effect.is_some_and(|g| can_support(env, g, skill));
-            if data_num(skill, "triggerTime").is_some()
+            if data_num(skill, Key::TriggerTime).is_some()
                 && supported
                 && SkillRef::Player(i) != main_r
                 && matched
@@ -982,13 +988,13 @@ fn channelling_handler(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
                 source = Some(i);
             }
         }
-        if data_true(skill, "triggeredWhileChannelling") && matched {
+        if data_true(skill, Key::TriggeredWhileChannelling) && matched {
             triggered.push(sim_skill(env, skill));
         }
     }
     let Some(source) = source.filter(|_| !triggered.is_empty()) else {
         if let Some(main) = env.main_skill.as_mut() {
-            main.skill_data.remove("triggered");
+            main.skill_data.remove(&Key::Triggered);
             main.info_message2 = Some("DPS reported assuming Self-Cast".into());
             main.info_message = Some("No Cast While Channeling Triggering Skill Found".into());
             main.info_trigger = Some(String::new());
@@ -1004,9 +1010,9 @@ fn channelling_handler(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     let main = env.main_skill.as_ref().expect("checked above");
     let icdr = skill_mod(env, main, "CooldownRecovery");
     let source_skill = &env.active_skills[source];
-    let interval = data_num(source_skill, "triggerTime").unwrap_or(0.0);
+    let interval = data_num(source_skill, Key::TriggerTime).unwrap_or(0.0);
     let trigger_rate = 1.0 / interval;
-    let triggered_cd = data_num(main, "cooldown");
+    let triggered_cd = data_num(main, Key::Cooldown);
     let cooldown_override = skill_override(env, main, "CooldownRecovery");
     let total = cooldown_override
         .unwrap_or_else(|| triggered_cd.unwrap_or(0.0).max(adds.unwrap_or(0.0)) / icdr);
@@ -1028,10 +1034,10 @@ fn channelling_handler(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         if cooldown_override.is_some() {
             main.flags.insert(SkillFlag::HasOverride);
         }
-        main.skill_data.insert("triggered".into(), DataValue::Bool(true));
+        main.skill_data.insert(Key::Triggered, DataValue::Bool(true));
         main.flags.insert(SkillFlag::GlobalTrigger);
-        main.skill_data.insert("triggerRate".into(), DataValue::Number(rate));
-        main.skill_data.insert("triggerSourceUUID".into(), DataValue::Str(source_uuid));
+        main.skill_data.insert(Key::TriggerRate, DataValue::Number(rate));
+        main.skill_data.insert(Key::TriggerSourceUUID, DataValue::Str(source_uuid));
         main.info_message = Some(format!("Cast While Channeling's Trigger: {source_name}"));
     }
 }
@@ -1048,7 +1054,7 @@ fn focus_handler(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     }
     let tick_rate = misc(tables, "ServerTickRate");
     let trigger_cd = trigger_cooldown(main, None);
-    let triggered_cd = data_num(main, "cooldown");
+    let triggered_cd = data_num(main, Key::Cooldown);
     let icdr_focus = skill_mod(env, main, "FocusCooldownRecovery");
     let icdr = skill_mod(env, main, "CooldownRecovery");
     let focus = env.skill_data.and_then(|d| d.skills.get("Focus"));
@@ -1064,10 +1070,10 @@ fn focus_handler(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     let own_cfg = main.cfg.clone();
     add_trigger_damage_mods(env, false, &own_cfg);
     if let Some(main) = env.main_skill.as_mut() {
-        main.skill_data.insert("triggered".into(), DataValue::Bool(true));
+        main.skill_data.insert(Key::Triggered, DataValue::Bool(true));
         main.info_message = Some("Assuming perfect focus Re-Use".into());
         main.info_trigger = Some("Focus".into());
-        main.skill_data.insert("triggerRate".into(), DataValue::Number(rate));
+        main.skill_data.insert(Key::TriggerRate, DataValue::Number(rate));
         main.flags.insert(SkillFlag::GlobalTrigger);
     }
 }
@@ -1106,9 +1112,9 @@ fn trigger_config<'a>(
             m.flags.insert(flag);
         }
     };
-    let set_data = |env: &mut Env<'_>, k: &str, v: DataValue| {
+    let set_data = |env: &mut Env<'_>, k: Key, v: DataValue| {
         if let Some(m) = env.main_skill.as_mut() {
-            m.skill_data.insert(k.into(), v);
+            m.skill_data.insert(k, v);
         }
     };
     let self_source = |env: &Env<'_>| Some(main_ref(env, false));
@@ -1146,7 +1152,7 @@ fn trigger_config<'a>(
         }
         "the hidden blade" => {
             set_flag(env, SkillFlag::GlobalTrigger);
-            set_data(env, "triggerRateCapOverride", DataValue::Number(2.0));
+            set_data(env, Key::TriggerRateCapOverride, DataValue::Number(2.0));
             if player_flag(env, "Condition:Phasing") {
                 TriggerConfig { source: self_source(env), ..TriggerConfig::default() }
             } else {
@@ -1172,7 +1178,7 @@ fn trigger_config<'a>(
             ..TriggerConfig::default()
         },
         "lioneye's paws" | "replica lioneye's paws" => {
-            set_data(env, "cooldown", DataValue::Number(1.0));
+            set_data(env, Key::Cooldown, DataValue::Number(1.0));
             TriggerConfig {
                 trigger_on_use: true,
                 trigger_skill_cond: cond(|_, s| {
@@ -1182,7 +1188,7 @@ fn trigger_config<'a>(
             }
         }
         "moonbender's wing" => {
-            set_data(env, "cooldown", DataValue::Number(1.0));
+            set_data(env, Key::Cooldown, DataValue::Number(1.0));
             TriggerConfig {
                 trigger_name: Some("Lightning Warp".into()),
                 trigger_skill_cond: cond(melee_or_attack),
@@ -1204,7 +1210,7 @@ fn trigger_config<'a>(
             ..TriggerConfig::default()
         },
         "rigwald's crest" | "jorrhast's blacksteel" | "ashcaller" => {
-            set_data(env, "sourceRateIsFinal", DataValue::Bool(true));
+            set_data(env, Key::SourceRateIsFinal, DataValue::Bool(true));
             TriggerConfig { trigger_skill_cond: cond(damage_or_attack), ..TriggerConfig::default() }
         }
         "arakaali's fang" | "sporeguard" | "mark of the elder" | "mark of the shaper" => {
@@ -1219,7 +1225,7 @@ fn trigger_config<'a>(
                         && has_flags(s, weapon)
                 })),
                 triggered_skill_cond: cond(|env, s| {
-                    data_true(s, "triggeredByUnique")
+                    data_true(s, Key::TriggeredByUnique)
                         && same_slot_as_main(env, s)
                         && has_type(s, SkillType::Spell)
                 }),
@@ -1243,7 +1249,7 @@ fn trigger_config<'a>(
                     attack || spell
                 })),
                 triggered_skill_cond: cond(|env, s| {
-                    data_true(s, "triggeredByUnique")
+                    data_true(s, Key::TriggeredByUnique)
                         && same_slot_as_main(env, s)
                         && has_type(s, SkillType::RangedAttack)
                 }),
@@ -1255,12 +1261,12 @@ fn trigger_config<'a>(
             ..TriggerConfig::default()
         },
         "flames of judgement" | "storm of judgement" => {
-            set_data(env, "sourceRateIsFinal", DataValue::Bool(true));
+            set_data(env, Key::SourceRateIsFinal, DataValue::Bool(true));
             TriggerConfig {
                 trigger_name: Some(main_name.clone()),
                 trigger_skill_cond: cond(|_, s| s.effects[0].skill.name == "Queen's Demand"),
                 triggered_skill_cond: cond(|env, s| {
-                    data_true(s, "triggeredByUnique") && same_slot_as_main(env, s)
+                    data_true(s, Key::TriggeredByUnique) && same_slot_as_main(env, s)
                 }),
                 ..TriggerConfig::default()
             }
@@ -1268,7 +1274,7 @@ fn trigger_config<'a>(
         "trigger craft" => {
             // The crafted "Trigger a Socketed Spell when you Use a Skill": the fastest damaging
             // skill not from an item sets it off.
-            if !env.main_skill.as_ref().is_some_and(|m| data_true(m, "triggeredByCraft")) {
+            if !env.main_skill.as_ref().is_some_and(|m| data_true(m, Key::TriggeredByCraft)) {
                 return None;
             }
             let main_r = main_ref(env, false);
@@ -1281,7 +1287,7 @@ fn trigger_config<'a>(
                     || has_type(s, SkillType::Spell))
                     && !s.flags.contains(SkillFlag::Aura)
                     && SkillRef::Player(i) != main_r
-                    && !data_true(s, "triggeredByCraft")
+                    && !data_true(s, Key::TriggeredByCraft)
                     && s.effects[0].skill.from_item != Some(true)
                     && !is_triggered(s);
                 if candidate {
@@ -1304,7 +1310,7 @@ fn trigger_config<'a>(
                     }
                 }
                 let s = &env.active_skills[i];
-                if data_true(s, "triggeredByCraft") && same_slot_as_main(env, s) {
+                if data_true(s, Key::TriggeredByCraft) && same_slot_as_main(env, s) {
                     triggered.push(sim_skill(env, s));
                 }
             }
@@ -1343,7 +1349,7 @@ fn trigger_config<'a>(
                     && !slot_match(env, s)
             }),
             triggered_skill_cond: cond(|env, s| {
-                data_true(s, "triggeredByMjolner") && slot_match(env, s)
+                data_true(s, Key::TriggeredByMjolner) && slot_match(env, s)
             }),
             ..TriggerConfig::default()
         },
@@ -1354,7 +1360,7 @@ fn trigger_config<'a>(
                     && !slot_match(env, s)
             }),
             triggered_skill_cond: cond(|env, s| {
-                data_true(s, "triggeredByUnique") && slot_match(env, s)
+                data_true(s, Key::TriggeredByUnique) && slot_match(env, s)
             }),
             ..TriggerConfig::default()
         },
@@ -1363,7 +1369,7 @@ fn trigger_config<'a>(
                 has_type(s, SkillType::Melee) && has_flags(s, ModFlags::Sword | ModFlags::Weapon1H)
             }),
             triggered_skill_cond: cond(|env, s| {
-                data_true(s, "triggeredByCospris") && same_slot_as_main(env, s)
+                data_true(s, Key::TriggeredByCospris) && same_slot_as_main(env, s)
             }),
             ..TriggerConfig::default()
         },
@@ -1372,13 +1378,13 @@ fn trigger_config<'a>(
             trigger_skill_cond: cond(|_, s| {
                 has_type(s, SkillType::Movement) && has_type(s, SkillType::Attack)
             }),
-            triggered_skill_cond: cond(|_, s| data_true(s, "triggeredByTemporalMirage")),
+            triggered_skill_cond: cond(|_, s| data_true(s, Key::TriggeredByTemporalMirage)),
             ..TriggerConfig::default()
         },
         "the covetous dark" => TriggerConfig {
             ignore_repeats: true,
             trigger_skill_cond: cond(|_, s| has_type(s, SkillType::Melee)),
-            triggered_skill_cond: cond(|_, s| data_true(s, "triggeredByCovetousDark")),
+            triggered_skill_cond: cond(|_, s| data_true(s, Key::TriggeredByCovetousDark)),
             ..TriggerConfig::default()
         },
         "seven teachings" => TriggerConfig {
@@ -1387,7 +1393,7 @@ fn trigger_config<'a>(
                     && s.cfg.flags.contains(ModFlags::Unarmed | ModFlags::Melee)
             }),
             triggered_skill_cond: cond(|env, s| {
-                data_true(s, "triggeredBySevenTeachings") && slot_match(env, s)
+                data_true(s, Key::TriggeredBySevenTeachings) && slot_match(env, s)
             }),
             ..TriggerConfig::default()
         },
@@ -1410,9 +1416,9 @@ fn trigger_config<'a>(
                 })),
                 triggered_skill_cond: Some(Box::new(move |env, s| {
                     let flag = if squirming {
-                        "triggeredBySquirmingTerror"
+                        Key::TriggeredBySquirmingTerror
                     } else {
-                        "triggeredByMeleeKill"
+                        Key::TriggeredByMeleeKill
                     };
                     data_true(s, flag) && slot_match(env, s)
                 })),
@@ -1420,8 +1426,11 @@ fn trigger_config<'a>(
             }
         }
         "kinetic flux" | "cast on critical strike" => {
-            let flag =
-                if key == "kinetic flux" { "triggeredByKineticFlux" } else { "triggeredByCoc" };
+            let flag = if key == "kinetic flux" {
+                Key::TriggeredByKineticFlux
+            } else {
+                Key::TriggeredByCoc
+            };
             TriggerConfig {
                 trigger_skill_cond: cond(|env, s| {
                     has_type(s, SkillType::Attack) && slot_match(env, s)
@@ -1436,7 +1445,7 @@ fn trigger_config<'a>(
             let minion_main = env.minion.as_ref().and_then(|m| m.main_skill.as_ref())?;
             let sim = SimSkill {
                 uuid: skill_uuid(minion_main),
-                cd: data_num(minion_main, "cooldown"),
+                cd: data_num(minion_main, Key::Cooldown),
                 cd_override: None,
                 adds_cast_time: None,
                 icdr: 1.0,
@@ -1452,7 +1461,7 @@ fn trigger_config<'a>(
         }
         "cast when damage taken" => {
             let main = env.main_skill.as_ref()?;
-            let threshold = data_num(main, "triggeredByDamageTaken")?;
+            let threshold = data_num(main, Key::TriggeredByDamageTaken)?;
             let q = skill_query(env, main);
             let n = names(&["CWDTThreshold"]);
             let modv = (1.0 + q.sum(ModType::Inc, None, &n) / 100.0) * q.more(None, &n);
@@ -1463,9 +1472,9 @@ fn trigger_config<'a>(
         "cast when stunned" | "cast on ward break" => {
             set_flag(env, SkillFlag::GlobalTrigger);
             let k = if key == "cast when stunned" {
-                "chanceToTriggerOnStun"
+                Key::ChanceToTriggerOnStun
             } else {
-                "chanceToTriggerOnWardBreak"
+                Key::ChanceToTriggerOnWardBreak
             };
             let chance = env.main_skill.as_ref().and_then(|m| data_num(m, k));
             TriggerConfig {
@@ -1478,7 +1487,7 @@ fn trigger_config<'a>(
             if main_name == "Spellslinger" {
                 set_flag(env, SkillFlag::SkipEffectiveRate);
             }
-            set_data(env, "sourceRateIsFinal", DataValue::Bool(true));
+            set_data(env, Key::SourceRateIsFinal, DataValue::Bool(true));
             TriggerConfig {
                 trigger_name: Some("Spellslinger".into()),
                 trigger_on_use: true,
@@ -1486,7 +1495,7 @@ fn trigger_config<'a>(
                     has_type(s, SkillType::Attack)
                         && has_type(s, SkillType::Projectile)
                         && has_flags(s, ModFlags::Wand)
-                        && !data_true(s, "triggeredBySpellSlinger")
+                        && !data_true(s, Key::TriggeredBySpellSlinger)
                 }),
                 ..TriggerConfig::default()
             }
@@ -1506,8 +1515,8 @@ fn trigger_config<'a>(
                 trigger_effect = active_part(env, active);
             }
             if key != "automation" {
-                set_data(env, "sourceRateIsFinal", DataValue::Bool(true));
-                set_data(env, "ignoresTickRate", DataValue::Bool(true));
+                set_data(env, Key::SourceRateIsFinal, DataValue::Bool(true));
+                set_data(env, Key::IgnoresTickRate, DataValue::Bool(true));
             }
             TriggerConfig {
                 trigger_on_use: true,
@@ -1530,7 +1539,7 @@ fn trigger_config<'a>(
             ..TriggerConfig::default()
         },
         "hextouch" => {
-            set_data(env, "sourceRateIsFinal", DataValue::Bool(true));
+            set_data(env, Key::SourceRateIsFinal, DataValue::Bool(true));
             TriggerConfig {
                 trigger_skill_cond: cond(|env, s| {
                     has_type(s, SkillType::Attack) && slot_match(env, s)
@@ -1539,7 +1548,7 @@ fn trigger_config<'a>(
             }
         }
         "oskarm" => {
-            set_data(env, "sourceRateIsFinal", DataValue::Bool(true));
+            set_data(env, Key::SourceRateIsFinal, DataValue::Bool(true));
             TriggerConfig {
                 trigger_skill_cond: cond(|_, s| has_type(s, SkillType::Attack)),
                 ..TriggerConfig::default()
@@ -1553,7 +1562,7 @@ fn trigger_config<'a>(
                 build_active_skill(env, &uuid, std::slice::from_ref(&uuid));
             }
             let duration = cached(env, &uuid).and_then(|e| e.get("Duration")).unwrap_or(0.0);
-            set_data(env, "triggerRateCapOverride", DataValue::Number(1.0 / duration));
+            set_data(env, Key::TriggerRateCapOverride, DataValue::Number(1.0 / duration));
             TriggerConfig { source: self_source(env), ..TriggerConfig::default() }
         }
         "battlemage's cry" => {
@@ -1564,7 +1573,7 @@ fn trigger_config<'a>(
                 trigger_skill_cond: cond(|_, s| has_type(s, SkillType::Melee)),
                 comparer: Some(Comparer::Uptime("BattlemageUpTimeRatio")),
                 triggered_skill_cond: cond(|env, s| {
-                    data_true(s, "triggeredByBattleMageCry") && slot_match(env, s)
+                    data_true(s, Key::TriggeredByBattleMageCry) && slot_match(env, s)
                 }),
                 ..TriggerConfig::default()
             }
@@ -1573,7 +1582,7 @@ fn trigger_config<'a>(
             if main_name == "Arcanist Brand" {
                 return None;
             }
-            set_data(env, "sourceRateIsFinal", DataValue::Bool(true));
+            set_data(env, Key::SourceRateIsFinal, DataValue::Bool(true));
             let index = env
                 .active_skills
                 .iter()
@@ -1589,16 +1598,16 @@ fn trigger_config<'a>(
                 / 100.0;
             let more = q.more(Some(&brand.cfg), &names(&["BrandActivationFrequency"]));
             let b = Brand {
-                repeat_frequency: data_num(brand, "repeatFrequency").unwrap_or(0.0),
+                repeat_frequency: data_num(brand, Key::RepeatFrequency).unwrap_or(0.0),
                 freq_inc: inc,
                 freq_more: more,
-                attached: data_num(brand, "attachedBrandCount").unwrap_or(0.0),
+                attached: data_num(brand, Key::AttachedBrandCount).unwrap_or(0.0),
             };
             TriggerConfig {
                 trig_rate: Some(b.repeat_frequency * inc * more * b.attached),
                 source: Some(SkillRef::Player(index)),
                 triggered_skill_cond: cond(|env, s| {
-                    data_true(s, "triggeredByBrand") && slot_match(env, s)
+                    data_true(s, Key::TriggeredByBrand) && slot_match(env, s)
                 }),
                 brand: Some(b),
                 ..TriggerConfig::default()
@@ -1606,7 +1615,7 @@ fn trigger_config<'a>(
         }
         "cast on death" => {
             set_flag(env, SkillFlag::GlobalTrigger);
-            set_data(env, "triggered", DataValue::Bool(true));
+            set_data(env, Key::Triggered, DataValue::Bool(true));
             if let Some(m) = env.main_skill.as_mut() {
                 m.info_message = Some(format!("{} Triggered on Death", m.effects[0].skill.name));
             }
@@ -1664,7 +1673,7 @@ fn trigger_config<'a>(
                 let m = Mod::new("UsesCurseOverlaps", ModType::Flag, true).with_source("Config");
                 env.player.mod_db.add_mod(m);
             }
-            set_data(env, "ignoresTickRate", DataValue::Bool(true));
+            set_data(env, Key::IgnoresTickRate, DataValue::Bool(true));
             let q = ModQuery::new(&env.player.mod_db);
             let overlap_names = names(&["Multiplier:CurseOverlaps"]);
             let any = !q.tabulate(Some(ModType::Base), None, &overlap_names).is_empty();
@@ -1725,14 +1734,14 @@ fn trigger_config<'a>(
         "hex on trap" => TriggerConfig {
             trigger_skill_cond: cond(|_, s| has_type(s, SkillType::Trapped)),
             triggered_skill_cond: cond(|env, s| {
-                data_true(s, "triggeredByTrapTrigger") && slot_match(env, s)
+                data_true(s, Key::TriggeredByTrapTrigger) && slot_match(env, s)
             }),
             ..TriggerConfig::default()
         },
         "supporttriggerfirespellonhit" => TriggerConfig {
             trigger_skill_cond: cond(|_, s| has_type(s, SkillType::Melee)),
             triggered_skill_cond: cond(|env, s| {
-                data_true(s, "triggeredBySettlersEnchantTrigger") && slot_match(env, s)
+                data_true(s, Key::TriggeredBySettlersEnchantTrigger) && slot_match(env, s)
             }),
             ..TriggerConfig::default()
         },
@@ -1765,13 +1774,13 @@ fn trigger_config<'a>(
             let interval = env
                 .active_skills
                 .iter()
-                .filter_map(|s| data_num(s, "hextoadTriggerInterval"))
+                .filter_map(|s| data_num(s, Key::HextoadTriggerInterval))
                 .fold(f64::INFINITY, f64::min);
             if interval == f64::INFINITY {
                 return None;
             }
             set_flag(env, SkillFlag::GlobalTrigger);
-            set_data(env, "triggerRateCapOverride", DataValue::Number(1.0 / interval));
+            set_data(env, Key::TriggerRateCapOverride, DataValue::Number(1.0 / interval));
             TriggerConfig { source: self_source(env), ..TriggerConfig::default() }
         }
         "TriggeredMoltenStrike" => {
@@ -1806,7 +1815,7 @@ fn snipe<'a>(env: &mut Env<'a>) -> Option<TriggerConfig<'a>> {
         .iter()
         .enumerate()
         .filter(|(_, s)| {
-            data_true(s, "triggeredBySnipe")
+            data_true(s, Key::TriggeredBySnipe)
                 && s.group.is_some()
                 && group_slot(s).map(str::to_string) == main_slot
         })
@@ -1832,8 +1841,7 @@ fn snipe<'a>(env: &mut Env<'a>) -> Option<TriggerConfig<'a>> {
             stages = 0.0;
         } else if let Some(m) = env.main_skill.as_mut() {
             // The first stage takes half the time of the others.
-            m.skill_data
-                .insert("hitTimeMultiplier".into(), DataValue::Number(stages.max(1.0) - 0.5));
+            m.skill_data.insert(Key::HitTimeMultiplier, DataValue::Number(stages.max(1.0) - 0.5));
         }
         let mods = if triggered.is_empty() {
             // PoB adds the hit mod before the ailment mod here.
@@ -1855,7 +1863,7 @@ fn snipe<'a>(env: &mut Env<'a>) -> Option<TriggerConfig<'a>> {
     let position = triggered.iter().position(|i| Some(*i) == main_index).map(|p| p as f64 + 1.0);
     if !position.is_some_and(|p| p <= stages) {
         if let Some(m) = env.main_skill.as_mut() {
-            m.skill_data.remove("triggered");
+            m.skill_data.remove(&Key::Triggered);
             m.info_message2 = Some("DPS reported assuming Self-Cast".into());
             m.info_message = Some("Not enough Snipe stages to trigger this skill".into());
             m.info_trigger = Some(String::new());
@@ -1877,7 +1885,7 @@ fn snipe<'a>(env: &mut Env<'a>) -> Option<TriggerConfig<'a>> {
         }
         env.active_skills[i]
             .skill_data
-            .insert("hitTimeMultiplier".into(), DataValue::Number(stages - 0.5));
+            .insert(Key::HitTimeMultiplier, DataValue::Number(stages - 0.5));
         let skill = &env.active_skills[i];
         let uuid = skill_uuid(skill);
         if needs_build(env, &uuid) {

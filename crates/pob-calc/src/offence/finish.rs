@@ -8,15 +8,15 @@
 use std::collections::BTreeMap;
 
 use pob_mods::{ListValue, ModCfg, ModValue};
-use pob_types::{KeywordFlags, ModFlags, ModType, SkillFlag, SkillType};
+use pob_types::{KeywordFlags, ModFlags, ModType, SkillDataKey as Key, SkillFlag, SkillType};
 use serde_json::Value;
 
 use super::ailments::debuff_duration_mult;
 use super::damage::{DamageInfo, is_elemental, resist_for_type};
 use super::skill_funcs::{self, SkillFunc};
 use super::{
-    ActiveSkill, COST_ORDER, DAMAGE_TYPES, PassTarget, SkillQ, data_num, data_true, monster_life,
-    new_cost,
+    ActiveSkill, COST_ORDER, DAMAGE_TYPES, PassTarget, SkillQ, data_num, data_num_named, data_true,
+    monster_life, new_cost,
 };
 use crate::env::Env;
 use crate::tools::{Q, misc, names, round};
@@ -67,7 +67,7 @@ fn decay(
     info: &DamageInfo,
     tables: &BTreeMap<String, Value>,
 ) {
-    let Some(base) = data_num(&skill.skill_data, "decay") else { return };
+    let Some(base) = data_num(&skill.skill_data, Key::Decay) else { return };
     if !skill.flags.contains(SkillFlag::Hit) || !info.can_deal[4] {
         return;
     }
@@ -162,11 +162,11 @@ fn skill_dot(
     // The skill's flags, without the kinds its damage over time doesn't count as.
     let mut flags = ModFlags::Dot | skill.cfg.flags;
     for (flag, key) in [
-        (ModFlags::Area, "dotIsArea"),
-        (ModFlags::Projectile, "dotIsProjectile"),
-        (ModFlags::Spell, "dotIsSpell"),
-        (ModFlags::Attack, "dotIsAttack"),
-        (ModFlags::Hit, "dotIsHit"),
+        (ModFlags::Area, Key::DotIsArea),
+        (ModFlags::Projectile, Key::DotIsProjectile),
+        (ModFlags::Spell, Key::DotIsSpell),
+        (ModFlags::Attack, Key::DotIsAttack),
+        (ModFlags::Hit, Key::DotIsHit),
     ] {
         if flags.contains(flag) && !data_true(data, key) {
             flags -= flag;
@@ -180,7 +180,7 @@ fn skill_dot(
     // "Spell damage modifiers apply to skill damage over time" doesn't reach the enemy's damage
     // taken.
     let mut taken_cfg = dot_cfg.clone();
-    if data_true(data, "dotIsSpell") {
+    if data_true(data, Key::DotIsSpell) {
         taken_cfg.flags -= ModFlags::Spell;
     }
     skill.named_cfgs.insert("dot".into(), dot_cfg.clone());
@@ -204,7 +204,7 @@ fn skill_dot(
             skill.named_cfgs.insert(format!("dot{ty}"), type_cfg.clone());
             let c = Some(&type_cfg);
             let base = if info.can_deal[i] {
-                data_num(data, &format!("{ty}Dot")).unwrap_or(0.0)
+                data_num_named(data, &format!("{ty}Dot")).unwrap_or(0.0)
             } else {
                 0.0
             };
@@ -292,7 +292,7 @@ fn skill_dot(
         } else {
             p.out("Speed")
         };
-        let dps_mult = data_num(&skill.skill_data, "dpsMultiplier").unwrap_or(1.0);
+        let dps_mult = data_num(&skill.skill_data, Key::DpsMultiplier).unwrap_or(1.0);
         let total = (instance * speed * p.out("Duration") * dps_mult * info.quantity).min(cap);
         p.set("TotalDot", total);
         p.set("TotalDotCalcSection", total);
@@ -312,7 +312,7 @@ fn skill_dot(
         }
         // Each attached brand's damage over time counts.
         let counts_brands = skill.skill_types.contains(SkillType::Brand)
-            && !data_true(&skill.skill_data, "countsAttachedBrandsInDamage");
+            && !data_true(&skill.skill_data, Key::CountsAttachedBrandsInDamage);
         let brands = if counts_brands { p.get("AttachedBrandCount").unwrap_or(1.0) } else { 1.0 };
         let total = if brands > 1.0 { (instance * brands).min(cap) } else { instance };
         p.set("TotalDot", total);
@@ -374,7 +374,7 @@ fn per_second_costs(env: &mut Env<'_>, skill: &ActiveSkill<'_>) {
             };
             base / repeats
         } else if let (true, Some(time)) =
-            (seals_unleash, data_num(&skill.skill_data, "hitTimeOverride"))
+            (seals_unleash, data_num(&skill.skill_data, Key::HitTimeOverride))
         {
             time / repeats
         } else {
@@ -595,10 +595,10 @@ fn combined_dps(
     info: &DamageInfo,
     tables: &BTreeMap<String, Value>,
 ) {
-    let show_average = data_true(&skill.skill_data, "showAverage");
+    let show_average = data_true(&skill.skill_data, Key::ShowAverage);
     let cap = misc(tables, "DotDpsCap");
     let monster = monster_life(env, skill, tables);
-    let dps_mult = data_num(&skill.skill_data, "dpsMultiplier").unwrap_or(1.0);
+    let dps_mult = data_num(&skill.skill_data, Key::DpsMultiplier).unwrap_or(1.0);
     let f = |n: SkillFlag| skill.flags.contains(n);
     let (dot, ignite, can_stack, explode, bleed, impale, attack) = (
         f(SkillFlag::Dot),
@@ -609,7 +609,7 @@ fn combined_dps(
         f(SkillFlag::Impale),
         f(SkillFlag::Attack),
     );
-    let double_hits = data_true(&skill.skill_data, "doubleHitsWhenDualWielding")
+    let double_hits = data_true(&skill.skill_data, Key::DoubleHitsWhenDualWielding)
         && f(SkillFlag::BothWeaponAttack);
     let hand = |env: &Env<'_>, i: usize, k: &str| match env.player.hands[i].get(k) {
         Some(crate::env::OutputValue::Num(n)) => Some(*n),

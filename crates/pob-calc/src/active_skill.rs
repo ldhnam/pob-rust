@@ -16,7 +16,8 @@ use pob_mods::{
     DataValue, ListValue, Mod, ModCfg, ModDb, ModList, ModQuery, ModStorage, ModValue, Tag,
 };
 use pob_types::{
-    KeywordFlags, ModFlags, ModName, ModType, SkillFlag, SkillFlags, SkillType, SkillTypes,
+    KeywordFlags, ModFlags, ModName, ModType, SkillDataKey as Key, SkillFlag, SkillFlags,
+    SkillType, SkillTypes,
 };
 use serde_json::Value;
 
@@ -310,7 +311,7 @@ pub struct ActiveSkill<'a> {
     pub cfg: ModCfg,
     /// The skill's own mods (PoB's `skillModList`; the actor's mods are its parent).
     pub mods: ModList,
-    pub skill_data: BTreeMap<String, DataValue>,
+    pub skill_data: BTreeMap<Key, DataValue>,
     pub buffs: Vec<SkillBuff>,
     pub minion: Option<SkillMinion>,
     pub disable_reason: Option<String>,
@@ -943,17 +944,17 @@ pub fn build_active_skill_mod_list(
                 skill.mods.add_mod(new_mod("SupportManaMultiplier", ModType::More, m, &source));
             }
             if let Some(p) = l.mana_reservation_percent {
-                skill.skill_data.insert("manaReservationPercent".into(), DataValue::Number(p));
+                skill.skill_data.insert(Key::ManaReservationPercent, DataValue::Number(p));
             }
             if let Some(p) = l.pvp_damage_multiplier {
                 skill.mods.add_mod(new_mod("PvpDamageMultiplier", ModType::More, p, &source));
             }
             if let Some(u) = l.stored_uses {
-                skill.skill_data.insert("storedUses".into(), DataValue::Number(u));
+                skill.skill_data.insert(Key::StoredUses, DataValue::Number(u));
             }
             if let Some(v) = l.vaal_stored_uses {
                 // PoB's `storedUses or 0 + vaalStoredUses` keeps any earlier value.
-                skill.skill_data.entry("storedUses".into()).or_insert(DataValue::Number(v));
+                skill.skill_data.entry(Key::StoredUses).or_insert(DataValue::Number(v));
             }
         }
     }
@@ -1043,21 +1044,21 @@ pub fn build_active_skill_mod_list(
     skill.mods.add_list(mods);
     let source = format!("Skill:{}", active.skill_id);
     if let Some(l) = granted.levels.iter().find(|l| l.level == level) {
-        let mut data = |k: &str, v: Option<f64>| {
+        let mut data = |k: Key, v: Option<f64>| {
             if let Some(v) = v {
-                skill.skill_data.insert(k.into(), DataValue::Number(v));
+                skill.skill_data.insert(k, DataValue::Number(v));
             }
         };
-        data("CritChance", l.crit_chance);
-        data("attackTime", l.attack_time);
-        data("attackSpeedMultiplier", l.attack_speed_multiplier);
-        data("cooldown", l.cooldown);
-        data("storedUses", l.stored_uses);
+        data(Key::CritChance, l.crit_chance);
+        data(Key::AttackTime, l.attack_time);
+        data(Key::AttackSpeedMultiplier, l.attack_speed_multiplier);
+        data(Key::Cooldown, l.cooldown);
+        data(Key::StoredUses, l.stored_uses);
         if let Some(v) = l.vaal_stored_uses {
-            skill.skill_data.entry("storedUses".into()).or_insert(DataValue::Number(v));
+            skill.skill_data.entry(Key::StoredUses).or_insert(DataValue::Number(v));
         }
         if let Some(v) = l.soul_prevention_duration {
-            skill.skill_data.insert("soulPreventionDuration".into(), DataValue::Number(v));
+            skill.skill_data.insert(Key::SoulPreventionDuration, DataValue::Number(v));
         }
         if let Some(p) = l.pvp_damage_multiplier {
             skill.mods.add_mod(new_mod("PvpDamageMultiplier", ModType::More, p, &source));
@@ -1065,7 +1066,7 @@ pub fn build_active_skill_mod_list(
         if flags.contains(SkillFlag::Totem)
             && let Some(r) = l.level_requirement
         {
-            skill.skill_data.insert("totemLevel".into(), DataValue::Number(f64::from(r)));
+            skill.skill_data.insert(Key::TotemLevel, DataValue::Number(f64::from(r)));
         }
     }
     // Extra mods from other sources (`ExtraSkillMod`).
@@ -1097,7 +1098,7 @@ pub fn build_active_skill_mod_list(
     };
     let limit = sum(&skill.mods, &skill.cfg, &format!("Multiplier:{base}MaxStages"));
     if limit > 0.0 {
-        skill.skill_data.insert("stagesMax".into(), DataValue::Number(limit));
+        skill.skill_data.insert(Key::StagesMax, DataValue::Number(limit));
         flags.insert(SkillFlag::MultiStage);
         let min_stage =
             1.0 + sum(&skill.mods, &skill.cfg, &format!("Multiplier:{base}MinimumStage"));
@@ -1132,6 +1133,8 @@ pub fn build_active_skill_mod_list(
             .list(Some(&skill.cfg), &[ModName::new("SkillData")]),
     );
     for (k, v) in db_data.into_iter().chain(own_data) {
+        // A key that isn't in the enum is one that neither PoB's code nor ours reads.
+        let Some(k) = Key::from_name(&k) else { continue };
         match v {
             Some(v) => skill.skill_data.insert(k, v),
             None => skill.skill_data.remove(&k),
@@ -1171,7 +1174,7 @@ pub fn build_active_skill_mod_list(
             .unwrap_or_else(|| minion_list[0].clone());
         if ctx.minions.contains_key(&ty) {
             flags.insert(SkillFlag::HaveMinion);
-            let num = |k: &str| match skill.skill_data.get(k) {
+            let num = |k: Key| match skill.skill_data.get(&k) {
                 Some(DataValue::Number(n)) => Some(*n),
                 Some(DataValue::Bool(true)) => Some(1.0),
                 _ => None,
@@ -1182,15 +1185,16 @@ pub fn build_active_skill_mod_list(
                 .find(|l| l.level == level)
                 .and_then(|l| l.level_requirement)
                 .map(f64::from);
-            let lvl = if num("minionLevelIsEnemyLevel").is_some() {
+            let lvl = if num(Key::MinionLevelIsEnemyLevel).is_some() {
                 ctx.enemy_level
-            } else if num("minionLevelIsPlayerLevel").is_some() {
-                f64::from(ctx.character_level).min(num("minionLevelIsPlayerLevel").unwrap_or(100.0))
+            } else if num(Key::MinionLevelIsPlayerLevel).is_some() {
+                f64::from(ctx.character_level)
+                    .min(num(Key::MinionLevelIsPlayerLevel).unwrap_or(100.0))
             } else {
                 support_level
                     .get(&ty)
                     .map(|l| f64::from(*l))
-                    .or(num("minionLevel"))
+                    .or(num(Key::MinionLevel))
                     .or(req)
                     .unwrap_or(1.0)
             };
@@ -1219,9 +1223,9 @@ pub fn build_active_skill_mod_list(
             }
             let round = |x: f64| (x + 0.5).floor();
             let spread = data.damage_spread.unwrap_or(0.0);
-            let uses_player_weapon = (num("minionUseBowAndQuiver").is_some()
+            let uses_player_weapon = (num(Key::MinionUseBowAndQuiver).is_some()
                 && actor.weapon_data1.ty.as_deref() == Some("Bow"))
-                || num("minionUseMainHandWeapon").is_some()
+                || num(Key::MinionUseMainHandWeapon).is_some()
                 || (ctx.iron_mass && ty == "RaisedSkeleton");
             let mut weapon_data1 = if uses_player_weapon {
                 actor.weapon_data1.clone()
@@ -1300,8 +1304,8 @@ pub fn build_active_skill_mod_list(
     // Buffs: mods with a `GlobalEffect` tag leave the skill's list for a buff.
     let mut kept = Vec::new();
     let cond_query = skill.mods.clone();
-    let data_true = |data: &BTreeMap<String, DataValue>, k: &str| {
-        !matches!(data.get(k), None | Some(DataValue::Bool(false)))
+    let data_true = |data: &BTreeMap<Key, DataValue>, k: Key| {
+        !matches!(data.get(&k), None | Some(DataValue::Bool(false)))
     };
     let skill_source = format!("Skill:{}", active.skill_id);
     for m in std::mem::take(&mut skill.mods.mods) {
@@ -1350,10 +1354,10 @@ pub fn build_active_skill_mod_list(
                 if m.source.to_string() == skill_source {
                     let data = &skill.skill_data;
                     buff.active_skill_buff = true;
-                    buff.apply_not_player |= data_true(data, "buffNotPlayer");
-                    buff.apply_minions |= data_true(data, "buffMinions");
-                    buff.apply_allies = data_true(data, "buffAllies");
-                    buff.allow_totem_buff = data_true(data, "allowTotemBuff");
+                    buff.apply_not_player |= data_true(data, Key::BuffNotPlayer);
+                    buff.apply_minions |= data_true(data, Key::BuffMinions);
+                    buff.apply_allies = data_true(data, Key::BuffAllies);
+                    buff.allow_totem_buff = data_true(data, Key::AllowTotemBuff);
                 }
                 skill.buffs.push(buff);
                 skill.buffs.last_mut().expect("just pushed")

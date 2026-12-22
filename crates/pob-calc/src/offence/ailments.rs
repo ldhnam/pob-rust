@@ -12,7 +12,9 @@
 use std::collections::BTreeMap;
 
 use pob_mods::{Mod, ModCfg, ModStorage, Tag};
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillFlag, SkillType, Var};
+use pob_types::{
+    KeywordFlags, ModFlags, ModName, ModType, SkillDataKey as Key, SkillFlag, SkillType, Var,
+};
 use serde_json::Value;
 
 use super::damage::{
@@ -207,7 +209,7 @@ fn leech_rates(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap
         ("ManaLeechRate", mana_rate),
         ("ManaLeechPerHit", mana_per_hit),
     ]);
-    if data_true(&skill.skill_data, "showAverage") {
+    if data_true(&skill.skill_data, Key::ShowAverage) {
         out.extend([
             ("LifeLeechGainPerHit", life_per_hit + p.out("LifeOnHit")),
             ("EnergyShieldLeechGainPerHit", es_per_hit + p.out("EnergyShieldOnHit")),
@@ -632,14 +634,14 @@ fn bleed(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx)
         let duration_base = q
             .override_number(Some(&dot_cfg), "BleedDurationBase")
             .or_else(|| {
-                data_true(data, "bleedDurationIsSkillDuration")
-                    .then(|| data_num(data, "duration"))
+                data_true(data, Key::BleedDurationIsSkillDuration)
+                    .then(|| data_num(data, Key::Duration))
                     .flatten()
             })
             .unwrap_or_else(|| misc(tables, "BleedDurationBase"));
         let mut list =
             vec!["EnemyBleedDuration", "EnemyAilmentDuration", "DamagingAilmentDuration"];
-        if data_true(data, "bleedIsSkillEffect") {
+        if data_true(data, Key::BleedIsSkillEffect) {
             list.push("Duration");
         }
         let expire = {
@@ -658,7 +660,7 @@ fn bleed(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx)
         let crit = num(env, "CritChance");
         let chance = num(env, "BleedChanceOnHit") / 100.0 * (1.0 - crit / 100.0)
             + num(env, "BleedChanceOnCrit") / 100.0 * crit / 100.0;
-        let dps_mult = data_num(data, "dpsMultiplier").unwrap_or(1.0);
+        let dps_mult = data_num(data, Key::DpsMultiplier).unwrap_or(1.0);
         // The average number of bleeds on the enemy at once.
         let mut stacks = num(env, "HitChance") / 100.0 * chance * dps_mult;
         let speed = p.get("HitSpeed").unwrap_or_else(|| p.out("Speed"));
@@ -721,8 +723,8 @@ fn bleed(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx)
                 hit = (lo, hi, lo + (hi - lo) * roll / 100.0);
             }
         }
-        let base_percent =
-            data_num(data, "bleedBasePercent").unwrap_or_else(|| misc(tables, "BleedPercentBase"));
+        let base_percent = data_num(data, Key::BleedBasePercent)
+            .unwrap_or_else(|| misc(tables, "BleedPercentBase"));
         let ruthless = num(env, "RuthlessBlowAilmentEffect");
         let fist = num(env, "FistOfWarDamageEffect");
         let warcry = p.out("AilmentWarcryEffect");
@@ -812,14 +814,14 @@ fn poison(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx
         let duration_base = q
             .override_number(Some(&dot_cfg), "PoisonDurationBase")
             .or_else(|| {
-                data_true(data, "poisonDurationIsSkillDuration")
-                    .then(|| data_num(data, "duration"))
+                data_true(data, Key::PoisonDurationIsSkillDuration)
+                    .then(|| data_num(data, Key::Duration))
                     .flatten()
             })
             .unwrap_or_else(|| misc(tables, "PoisonDurationBase"));
         let mut list =
             vec!["EnemyPoisonDuration", "EnemyAilmentDuration", "DamagingAilmentDuration"];
-        if data_true(data, "poisonIsSkillEffect") {
+        if data_true(data, Key::PoisonIsSkillEffect) {
             list.push("Duration");
         }
         let duration_mod = (q.modv(Some(&dot_cfg), &list)
@@ -842,8 +844,8 @@ fn poison(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx
         };
         // The average number of poisons on the enemy at once.
         let limit = q.q().min(cfg, &names(&["PoisonStackLimit"]));
-        let dps_mult = data_num(data, "dpsMultiplier").unwrap_or(1.0);
-        let stack_mult = data_num(data, "stackMultiplier").unwrap_or(1.0);
+        let dps_mult = data_num(data, Key::DpsMultiplier).unwrap_or(1.0);
+        let stack_mult = data_num(data, Key::StackMultiplier).unwrap_or(1.0);
         let mut stacks = num(env, "HitChance") / 100.0
             * chance
             * additional
@@ -977,7 +979,7 @@ fn poison(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx
                 out.push(("CausticGroundDPS", dps.min(cap)));
                 caustic = true;
             }
-            if data_true(data, "showAverage") {
+            if data_true(data, Key::ShowAverage) {
                 out.push(("TotalPoisonAverageDamage", single * duration));
                 out.push(("TotalPoisonDPS", single));
             } else {
@@ -1061,9 +1063,9 @@ fn ignite(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx
         global.push(("IgniteDuration", duration));
         let chance = on_hit / 100.0 * (1.0 - crit / 100.0) + on_crit / 100.0 * crit / 100.0;
         // The average number of ignites on the enemy at once.
-        let dps_mult = data_num(data, "dpsMultiplier").unwrap_or(1.0);
+        let dps_mult = data_num(data, Key::DpsMultiplier).unwrap_or(1.0);
         let mut stacks = num(env, "HitChance") / 100.0 * chance * dps_mult;
-        if !data_true(data, "triggeredOnDeath") {
+        if !data_true(data, Key::TriggeredOnDeath) {
             let speed = p.get("HitSpeed").unwrap_or_else(|| p.out("Speed"));
             if let Some(cooldown) = pget(env, target, "Cooldown") {
                 let time = pget(env, target, "HitTime").or_else(|| pget(env, target, "Time"));
@@ -1379,7 +1381,7 @@ fn knockback_and_stun(env: &mut Env<'_>, skill: &ActiveSkill<'_>, pass: &Pass) {
             1.0 - reduction / 100.0
         };
         out.push(("EnemyStunThresholdMod", threshold));
-        let base = data_num(&skill.skill_data, "baseStunDuration").unwrap_or(0.35);
+        let base = data_num(&skill.skill_data, Key::BaseStunDuration).unwrap_or(0.35);
         let inc = q.sum(ModType::Inc, cfg, &["EnemyStunDuration"]);
         let inc_crit = q.sum(ModType::Inc, cfg, &["EnemyStunDurationOnCrit"]);
         let more = q.more(cfg, &["EnemyStunDuration"]);
@@ -1471,7 +1473,7 @@ fn impale(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx
 /// Merges the hands' ailment, knockback and impale stats after the passes (attacks only).
 fn merge_hands(env: &mut Env<'_>, skill: &ActiveSkill<'_>) {
     use Combine::{Average, Chance, ChanceAilment, Dps};
-    let show_average = data_true(&skill.skill_data, "showAverage");
+    let show_average = data_true(&skill.skill_data, Key::ShowAverage);
     let mut list: Vec<(&'static str, Combine)> = vec![
         ("BleedChance", Average),
         ("BleedDPS", ChanceAilment("BleedChance")),

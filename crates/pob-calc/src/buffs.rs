@@ -34,7 +34,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pob_mods::{DataValue, ListValue, Mod, ModCfg, ModQuery, ModStorage, ModValue, Tag};
-use pob_types::{ModName, ModType, SkillFlag, SkillType, Var};
+use pob_types::{ModName, ModType, SkillDataKey as Key, SkillFlag, SkillType, Var};
 use serde_json::Value;
 
 use crate::active_skill::{ActiveSkill, SkillBuff};
@@ -114,8 +114,8 @@ fn compact(name: &str) -> String {
     name.replace(' ', "")
 }
 
-fn data_true(data: &BTreeMap<String, DataValue>, key: &str) -> bool {
-    !matches!(data.get(key), None | Some(DataValue::Bool(false)))
+fn data_true(data: &BTreeMap<Key, DataValue>, key: Key) -> bool {
+    !matches!(data.get(&key), None | Some(DataValue::Bool(false)))
 }
 
 /// The mods of a list value (`ExtraAuraEffect`, `ExtraAuraDebuffEffect`) for this skill,
@@ -509,7 +509,7 @@ fn minion_skill_buffs(
     for ms in skills {
         let cfg = Some(&ms.cfg);
         let skill_q = ModQuery::new(&ms.mods).with_parent(caster_db);
-        let enabled = data_true(&ms.skill_data, "enable");
+        let enabled = data_true(&ms.skill_data, Key::Enable);
         let affected_by = |name: &str| format!("AffectedBy{}", compact(name));
         for buff in &ms.buffs {
             match buff.ty.as_str() {
@@ -525,7 +525,7 @@ fn minion_skill_buffs(
                         let more = store.more(scfg, &n) * player.more(None, &on_self);
                         let mult = (1.0 + inc / 100.0) * more;
                         merge_minion_buff(&buff.mods, mult, &mut state.buffs, &buff.name);
-                        if data_true(&ms.skill_data, "thisIsNotABuff") {
+                        if data_true(&ms.skill_data, Key::ThisIsNotABuff) {
                             state.not_buffs.insert(buff.name.clone());
                         }
                     }
@@ -543,7 +543,7 @@ fn minion_skill_buffs(
                         let more = store.more(scfg, &n);
                         let mult = (1.0 + inc / 100.0) * more;
                         merge_minion_buff(&buff.mods, mult, &mut state.minion_buffs, &buff.name);
-                        if data_true(&ms.skill_data, "thisIsNotABuff") {
+                        if data_true(&ms.skill_data, Key::ThisIsNotABuff) {
                             state.not_buffs.insert(buff.name.clone());
                         }
                     }
@@ -602,7 +602,7 @@ fn minion_skill_buffs(
                             &affected_by(&buff.name),
                         );
                         let self_ok =
-                            !is_main || !data_true(&summon.skill_data, "auraCannotAffectSelf");
+                            !is_main || !data_true(&summon.skill_data, Key::AuraCannotAffectSelf);
                         if !minion_affected && self_ok {
                             let mdb = ModQuery::new(&minion.actor.mod_db);
                             let n = names(&["AuraEffect", "BuffEffect"]);
@@ -668,7 +668,7 @@ fn minion_skill_buffs(
                             );
                             buff.stack_limit.map_or(n, |limit| n.min(limit))
                         }
-                        None => match ms.skill_data.get("stackCount") {
+                        None => match ms.skill_data.get(&Key::StackCount) {
                             Some(DataValue::Number(n)) => *n,
                             _ => 1.0,
                         },
@@ -705,7 +705,7 @@ fn minion_skill_buffs(
                         mult = effect(&["DebuffEffect"]);
                     }
                     let mut src = scaled(&buff.mods, mult * stacks);
-                    if let Some(DataValue::Number(n)) = ms.skill_data.get("stackCount") {
+                    if let Some(DataValue::Number(n)) = ms.skill_data.get(&Key::StackCount) {
                         let name = format!("Multiplier:{}Stack", buff.name);
                         src.push(
                             Mod::new(name.as_str(), ModType::Base, *n).with_source(&buff.name),
@@ -785,7 +785,7 @@ fn self_buff(
         ) + skill_q.sum(ModType::Inc, Some(&skill.cfg), &names(&[&own]));
         let more = store.more(cfg, &names(&["BuffEffect", "BuffEffectOnSelf"]));
         merge_buff(&scaled(&buff.mods, (1.0 + inc / 100.0) * more), &mut state.buffs, &buff.name);
-        if data_true(&skill.skill_data, "thisIsNotABuff") {
+        if data_true(&skill.skill_data, Key::ThisIsNotABuff) {
             state.not_buffs.insert(buff.name.clone());
         }
     }
@@ -921,7 +921,7 @@ fn warcry_buff(
     };
     let duration = crate::offence::skill_duration_of(env, skill, tables);
     let cooldown = store.override_number(cfg, &names(&["CooldownRecovery"])).unwrap_or_else(|| {
-        let base = match skill.skill_data.get("cooldown") {
+        let base = match skill.skill_data.get(&Key::Cooldown) {
             Some(DataValue::Number(n)) => *n,
             _ => 0.0,
         };
@@ -1027,7 +1027,7 @@ fn aura_buff(
         let n = names(list);
         (1.0 + skill_q.sum(ModType::Inc, cfg, &n) / 100.0) * skill_q.more(cfg, &n)
     };
-    if !data_true(&skill.skill_data, "auraCannotAffectSelf") {
+    if !data_true(&skill.skill_data, Key::AuraCannotAffectSelf) {
         let mult = effect(&[
             "AuraEffect",
             "BuffEffect",
@@ -1120,7 +1120,7 @@ fn debuff(
             let n = skill_q.sum(ModType::Base, cfg, &names(&[&format!("Multiplier:{var}")]));
             buff.stack_limit.map_or(n, |limit| n.min(limit))
         }
-        None => match skill.skill_data.get("stackCount") {
+        None => match skill.skill_data.get(&Key::StackCount) {
             Some(DataValue::Number(n)) => *n,
             _ => 1.0,
         },
@@ -1153,7 +1153,7 @@ fn debuff(
     };
     let mut src = scaled(&buff.mods, mult * stacks);
     src.extend(scaled(&extra, mult * stacks));
-    let has_stack_count = skill.skill_data.contains_key("stackCount");
+    let has_stack_count = skill.skill_data.contains_key(&Key::StackCount);
     if has_stack_count || buff.stack_var.is_some() {
         // PoB names it with the buff's name as it is, spaces included.
         let name = format!("Multiplier:{}Stack", buff.name);
@@ -1222,13 +1222,13 @@ fn curse(
     let player = ModQuery::new(&env.player.mod_db);
     let enemy = ModQuery::new(&env.enemy.mod_db);
     let pflag = |c: Option<&ModCfg>, n: &str| player.flag(c, &names(&[n]));
-    let data = |k: &str| data_true(&skill.skill_data, k);
+    let data = |k: Key| data_true(&skill.skill_data, k);
     let hexproof = enemy.flag(None, &names(&["Hexproof"]));
     let effective = env.mode_effective
         && (!hexproof
             || pflag(None, "CursesIgnoreHexproof")
-            || data("ignoreHexLimit")
-            || data("ignoreHexproof"));
+            || data(Key::IgnoreHexLimit)
+            || data(Key::IgnoreHexproof));
     if !(effective || mark) {
         return None;
     }
@@ -1236,7 +1236,8 @@ fn curse(
         name: buff.name.clone(),
         priority: curse_priority(&buff.name, Some(skill), tables),
         is_mark: mark,
-        ignore_hex_limit: (pflag(cfg, "CursesIgnoreHexLimit") || data("ignoreHexLimit")) && !mark,
+        ignore_hex_limit: (pflag(cfg, "CursesIgnoreHexLimit") || data(Key::IgnoreHexLimit))
+            && !mark,
         socketed_hex_limit: pflag(cfg, "SocketedCursesAdditionalLimit"),
         ..Curse::default()
     };

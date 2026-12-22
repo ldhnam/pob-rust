@@ -19,7 +19,7 @@ use std::rc::Rc;
 use pob_build::model::ConfigValue;
 use pob_data::raw::{RawModOrGroup, RawMonster};
 use pob_mods::{DataValue, ListValue, Mod, ModDb, ModQuery, ModStorage, ModValue, Tag};
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillFlag, Var};
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillDataKey as Key, SkillFlag, Var};
 use serde_json::{Value, json};
 
 use crate::active_skill::{
@@ -222,7 +222,7 @@ fn create_minion_skills<'a>(
         ids.push("Melee".into());
     }
     let spectre = main.flags.contains(SkillFlag::Spectre);
-    let effectiveness = match main.skill_data.get("minionDamageEffectiveness") {
+    let effectiveness = match main.skill_data.get(&Key::MinionDamageEffectiveness) {
         Some(DataValue::Number(n)) => *n,
         _ => 0.0,
     };
@@ -275,7 +275,7 @@ fn create_minion_skills<'a>(
         }
         skill
             .skill_data
-            .insert("damageEffectiveness".into(), DataValue::Number(1.0 + effectiveness / 100.0));
+            .insert(Key::DamageEffectiveness, DataValue::Number(1.0 + effectiveness / 100.0));
         skills.push(skill);
     }
     Some((skills, weapons))
@@ -446,9 +446,9 @@ fn init_minion_mod_db(
     // Minions that use the player's bow and quiver (Mirror Arrow, Blink Arrow) or main hand
     // weapon get those items' mods.
     let skill_flag =
-        |k: &str| !matches!(main.skill_data.get(k), None | Some(DataValue::Bool(false)));
+        |k: Key| !matches!(main.skill_data.get(&k), None | Some(DataValue::Bool(false)));
     let items = &env.gear.items;
-    if skill_flag("minionUseBowAndQuiver") {
+    if skill_flag(Key::MinionUseBowAndQuiver) {
         if env.weapons.weapon_data1.ty.as_deref() == Some("Bow")
             && let Some(bow) = items.get("Weapon 1")
         {
@@ -466,7 +466,7 @@ fn init_minion_mod_db(
             db.add_list(crate::items::src_list(gloves, None));
         }
     }
-    if skill_flag("minionUseMainHandWeapon")
+    if skill_flag(Key::MinionUseMainHandWeapon)
         && let Some(weapon) = items.get("Weapon 1")
     {
         db.add_list(crate::items::src_list(weapon, Some(1)));

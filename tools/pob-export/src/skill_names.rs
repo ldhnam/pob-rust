@@ -1,11 +1,13 @@
-//! Collects the names PoB uses for skill flags and renders them as a Rust enum
-//! (`crates/pob-types/src/generated/skill_names.rs`).
+//! Collects the names PoB uses for skill flags and for skill data, and renders each set as a
+//! Rust enum (`crates/pob-types/src/generated/skill_names.rs`).
 //!
-//! PoB has no list of its skill flags: they are keys of `activeSkill.skillFlags` that its data
-//! and its code set. So the names come from both:
-//! - the booted game data: skills' `baseFlags`, supports' `addFlags`, the switches of skill
-//!   parts, stat maps' `skillFlag`, and the flags the Calcs tab's sections ask for;
-//! - PoB's Lua source, which is searched for `skillFlags.<name>`.
+//! PoB has no list of either: they are keys of `activeSkill.skillFlags` and
+//! `activeSkill.skillData` that its data and its code set. So the names come from both:
+//! - the booted game data. For flags: skills' `baseFlags`, supports' `addFlags`, the switches of
+//!   skill parts, stat maps' `skillFlag`, and the flags the Calcs tab's sections ask for. For
+//!   skill data: the `SkillData` mods of skills and stat maps;
+//! - PoB's Lua source, which is searched for `skillFlags.<name>`, `skillData.<name>` and mods
+//!   that set skill data.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -71,14 +73,65 @@ end
 return out
 "#;
 
+/// Skill data keys in the game data (`SkillData` mods of skills and stat maps), plus those PoB's
+/// code builds from a damage type or a resource.
+const DATA_KEYS_LUA: &str = r#"
+local seen, out = {}, {}
+local function add(name)
+    if type(name) == "string" and not seen[name] then
+        seen[name] = true
+        out[#out + 1] = name
+    end
+end
+local visited = {}
+local function walk(t)
+    if visited[t] then return end
+    visited[t] = true
+    if rawget(t, "name") == "SkillData" and type(rawget(t, "value")) == "table" then
+        add(t.value.key)
+    end
+    for _, v in pairs(t) do
+        if type(v) == "table" then walk(v) end
+    end
+end
+walk(data.skills)
+walk(data.skillStatMap)
+for _, ty in ipairs({ "Physical", "Lightning", "Cold", "Fire", "Chaos" }) do
+    for _, key in ipairs({ "Min", "Max", "BonusMin", "BonusMax", "Dot", "EffectiveExplodePercentage" }) do
+        add(ty .. key)
+    end
+end
+for _, ty in ipairs({ "Physical", "Fire", "Cold" }) do
+    add("setOffHand" .. ty .. "Min")
+    add("setOffHand" .. ty .. "Max")
+end
+for _, pool in ipairs({ "Life", "Mana" }) do
+    for _, key in ipairs({ "ReservedBase", "ReservedPercent", "ReservationFlatForced",
+        "ReservationPercentForced" }) do
+        add(pool .. key)
+    end
+end
+return out
+"#;
+
+/// How PoB's code names a skill data key: reading or setting a field, a `SkillData` mod, and the
+/// skill data files' `skill(...)` shorthand for one.
+const DATA_KEY_PREFIXES: [&str; 4] =
+    ["skillData.", "skillData[\"", "\"SkillData\", \"LIST\", { key = \"", "skill(\""];
+
 /// Renders the generated file.
 pub fn render(vm: &UpstreamVm, tag: &str, commit: &str) -> Result<String> {
     let from_data: Vec<String> = vm.eval("skill flag names", FLAGS_LUA)?;
     let mut flags: BTreeSet<String> = from_data.into_iter().collect();
+    let from_data: Vec<String> = vm.eval("skill data keys", DATA_KEYS_LUA)?;
+    let mut keys: BTreeSet<String> = from_data.into_iter().collect();
     let src = pob_upstream::checkout_dir().join("src");
     for dir in SOURCE_DIRS {
         for text in lua_files(&src.join(dir))? {
             flags.extend(fields_of(&text, "skillFlags."));
+            for prefix in DATA_KEY_PREFIXES {
+                keys.extend(fields_of(&text, prefix));
+            }
         }
     }
     let mut s = format!(
@@ -91,6 +144,13 @@ pub fn render(vm: &UpstreamVm, tag: &str, commit: &str) -> Result<String> {
         "SKILL_FLAG_COUNT",
         "PoB's skill flags (`activeSkill.skillFlags`), ordered by PoB's name.",
         &flags,
+    )?;
+    render_enum(
+        &mut s,
+        "SkillDataKey",
+        "SKILL_DATA_KEY_COUNT",
+        "The keys of PoB's skill data (`activeSkill.skillData`), ordered by PoB's name.",
+        &keys,
     )?;
     format_rust_pub(&s)
 }
@@ -150,7 +210,7 @@ fn render_enum(
     };
     line(&format!("/// {doc}"));
     line("#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]");
-    line("#[repr(u8)]");
+    line(if names.len() <= 256 { "#[repr(u8)]" } else { "#[repr(u16)]" });
     line(&format!("pub enum {ty} {{"));
     for name in names {
         line(&format!("    /// `{name}`"));

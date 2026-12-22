@@ -36,7 +36,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pob_build::model::ConfigValue;
 use pob_mods::{ListValue, Mod, ModCfg, ModQuery, ModSource, ModStorage, ModValue, SkillGrant};
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillFlag, SkillType, Var};
+use pob_types::{
+    KeywordFlags, ModFlags, ModName, ModType, SkillDataKey as Key, SkillFlag, SkillType, Var,
+};
 use serde_json::Value;
 
 use crate::env::{Actor, Env};
@@ -285,7 +287,7 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         // The summoning skill's summon speed, from the player's offence, for the minion's
         // skills that use it.
         let summon_speed =
-            env.main_skill.as_ref().and_then(|s| match s.skill_data.get("summonSpeed") {
+            env.main_skill.as_ref().and_then(|s| match s.skill_data.get(&Key::SummonSpeed) {
                 Some(pob_mods::DataValue::Number(n)) => Some(*n),
                 _ => None,
             });
@@ -556,7 +558,7 @@ fn ally_life(
     let mut normal: Option<f64> = None;
     let mut vaal: Option<f64> = None;
     for skill in &env.active_skills {
-        let totem_level = skill.skill_data.contains_key("totemLevel");
+        let totem_level = skill.skill_data.contains_key(&Key::TotemLevel);
         if !skill.flags.contains(SkillFlag::Totem)
             || skill.flags.contains(SkillFlag::Disable)
             || !totem_level
@@ -929,17 +931,17 @@ fn skill_reservations(env: &mut Env<'_>, reserved: &mut Reserved) {
     let mana = env.player.out("Mana");
     for i in 0..env.active_skills.len() {
         let skill = &env.active_skills[i];
-        let data_true = |k: &str| {
-            !matches!(skill.skill_data.get(k), None | Some(pob_mods::DataValue::Bool(false)))
+        let data_true = |k: Key| {
+            !matches!(skill.skill_data.get(&k), None | Some(pob_mods::DataValue::Bool(false)))
         };
-        if data_true("requiresManaReservation") && mana == 0.0 {
+        if data_true(Key::RequiresManaReservation) && mana == 0.0 {
             let skill = &mut env.active_skills[i];
             skill.flags.insert(SkillFlag::Disable);
             skill.disable_reason = Some("This skill requires reserving Mana".into());
             continue;
         }
         let reserves = (skill.skill_types.contains(SkillType::HasReservation)
-            || data_true("triggeredByAutoexertion"))
+            || data_true(Key::TriggeredByAutoexertion))
             && !skill.skill_types.contains(SkillType::ReservationBecomesCost)
             && !skill.flags.contains(SkillFlag::Disable);
         if !reserves {
@@ -950,14 +952,14 @@ fn skill_reservations(env: &mut Env<'_>, reserved: &mut Reserved) {
         let more = |list: &[&str]| q.more(cfg, &names(list));
         let sum = |ty: ModType, list: &[&str]| q.sum(ty, cfg, &names(list));
         let flag = |n: &str| q.flag(cfg, &names(&[n]));
-        let num = |k: &str| match skill.skill_data.get(k) {
+        let num = |k: Key| match skill.skill_data.get(&k) {
             Some(pob_mods::DataValue::Number(n)) => Some(*n),
             _ => None,
         };
         let active = &skill.effects[0];
         let level = active.skill.levels.iter().find(|l| l.level == active.level);
         let mult = crate::tools::floor_dec(more(&["SupportManaMultiplier"]), 4);
-        let mut mana_flat = num("manaReservationFlat")
+        let mut mana_flat = num(Key::ManaReservationFlat)
             .or(level.and_then(|l| l.mana_reservation_flat))
             .unwrap_or(0.0);
         let cost = level.map(|l| &l.cost).filter(|c| !c.is_empty());
@@ -966,38 +968,38 @@ fn skill_reservations(env: &mut Env<'_>, reserved: &mut Reserved) {
         {
             mana_flat = sum(ModType::Base, &["ManaCostBase"]) + cost.get("Mana").unwrap_or(&0.0);
         }
-        let mut mana_percent = num("manaReservationPercent")
+        let mut mana_percent = num(Key::ManaReservationPercent)
             .or(level.and_then(|l| l.mana_reservation_percent))
             .unwrap_or(0.0);
-        let mut life_flat = num("lifeReservationFlat").unwrap_or(0.0);
+        let mut life_flat = num(Key::LifeReservationFlat).unwrap_or(0.0);
         if flag("LifeCostGainAsReservation")
             && let Some(cost) = cost
         {
             life_flat = sum(ModType::Base, &["LifeCostBase"]) + cost.get("Life").unwrap_or(&0.0);
         }
-        let mut life_percent = num("lifeReservationPercent")
+        let mut life_percent = num(Key::LifeReservationPercent)
             .or(level.and_then(|l| l.life_reservation_percent))
             .unwrap_or(0.0);
         // Forced values (PoB's `<Pool>Reservation<Flat|Percent>Forced` skill data).
-        let mut forced: BTreeMap<String, Option<f64>> = BTreeMap::new();
+        let mut forced: BTreeMap<Key, Option<f64>> = BTreeMap::new();
         for k in [
-            "ManaReservationFlatForced",
-            "ManaReservationPercentForced",
-            "LifeReservationFlatForced",
-            "LifeReservationPercentForced",
+            Key::ManaReservationFlatForced,
+            Key::ManaReservationPercentForced,
+            Key::LifeReservationFlatForced,
+            Key::LifeReservationPercentForced,
         ] {
-            forced.insert(k.into(), num(k));
+            forced.insert(k, num(k));
         }
-        let blood_magic = flag("BloodMagicReserved") && !data_true("requiresManaReservation");
+        let blood_magic = flag("BloodMagicReserved") && !data_true(Key::RequiresManaReservation);
         if blood_magic {
             life_flat += mana_flat;
             mana_flat = 0.0;
             life_percent += mana_percent;
             mana_percent = 0.0;
-            let mana_forced_flat = forced.insert("ManaReservationFlatForced".into(), None);
-            forced.insert("LifeReservationFlatForced".into(), mana_forced_flat.flatten());
-            let mana_forced_percent = forced.insert("ManaReservationPercentForced".into(), None);
-            forced.insert("LifeReservationPercentForced".into(), mana_forced_percent.flatten());
+            let mana_forced_flat = forced.insert(Key::ManaReservationFlatForced, None);
+            forced.insert(Key::LifeReservationFlatForced, mana_forced_flat.flatten());
+            let mana_forced_percent = forced.insert(Key::ManaReservationPercentForced, None);
+            forced.insert(Key::LifeReservationPercentForced, mana_forced_percent.flatten());
         }
         let uncancellable = flag("HasUncancellableReservation");
         let is_blood_sacrament = skill.cfg.skill_name.as_deref() == Some("Blood Sacrament");
@@ -1013,14 +1015,18 @@ fn skill_reservations(env: &mut Env<'_>, reserved: &mut Reserved) {
             let eff_list: Vec<&str> = eff_names.iter().map(String::as_str).collect();
             let eff = sum(ModType::Inc, &eff_list).max(-100.0);
             let eff_more = more(&eff_list);
-            let flat = match forced[&format!("{pool}ReservationFlatForced")] {
+            let (forced_flat, forced_percent) = match pool {
+                "Mana" => (Key::ManaReservationFlatForced, Key::ManaReservationPercentForced),
+                _ => (Key::LifeReservationFlatForced, Key::LifeReservationPercentForced),
+            };
+            let flat = match forced[&forced_flat] {
                 Some(v) => v,
                 None => {
                     let base = (base_flat * mult).trunc();
                     reserve(base, inc, resource_more, generic_more, eff, eff_more)
                 }
             };
-            let percent = match forced[&format!("{pool}ReservationPercentForced")] {
+            let percent = match forced[&forced_percent] {
                 Some(v) => v,
                 None => {
                     let base = (base_percent * 100.0 * mult).trunc();
@@ -1042,6 +1048,10 @@ fn skill_reservations(env: &mut Env<'_>, reserved: &mut Reserved) {
         let skill = &mut env.active_skills[i];
         for (pool, res) in results {
             let max = env.player.out(pool);
+            let (base_key, percent_key) = match pool {
+                "Mana" => (Key::ManaReservedBase, Key::ManaReservedPercent),
+                _ => (Key::LifeReservedBase, Key::LifeReservedPercent),
+            };
             let (base_total, percent_total, uncancellable_total) = match pool {
                 "Mana" => (
                     &mut reserved.mana_base,
@@ -1056,13 +1066,13 @@ fn skill_reservations(env: &mut Env<'_>, reserved: &mut Reserved) {
             };
             let data = |n: f64| pob_mods::DataValue::Number(n);
             if res.flat != 0.0 {
-                skill.skill_data.insert(format!("{pool}ReservedBase"), data(res.flat));
+                skill.skill_data.insert(base_key, data(res.flat));
                 *base_total += res.flat;
             }
             if res.percent != 0.0 {
-                skill.skill_data.insert(format!("{pool}ReservedPercent"), data(res.percent));
+                skill.skill_data.insert(percent_key, data(res.percent));
                 let base = res.flat + (max * res.percent / 100.0).ceil();
-                skill.skill_data.insert(format!("{pool}ReservedBase"), data(base));
+                skill.skill_data.insert(base_key, data(base));
                 *percent_total += res.percent;
             }
             if uncancellable {
@@ -1073,7 +1083,7 @@ fn skill_reservations(env: &mut Env<'_>, reserved: &mut Reserved) {
         if blood_magic {
             for (k, v) in &forced {
                 match v {
-                    Some(v) => skill.skill_data.insert(k.clone(), pob_mods::DataValue::Number(*v)),
+                    Some(v) => skill.skill_data.insert(*k, pob_mods::DataValue::Number(*v)),
                     None => skill.skill_data.remove(k),
                 };
             }
@@ -1089,14 +1099,14 @@ fn skill_reservations(env: &mut Env<'_>, reserved: &mut Reserved) {
                 && !s.buffs.is_empty()
         })
         .map(|s| {
-            let num = |k: &str| match s.skill_data.get(k) {
+            let num = |k: Key| match s.skill_data.get(&k) {
                 Some(pob_mods::DataValue::Number(n)) => *n,
                 _ => 0.0,
             };
             crate::env::ReservingSkill {
                 buff_names: s.buffs.iter().map(|b| b.name.clone()).collect(),
-                mana_base: num("ManaReservedBase"),
-                life_base: num("LifeReservedBase"),
+                mana_base: num(Key::ManaReservedBase),
+                life_base: num(Key::LifeReservedBase),
             }
         })
         .collect();
@@ -1134,12 +1144,12 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
         let sum = |cfg: Option<&ModCfg>, list: &[&str]| q.sum(ModType::Base, cfg, &names(list));
         let skill_flag = |name: &str| q.flag(None, &names(&[name]));
         let name = skill.effects[0].skill.name.clone();
-        let data_true = |k: &str| {
-            matches!(skill.skill_data.get(k), Some(pob_mods::DataValue::Bool(true)))
-                || matches!(skill.skill_data.get(k), Some(pob_mods::DataValue::Number(_)))
+        let data_true = |k: Key| {
+            matches!(skill.skill_data.get(&k), Some(pob_mods::DataValue::Bool(true)))
+                || matches!(skill.skill_data.get(&k), Some(pob_mods::DataValue::Number(_)))
         };
         let mut new_skill_mods: Vec<Mod> = Vec::new();
-        let mut new_skill_data: Vec<(&str, pob_mods::DataValue)> = Vec::new();
+        let mut new_skill_data: Vec<(Key, pob_mods::DataValue)> = Vec::new();
         let mut player_mods: Vec<Mod> = Vec::new();
         let mut enemy_mods: Vec<Mod> = Vec::new();
         let mut multipliers: Vec<(&str, f64)> = Vec::new();
@@ -1151,7 +1161,7 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
             let configured = player_cfg_sum(env, "Multiplier:ConfigBrandsAttachedToEnemy");
             let attached =
                 if configured > 0.0 { configured.min(attach_limit) } else { attach_limit };
-            new_skill_data.push(("attachedBrandCount", pob_mods::DataValue::Number(attached)));
+            new_skill_data.push((Key::AttachedBrandCount, pob_mods::DataValue::Number(attached)));
             let active = player_cfg_sum(env, "Multiplier:ConfigActiveBrands");
             let mult = |n: &str| env.player.mod_db.multipliers.get(&Var::new(n)).copied();
             let active_brand = active.min(sum(cfg, &["ActiveBrandLimit"]));
@@ -1211,7 +1221,7 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
                     .with_tag(tag),
             );
         }
-        let bonechill = data_true("supportBonechill");
+        let bonechill = data_true(Key::SupportBonechill);
         let has_bonechill = bonechill
             && (types(SkillType::ChillingArea)
                 || types(SkillType::NonHitChill)
@@ -1326,8 +1336,8 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
                 player_mods.push(Mod::new("SeismicActive", ModType::Flag, true));
             }
         }
-        if data_true("triggeredOnDeath") && !flag(SkillFlag::Minion) {
-            new_skill_data.push(("triggered", pob_mods::DataValue::Bool(true)));
+        if data_true(Key::TriggeredOnDeath) && !flag(SkillFlag::Minion) {
+            new_skill_data.push((Key::Triggered, pob_mods::DataValue::Bool(true)));
             let main_cfg = env.main_skill.as_ref().map(|m| m.cfg.clone());
             for ty in [ModType::Inc, ModType::More] {
                 let rows = q.tabulate(Some(ty), main_cfg.as_ref(), &names(&["TriggeredDamage"]));
@@ -1339,7 +1349,7 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
                 }
             }
             // A trigger time of a minute: any large value would do.
-            new_skill_data.push(("triggerTime", pob_mods::DataValue::Number(60.0 * 1000.0)));
+            new_skill_data.push((Key::TriggerTime, pob_mods::DataValue::Number(60.0 * 1000.0)));
         }
         if has_bonechill {
             env.player.set_bool("HasBonechill", true);
@@ -1347,11 +1357,11 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
         let skill = &mut env.active_skills[i];
         skill.mods.add_list(new_skill_mods);
         for (k, v) in new_skill_data {
-            skill.skill_data.insert(k.into(), v);
+            skill.skill_data.insert(k, v);
         }
         // The Saviour's Reflection, and skills it triggers.
         let saviour = !matches!(
-            skill.skill_data.get("triggeredBySaviour"),
+            skill.skill_data.get(&Key::TriggeredBySaviour),
             None | Some(pob_mods::DataValue::Bool(false))
         );
         if skill.effects[0].skill.name == "Reflection" || saviour {
@@ -1861,7 +1871,7 @@ fn heralds_and_auras(env: &mut Env<'_>) {
         let name = skill.cfg.skill_name.clone().unwrap_or_default();
         let types = |t: SkillType| skill.skill_types.contains(t);
         let cannot_affect_self = !matches!(
-            skill.skill_data.get("auraCannotAffectSelf"),
+            skill.skill_data.get(&Key::AuraCannotAffectSelf),
             None | Some(pob_mods::DataValue::Bool(false))
         );
         if types(SkillType::Herald) && !heralds.contains(&name) {
@@ -2122,7 +2132,7 @@ fn combat_conditions(env: &mut Env<'_>) {
     let Some(skill) = env.main_skill.as_ref() else { return };
     let f = |n: SkillFlag| skill.flags.contains(n);
     let t = |n: SkillType| skill.skill_types.contains(n);
-    let triggered = match skill.skill_data.get("triggered") {
+    let triggered = match skill.skill_data.get(&Key::Triggered) {
         None | Some(pob_mods::DataValue::Bool(false)) => false,
         Some(_) => true,
     };

@@ -18,7 +18,7 @@ mod skill_flags;
 mod skill_types;
 
 pub use generated::flags::{KeywordFlags, ModFlags, SKILL_TYPE_COUNT, SkillType};
-pub use generated::skill_names::{SKILL_FLAG_COUNT, SkillFlag};
+pub use generated::skill_names::{SKILL_DATA_KEY_COUNT, SKILL_FLAG_COUNT, SkillDataKey, SkillFlag};
 pub use ids::{ActorId, ItemId, NodeId};
 pub use intern::{ModName, StatKey, Var};
 pub use mod_type::ModType;

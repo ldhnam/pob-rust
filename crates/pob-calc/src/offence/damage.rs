@@ -12,7 +12,7 @@ use pob_build::model::ConfigValue;
 use pob_mods::{
     DataValue, ListValue, Mod, ModCfg, ModStorage, ModStorageDyn, ModValue, convert_mod_chain,
 };
-use pob_types::{ModFlags, ModName, ModType, SkillFlag, SkillType, Var};
+use pob_types::{ModFlags, ModName, ModType, SkillDataKey as Key, SkillFlag, SkillType, Var};
 use serde_json::Value;
 
 use super::skill_funcs::{self, SkillFunc};
@@ -100,10 +100,10 @@ pub(super) fn damage(
     if skill.minion.is_some() {
         let per_cast = env.player.out("SummonedMinionsPerCast");
         let speed = env.player.get("HitSpeed").unwrap_or_else(|| env.player.out("Speed"));
-        let dps_multiplier = data_num(&skill.skill_data, "dpsMultiplier").unwrap_or(1.0);
+        let dps_multiplier = data_num(&skill.skill_data, Key::DpsMultiplier).unwrap_or(1.0);
         skill
             .skill_data
-            .insert("summonSpeed".into(), DataValue::Number(per_cast * speed * dps_multiplier));
+            .insert(Key::SummonSpeed, DataValue::Number(per_cast * speed * dps_multiplier));
     }
     DamageInfo { can_deal, quantity }
 }
@@ -112,14 +112,14 @@ pub(super) fn damage(
 fn warcry_cast_time(
     q: &SkillQ<'_>,
     cfg: &ModCfg,
-    data: &BTreeMap<String, DataValue>,
+    data: &BTreeMap<Key, DataValue>,
     action_speed: f64,
     tables: &BTreeMap<String, Value>,
 ) -> f64 {
     let base_speed = 1.0 / q.sum(ModType::Base, Some(cfg), &["WarcryCastTime"]);
     let speed = (base_speed * q.modv(Some(cfg), &["WarcrySpeed"]) * action_speed)
         .min(misc(tables, "ServerTickRate"));
-    if q.flag(Some(cfg), "InstantWarcry") || data_true(data, "triggeredByAutoexertion") {
+    if q.flag(Some(cfg), "InstantWarcry") || data_true(data, Key::TriggeredByAutoexertion) {
         0.0
     } else {
         1.0 / speed
@@ -282,7 +282,7 @@ fn exerting_cries(
                 let exerts = player.sum(ModType::Base, &[cry.exerts]);
                 let speed = env.player.out("Speed");
                 let base_ratio = ((exerts / speed) / (cooldown + cast_time)).min(1.0) * 100.0;
-                let stored = data_num(data, "storedUses").unwrap_or(0.0)
+                let stored = data_num(data, Key::StoredUses).unwrap_or(0.0)
                     + q.sum(ModType::Base, Some(scfg), &["AdditionalCooldownUses"]);
                 let ratio = (base_ratio * stored).min(100.0);
                 out.push((cry.exerts_out.into(), exerts));
@@ -307,7 +307,7 @@ fn exerting_cries(
     }
     let max_hit = SkillQ::new(env, &skill.mods).flag(None, "Condition:WarcryMaxHit");
     let ailment = if max_hit {
-        skill.skill_data.insert("showAverage".into(), DataValue::Bool(true));
+        skill.skill_data.insert(Key::ShowAverage, DataValue::Bool(true));
         skill.flags.insert(SkillFlag::ShowAverage);
         skill.flags.remove(SkillFlag::NotAverage);
         env.player.out("MaxOffensiveWarcryEffect")
@@ -392,7 +392,7 @@ fn cry_effects(
 fn recalculate_area(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>) {
     let mut out: Vec<(String, f64)> = Vec::new();
     let mut set_flags: Vec<SkillFlag> = Vec::new();
-    let mut data: Vec<(&str, DataValue)> = Vec::new();
+    let mut data: Vec<(Key, DataValue)> = Vec::new();
     {
         let q = SkillQ::new(env, &skill.mods);
         let ranges = (env.weapons.weapon_range1, env.weapons.weapon_range2);
@@ -400,7 +400,7 @@ fn recalculate_area(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>) {
     }
     skill.flags.extend(set_flags);
     for (k, v) in data {
-        skill.skill_data.insert(k.into(), v);
+        skill.skill_data.insert(k, v);
     }
     for (k, v) in out {
         env.player.set(&k, v);
@@ -513,7 +513,7 @@ fn pacts(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<Strin
         let cast_time = 1.0 / cast_rate.min(tick);
         let sum = |name: &str| q.sum(ModType::Base, scfg, &[name]);
         let count = sum(&format!("{key}EmpoweredSpells"));
-        let stored = data_num(data, "storedUses").unwrap_or(0.0) + sum("AdditionalCooldownUses");
+        let stored = data_num(data, Key::StoredUses).unwrap_or(0.0) + sum("AdditionalCooldownUses");
         // Repeats keep the empowerment of the first cast without using another.
         let use_rate = p.out("Speed") / p.out("Repeats");
         let uptime = if use_rate == 0.0 {
@@ -611,7 +611,7 @@ fn ruthless_and_fist_of_war(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass
         out.push(("RuthlessBlowMaxCount", max_count));
         let by_mirage = skill.cfg.skill_cond.get(&Var::new("usedByMirage")).copied() == Some(true);
         let chance = if max_count > 0.0
-            && (!by_mirage || data_num(data, "mirageUses").unwrap_or(0.0) > max_count)
+            && (!by_mirage || data_num(data, Key::MirageUses).unwrap_or(0.0) > max_count)
         {
             if mode == "MAX" {
                 dps_divisor = Some(max_count);
@@ -668,8 +668,8 @@ fn ruthless_and_fist_of_war(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass
         }
     }
     if let Some(d) = dps_divisor {
-        let m = data_num(&skill.skill_data, "dpsMultiplier").unwrap_or(1.0) / d;
-        skill.skill_data.insert("dpsMultiplier".into(), DataValue::Number(m));
+        let m = data_num(&skill.skill_data, Key::DpsMultiplier).unwrap_or(1.0) / d;
+        skill.skill_data.insert(Key::DpsMultiplier, DataValue::Number(m));
     }
     for (k, v) in out {
         pset(env, target, k, v);
@@ -1092,7 +1092,7 @@ fn scaled_damage(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass) ->
         ]);
         let hit_chance = pget(env, target, "HitChance").unwrap_or(0.0);
         let speed = p.get("HitSpeed").unwrap_or_else(|| p.out("Speed"));
-        let dps_mult = data_num(&skill.skill_data, "dpsMultiplier").unwrap_or(1.0);
+        let dps_mult = data_num(&skill.skill_data, Key::DpsMultiplier).unwrap_or(1.0);
         hit_rate = hit_chance / 100.0 * speed * dps_mult;
         let mut critical_cull = q.max(cfg, "CriticalCullPercent").unwrap_or(0.0);
         if critical_cull > 0.0 {
@@ -1172,11 +1172,11 @@ fn base_damage(env: &mut Env<'_>, skill: &ActiveSkill<'_>, pass: &Pass) {
         let level = super::granted_effect_level(skill);
         let base_multiplier = level
             .and_then(|l| l.base_multiplier)
-            .or_else(|| data_num(data, "baseMultiplier"))
+            .or_else(|| data_num(data, Key::BaseMultiplier))
             .unwrap_or(1.0);
         let effectiveness = level
             .and_then(|l| l.damage_effectiveness)
-            .or_else(|| data_num(data, "damageEffectiveness"))
+            .or_else(|| data_num(data, Key::DamageEffectiveness))
             .unwrap_or(1.0);
         let source = |k: &str| pass.source.get(k).copied().unwrap_or(0.0);
         for ty in DAMAGE_TYPES {
@@ -1454,12 +1454,12 @@ fn hit_damage(
             }
         }
         let data = &skill.skill_data;
-        if let Some(per_use) = data_num(data, "lifeLeechPerUse")
+        if let Some(per_use) = data_num(data, Key::LifeLeechPerUse)
             && !no_life
         {
             life_total += per_use;
         }
-        if let Some(per_use) = data_num(data, "manaLeechPerUse") {
+        if let Some(per_use) = data_num(data, Key::ManaLeechPerUse) {
             mana_total += per_use;
         }
         // Leech caps per instance.
@@ -1793,7 +1793,7 @@ fn after_hit_damage(
         if f(SkillFlag::MonsterExplode) {
             let life = super::monster_life(env, skill, tables);
             out.push(("AverageHitToMonsterLifePercentage", average_hit / life * 100.0));
-            if data_true(&skill.skill_data, "hitChanceIsExplodeChance") {
+            if data_true(&skill.skill_data, Key::HitChanceIsExplodeChance) {
                 hit_chance = num(env, "ExplodeChance");
                 out.push(("HitChance", hit_chance));
             }
@@ -1811,7 +1811,7 @@ fn after_hit_damage(
         global.push(("AverageBurstDamage", burst));
         show_burst = burst_hits > 1.0;
         let speed = p.get("HitSpeed").unwrap_or_else(|| p.out("Speed"));
-        let dps_mult = data_num(&skill.skill_data, "dpsMultiplier").unwrap_or(1.0);
+        let dps_mult = data_num(&skill.skill_data, Key::DpsMultiplier).unwrap_or(1.0);
         out.push(("TotalDPS", average_damage * speed * dps_mult * quantity));
     }
     for (k, v) in out {
@@ -1859,7 +1859,7 @@ fn pvp(
     let t = if let Some(value) = crate::defence::config_number(env, "multiplierPvpTvalueOverride") {
         value / 1000.0
     } else {
-        let t = if let Some(cooldown) = data_num(&skill.skill_data, "cooldown") {
+        let t = if let Some(cooldown) = data_num(&skill.skill_data, Key::Cooldown) {
             cooldown
         } else if f(SkillFlag::Mine) {
             pget(env, target, "MineLayingTime").unwrap_or(1.0) / action_speed
@@ -1879,7 +1879,7 @@ fn pvp(
     let average_hit = num("AverageHit");
     let portion_non = (average_hit / t / n2).powf(n1) * t * n2 * non_elemental;
     let portion_ele = (average_hit / t / e2).powf(e1) * t * e2 * (1.0 - non_elemental);
-    let dps_mult = data_num(&skill.skill_data, "dpsMultiplier").unwrap_or(1.0);
+    let dps_mult = data_num(&skill.skill_data, Key::DpsMultiplier).unwrap_or(1.0);
     let hit = (portion_non + portion_ele) * multiplier;
     let damage = hit * num("HitChance") / 100.0;
     let dps = damage * speed * dps_mult;
