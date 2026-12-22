@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 
 use pob_mods::{ListValue, ModCfg, ModValue};
-use pob_types::{KeywordFlags, ModFlags, ModType};
+use pob_types::{KeywordFlags, ModFlags, ModType, SkillType};
 use serde_json::Value;
 
 use super::ailments::debuff_duration_mult;
@@ -242,9 +242,9 @@ fn skill_dot(
                 q.sum(ModType::Base, c, &["DotMultiplier"])
                     + q.sum(ModType::Base, c, &[&format!("{ty}DotMultiplier")])
             });
-            let is_aura = types.contains("Aura")
-                && !types.contains("RemoteMined")
-                && !types.contains("Banner");
+            let is_aura = types.contains(SkillType::Aura)
+                && !types.contains(SkillType::RemoteMined)
+                && !types.contains(SkillType::Banner);
             let aura = if is_aura { q.modv(c, &["AuraEffect"]) } else { 1.0 };
             let total = base * (1.0 + inc / 100.0) * more * (1.0 + mult / 100.0) * aura * eff_mult;
             match existing {
@@ -311,7 +311,7 @@ fn skill_dot(
             skill.flags.insert("DotCanStack".into());
         }
         // Each attached brand's damage over time counts.
-        let counts_brands = skill.skill_types.contains("Brand")
+        let counts_brands = skill.skill_types.contains(SkillType::Brand)
             && !data_true(&skill.skill_data, "countsAttachedBrandsInDamage");
         let brands = if counts_brands { p.get("AttachedBrandCount").unwrap_or(1.0) } else { 1.0 };
         let total = if brands > 1.0 { (instance * brands).min(cap) } else { instance };

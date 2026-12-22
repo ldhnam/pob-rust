@@ -36,7 +36,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pob_build::model::ConfigValue;
 use pob_mods::{ListValue, Mod, ModCfg, ModQuery, ModSource, ModStorage, ModValue, SkillGrant};
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType, Var};
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillType, Var};
 use serde_json::Value;
 
 use crate::env::{Actor, Env};
@@ -469,7 +469,7 @@ fn ally_life(
         let skill = &env.active_skills[i];
         if skill.minion.is_none()
             || skill.flags.contains("disable")
-            || skill.skill_types.contains("MinionsAreUndamagable")
+            || skill.skill_types.contains(SkillType::MinionsAreUndamagable)
         {
             continue;
         }
@@ -935,9 +935,9 @@ fn skill_reservations(env: &mut Env<'_>, reserved: &mut Reserved) {
             skill.disable_reason = Some("This skill requires reserving Mana".into());
             continue;
         }
-        let reserves = (skill.skill_types.contains("HasReservation")
+        let reserves = (skill.skill_types.contains(SkillType::HasReservation)
             || data_true("triggeredByAutoexertion"))
-            && !skill.skill_types.contains("ReservationBecomesCost")
+            && !skill.skill_types.contains(SkillType::ReservationBecomesCost)
             && !skill.flags.contains("disable");
         if !reserves {
             continue;
@@ -1081,7 +1081,7 @@ fn skill_reservations(env: &mut Env<'_>, reserved: &mut Reserved) {
         .active_skills
         .iter()
         .filter(|s| {
-            s.skill_types.contains("HasReservation")
+            s.skill_types.contains(SkillType::HasReservation)
                 && !s.flags.contains("disable")
                 && !s.buffs.is_empty()
         })
@@ -1124,7 +1124,7 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
     let player_cfg_sum = |env: &Env<'_>, name: &str| Q::player(env).sum(ModType::Base, &[name]);
     for i in 0..env.active_skills.len() {
         let skill = &env.active_skills[i];
-        let types = |t: &str| skill.skill_types.contains(t);
+        let types = |t: SkillType| skill.skill_types.contains(t);
         let flag = |f: &str| skill.flags.contains(f);
         let q = ModQuery::new(&skill.mods).with_parent(&env.player.mod_db);
         let cfg = Some(&skill.cfg);
@@ -1142,7 +1142,7 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
         let mut multipliers: Vec<(&str, f64)> = Vec::new();
         let mut enemy_multipliers: Vec<(&str, f64)> = Vec::new();
         let mut outputs: Vec<(&str, f64)> = Vec::new();
-        if types("Brand") {
+        if types(SkillType::Brand) {
             let attach_limit =
                 sum(cfg, &["BrandsAttachedLimit"]).min(sum(cfg, &["ActiveBrandLimit"]));
             let configured = player_cfg_sum(env, "Multiplier:ConfigBrandsAttachedToEnemy");
@@ -1179,7 +1179,7 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
             enemy_multipliers.push(("TotemsSummoned", summoned.max(enemy_totems.unwrap_or(0.0))));
         }
         // PoB checks `Sum("BASE", nil, "MaxDoom")`, a number, so every hex qualifies.
-        if flag("hex") && flag("curse") && !types("TotemCastsWhenNotDetached") {
+        if flag("hex") && flag("curse") && !types(SkillType::TotemCastsWhenNotDetached) {
             let hex_doom = player_cfg_sum(env, "Multiplier:HexDoomStack");
             let max_doom = sum(None, &["MaxDoom"]);
             let doom_effect = q.more(None, &names(&["DoomEffect"]));
@@ -1207,7 +1207,9 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
         }
         let bonechill = data_true("supportBonechill");
         let has_bonechill = bonechill
-            && (types("ChillingArea") || types("NonHitChill") || !skill_flag("CannotChill"));
+            && (types(SkillType::ChillingArea)
+                || types(SkillType::NonHitChill)
+                || !skill_flag("CannotChill"));
         let mut skitterbot_bonechill = false;
         let flag_mod = |n: &str| Mod::new(n, ModType::Flag, true).with_source(&name);
         if name == "Summon Skitterbots" {
@@ -1249,8 +1251,8 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
                 player_mods.push(flag_mod("SkitterbotBonechill"));
             }
         } else if flag("guaranteedChill")
-            || types("ChillingArea")
-            || (types("NonHitChill") && !skill_flag("CannotChill"))
+            || types(SkillType::ChillingArea)
+            || (types(SkillType::NonHitChill) && !skill_flag("CannotChill"))
         {
             out.guaranteed_chill.push(i);
             enemy_mods.push(flag_mod("Condition:Chilled"));
@@ -1291,7 +1293,7 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
                 }
                 let entry = out.minion_counts.entry(key).or_default();
                 entry.total = entry.total.max(count);
-                if !types("Vaal") {
+                if !types(SkillType::Vaal) {
                     entry.non_vaal = Some(entry.non_vaal.unwrap_or(0.0).max(count));
                 }
                 if flag("permanentMinion") {
@@ -1299,7 +1301,7 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
                 }
             }
         }
-        if types("CreatesMinion") && !types("MinionsAreUndamagable") {
+        if types(SkillType::CreatesMinion) && !types(SkillType::MinionsAreUndamagable) {
             player_mods.push(Mod::new("Condition:HaveDamageableMinion", ModType::Flag, true));
         }
         if env.mode_buffs && flag("warcry") {
@@ -1851,15 +1853,15 @@ fn heralds_and_auras(env: &mut Env<'_>) {
     let mut auras: BTreeSet<String> = BTreeSet::new();
     for skill in &env.active_skills {
         let name = skill.cfg.skill_name.clone().unwrap_or_default();
-        let types = |t: &str| skill.skill_types.contains(t);
+        let types = |t: SkillType| skill.skill_types.contains(t);
         let cannot_affect_self = !matches!(
             skill.skill_data.get("auraCannotAffectSelf"),
             None | Some(pob_mods::DataValue::Bool(false))
         );
-        if types("Herald") && !heralds.contains(&name) {
+        if types(SkillType::Herald) && !heralds.contains(&name) {
             heralds.insert(name);
-        } else if types("Aura")
-            && !types("AuraAffectsEnemies")
+        } else if types(SkillType::Aura)
+            && !types(SkillType::AuraAffectsEnemies)
             && !cannot_affect_self
             && !auras.contains(&name)
         {
@@ -2113,7 +2115,7 @@ fn weapon_conditions(env: &mut Env<'_>) {
 fn combat_conditions(env: &mut Env<'_>) {
     let Some(skill) = env.main_skill.as_ref() else { return };
     let f = |n: &str| skill.flags.contains(n);
-    let t = |n: &str| skill.skill_types.contains(n);
+    let t = |n: SkillType| skill.skill_types.contains(n);
     let triggered = match skill.skill_data.get("triggered") {
         None | Some(pob_mods::DataValue::Bool(false)) => false,
         Some(_) => true,
@@ -2125,16 +2127,16 @@ fn combat_conditions(env: &mut Env<'_>) {
         } else if f("spell") {
             set.push("CastSpellRecently");
         }
-        if t("Movement") {
+        if t(SkillType::Movement) {
             set.push("UsedMovementSkillRecently");
         }
         if f("minion") && !f("permanentMinion") {
             set.push("UsedMinionSkillRecently");
         }
-        if t("Vaal") {
+        if t(SkillType::Vaal) {
             set.push("UsedVaalSkillRecently");
         }
-        if t("Channel") {
+        if t(SkillType::Channel) {
             set.push("Channelling");
         }
     }

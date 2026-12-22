@@ -29,7 +29,7 @@ use std::collections::BTreeMap;
 use pob_build::model::ConfigValue;
 use pob_data::raw::RawSkill;
 use pob_mods::{DataValue, Mod, ModQuery, ModStorage, ModValue, Tag};
-use pob_types::{ModFlags, ModName, ModType};
+use pob_types::{ModFlags, ModName, ModType, SkillType};
 use serde_json::{Value, json};
 
 use crate::active_skill::ActiveSkill;
@@ -136,7 +136,7 @@ fn data_true(skill: &ActiveSkill<'_>, key: &str) -> bool {
     !matches!(skill.skill_data.get(key), None | Some(DataValue::Bool(false)))
 }
 
-fn has_type(skill: &ActiveSkill<'_>, ty: &str) -> bool {
+fn has_type(skill: &ActiveSkill<'_>, ty: SkillType) -> bool {
     skill.skill_types.contains(ty)
 }
 
@@ -176,8 +176,8 @@ fn player_sum(env: &Env<'_>, name: &str) -> f64 {
 pub(crate) fn is_triggered(skill: &ActiveSkill<'_>) -> bool {
     data_true(skill, "triggeredByUnique")
         || data_true(skill, "triggered")
-        || has_type(skill, "InbuiltTrigger")
-        || has_type(skill, "Triggered")
+        || has_type(skill, SkillType::InbuiltTrigger)
+        || has_type(skill, SkillType::Triggered)
         || skill.effects[0].src_triggered
 }
 
@@ -232,8 +232,8 @@ pub(crate) fn can_support(env: &Env<'_>, support: &RawSkill, skill: &ActiveSkill
     let view = pob_skills::ActiveSkillView {
         effect: Some(skill.effects[0].skill),
         has_gem: skill.effects[0].has_gem,
-        skill_types: skill.skill_types.clone(),
-        minion_types: skill.minion_types.clone(),
+        skill_types: skill.skill_types,
+        minion_types: skill.minion_types,
         weapon_types: [&w.weapon_data1, &w.weapon_data2]
             .iter()
             .filter_map(|d| d.ty.clone())
@@ -461,7 +461,7 @@ fn find_trigger_skill(
             .get(&pob_types::Var::new("usedByMirage"))
             .copied()
             .unwrap_or(false)
-        && !has_type(skill, "OtherThingUsesSkill");
+        && !has_type(skill, SkillType::OtherThingUsesSkill);
     if beats && usable { (Some(SkillRef::Player(index)), speed, Some(uuid)) } else { best }
 }
 
@@ -615,7 +615,7 @@ fn default_handler(
         if env.weapons.weapon_data1.ty.is_some()
             && env.weapons.weapon_data2.ty.is_some()
             && !data_true(src, "doubleHitsWhenDualWielding")
-            && (has_type(src, "Melee") || has_type(src, "Attack"))
+            && (has_type(src, SkillType::Melee) || has_type(src, SkillType::Attack))
             && (both || item_support)
         {
             trig_rate = Some(rate / 2.0);
@@ -626,7 +626,8 @@ fn default_handler(
     let mut new_flags: Vec<&str> = Vec::new();
     if let (Some(src), Some(entry)) = (source_skill, &entry) {
         // Unleash: each use releases its seals.
-        if skill_query(env, src).flag(None, &names(&["HasSeals"])) && has_type(src, "CanRapidFire")
+        if skill_query(env, src).flag(None, &names(&["HasSeals"]))
+            && has_type(src, SkillType::CanRapidFire)
         {
             let mult =
                 entry.main_skill.as_ref().and_then(|s| data_num(s, "dpsMultiplier")).unwrap_or(1.0);
@@ -661,7 +662,7 @@ fn default_handler(
         let hits = (rate.unwrap_or(0.0) * duration).min(exerts).max(0.0);
         Some(hits / (cast_time + cooldown))
     };
-    let src_melee = source_skill.is_some_and(|s| has_type(s, "Melee"));
+    let src_melee = source_skill.is_some_and(|s| has_type(s, SkillType::Melee));
     if data_true(main, "triggeredByBattleMageCry")
         && src_melee
         && let Some(r) = exerted(trig_rate, "BattleMageCry", "BattleCryExertsCount")
@@ -840,7 +841,7 @@ fn default_handler(
     let skill_rate = if effective != 0.0 && !player_skip {
         let mut chance = 100.0;
         if let (Some(src), Some(entry)) = (source_skill, &entry)
-            && (has_type(src, "Melee") || has_type(src, "Attack"))
+            && (has_type(src, SkillType::Melee) || has_type(src, SkillType::Attack))
             && !c.trigger_on_use
         {
             let dual = env.weapons.weapon_data1.ty.is_some()
@@ -899,7 +900,7 @@ fn default_handler(
             } else {
                 player_flag(env, "HaveTriggerBots")
             };
-            if bots && has_type(main, "Spell") {
+            if bots && has_type(main, SkillType::Spell) {
                 rate *= 2.0;
             }
             let hits = c.stages_are_overlaps.and_then(stage_count).unwrap_or(1.0);
@@ -1012,7 +1013,7 @@ fn channelling_handler(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     let effective_cd = (adjusted * trigger_rate).ceil() / trigger_rate;
     let main_uuid = skill_uuid(main);
     let mut rate = rotation_rate(&triggered, trigger_rate, 0.0, 100.0, &main_uuid, tables);
-    if player_flag(env, "HaveTriggerBots") && has_type(main, "Spell") {
+    if player_flag(env, "HaveTriggerBots") && has_type(main, SkillType::Spell) {
         rate *= 2.0;
     }
     let source_uuid = skill_uuid(source_skill);
@@ -1092,9 +1093,9 @@ fn trigger_config<'a>(
     tables: &BTreeMap<String, Value>,
 ) -> Option<TriggerConfig<'a>> {
     let melee_or_attack: fn(&Env<'_>, &ActiveSkill<'_>) -> bool =
-        |_, s| has_type(s, "Melee") || has_type(s, "Attack");
+        |_, s| has_type(s, SkillType::Melee) || has_type(s, SkillType::Attack);
     let damage_or_attack: fn(&Env<'_>, &ActiveSkill<'_>) -> bool =
-        |_, s| has_type(s, "Damage") || has_type(s, "Attack");
+        |_, s| has_type(s, SkillType::Damage) || has_type(s, SkillType::Attack);
     let cond =
         |f: fn(&Env<'_>, &ActiveSkill<'_>) -> bool| -> Option<SkillCond> { Some(Box::new(f)) };
     let main_name =
@@ -1126,8 +1127,8 @@ fn trigger_config<'a>(
     let c = match key {
         "law of the wilds" => TriggerConfig {
             trigger_skill_cond: cond(|_, s| {
-                !has_type(s, "SummonsTotem")
-                    && (has_type(s, "Melee") || has_type(s, "Attack"))
+                !has_type(s, SkillType::SummonsTotem)
+                    && (has_type(s, SkillType::Melee) || has_type(s, SkillType::Attack))
                     && has_flags(s, ModFlags::Claw)
             }),
             ..TriggerConfig::default()
@@ -1174,7 +1175,7 @@ fn trigger_config<'a>(
             TriggerConfig {
                 trigger_on_use: true,
                 trigger_skill_cond: cond(|_, s| {
-                    has_type(s, "Attack") && has_flags(s, ModFlags::Bow)
+                    has_type(s, SkillType::Attack) && has_flags(s, ModFlags::Bow)
                 }),
                 ..TriggerConfig::default()
             }
@@ -1213,12 +1214,13 @@ fn trigger_config<'a>(
             TriggerConfig {
                 trigger_on_use: true,
                 trigger_skill_cond: Some(Box::new(move |_, s| {
-                    (has_type(s, "Damage") || has_type(s, "Attack")) && has_flags(s, weapon)
+                    (has_type(s, SkillType::Damage) || has_type(s, SkillType::Attack))
+                        && has_flags(s, weapon)
                 })),
                 triggered_skill_cond: cond(|env, s| {
                     data_true(s, "triggeredByUnique")
                         && same_slot_as_main(env, s)
-                        && has_type(s, "Spell")
+                        && has_type(s, SkillType::Spell)
                 }),
                 ..TriggerConfig::default()
             }
@@ -1234,20 +1236,21 @@ fn trigger_config<'a>(
                 trigger_on_use: true,
                 trigger_name: Some(name),
                 trigger_skill_cond: Some(Box::new(move |_, s| {
-                    let attack = has_type(s, "Attack") && has_flags(s, ModFlags::Bow) && !replica;
-                    let spell = has_type(s, "Spell") && replica;
+                    let attack =
+                        has_type(s, SkillType::Attack) && has_flags(s, ModFlags::Bow) && !replica;
+                    let spell = has_type(s, SkillType::Spell) && replica;
                     attack || spell
                 })),
                 triggered_skill_cond: cond(|env, s| {
                     data_true(s, "triggeredByUnique")
                         && same_slot_as_main(env, s)
-                        && has_type(s, "RangedAttack")
+                        && has_type(s, SkillType::RangedAttack)
                 }),
                 ..TriggerConfig::default()
             }
         }
         "vixen's entrapment" => TriggerConfig {
-            trigger_skill_cond: cond(|_, s| has_type(s, "Hex")),
+            trigger_skill_cond: cond(|_, s| has_type(s, SkillType::Hex)),
             ..TriggerConfig::default()
         },
         "flames of judgement" | "storm of judgement" => {
@@ -1272,13 +1275,14 @@ fn trigger_config<'a>(
             let mut triggered = Vec::new();
             for i in 0..env.active_skills.len() {
                 let s = &env.active_skills[i];
-                let candidate =
-                    (has_type(s, "Damage") || has_type(s, "Attack") || has_type(s, "Spell"))
-                        && !s.flags.contains("aura")
-                        && SkillRef::Player(i) != main_r
-                        && !data_true(s, "triggeredByCraft")
-                        && s.effects[0].skill.from_item != Some(true)
-                        && !is_triggered(s);
+                let candidate = (has_type(s, SkillType::Damage)
+                    || has_type(s, SkillType::Attack)
+                    || has_type(s, SkillType::Spell))
+                    && !s.flags.contains("aura")
+                    && SkillRef::Player(i) != main_r
+                    && !data_true(s, "triggeredByCraft")
+                    && s.effects[0].skill.from_item != Some(true)
+                    && !is_triggered(s);
                 if candidate {
                     best = find_trigger_skill(env, i, best, Comparer::Default, None);
                     // A totem, golem, banner or ballista skill gives its cast rate instead
@@ -1328,7 +1332,7 @@ fn trigger_config<'a>(
         }
         "mjolner" => TriggerConfig {
             trigger_skill_cond: cond(|env, s| {
-                (has_type(s, "Damage") || has_type(s, "Attack"))
+                (has_type(s, SkillType::Damage) || has_type(s, SkillType::Attack))
                     && has_flags(s, ModFlags::Mace | ModFlags::Weapon1H)
                     && !slot_match(env, s)
             }),
@@ -1339,7 +1343,7 @@ fn trigger_config<'a>(
         },
         "wing of the wyvern" => TriggerConfig {
             trigger_skill_cond: cond(|env, s| {
-                (has_type(s, "Damage") || has_type(s, "Attack"))
+                (has_type(s, SkillType::Damage) || has_type(s, SkillType::Attack))
                     && has_flags(s, ModFlags::Bow)
                     && !slot_match(env, s)
             }),
@@ -1350,7 +1354,7 @@ fn trigger_config<'a>(
         },
         "cospri's malice" => TriggerConfig {
             trigger_skill_cond: cond(|_, s| {
-                has_type(s, "Melee") && has_flags(s, ModFlags::Sword | ModFlags::Weapon1H)
+                has_type(s, SkillType::Melee) && has_flags(s, ModFlags::Sword | ModFlags::Weapon1H)
             }),
             triggered_skill_cond: cond(|env, s| {
                 data_true(s, "triggeredByCospris") && same_slot_as_main(env, s)
@@ -1359,19 +1363,22 @@ fn trigger_config<'a>(
         },
         "temporal mirage" => TriggerConfig {
             trigger_on_use: true,
-            trigger_skill_cond: cond(|_, s| has_type(s, "Movement") && has_type(s, "Attack")),
+            trigger_skill_cond: cond(|_, s| {
+                has_type(s, SkillType::Movement) && has_type(s, SkillType::Attack)
+            }),
             triggered_skill_cond: cond(|_, s| data_true(s, "triggeredByTemporalMirage")),
             ..TriggerConfig::default()
         },
         "the covetous dark" => TriggerConfig {
             ignore_repeats: true,
-            trigger_skill_cond: cond(|_, s| has_type(s, "Melee")),
+            trigger_skill_cond: cond(|_, s| has_type(s, SkillType::Melee)),
             triggered_skill_cond: cond(|_, s| data_true(s, "triggeredByCovetousDark")),
             ..TriggerConfig::default()
         },
         "seven teachings" => TriggerConfig {
             trigger_skill_cond: cond(|_, s| {
-                has_type(s, "Melee") && s.cfg.flags.contains(ModFlags::Unarmed | ModFlags::Melee)
+                has_type(s, SkillType::Melee)
+                    && s.cfg.flags.contains(ModFlags::Unarmed | ModFlags::Melee)
             }),
             triggered_skill_cond: cond(|env, s| {
                 data_true(s, "triggeredBySevenTeachings") && slot_match(env, s)
@@ -1391,8 +1398,8 @@ fn trigger_config<'a>(
             let squirming = key == "squirming terror";
             TriggerConfig {
                 trigger_skill_cond: Some(Box::new(move |env, s| {
-                    has_type(s, "Attack")
-                        && has_type(s, "Melee")
+                    has_type(s, SkillType::Attack)
+                        && has_type(s, SkillType::Melee)
                         && (squirming || slot_match(env, s))
                 })),
                 triggered_skill_cond: Some(Box::new(move |env, s| {
@@ -1410,7 +1417,9 @@ fn trigger_config<'a>(
             let flag =
                 if key == "kinetic flux" { "triggeredByKineticFlux" } else { "triggeredByCoc" };
             TriggerConfig {
-                trigger_skill_cond: cond(|env, s| has_type(s, "Attack") && slot_match(env, s)),
+                trigger_skill_cond: cond(|env, s| {
+                    has_type(s, SkillType::Attack) && slot_match(env, s)
+                }),
                 triggered_skill_cond: Some(Box::new(move |env, s| {
                     data_true(s, flag) && slot_match(env, s)
                 })),
@@ -1431,7 +1440,7 @@ fn trigger_config<'a>(
                 minion: true,
                 trigger_name: Some("Summon Holy Relic".into()),
                 triggered_skills: Some(vec![sim]),
-                trigger_skill_cond: cond(|_, s| has_type(s, "Attack")),
+                trigger_skill_cond: cond(|_, s| has_type(s, SkillType::Attack)),
                 ..TriggerConfig::default()
             }
         }
@@ -1468,8 +1477,8 @@ fn trigger_config<'a>(
                 trigger_name: Some("Spellslinger".into()),
                 trigger_on_use: true,
                 trigger_skill_cond: cond(|_, s| {
-                    has_type(s, "Attack")
-                        && has_type(s, "Projectile")
+                    has_type(s, SkillType::Attack)
+                        && has_type(s, SkillType::Projectile)
                         && has_flags(s, ModFlags::Wand)
                         && !data_true(s, "triggeredBySpellSlinger")
                 }),
@@ -1502,29 +1511,31 @@ fn trigger_config<'a>(
             }
         }
         "seize the flesh" => TriggerConfig {
-            trigger_skill_cond: cond(|env, s| has_type(s, "Warcry") && slot_match(env, s)),
+            trigger_skill_cond: cond(|env, s| has_type(s, SkillType::Warcry) && slot_match(env, s)),
             ..TriggerConfig::default()
         },
         "fissure" => TriggerConfig {
             trigger_on_use: true,
-            trigger_skill_cond: cond(|env, s| has_type(s, "Slam") && slot_match(env, s)),
+            trigger_skill_cond: cond(|env, s| has_type(s, SkillType::Slam) && slot_match(env, s)),
             ..TriggerConfig::default()
         },
         "mark on hit" => TriggerConfig {
-            trigger_skill_cond: cond(|_, s| has_type(s, "Attack")),
+            trigger_skill_cond: cond(|_, s| has_type(s, SkillType::Attack)),
             ..TriggerConfig::default()
         },
         "hextouch" => {
             set_data(env, "sourceRateIsFinal", DataValue::Bool(true));
             TriggerConfig {
-                trigger_skill_cond: cond(|env, s| has_type(s, "Attack") && slot_match(env, s)),
+                trigger_skill_cond: cond(|env, s| {
+                    has_type(s, SkillType::Attack) && slot_match(env, s)
+                }),
                 ..TriggerConfig::default()
             }
         }
         "oskarm" => {
             set_data(env, "sourceRateIsFinal", DataValue::Bool(true));
             TriggerConfig {
-                trigger_skill_cond: cond(|_, s| has_type(s, "Attack")),
+                trigger_skill_cond: cond(|_, s| has_type(s, SkillType::Attack)),
                 ..TriggerConfig::default()
             }
         }
@@ -1544,7 +1555,7 @@ fn trigger_config<'a>(
                 return None;
             }
             TriggerConfig {
-                trigger_skill_cond: cond(|_, s| has_type(s, "Melee")),
+                trigger_skill_cond: cond(|_, s| has_type(s, SkillType::Melee)),
                 comparer: Some(Comparer::Uptime("BattlemageUpTimeRatio")),
                 triggered_skill_cond: cond(|env, s| {
                     data_true(s, "triggeredByBattleMageCry") && slot_match(env, s)
@@ -1596,23 +1607,23 @@ fn trigger_config<'a>(
             return None;
         }
         "combust" => TriggerConfig {
-            trigger_skill_cond: cond(|_, s| has_type(s, "Melee")),
+            trigger_skill_cond: cond(|_, s| has_type(s, SkillType::Melee)),
             comparer: Some(Comparer::Uptime("InfernalUpTimeRatio")),
             ..TriggerConfig::default()
         },
         "prismatic burst" => TriggerConfig {
-            trigger_skill_cond: cond(|env, s| has_type(s, "Attack") && slot_match(env, s)),
+            trigger_skill_cond: cond(|env, s| has_type(s, SkillType::Attack) && slot_match(env, s)),
             ..TriggerConfig::default()
         },
         "voidstorm" => TriggerConfig {
             trigger_on_use: true,
             trigger_skill_cond: cond(|env, s| {
-                has_type(s, "Attack") && has_type(s, "Rain") && slot_match(env, s)
+                has_type(s, SkillType::Attack) && has_type(s, SkillType::Rain) && slot_match(env, s)
             }),
             ..TriggerConfig::default()
         },
         "shockwave" | "void shockwave" | "falling crystal" => TriggerConfig {
-            trigger_skill_cond: cond(|env, s| has_type(s, "Melee") && slot_match(env, s)),
+            trigger_skill_cond: cond(|env, s| has_type(s, SkillType::Melee) && slot_match(env, s)),
             ..TriggerConfig::default()
         },
         "call the pyre" => {
@@ -1624,14 +1635,18 @@ fn trigger_config<'a>(
             }
             TriggerConfig {
                 trigger_chance: Some(50.0),
-                trigger_skill_cond: cond(|env, s| has_type(s, "Melee") && slot_match(env, s)),
+                trigger_skill_cond: cond(|env, s| {
+                    has_type(s, SkillType::Melee) && slot_match(env, s)
+                }),
                 ..TriggerConfig::default()
             }
         }
         "manaforged arrows" => TriggerConfig {
             trigger_on_use: true,
             trigger_name: Some("Manaforged Arrows".into()),
-            trigger_skill_cond: cond(|_, s| has_type(s, "Attack") && has_flags(s, ModFlags::Bow)),
+            trigger_skill_cond: cond(|_, s| {
+                has_type(s, SkillType::Attack) && has_flags(s, ModFlags::Bow)
+            }),
             ..TriggerConfig::default()
         },
         "doom blast" => {
@@ -1651,7 +1666,9 @@ fn trigger_config<'a>(
             TriggerConfig {
                 overlaps,
                 custom_trigger_name: Some("Doom Blast triggering Hex: ".into()),
-                trigger_skill_cond: cond(|env, s| has_type(s, "Hex") && slot_match(env, s)),
+                trigger_skill_cond: cond(|env, s| {
+                    has_type(s, SkillType::Hex) && slot_match(env, s)
+                }),
                 ..TriggerConfig::default()
             }
         }
@@ -1677,7 +1694,9 @@ fn trigger_config<'a>(
             let link_uuid = skill_uuid(&env.active_skills[index]);
             TriggerConfig {
                 triggered_skill_cond: Some(Box::new(move |env, s| {
-                    has_type(s, "Spell") && slot_match(env, s) && skill_uuid(s) != link_uuid
+                    has_type(s, SkillType::Spell)
+                        && slot_match(env, s)
+                        && skill_uuid(s) != link_uuid
                 })),
                 trig_rate: Some(player_sum(env, "IntuitiveLinkSourceRate")),
                 source: Some(SkillRef::Player(index)),
@@ -1696,14 +1715,14 @@ fn trigger_config<'a>(
             }
         }
         "hex on trap" => TriggerConfig {
-            trigger_skill_cond: cond(|_, s| has_type(s, "Trapped")),
+            trigger_skill_cond: cond(|_, s| has_type(s, SkillType::Trapped)),
             triggered_skill_cond: cond(|env, s| {
                 data_true(s, "triggeredByTrapTrigger") && slot_match(env, s)
             }),
             ..TriggerConfig::default()
         },
         "supporttriggerfirespellonhit" => TriggerConfig {
-            trigger_skill_cond: cond(|_, s| has_type(s, "Melee")),
+            trigger_skill_cond: cond(|_, s| has_type(s, SkillType::Melee)),
             triggered_skill_cond: cond(|env, s| {
                 data_true(s, "triggeredBySettlersEnchantTrigger") && slot_match(env, s)
             }),
@@ -1713,11 +1732,13 @@ fn trigger_config<'a>(
             source_weapon: true,
             trigger_on_use: true,
             ignore_repeats: true,
-            trigger_skill_cond: cond(|_, s| has_type(s, "Attack")),
+            trigger_skill_cond: cond(|_, s| has_type(s, SkillType::Attack)),
             ..TriggerConfig::default()
         },
         "replica gifts from above" => TriggerConfig {
-            trigger_skill_cond: cond(|_, s| !has_type(s, "SummonsTotem") && has_type(s, "Attack")),
+            trigger_skill_cond: cond(|_, s| {
+                !has_type(s, SkillType::SummonsTotem) && has_type(s, SkillType::Attack)
+            }),
             ..TriggerConfig::default()
         },
         "BloodShrineUniqueTriggeredExplodingToad" => {
@@ -1863,7 +1884,7 @@ fn snipe<'a>(env: &mut Env<'a>) -> Option<TriggerConfig<'a>> {
                 .get(&pob_types::Var::new("usedByMirage"))
                 .copied()
                 .unwrap_or(false)
-            && !has_type(skill, "OtherThingUsesSkill");
+            && !has_type(skill, SkillType::OtherThingUsesSkill);
         let better =
             (source.is_none() && speed.is_some()) || speed.is_some_and(|s| s > rate.unwrap_or(0.0));
         if usable && better {

@@ -98,7 +98,9 @@ fn active_skills_match_pob() {
         let mut skill = create_active_skill(effect, &[]);
         build_active_skill_mod_list(&sctx, &actor, &mut skill);
         let mut f = Vec::new();
-        if skill.skill_types != strings(&pob["skillTypes"]) {
+        let types: BTreeSet<String> =
+            skill.skill_types.iter().map(|t| t.name().to_string()).collect();
+        if types != strings(&pob["skillTypes"]) {
             f.push(format!("types ours {:?} pob {}", skill.skill_types, pob["skillTypes"]));
         }
         if skill.flags != strings(&pob["skillFlags"]) {

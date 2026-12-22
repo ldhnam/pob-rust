@@ -60,7 +60,14 @@ fn skills() {
 
     // Every skill type name must be a real PoB `SkillType`.
     for (id, s) in &skills {
-        for t in s.skill_types.iter().chain(&s.require_skill_types).chain(&s.add_skill_types) {
+        for t in s
+            .skill_types
+            .iter()
+            .chain(&s.minion_skill_types)
+            .chain(&s.require_skill_types)
+            .chain(&s.exclude_skill_types)
+            .chain(&s.add_skill_types)
+        {
             assert!(pob_types::SkillType::from_name(t).is_some(), "{id}: unknown skill type {t}");
         }
     }

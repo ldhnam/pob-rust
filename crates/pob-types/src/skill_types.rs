@@ -54,6 +54,17 @@ impl SkillTypes {
         self.bits.iter().map(|w| w.count_ones() as usize).sum()
     }
 
+    /// The set of the types with these names, as PoB's skill data lists them. Names PoB doesn't
+    /// define are left out (a test checks that the data has none).
+    pub fn from_names(names: &[String]) -> SkillTypes {
+        names.iter().filter_map(|n| SkillType::from_name(n)).collect()
+    }
+
+    /// Adds every type in `other`.
+    pub fn insert_all(&mut self, other: &SkillTypes) {
+        *self = self.union(other);
+    }
+
     /// Union of `self` and `other`.
     pub fn union(&self, other: &SkillTypes) -> SkillTypes {
         let mut bits = self.bits;

@@ -14,6 +14,7 @@ use pob_data::GameData;
 use pob_data::raw::{RawGem, RawSkill};
 use pob_items::sanitise_text;
 use pob_lua_pattern::{Capture, Replacement};
+use pob_types::{SkillType, SkillTypes};
 
 use crate::GemInstance;
 
@@ -74,9 +75,13 @@ impl SkillData {
 /// value left on the stack is true.
 pub fn type_expression_matches(
     check: &[String],
-    types: &BTreeSet<String>,
-    minion_types: Option<&BTreeSet<String>>,
+    types: &SkillTypes,
+    minion_types: Option<&SkillTypes>,
 ) -> bool {
+    let has = |name: &str| {
+        SkillType::from_name(name)
+            .is_some_and(|t| types.contains(t) || minion_types.is_some_and(|m| m.contains(t)))
+    };
     let mut stack: Vec<bool> = Vec::new();
     for t in check {
         match t.as_str() {
@@ -91,7 +96,7 @@ pub fn type_expression_matches(
                     *top = !*top;
                 }
             }
-            _ => stack.push(types.contains(t) || minion_types.is_some_and(|m| m.contains(t))),
+            _ => stack.push(has(t)),
         }
     }
     stack.into_iter().any(|v| v)
@@ -105,8 +110,8 @@ pub struct ActiveSkillView<'a> {
     /// The skill comes from a gem (PoB's `activeEffect.gemData`), not an item or the tree.
     pub has_gem: bool,
     /// The skill's current types (including types its supports add) and its minions' types.
-    pub skill_types: BTreeSet<String>,
-    pub minion_types: Option<BTreeSet<String>>,
+    pub skill_types: SkillTypes,
+    pub minion_types: Option<SkillTypes>,
     /// The gem instance behind the skill came from an item (PoB's `srcInstance.fromItem`).
     pub source_from_item: bool,
     /// The equipped weapons' types, for skills granted by supports.
@@ -161,7 +166,7 @@ pub fn can_support(
         match effect.filter(|e| !e.weapon_types.is_empty()) {
             Some(e) => have.extend(e.weapon_types.keys().map(String::as_str)),
             // Skills granted by supports have no weapon types: use the equipped weapons'.
-            None if active.skill_types.contains("SkillGrantedBySupport") => {
+            None if active.skill_types.contains(SkillType::SkillGrantedBySupport) => {
                 have.extend(active.weapon_types.iter().map(String::as_str));
             }
             None => {}
@@ -188,14 +193,14 @@ pub fn can_support(
 }
 
 /// A skill's own types as a set.
-pub fn skill_types(skill: &RawSkill) -> BTreeSet<String> {
-    skill.skill_types.iter().cloned().collect()
+pub fn skill_types(skill: &RawSkill) -> SkillTypes {
+    SkillTypes::from_names(&skill.skill_types)
 }
 
 /// A skill's minion types, if it has any (PoB leaves `minionSkillTypes` out otherwise).
-pub fn minion_types(skill: &RawSkill) -> Option<BTreeSet<String>> {
+pub fn minion_types(skill: &RawSkill) -> Option<SkillTypes> {
     let types = &skill.minion_skill_types;
-    (!types.is_empty()).then(|| types.iter().cloned().collect())
+    (!types.is_empty()).then(|| SkillTypes::from_names(types))
 }
 
 /// PoB's `calcLib.getGemStatRequirement`: the attribute a gem needs, from its level
@@ -547,14 +552,13 @@ mod tests {
 
     #[test]
     fn type_expressions() {
-        let set = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<BTreeSet<_>>();
         let expr = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        let types = set(&["Spell", "Projectile"]);
+        let types = SkillTypes::from_iter([SkillType::Spell, SkillType::Projectile]);
         assert!(type_expression_matches(&expr(&["Spell"]), &types, None));
         assert!(!type_expression_matches(&expr(&["Spell", "Attack", "AND"]), &types, None));
         assert!(type_expression_matches(&expr(&["Attack", "Spell", "OR"]), &types, None));
         assert!(!type_expression_matches(&expr(&["Spell", "NOT"]), &types, None));
-        let minion = set(&["Attack"]);
+        let minion = SkillTypes::from_iter([SkillType::Attack]);
         assert!(type_expression_matches(&expr(&["Attack"]), &types, Some(&minion)));
     }
 }

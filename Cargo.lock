@@ -3047,6 +3047,7 @@ dependencies = [
  "pob-data",
  "pob-items",
  "pob-lua-pattern",
+ "pob-types",
  "serde_json",
 ]
 

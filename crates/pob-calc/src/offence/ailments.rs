@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use pob_mods::{Mod, ModCfg, ModStorage, Tag};
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType, Var};
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillType, Var};
 use serde_json::Value;
 
 use super::damage::{
@@ -1268,7 +1268,7 @@ fn non_damaging_ailments(
         let cfg = Some(&pass.cfg);
         let types = &skill.skill_types;
         // Chilling areas (like Frost Wall's ground) chill without a hit.
-        if types.contains("ChillingArea") || types.contains("NonHitChill") {
+        if types.contains(SkillType::ChillingArea) || types.contains(SkillType::NonHitChill) {
             flags.push("chill".into());
             let effect = (1.0 + q.sum(ModType::Inc, cfg, &["EnemyChillEffect"]) / 100.0)
                 * q.more(cfg, &["EnemyChillEffect"])

@@ -21,7 +21,7 @@
 use std::collections::BTreeMap;
 
 use pob_mods::{DataValue, ListValue, Mod, ModQuery, ModStorage, ModValue, Tag};
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType, Var};
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillType, Var};
 use serde_json::Value;
 
 use super::damage::pget;
@@ -814,7 +814,7 @@ fn shrapnel_ballista(
     let count = env.player.out("ProjectileCount");
     if !SkillQ::new(env, &s.mods).flag(None, "SequentialProjectiles") {
         let overlap = opt(s, "ShrapnelBallistaProjectileOverlap")
-            .unwrap_or(if s.skill_types.contains("Rain") { count } else { 1.0 });
+            .unwrap_or(if s.skill_types.contains(SkillType::Rain) { count } else { 1.0 });
         times_dps(s, overlap.min(count));
     }
     let split = env.player.get("SplitCount").unwrap_or(0.0);

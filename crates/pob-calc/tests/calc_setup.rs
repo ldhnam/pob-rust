@@ -215,7 +215,9 @@ fn compare_skills(env: &pob_calc::Env<'_>, pob: &Value, failures: &mut Vec<Strin
         if main != (p["main"].as_bool() == Some(true)) {
             f.push(format!("main skill ours {main} pob {}", p["main"]));
         }
-        if skill.skill_types != strings(&p["skillTypes"]) {
+        let types: std::collections::BTreeSet<String> =
+            skill.skill_types.iter().map(|t| t.name().to_string()).collect();
+        if types != strings(&p["skillTypes"]) {
             f.push(format!("types ours {:?} pob {}", skill.skill_types, p["skillTypes"]));
         }
         if skill.flags != strings(&p["skillFlags"]) {

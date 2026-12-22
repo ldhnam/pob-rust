@@ -23,11 +23,11 @@
 use std::collections::BTreeMap;
 
 use pob_mods::{DataValue, Mod, ModCfg, ModList, ModQuery, ModStorage, ModValue};
-use pob_types::{ModName, ModType, Var};
+use pob_types::{ModName, ModType, SkillType, Var};
 use serde_json::Value;
 
 use crate::active_skill::{
-    ActiveSkill, Mirage, build_active_skill_mod_list, create_active_skill_for, skill_type_set,
+    ActiveSkill, Mirage, build_active_skill_mod_list, create_active_skill_for,
 };
 use crate::env::{CalcActor, CalcMode, Env};
 use crate::skill_cache::{build_active_skill, cached, needs_build, skill_uuid};
@@ -96,7 +96,7 @@ fn data_num(skill: &ActiveSkill<'_>, key: &str) -> Option<f64> {
     }
 }
 
-fn has_type(skill: &ActiveSkill<'_>, ty: &str) -> bool {
+fn has_type(skill: &ActiveSkill<'_>, ty: SkillType) -> bool {
     skill.skill_types.contains(ty)
 }
 
@@ -181,9 +181,9 @@ fn copy_env<'a>(env: &Env<'a>, skill: &ActiveSkill<'a>) -> Option<(Env<'a>, Acti
         Some(n) => copy.skill_data.insert("mirageUses".into(), DataValue::Number(n)),
         None => copy.skill_data.remove("mirageUses"),
     };
-    copy.skill_types.insert("OtherThingUsesSkill".into());
+    copy.skill_types.insert(SkillType::OtherThingUsesSkill);
     // PoB's skill config shares the skill's type table.
-    copy.cfg.skill_types = Some(skill_type_set(&copy.skill_types));
+    copy.cfg.skill_types = Some(copy.skill_types);
     Some((new_env, copy))
 }
 
@@ -287,9 +287,10 @@ fn saviour(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         let skill = &env.active_skills[i];
         if used_by_mirage(skill)
             || Some(i) == main_index
-            || !has_type(skill, "Attack")
-            || has_type(skill, "Totem")
-            || has_type(skill, "SummonsTotem")
+            || !has_type(skill, SkillType::Attack)
+            // PoB also names a skill type "Totem" here, which it doesn't define, so that part
+            // of its check never holds (see docs/upstream-quirks.md, Q78).
+            || has_type(skill, SkillType::SummonsTotem)
             || !skill.cfg.flags.contains(sword)
         {
             continue;
@@ -338,10 +339,10 @@ fn tawhoa(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     let mut best: Option<(ActiveSkill<'_>, f64, Option<f64>)> = None;
     for i in 0..env.active_skills.len() {
         let skill = &env.active_skills[i];
-        let types =
-            (has_type(skill, "Slam") || has_type(skill, "Melee")) && has_type(skill, "Attack");
-        let excluded =
-            has_type(skill, "Vaal") || has_type(skill, "Totem") || has_type(skill, "SummonsTotem");
+        let types = (has_type(skill, SkillType::Slam) || has_type(skill, SkillType::Melee))
+            && has_type(skill, SkillType::Attack);
+        // As above, PoB's "Totem" type doesn't exist (Q78).
+        let excluded = has_type(skill, SkillType::Vaal) || has_type(skill, SkillType::SummonsTotem);
         if used_by_mirage(skill)
             || Some(i) == main_index
             || crate::triggers::is_triggered(skill)
@@ -410,9 +411,9 @@ fn generals_cry(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     }
     let main_slot = main.group.as_ref().and_then(|g| g.slot.clone());
     edit_main(env, |m| {
-        m.skill_types.insert("Triggered".into());
-        m.skill_types.insert("OtherThingUsesSkill".into());
-        m.cfg.skill_types = Some(skill_type_set(&m.skill_types));
+        m.skill_types.insert(SkillType::Triggered);
+        m.skill_types.insert(SkillType::OtherThingUsesSkill);
+        m.cfg.skill_types = Some(m.skill_types);
         m.cfg.skill_cond.insert(Var::new("usedByMirage"), true);
     });
     if needs_build(env, &uuid) {
@@ -440,7 +441,7 @@ fn generals_cry(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         }
     }
     let main = env.main_skill.as_ref().expect("checked above");
-    let channel = has_type(main, "Channel");
+    let channel = has_type(main, SkillType::Channel);
     let spawn_time = crate::tools::round_dec(0.3 + 0.2 * max + if channel { 1.0 } else { 0.0 }, 2);
     if let Some(time) = cached_time {
         cooldown = cooldown.max(time);

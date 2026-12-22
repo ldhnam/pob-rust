@@ -35,7 +35,7 @@ use pob_mods::{
     DataValue, ListValue, Mod, ModCfg, ModDb, ModList, ModQuery, ModStorage, ModValue, TabulateRow,
     Tag,
 };
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType, Var};
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillType, Var};
 use serde_json::Value;
 
 use crate::active_skill::ActiveSkill;
@@ -364,7 +364,7 @@ fn offence_for(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap
     costs(env, skill, tables);
     after_costs(env, skill);
     skill_funcs::run(SkillFunc::PreDamage, env, skill, PassTarget::Main, tables);
-    if skill.skill_types.contains("Brand") {
+    if skill.skill_types.contains(SkillType::Brand) {
         // The note above the sidebar's stats.
         let label = if data_true(&skill.skill_data, "countsAttachedBrandsInDamage") {
             "Average Damage"
@@ -500,7 +500,7 @@ fn durations(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<S
 /// The share of time a skill with a cooldown keeps its effect up.
 fn uptime(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>) {
     // Vaal skills are left out: PoB doesn't model soul gain.
-    if skill.skill_types.contains("Vaal") {
+    if skill.skill_types.contains(SkillType::Vaal) {
         return;
     }
     let no_recovery_in_duration =
@@ -633,7 +633,7 @@ fn costs(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<Strin
                 base_cost += sum(&[&format!("{resource}CostBase")]);
                 total_cost = sum(&[&format!("{resource}Cost"), "Cost"]);
                 if resource == "Mana"
-                    && skill.skill_types.contains("ReservationBecomesCost")
+                    && skill.skill_types.contains(SkillType::ReservationBecomesCost)
                     && !val.percent
                     && !flag("CostESInsteadOfManaOrLife")
                     && !flag("CostLifeInsteadOfMana")
@@ -1235,7 +1235,7 @@ fn hit_rate(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<St
                 if pass_cooldown.is_some() && skill.flags.contains("selfCast") {
                     not_average = true;
                 }
-                if !skill.skill_types.contains("Channel") {
+                if !skill.skill_types.contains(SkillType::Channel) {
                     speed = speed.min(tick * repeats);
                 }
                 set(&mut own, &mut out, "Speed", speed);
@@ -1245,7 +1245,9 @@ fn hit_rate(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<St
             if let (Some(hit_time), false) = (data_num(data, "hitTimeOverride"), on_death) {
                 set(&mut own, &mut out, "HitTime", hit_time);
                 set(&mut own, &mut out, "HitSpeed", 1.0 / hit_time);
-                if skill.skill_types.contains("Brand") && !q.flag(None, "UnlimitedBrandDuration") {
+                if skill.skill_types.contains(SkillType::Brand)
+                    && !q.flag(None, "UnlimitedBrandDuration")
+                {
                     let ticks = (global("Duration").unwrap_or(0.0) / hit_time).floor();
                     set(&mut own, &mut out, "BrandTicks", ticks);
                 }
@@ -1352,7 +1354,7 @@ fn after_hit_rate(
         * (1.0 + dps_inc / 100.0)
         * dps_more;
     // A brand's DPS counts every attached brand, unless its damage already does.
-    if skill.skill_types.contains("Brand")
+    if skill.skill_types.contains(SkillType::Brand)
         && !data_true(&skill.skill_data, "countsAttachedBrandsInDamage")
         && let Some(count) = env.player.get("AttachedBrandCount")
     {
@@ -2045,12 +2047,19 @@ fn mod_conversions(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>) {
 /// Repeats (Spell Echo, Multistrike and similar), and the damage and area mods that depend on
 /// how many times the skill repeats.
 fn repeats(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>) {
-    let excluded = ["Instant", "Channel", "Triggered", "Retaliation", "NonRepeatable"];
+    let excluded = [
+        SkillType::Instant,
+        SkillType::Channel,
+        SkillType::Triggered,
+        SkillType::Retaliation,
+        SkillType::NonRepeatable,
+    ];
     let can_repeat = {
         let q = SkillQ::new(env, &skill.mods);
         !excluded.iter().any(|t| skill.skill_types.contains(*t))
             && !q.flag(None, "CannotRepeat")
-            && (skill.skill_types.contains("Attack") || skill.skill_types.contains("Spell"))
+            && (skill.skill_types.contains(SkillType::Attack)
+                || skill.skill_types.contains(SkillType::Spell))
     };
     let count = if can_repeat {
         SkillQ::new(env, &skill.mods).sum(ModType::Base, Some(&skill.cfg), &["RepeatCount"])
@@ -2223,7 +2232,7 @@ fn seals(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>) {
     let active = {
         let q = SkillQ::new(env, &skill.mods);
         q.flag(None, "HasSeals")
-            && skill.skill_types.contains("CanRapidFire")
+            && skill.skill_types.contains(SkillType::CanRapidFire)
             && !q.flag(None, "NoRepeatBonuses")
     };
     if !active {
@@ -2421,7 +2430,7 @@ fn skill_type_stats(
         let q = SkillQ::new(env, &skill.mods);
         let cfg = Some(&skill.cfg);
         let f = |n: &str| skill.flags.contains(n);
-        let t = |n: &str| skill.skill_types.contains(n);
+        let t = |n: SkillType| skill.skill_types.contains(n);
         let sum = |list: &[&str]| q.sum(ModType::Base, cfg, list);
         let enemy = Q::enemy(env);
 
@@ -2505,7 +2514,7 @@ fn skill_type_stats(
             }
             let split_base = sum(&["SplitCount"])
                 + enemy.q().sum(ModType::Base, cfg, &names(&["SelfSplitCount"]));
-            if q.flag(cfg, "CannotSplit") || t("ProjectileNumber") {
+            if q.flag(cfg, "CannotSplit") || t(SkillType::ProjectileNumber) {
                 // PoB sets this in a breakdown block, which runs when breakdowns are built.
                 if env.build_breakdown && split_base > 0.0 {
                     strings.push(("SplitCountString", "Cannot split"));
@@ -2580,7 +2589,7 @@ fn skill_type_stats(
             if f("weapon2Attack") {
                 weapon_ranges.1 = Some(weapon_range(&env.weapons.weapon_data2, false));
             }
-            if t("MeleeSingleTarget") {
+            if t(SkillType::MeleeSingleTarget) {
                 let mut range: f64 = 100.0;
                 if let Some(r) = weapon_ranges.0 {
                     range = range.min(r);
@@ -2602,17 +2611,17 @@ fn skill_type_stats(
             ));
         }
         let data_ref = &skill.skill_data;
-        if f("area") || data_ref.contains_key("radius") || (f("mine") && t("Aura")) {
+        if f("area") || data_ref.contains_key("radius") || (f("mine") && t(SkillType::Aura)) {
             area_of_effect(&q, skill, weapon_ranges, &mut out, &mut set_flags, &mut data);
         }
-        if t("Aura") {
+        if t(SkillType::Aura) {
             let mut list = vec!["AuraEffect"];
-            if !(data_true(data_ref, "auraCannotAffectSelf") || t("AuraAffectsEnemies")) {
+            if !(data_true(data_ref, "auraCannotAffectSelf") || t(SkillType::AuraAffectsEnemies)) {
                 list.push("SkillAuraEffectOnSelf");
             }
             out.push(("AuraEffectMod".into(), q.modv(cfg, &list)));
         }
-        if t("HasReservation") && !t("ReservationBecomesCost") {
+        if t(SkillType::HasReservation) && !t(SkillType::ReservationBecomesCost) {
             for pool in ["Life", "Mana"] {
                 let multiplier = q.modv(cfg, &["SupportManaMultiplier"]);
                 let reserved = q.modv(cfg, &[&format!("{pool}Reserved"), "Reserved"]);
@@ -2628,10 +2637,10 @@ fn skill_type_stats(
                 out.push((format!("{pool}ReservedMod"), value));
             }
         }
-        if t("Hex") || t("Mark") {
+        if t(SkillType::Hex) || t(SkillType::Mark) {
             out.push(("CurseEffectMod".into(), q.modv(cfg, &["CurseEffect"])));
         }
-        if t("Warcry") {
+        if t(SkillType::Warcry) {
             let duration = skill_duration(env, &q, &skill.cfg, data_ref, tables);
             let cooldown = q.override_number(cfg, "CooldownRecovery").unwrap_or_else(|| {
                 (data_num(data_ref, "cooldown").unwrap_or(0.0) + sum(&["CooldownRecovery"]))
@@ -2647,10 +2656,10 @@ fn skill_type_stats(
                 q.modv(cfg, &["WarcryEffect", "BuffEffect"]) * uptime,
             ));
         }
-        if t("Link") {
+        if t(SkillType::Link) {
             out.push(("LinkEffectMod".into(), q.modv(cfg, &["LinkEffect", "BuffEffect"])));
         }
-        if t("Buff") && t("Herald") {
+        if t(SkillType::Buff) && t(SkillType::Herald) {
             out.push((
                 "HeraldBuffEffectMod".into(),
                 q.modv(cfg, &["BuffEffect", "BuffEffectOnSelf"]),
@@ -2752,7 +2761,7 @@ fn skill_type_stats(
                 radius(misc(tables, "MineDetonationRadiusBase"), area_mod(inc, more), 1.0);
             out.push(("MineDetonationRadius".into(), detonation));
             out.push(("MineDetonationRadiusMetre".into(), detonation / 10.0));
-            if t("Aura") {
+            if t(SkillType::Aura) {
                 let area =
                     out.iter().rev().find(|(k, _)| k == "AreaOfEffectMod").map_or(0.0, |(_, v)| *v);
                 let aura_radius = radius(misc(tables, "MineAuraRadiusBase"), area, 1.0);
@@ -2782,7 +2791,7 @@ fn skill_type_stats(
                 ("TotemArmour".into(), sum(&["TotemArmour"])),
             ]);
         }
-        if t("Brand") {
+        if t(SkillType::Brand) {
             let range =
                 misc(tables, "BrandAttachmentRangeBase") * q.modv(cfg, &["BrandAttachmentRange"]);
             out.push(("BrandAttachmentRange".into(), range));

@@ -11,7 +11,7 @@
 //! Each step adds its mods before the next one reads the database, as PoB does.
 
 use pob_mods::{ListValue, Mod, ModCfg, ModQuery, ModStorage, ModValue, Tag};
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType, Var};
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillType, Var};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -97,9 +97,9 @@ fn tag(json: serde_json::Value) -> Tag {
     serde_json::from_value(json).expect("a valid tag")
 }
 
-/// A `SkillType` tag for a skill type by name (`neg`: skills without it).
-fn skill_type_tag(name: &str, neg: bool) -> Tag {
-    Tag::SkillType { skill_type: pob_types::SkillType::from_name(name), skill_type_list: None, neg }
+/// A `SkillType` tag for a skill type (`neg`: skills without it).
+fn skill_type_tag(ty: SkillType, neg: bool) -> Tag {
+    Tag::SkillType { skill_type: Some(ty), skill_type_list: None, neg }
 }
 
 /// PoB's `doActorMisc` for the player (`player`) or the enemy.
@@ -172,7 +172,7 @@ fn combat_states(m: &mut Misc<'_, '_>, tables: &BTreeMap<String, Value>) {
             "unscalable": true
         }));
         let per = tag(serde_json::json!({ "type": "Multiplier", "var": "SpiritInfusion" }));
-        let channel = skill_type_tag("Channel", false);
+        let channel = skill_type_tag(SkillType::Channel, false);
         let mut a = Mod::new("EnergyShieldRechargeFaster", ModType::Inc, 15.0)
             .with_source("Spirit Infusion");
         a.tags = vec![per.clone(), global.clone()];
@@ -200,8 +200,8 @@ fn combat_states(m: &mut Misc<'_, '_>, tables: &BTreeMap<String, Value>) {
         }
     }
     if m.flag("ShepherdOfSouls") {
-        let vaal = skill_type_tag("Vaal", false);
-        let not_aura = skill_type_tag("Aura", true);
+        let vaal = skill_type_tag(SkillType::Vaal, false);
+        let not_aura = skill_type_tag(SkillType::Aura, true);
         let per =
             tag(serde_json::json!({ "type": "Multiplier", "var": "VaalSkillsUsedInPast8Seconds" }));
         let mut a = Mod::new("SoulCost", ModType::More, -80.0).with_source("Shepherd of Souls");

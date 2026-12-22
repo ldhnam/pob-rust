@@ -12,7 +12,7 @@ use pob_build::model::ConfigValue;
 use pob_mods::{
     DataValue, ListValue, Mod, ModCfg, ModStorage, ModStorageDyn, ModValue, convert_mod_chain,
 };
-use pob_types::{ModFlags, ModName, ModType, Var};
+use pob_types::{ModFlags, ModName, ModType, SkillType, Var};
 use serde_json::Value;
 
 use super::skill_funcs::{self, SkillFunc};
@@ -138,10 +138,10 @@ struct ExertingCry {
     exerts: &'static str,
     exerts_out: &'static str,
     /// The main skill type the cry needs at all, if any.
-    required: Option<&'static str>,
+    required: Option<SkillType>,
     /// The main skill type the cry needs for its uptime, if any (Infernal and Battlemage's Cry
     /// set their duration and cooldown for any skill).
-    uptime_required: Option<&'static str>,
+    uptime_required: Option<SkillType>,
 }
 
 /// The exerting warcries, in PoB's order.
@@ -152,7 +152,7 @@ const EXERTING_CRIES: [ExertingCry; 6] = [
         uptime: "Ancestral",
         exerts: "NumAncestralExerts",
         exerts_out: "AncestralExertsCount",
-        required: Some("MeleeSingleTarget"),
+        required: Some(SkillType::MeleeSingleTarget),
         uptime_required: None,
     },
     ExertingCry {
@@ -162,7 +162,7 @@ const EXERTING_CRIES: [ExertingCry; 6] = [
         exerts: "NumInfernalExerts",
         exerts_out: "InfernalExertsCount",
         required: None,
-        uptime_required: Some("Melee"),
+        uptime_required: Some(SkillType::Melee),
     },
     ExertingCry {
         name: "Intimidating Cry",
@@ -170,7 +170,7 @@ const EXERTING_CRIES: [ExertingCry; 6] = [
         uptime: "Intimidating",
         exerts: "NumIntimidatingExerts",
         exerts_out: "IntimidatingExertsCount",
-        required: Some("Melee"),
+        required: Some(SkillType::Melee),
         uptime_required: None,
     },
     ExertingCry {
@@ -179,7 +179,7 @@ const EXERTING_CRIES: [ExertingCry; 6] = [
         uptime: "Rallying",
         exerts: "NumRallyingExerts",
         exerts_out: "RallyingExertsCount",
-        required: Some("Melee"),
+        required: Some(SkillType::Melee),
         uptime_required: None,
     },
     ExertingCry {
@@ -188,7 +188,7 @@ const EXERTING_CRIES: [ExertingCry; 6] = [
         uptime: "Seismic",
         exerts: "NumSeismicExerts",
         exerts_out: "SeismicExertsCount",
-        required: Some("Slam"),
+        required: Some(SkillType::Slam),
         uptime_required: None,
     },
     ExertingCry {
@@ -198,7 +198,7 @@ const EXERTING_CRIES: [ExertingCry; 6] = [
         exerts: "NumBattlemageExerts",
         exerts_out: "BattleCryExertsCount",
         required: None,
-        uptime_required: Some("Melee"),
+        uptime_required: Some(SkillType::Melee),
     },
 ];
 
@@ -227,17 +227,17 @@ fn warcries_and_exerts(
     if !env.mode_buffs {
         return;
     }
-    let t = |n: &str| skill.skill_types.contains(n);
+    let t = |n: SkillType| skill.skill_types.contains(n);
     let never_exerted = [
-        "NeverExertable",
-        "Triggered",
-        "Channel",
-        "OtherThingUsesSkill",
-        "Retaliation",
-        "SummonsTotem",
+        SkillType::NeverExertable,
+        SkillType::Triggered,
+        SkillType::Channel,
+        SkillType::OtherThingUsesSkill,
+        SkillType::Retaliation,
+        SkillType::SummonsTotem,
     ];
-    let exertable = !never_exerted.iter().any(|n| t(n));
-    let pact_target = t("Spell") && !t("Brand");
+    let exertable = !never_exerted.into_iter().any(t);
+    let pact_target = t(SkillType::Spell) && !t(SkillType::Brand);
     if exertable {
         exerting_cries(env, skill, &pass.cfg, tables);
         exerted_attack_damage(env, skill, &pass.cfg);
@@ -480,18 +480,20 @@ fn pacts(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<Strin
     let pact_name = skill.effects[0].skill.name.clone();
     let Some(key) = pact_name.strip_prefix("Pact of ") else { return };
     let key = if key == "K'Tash" { "Ktash" } else { key };
-    let t = |n: &str| skill.skill_types.contains(n);
+    let t = |n: SkillType| skill.skill_types.contains(n);
     let f = |n: &str| skill.flags.contains(n);
-    let vaal = t("Vaal");
+    let vaal = t(SkillType::Vaal);
     let applies = match key {
         "Beidat" => {
             !vaal
-                && !t("Channel")
-                && (f("projectile") || t("Cascadable") || (f("chaining") && !f("projectile")))
+                && !t(SkillType::Channel)
+                && (f("projectile")
+                    || t(SkillType::Cascadable)
+                    || (f("chaining") && !f("projectile")))
         }
-        "Ghorr" => !vaal && t("DamageOverTime"),
-        "Ktash" => vaal && (t("Damage") || t("DamageOverTime")),
-        "Lycia" => !vaal && t("Channel") && f("selfCast"),
+        "Ghorr" => !vaal && t(SkillType::DamageOverTime),
+        "Ktash" => vaal && (t(SkillType::Damage) || t(SkillType::DamageOverTime)),
+        "Lycia" => !vaal && t(SkillType::Channel) && f("selfCast"),
         _ => false,
     };
     let calculated = format!("PactOf{key}Calculated");
@@ -565,7 +567,7 @@ fn pacts(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<Strin
                     out.push(("ChainMaxString".into(), max));
                     out.push(("ChainRemaining".into(), (max - p.out("Chain")).max(0.0)));
                 }
-                if t("Cascadable") {
+                if t(SkillType::Cascadable) {
                     let extra = sum("BeidatAdditionalCascades") * mult;
                     out.push(("BeidatAdditionalCascades".into(), extra));
                 }
@@ -634,8 +636,12 @@ fn ruthless_and_fist_of_war(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass
         out.push(("RuthlessBlowAilmentEffect", effect(ailment_mult)));
         let cooldown = q.sum(ModType::Base, cfg, &["FistOfWarCooldown"]);
         global.push(("FistOfWarCooldown", cooldown));
-        let t = |n: &str| skill.skill_types.contains(n);
-        if cooldown != 0.0 && t("Slam") && !t("Vaal") && !t("OtherThingUsesSkill") {
+        let t = |n: SkillType| skill.skill_types.contains(n);
+        if cooldown != 0.0
+            && t(SkillType::Slam)
+            && !t(SkillType::Vaal)
+            && !t(SkillType::OtherThingUsesSkill)
+        {
             let mult = q.sum(ModType::Base, None, &["FistOfWarDamageMultiplier"]) / 100.0;
             let uptime = ((1.0 / env.player.out("Speed")) / cooldown).min(1.0) * 100.0;
             let avg_effect = 1.0 + mult * (uptime / 100.0);
@@ -1798,7 +1804,7 @@ fn after_hit_damage(
         out.push(("AverageDamage", average_damage));
         let burst_hits = pget(env, target, "AverageBurstHits").unwrap_or(1.0);
         let seal_penalty = q.flag(None, "HasSeals")
-            && skill.skill_types.contains("CanRapidFire")
+            && skill.skill_types.contains(SkillType::CanRapidFire)
             && !q.flag(None, "NoRepeatBonuses");
         let repeat_penalty =
             if seal_penalty { q.modv(Some(&skill.cfg), &["SealRepeatPenalty"]) } else { 1.0 };

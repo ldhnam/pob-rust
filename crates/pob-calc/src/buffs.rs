@@ -34,7 +34,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pob_mods::{DataValue, ListValue, Mod, ModCfg, ModQuery, ModStorage, ModValue, Tag};
-use pob_types::{ModName, ModType, Var};
+use pob_types::{ModName, ModType, SkillType, Var};
 use serde_json::Value;
 
 use crate::active_skill::{ActiveSkill, SkillBuff};
@@ -195,9 +195,9 @@ pub(crate) fn collect_buffs(env: &mut Env<'_>, tables: &BTreeMap<String, Value>)
                     debuff(env, skill, buff, &mut conditions, &mut enemy_conditions, &mut state)
                 }
                 "Curse" | "CurseBuff" => {
-                    let types = |t: &str| skill.skill_types.contains(t);
+                    let types = |t: SkillType| skill.skill_types.contains(t);
                     // A curse the player casts (not triggered, not an aura).
-                    let self_cast = !(types("Triggered") || types("Aura"));
+                    let self_cast = !(types(SkillType::Triggered) || types(SkillType::Aura));
                     player_flags.push((format!("SelfCast{}", compact(&buff.name)), self_cast));
                     if let Some(c) = curse(env, skill, buff, tables) {
                         state.curses.push(c);
@@ -231,7 +231,8 @@ pub(crate) fn collect_buffs(env: &mut Env<'_>, tables: &BTreeMap<String, Value>)
         // enemy's fire resistance.
         let enemy_ignited =
             ModQuery::new(&env.enemy.mod_db).flag(None, &names(&["Condition:Ignited"]));
-        let damaging = skill.skill_types.contains("Damage") || skill.skill_types.contains("Attack");
+        let damaging = skill.skill_types.contains(SkillType::Damage)
+            || skill.skill_types.contains(SkillType::Attack);
         if enemy_ignited && damaging && !applied_combustion {
             let combustion = skill.effects.iter().skip(1).any(|e| e.skill.name == "Combustion");
             if combustion && !skill_q.flag(Some(&skill.cfg), &names(&["CannotIgnite"])) {
@@ -642,7 +643,7 @@ fn minion_skill_buffs(
                     if env.mode_effective
                         && enabled
                         && (!enemy.flag(None, &names(&["Hexproof"]))
-                            || ms.skill_types.contains("Mark")) =>
+                            || ms.skill_types.contains(SkillType::Mark)) =>
                 {
                     let on_self = names(&["CurseEffectOnSelf"]);
                     let inc = skill_q.sum(ModType::Inc, cfg, &names(&["CurseEffect"]))
@@ -813,7 +814,10 @@ fn link_buff(env: &Env<'_>, skill: &ActiveSkill<'_>, buff: &SkillBuff, state: &m
     let pflag = |n: &str| player.flag(None, &names(&[n]));
     let undamageable = ModQuery::new(&minion.actor.mod_db)
         .flag(None, &names(&["Condition:CannotBeDamaged"]))
-        || env.main_skill.as_ref().is_some_and(|s| s.skill_types.contains("MinionsAreUndamagable"));
+        || env
+            .main_skill
+            .as_ref()
+            .is_some_and(|s| s.skill_types.contains(SkillType::MinionsAreUndamagable));
     let to_minion =
         pflag("Condition:CanLinkToMinions") && pflag("Condition:LinkedToMinion") && !undamageable;
     // (PoB records this for the party tab's export, which only the tab shows.)
@@ -1176,7 +1180,7 @@ fn curse_priority(
     let socket_priority = socket * prio("SocketPriorityBase").unwrap_or(0.0);
     // PoB's pattern " (Swap)" has a capture group, not brackets: it drops " Swap".
     let mut slot_priority = prio(&slot.replace(" Swap", "")).unwrap_or(0.0);
-    let from_aura = skill.is_some_and(|s| s.skill_types.contains("Aura"));
+    let from_aura = skill.is_some_and(|s| s.skill_types.contains(SkillType::Aura));
     let source_priority = if from_aura {
         prio("CurseFromAura").unwrap_or(0.0)
     } else if !source.is_empty() {
@@ -1202,8 +1206,8 @@ fn curse(
     buff: &SkillBuff,
     tables: &BTreeMap<String, Value>,
 ) -> Option<Curse> {
-    let types = |t: &str| skill.skill_types.contains(t);
-    let mark = types("Mark");
+    let types = |t: SkillType| skill.skill_types.contains(t);
+    let mark = types(SkillType::Mark);
     let config_var = format!("balanceOfTerrorSelfCast{}", compact(&buff.name));
     let self_only = !matches!(
         env.config_input.get(&config_var),
@@ -1238,7 +1242,7 @@ fn curse(
     let on_self = names(&["CurseEffectOnSelf"]);
     let mut inc = skill_q.sum(ModType::Inc, cfg, &names(&["CurseEffect"]))
         + enemy.sum(ModType::Inc, None, &on_self);
-    if types("Aura") && !types("RemoteMined") {
+    if types(SkillType::Aura) && !types(SkillType::RemoteMined) {
         inc += skill_q.sum(ModType::Inc, cfg, &names(&["AuraEffect"]));
     }
     let mut more = skill_q.more(cfg, &names(&["CurseEffect"]));
@@ -1247,7 +1251,7 @@ fn curse(
     }
     let only_you = pflag(None, "SelfAurasOnlyAffectYou")
         || skill_q.flag(cfg, &names(&["SelfAurasAffectYouAndLinkedTarget"]));
-    let mult = if only_you && types("Aura") { 0.0 } else { (1.0 + inc / 100.0) * more };
+    let mult = if only_you && types(SkillType::Aura) { 0.0 } else { (1.0 + inc / 100.0) * more };
     if buff.ty == "Curse" {
         out.mods = scaled(&buff.mods, mult);
         // (PoB records this for the party tab's export, which only the tab shows.)
@@ -1431,7 +1435,7 @@ fn curse_slots(env: &Env<'_>, sources: [(Vec<Curse>, f64); 3]) -> Vec<Curse> {
         let mut skip = false;
         for skill in &env.active_skills {
             if skill.buffs.first().is_some_and(|b| b.name == curse.name)
-                && skill.skill_types.contains("Aura")
+                && skill.skill_types.contains(SkillType::Aura)
             {
                 let q = ModQuery::new(&skill.mods).with_parent(&env.player.mod_db);
                 skip = player.flag(None, &names(&["SelfAurasOnlyAffectYou"]))

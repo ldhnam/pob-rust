@@ -297,8 +297,8 @@ pub struct ActiveSkill<'a> {
     pub minion_skills: Vec<ActiveSkill<'a>>,
     /// The minion types the skill can summon (PoB's `minionList`, supports' included).
     pub minion_list: Vec<String>,
-    pub skill_types: BTreeSet<String>,
-    pub minion_types: Option<BTreeSet<String>>,
+    pub skill_types: SkillTypes,
+    pub minion_types: Option<SkillTypes>,
     /// Skill flags that are set (PoB keeps only true ones).
     pub flags: BTreeSet<String>,
     pub weapon1_flags: Option<ModFlags>,
@@ -383,18 +383,6 @@ pub struct SkillContext<'d> {
     pub equipped: Option<&'d crate::items::ItemList>,
 }
 
-fn names(types: &[String]) -> BTreeSet<String> {
-    types.iter().cloned().collect()
-}
-
-pub(crate) fn skill_type_set(types: &BTreeSet<String>) -> SkillTypes {
-    let mut out = SkillTypes::new();
-    for t in types.iter().filter_map(|t| SkillType::from_name(t)) {
-        out.insert(t);
-    }
-    out
-}
-
 /// PoB's `calcs.createActiveSkill`: the active effect with the supports that can apply, for an
 /// actor without weapons (see [`create_active_skill_for`]).
 pub fn create_active_skill<'a>(
@@ -425,8 +413,8 @@ pub fn create_minion_skill<'a>(
 ) -> ActiveSkill<'a> {
     let summoner = Summoner {
         name: summon.effects[0].skill.name.clone(),
-        skill_types: summon.skill_types.clone(),
-        minion_types: summon.minion_types.clone(),
+        skill_types: summon.skill_types,
+        minion_types: summon.minion_types,
     };
     create_skill(active, &summon.support_list, minion, Some(summoner))
 }
@@ -436,8 +424,8 @@ struct Summoner {
     name: String,
     /// The summoning skill's types (with those its supports added) and minion types, which
     /// decide the supports (PoB's `summonSkill.skillTypes` / `minionSkillTypes`).
-    skill_types: BTreeSet<String>,
-    minion_types: Option<BTreeSet<String>>,
+    skill_types: SkillTypes,
+    minion_types: Option<SkillTypes>,
 }
 
 /// The items a minion with its own item set takes (PoB's `minion.itemSet` and the item set
@@ -478,12 +466,12 @@ fn create_skill<'a>(
 ) -> ActiveSkill<'a> {
     let summon = summoner.as_ref().map(|s| s.name.clone());
     let skill = active.skill;
-    let skill_types = names(&skill.skill_types);
-    let minion_types =
-        (!skill.minion_skill_types.is_empty()).then(|| names(&skill.minion_skill_types));
+    let skill_types = pob_skills::rules::skill_types(skill);
+    let minion_types = pob_skills::rules::minion_types(skill);
     let mut flags: BTreeSet<String> =
         skill.base_flags.iter().filter(|(_, on)| **on).map(|(k, _)| k.clone()).collect();
-    if ["Attack", "Damage", "Projectile"].iter().any(|t| skill_types.contains(*t)) {
+    let hits = [SkillType::Attack, SkillType::Damage, SkillType::Projectile];
+    if hits.into_iter().any(|t| skill_types.contains(t)) {
         flags.insert("hit".into());
     }
     let mut out = ActiveSkill {
@@ -525,8 +513,8 @@ fn create_skill<'a>(
     let can = |out: &ActiveSkill<'_>, s: &SkillEffect<'_>| {
         // A minion's skill is checked with the summoning skill's types.
         let (skill_types, minion_types) = match &summoner {
-            Some(s) => (s.skill_types.clone(), s.minion_types.clone()),
-            None => (out.skill_types.clone(), out.minion_types.clone()),
+            Some(s) => (s.skill_types, s.minion_types),
+            None => (out.skill_types, out.minion_types),
         };
         let view = pob_skills::ActiveSkillView {
             effect: Some(out.effects[0].skill),
@@ -555,7 +543,7 @@ fn create_skill<'a>(
     for (i, s) in supports.iter().enumerate() {
         if s.skill.support == Some(true) {
             if can(&out, s) {
-                out.skill_types.extend(s.skill.add_skill_types.iter().cloned());
+                out.skill_types.insert_all(&SkillTypes::from_names(&s.skill.add_skill_types));
             }
         } else {
             rejected.push(i);
@@ -566,7 +554,7 @@ fn create_skill<'a>(
         rejected.retain(|&i| {
             let s = &supports[i];
             if can(&out, s) {
-                out.skill_types.extend(s.skill.add_skill_types.iter().cloned());
+                out.skill_types.insert_all(&SkillTypes::from_names(&s.skill.add_skill_types));
                 added = true;
                 false
             } else {
@@ -696,17 +684,17 @@ pub fn build_active_skill_mod_list(
         }
         flags.insert("multiPart".into());
     }
-    let has = |t: &str| skill.skill_types.contains(t);
+    let has = |t: SkillType| skill.skill_types.contains(t);
     // A minion's skill doesn't check the weapons it needs.
     let summon = skill.summon_skill_name.is_some();
-    if (has("RequiresShield") || flags.contains("shieldAttack"))
+    if (has(SkillType::RequiresShield) || flags.contains("shieldAttack"))
         && !summon
         && actor.weapon2_type.as_deref() != Some("Shield")
     {
         flags.insert("disable".into());
         skill.disable_reason = Some("This skill requires a Shield".into());
     }
-    if has("RequiresStaff") && !summon && actor.weapon1_type.as_deref() != Some("Staff") {
+    if has(SkillType::RequiresStaff) && !summon && actor.weapon1_type.as_deref() != Some("Staff") {
         flags.insert("disable".into());
         skill.disable_reason = Some("This skill requires a Staff".into());
     }
@@ -747,7 +735,9 @@ pub fn build_active_skill_mod_list(
                     flags.remove("melee");
                 }
             }
-        } else if (has("DualWieldOnly") || flags.contains("forceMainHand") || w1_info.is_some())
+        } else if (has(SkillType::DualWieldOnly)
+            || flags.contains("forceMainHand")
+            || w1_info.is_some())
             && !summon
         {
             flags.insert("disable".into());
@@ -761,13 +751,13 @@ pub fn build_active_skill_mod_list(
                 && w1.is_some()
                 && actor.weapon_data1.as_though_using.is_some()
                 && actor.weapon_data2.ty.as_deref() == Some("None")
-                && !has("DualWieldOnly")
+                && !has(SkillType::DualWieldOnly)
             {
                 (w2, w2_info) = weapon_flags(&actor.weapon_data2, &[]);
             }
             if let Some(w) = w2 {
                 let same_type = actor.weapon_data1.ty == actor.weapon_data2.ty;
-                if has("DualWieldRequiresDifferentTypes")
+                if has(SkillType::DualWieldRequiresDifferentTypes)
                     && same_type
                     && !(actor.weapon_data1.counts_as_all_1h || actor.weapon_data2.counts_as_all_1h)
                 {
@@ -779,7 +769,7 @@ pub fn build_active_skill_mod_list(
                     skill.weapon2_flags = Some(w);
                     flags.insert("weapon2Attack".into());
                 }
-            } else if (has("DualWieldOnly") || w2_info.is_some()) && !summon {
+            } else if (has(SkillType::DualWieldOnly) || w2_info.is_some()) && !summon {
                 flags.insert("disable".into());
                 skill
                     .disable_reason
@@ -840,16 +830,16 @@ pub fn build_active_skill_mod_list(
         kw |= KeywordFlags::Hit;
     }
     for (t, k) in [
-        ("Aura", KeywordFlags::Aura),
-        ("AppliesCurse", KeywordFlags::Curse),
-        ("Warcry", KeywordFlags::Warcry),
-        ("Movement", KeywordFlags::Movement),
-        ("Vaal", KeywordFlags::Vaal),
-        ("Lightning", KeywordFlags::Lightning),
-        ("Cold", KeywordFlags::Cold),
-        ("Fire", KeywordFlags::Fire),
-        ("Chaos", KeywordFlags::Chaos),
-        ("Physical", KeywordFlags::Physical),
+        (SkillType::Aura, KeywordFlags::Aura),
+        (SkillType::AppliesCurse, KeywordFlags::Curse),
+        (SkillType::Warcry, KeywordFlags::Warcry),
+        (SkillType::Movement, KeywordFlags::Movement),
+        (SkillType::Vaal, KeywordFlags::Vaal),
+        (SkillType::Lightning, KeywordFlags::Lightning),
+        (SkillType::Cold, KeywordFlags::Cold),
+        (SkillType::Fire, KeywordFlags::Fire),
+        (SkillType::Chaos, KeywordFlags::Chaos),
+        (SkillType::Physical, KeywordFlags::Physical),
     ] {
         if skill.skill_types.contains(t) {
             kw |= k;
@@ -872,13 +862,13 @@ pub fn build_active_skill_mod_list(
         kw |= KeywordFlags::Trap;
     } else if flags.contains("mine") {
         kw |= KeywordFlags::Mine;
-    } else if !skill.skill_types.contains("Triggered") {
+    } else if !skill.skill_types.contains(SkillType::Triggered) {
         flags.insert("selfCast".into());
     }
-    if skill.skill_types.contains("Attack") {
+    if skill.skill_types.contains(SkillType::Attack) {
         kw |= KeywordFlags::Attack;
     }
-    if skill.skill_types.contains("Spell") && !flags.contains("cast") {
+    if skill.skill_types.contains(SkillType::Spell) && !flags.contains("cast") {
         kw |= KeywordFlags::Spell;
     }
     let range = if flags.contains("melee") { ctx.melee_distance } else { ctx.projectile_distance };
@@ -888,7 +878,7 @@ pub fn build_active_skill_mod_list(
         keyword_flags: kw,
         skill_name: Some(granted.name.strip_prefix("Vaal ").unwrap_or(&granted.name).to_string()),
         summon_skill_name: skill.summon_skill_name.clone(),
-        skill_types: Some(skill_type_set(&skill.skill_types)),
+        skill_types: Some(skill.skill_types),
         skill_id: Some(active.skill_id.clone()),
         skill_part: skill.skill_part.map(|p| p as u32),
         skill_dist: if ctx.mode_effective { range } else { None },
