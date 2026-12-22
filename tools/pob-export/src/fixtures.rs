@@ -25,6 +25,7 @@ mod item_crucible;
 mod item_db;
 mod item_edit;
 mod item_enchant;
+mod item_implicit;
 mod item_sort;
 mod items_game;
 mod items_mods;
@@ -72,6 +73,7 @@ pub const FIXTURES: &[Dataset] = fixtures![
     item_edit,
     item_added,
     item_enchant,
+    item_implicit,
     item_corrupt,
     item_crucible,
     tree_clusters,

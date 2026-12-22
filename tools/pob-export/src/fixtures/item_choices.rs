@@ -24,6 +24,8 @@ for _, name in ipairs({ "CorruptDisplayItem", "AddCrucibleModifierToDisplayItem"
 end
 local amulet = "Rarity: RARE\nTest Charm\nLapis Amulet\nCrafted: true\n"
 local jewel = "Rarity: RARE\nTest Gem\nCobalt Jewel\nImplicits: 0\n7% increased maximum Life"
+local eldritch = "Rarity: RARE\nTest Grip\nSteel Gauntlets\nSearing Exarch Item\nEater of Worlds Item\nImplicits: 0\n+20 to Strength"
+local vestigial = "Rarity: UNIQUE\nGoldrim\nLeather Cap\nImplicits: 0\n+35% to all Elemental Resistances"
 -- (build, item: its id or text, popup, stat, source or search, place for an affix chosen first)
 local wanted = {
     { "08-items-marauder.xml", 1, "added", "AverageDamage", "Crafting Bench" },
@@ -37,12 +39,18 @@ local wanted = {
     { "09-items-shadow.xml", amulet, "affix", "CombinedDPS", nil, 1 },
     { "09-items-shadow.xml", amulet .. "Catalyst: Fertile\nCatalystQuality: 20\n", "affix", "Life", nil, 4 },
     { "09-items-shadow.xml", amulet, "anoint", "CombinedDPS", "crit" },
+    { "09-items-shadow.xml", eldritch, "implicit", "CombinedDPS", "Searing Exarch" },
+    { "09-items-shadow.xml", vestigial, "implicit", "TotalEHP", "Vestigial" },
     { "10-jewels-witch.xml", jewel, "corrupt", "Life", "Corrupted" },
     { "31-zombies-flasks-witch.xml", 1, "added", "MinionLife", "Crafting Bench" },
     { "31-zombies-flasks-witch.xml", 1, "anoint", "FireTakenHit", "resist" },
     { "66-full-dps-witch.xml", 1, "added", "FullDPS", "Crafting Bench" },
     { "88-weapon-swap-shadow.xml", 3, "added", "CombinedDPS", "Crafting Bench" },
 }
+-- "Add Implicit..." has the same (Q82), and takes the uniques from the item browser.
+local implicits = require("Modules.AddImplicitPopup")
+sortPairsOf(implicits.AddImplicitToDisplayItem)
+while main.uniqueDB.loading do runCallback("OnFrame") end
 local cases, stats = {}, nil
 local tab
 -- The lines of a tooltip from the stat changes on.
@@ -127,6 +135,20 @@ function kinds.corrupt(case, stat, source)
         local control = c["implicit" .. n]
         case.lists[i] = { rows = rowsOf(control.list), tips = dropTips(control) }
     end
+end
+function kinds.implicit(case, stat, source)
+    implicits.AddImplicitToDisplayItem(tab, tab.displayItem)
+    local c = main.popups[1].controls
+    assert(c.source.list[1].label == source, "source")
+    sortBy(c.sort, stat)
+    -- The mods of every group after each other, and the tooltips of the first group's mods.
+    local rows = {}
+    for i, group in ipairs(c.modGroupSelect.list) do
+        c.modGroupSelect:SetSel(i)
+        for _, row in ipairs(rowsOf(c.modSelect.list)) do rows[#rows + 1] = row end
+    end
+    c.modGroupSelect:SetSel(1)
+    case.lists = { { rows = rows, tips = dropTips(source == "Vestigial" and c.modGroupSelect or c.modSelect) } }
 end
 function kinds.crucible(case)
     tab:AddCrucibleModifierToDisplayItem()

@@ -7,6 +7,7 @@ use pob_data::raw::RawTree;
 
 use crate::added::AddedMod;
 use crate::crucible::with_passive_name;
+use crate::implicit::ImplicitKind;
 use crate::item::{AffixInfo, ItemData, ModLine, ParsedItem};
 
 /// A mod's lines and tags.
@@ -40,6 +41,8 @@ pub enum Choice {
     Corrupt(ModText),
     /// The same for a scourge mod.
     Scourge(ModText),
+    /// An implicit of "Add Implicit...".
+    AddImplicit(ImplicitKind, ModText),
     /// An enchantment in a slot.
     Enchant(usize, String),
     /// A notable anointed in a slot, or the slot's anoint taken off.
@@ -70,7 +73,11 @@ impl ParsedItem {
                 new.scourge_mod_lines = mod_lines(m, None);
                 new.scourge_mod_lines.iter_mut().for_each(|line| line.set("scourge"));
             }
-            // These three build the item themselves.
+            // These build the item themselves.
+            Choice::AddImplicit(kind, m) => {
+                new.add_implicit(data, *kind, m);
+                return new;
+            }
             Choice::Enchant(slot, text) => {
                 new.enchant(data, *slot, Some(text));
                 return new;

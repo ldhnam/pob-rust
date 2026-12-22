@@ -2,10 +2,9 @@
 //! like Path of Building's (PoB's).
 //!
 //! [`ItemControls`] reads the shown item's text and draws a control for each thing that can be
-//! changed: variants, sockets and links, enchantments, anoints, influences,
+//! changed: variants, sockets and links, enchantments, anoints, corruption, implicits, influences,
 //! quality, catalyst, affixes, added mods and rolls. The rules are in `pob_items` (`edit`, `craft`,
-//! `enchant`, `corrupt`,
-//! `crucible`, `added`); a change gives the item's new text.
+//! `enchant`, `corrupt`, `implicit`, `crucible`, `added`); a change gives the item's new text.
 //! [`CraftPopup`] makes a new item from a base.
 
 use eframe::egui::{self, Rect, vec2};
@@ -23,6 +22,7 @@ use super::item_browser::BrowserInput;
 use super::item_choices::ChoiceInput;
 use super::item_corrupt::{CorruptPopup, CruciblePopup};
 use super::item_enchant::{AnointPopup, EnchantPopup};
+use super::item_implicit::ImplicitPopup;
 use super::item_sorting::ChoiceSorting;
 use crate::ui::{style, widgets as w};
 
@@ -36,6 +36,7 @@ enum Popup {
     Enchant(EnchantPopup),
     Anoint(AnointPopup),
     Corrupt(CorruptPopup),
+    Implicit(ImplicitPopup),
     Crucible(CruciblePopup),
 }
 
@@ -171,7 +172,7 @@ impl ItemControls {
             y += 28.0;
         }
 
-        // Enchantments, anoints and corruption.
+        // Enchantments, anoints, corruption and implicits.
         let (enchants, anoints) = (item.enchant_slots(data), item.anoint_slots(data));
         let mut x = 0.0;
         for &slot in &enchants {
@@ -194,6 +195,16 @@ impl ItemControls {
                 self.popup = Some(Popup::Corrupt(CorruptPopup::new(item, data)));
             }
             x += 108.0;
+        }
+        if item.can_add_implicit() {
+            // The column is about 380 wide.
+            if x > 260.0 {
+                (x, y) = (0.0, y + 24.0);
+            }
+            if w::button(ui, at(x, y, 120.0, 20.0), "Add Implicit...", true, false).clicked() {
+                self.popup = Some(Popup::Implicit(ImplicitPopup::new(item, data)));
+            }
+            x += 128.0;
         }
         if x > 0.0 {
             y += 28.0;
@@ -378,6 +389,7 @@ impl ItemControls {
                 Popup::Enchant(popup) => popup.ui(ui.ctx(), item, data, choices),
                 Popup::Anoint(popup) => popup.ui(ui.ctx(), item, data, choices),
                 Popup::Corrupt(popup) => popup.ui(ui.ctx(), item, data, choices),
+                Popup::Implicit(popup) => popup.ui(ui.ctx(), item, data, choices),
                 Popup::Crucible(popup) => popup.ui(ui.ctx(), item, data, tree, choices),
             };
             match result {

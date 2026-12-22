@@ -12,6 +12,7 @@ mod item_choices;
 mod item_corrupt;
 mod item_craft;
 mod item_enchant;
+mod item_implicit;
 mod item_sorting;
 pub mod items;
 pub mod notes;

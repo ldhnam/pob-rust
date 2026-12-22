@@ -24,6 +24,7 @@ use serde::Serialize;
 
 use crate::crucible::CrucibleMod;
 use crate::enchant::Enchantments;
+use crate::implicit::Vestigial;
 use crate::range::{ModScalability, Range};
 
 /// PoB's `main.defaultItemAffixQuality`: the roll used when an item doesn't say.
@@ -156,6 +157,7 @@ pub struct ItemData {
     pub enchantments: BTreeMap<String, Enchantments>,
     /// Mods for crucible trees, by id.
     pub crucible: Vec<CrucibleMod>,
+    pub vestigial: Vestigial,
     /// Mods that only drop: mod id → the item types that can have it.
     pub delve_drops: BTreeMap<String, Vec<String>>,
     pub incursion_drops: BTreeMap<String, Vec<String>>,
@@ -321,6 +323,7 @@ impl ItemData {
             essences,
             enchantments: crate::enchant::from_json(&json("enchantments.json")),
             crucible: crate::crucible::from_json(&json("crucible.json")),
+            vestigial: crate::implicit::from_json(&json("vestigial.json")),
             delve_drops: drops("delve_drop_only.json"),
             incursion_drops: drops("incursion_drop_only.json"),
             scalability,

@@ -88,7 +88,8 @@
     "tree/3_29/tree.json": {"bytes":1890552,"sha256":"2e5cfd74187344b301082f154663b60ed4d1a4ef6be41cfa16c7ff365b2b3474"},
     "tree/3_30/sprites.json": {"bytes":324593,"sha256":"8d6f3c3469b019849973cd99af6adad35d07c6d6337d3e70575c0f1a6cd20864"},
     "tree/3_30/tree.json": {"bytes":1910226,"sha256":"5952a4be06cbb3de919eb3c7bb43291dd539e965d0fe776a79892e577a3b9a3b"},
-    "uniques.json": {"bytes":1034347,"sha256":"34f99b939380d96bbb0d6c007cb7b69f370399621b0a00b8532817adff9bafcd"}
+    "uniques.json": {"bytes":1034347,"sha256":"34f99b939380d96bbb0d6c007cb7b69f370399621b0a00b8532817adff9bafcd"},
+    "vestigial.json": {"bytes":108523,"sha256":"d5352df672ed9239b0ec186cd946f833bcc4c75f69977cc3d5c96cbb54f29cde"}
   },
   "game": "poe1",
   "upstream": {"commit":"5606cc64fa9f15694e69001a52b90aa968d01a86","tag":"v2.69.0"}

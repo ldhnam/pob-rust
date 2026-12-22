@@ -69,10 +69,24 @@ impl ChoiceInput<'_> {
         }
         let choice = choice();
         let new = item.with_choice(&self.ctx.items, None, &choice);
-        let diff = self.compare.lines(self.request(item, choice), self.show_differences);
-        let mut header = header(&new);
+        let request = self.request(item, choice);
+        self.show_item(response, &new, request);
+    }
+
+    /// The tooltip of the changed item, compared in every slot it fits.
+    pub fn new_item_tip(&mut self, response: &egui::Response, new: impl FnOnce() -> ParsedItem) {
+        if response.hovered() {
+            let new = new();
+            let request = CompareRequest::Item { id: self.id, text: new.build_raw(), slot: None };
+            self.show_item(response, &new, request);
+        }
+    }
+
+    fn show_item(&mut self, response: &egui::Response, new: &ParsedItem, request: CompareRequest) {
+        let diff = self.compare.lines(request, self.show_differences);
+        let mut header = header(new);
         header.name = new.title.clone().unwrap_or(header.name);
-        let text = tooltip_text(&new, &self.ctx.items);
+        let text = tooltip_text(new, &self.ctx.items);
         response.clone().on_hover_ui_at_pointer(|ui| item_tooltip(ui, &text, Some(&header), &diff));
     }
 }

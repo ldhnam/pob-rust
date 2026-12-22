@@ -14,10 +14,11 @@ use pob_calc::item_sort::{Progress, power_order};
 use pob_calc::output::MiscCalculator;
 use pob_calc::power::power_stats;
 use pob_calc::sidebar::NumberFormat;
-use pob_items::ParsedItem;
 use pob_items::choice::Choice;
 use pob_items::corrupt::CorruptSource;
 use pob_items::enchant::{anoint_notables, search_notables};
+use pob_items::implicit::{ImplicitMod, ImplicitSource};
+use pob_items::{ItemData, ParsedItem};
 use serde_json::Value;
 
 fn root() -> PathBuf {
@@ -70,6 +71,14 @@ fn lists(case: &Value, item: &ParsedItem, ctx: &LoadContext<'_>, version: &str) 
             };
             slots.iter().map(list).collect()
         }
+        "implicit" => {
+            let source = implicit_source(case, item, data);
+            let mods = source.groups.iter().flat_map(|g| &g.mods).zip(source.choices());
+            let row = |(m, sort): (&ImplicitMod, Choice)| {
+                (m.label.clone(), sort, source.kind.tip(m.text.clone()))
+            };
+            one(mods.map(row).collect())
+        }
         "crucible" => {
             let tree = ctx.tree(version);
             let choices = item.crucible_choices(data, tree.as_ref().map(|t| &t.raw));
@@ -107,6 +116,22 @@ fn lists(case: &Value, item: &ParsedItem, ctx: &LoadContext<'_>, version: &str) 
         }
         kind => panic!("{kind}"),
     }
+}
+
+/// Whether two implicits are the same but for their numbers and whose presence they need. PoB leaves
+/// groups of those in any order (Q82).
+fn same_mod(a: &str, b: &str) -> bool {
+    let plain = |s: &str| -> String {
+        let text = s.rsplit_once("Presence, ").map_or(s, |(_, rest)| rest);
+        text.chars().filter(|c| !c.is_ascii_digit() && *c != '.').collect()
+    };
+    plain(a) == plain(b)
+}
+
+/// The source of an "Add Implicit..." case.
+fn implicit_source(case: &Value, item: &ParsedItem, data: &ItemData) -> ImplicitSource {
+    let mut sources = item.implicit_sources(data).into_iter();
+    sources.find(|s| Some(s.kind.name()) == case["source"].as_str()).unwrap()
 }
 
 #[test]
@@ -159,15 +184,23 @@ fn item_choices_match_pob() {
                     let progress = Progress::default();
                     let powers = choice_powers(&build, &ctx, &base, &choices, stat, &progress);
                     order.sort_by(|a, b| power_order(powers[*a], powers[*b]));
+                    // Implicits stay together in groups.
+                    if kind == "implicit" {
+                        let source = implicit_source(case, &item, &ctx.items);
+                        order = source.sorted(&order).concat();
+                    }
                     let powers: Vec<_> = order.iter().map(|i| powers[*i]).collect();
                     for (i, row) in pob["rows"].as_array().unwrap().iter().enumerate() {
                         rows_checked += 1;
                         let ours = &rows[order[i]].0;
                         let theirs = row["power"].as_f64();
-                        // Q80, Q81: PoB's sort leaves affixes with the same value, and corruptions that
-                        // tie before it, in no order of note.
+                        // Q80 to Q83: PoB's sort leaves affixes and vestigial implicits with the same
+                        // value, and corruptions and eldritch implicits that tie before it, in no
+                        // order of note.
                         let place = order.iter().position(|o| rows[*o].0 == labels[i]);
-                        let tie = matches!(kind, "affix" | "corrupt")
+                        let tie = (matches!(kind, "affix" | "corrupt")
+                            || (kind == "implicit"
+                                && (same_mod(ours, labels[i]) || case["source"] == "Vestigial")))
                             && place.is_some_and(|p| powers[p] == powers[i]);
                         let equal = theirs.is_none_or(|t| powers[i].is_some_and(|p| same(p, t)));
                         if (ours != labels[i] && !tie) || !equal {

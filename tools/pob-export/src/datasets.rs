@@ -203,6 +203,8 @@ const SIMPLE_TABLES: &[SimpleTable] = &[
     plain("legion_keystones.json", LEGION_KEYSTONES_LUA, LEGION_KEYSTONES_LUA),
     // The mods of crucible trees, with only what adding them to an item needs.
     plain("crucible.json", CRUCIBLE_LUA, "data.crucible"),
+    // Vestigial implicits: the unique each comes from, and the uniques that can have one.
+    plain("vestigial.json", VESTIGIAL_LUA, VESTIGIAL_LUA),
     // Unique titles whose crucible trees also roll caster or minion weapon mods.
     plain(
         "crucible_tag_uniques.json",
@@ -225,6 +227,24 @@ const CRUCIBLE_LUA: &str = r#"(function()
         for i, line in ipairs(m) do lines[i] = line end
         out[id] = { type = m.type, tier = m.tier, lines = lines, nodeLocation = m.nodeLocation,
             weightKey = m.weightKey, weightVal = m.weightVal, modTags = m.modTags }
+    end
+    return out
+end)()"#;
+
+/// Vestigial implicits: mod id to unique title; the item types that can have them; and by title in
+/// lower case each unique's type and whether it is in the core drop pool, as `AddImplicitPopup.lua`
+/// sees it.
+const VESTIGIAL_LUA: &str = r#"(function()
+    local out = { mods = data.vestigialModMappings, types = data.vestigialUniqueBaseTypes, uniques = {} }
+    for _, list in pairs(data.uniques) do
+        for _, raw in pairs(list) do
+            local item = new("Item"):Item(raw, "UNIQUE", true)
+            if item.base then
+                local title = item.title:lower()
+                out.uniques[title] = { type = item.base.type,
+                    core = not item.source or title == "stasis prison" }
+            end
+        end
     end
     return out
 end)()"#;

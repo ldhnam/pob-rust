@@ -78,7 +78,12 @@ pub fn choice_powers(
             Choice::Anoint(slot, _) => Some(*slot),
             _ => None,
         });
-        let Some(place) = anoint else { return (comparison_slot(calc, item), 0.0) };
+        // PoB sorts implicits in the first slot of the item's type, wherever the item is.
+        let implicit = choices.iter().any(|c| matches!(c, Choice::AddImplicit(..)));
+        let Some(place) = anoint else {
+            let first = || item.primary_slot(&ctx.items);
+            return (if implicit { first() } else { comparison_slot(calc, item) }, 0.0);
+        };
         let slot = anoint_slot(calc, item);
         let bare = item.with_choice(&ctx.items, None, &Choice::Anoint(place, None));
         let base = stat_value(&Outputs::of(&with_item(calc, &slot, bare, full)), stat);
@@ -129,9 +134,11 @@ pub fn compare_choice(
             let lines = changes(&anoint_slot(calc, item), new, &header);
             if lines.is_empty() { nothing("") } else { lines }
         }
-        Choice::Corrupt(_) | Choice::Scourge(_) | Choice::Enchant(..) | Choice::Changed(_) => {
-            compare_item(calc, &new, Some(&comparison_slot(calc, item)), nf)
-        }
+        Choice::Corrupt(_)
+        | Choice::Scourge(_)
+        | Choice::AddImplicit(..)
+        | Choice::Enchant(..)
+        | Choice::Changed(_) => compare_item(calc, &new, Some(&comparison_slot(calc, item)), nf),
     }
 }
 

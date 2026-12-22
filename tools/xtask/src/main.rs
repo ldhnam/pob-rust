@@ -222,7 +222,7 @@ const CALC_FIXTURES: [&str; 4] = [
     "calc_setup,item_sort,item_added",
     "calc_output,timeless_nodes,timeless,item_db,node_compare",
     "change_compare,item_corrupt,item_choices",
-    "item_compare,gem_sort,node_power,tree_jewels,calc_calculator,item_edit,item_enchant,item_crucible",
+    "item_compare,gem_sort,node_power,tree_jewels,calc_calculator,item_edit,item_enchant,item_crucible,item_implicit",
 ];
 
 /// Runs the checks to pass before a commit, one after another. They use four cores and a low
