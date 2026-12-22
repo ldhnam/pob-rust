@@ -7,17 +7,21 @@ use mlua::Table;
 use pob_lua_host::{UpstreamVm, json};
 
 use crate::datasets::ExportedFiles;
-use crate::fixture_shared::set_build_files_from;
+use crate::fixture_shared::{SORTED_PAIRS_LUA, set_build_files_from};
 
 pub fn export(vm: &UpstreamVm) -> Result<ExportedFiles> {
     set_build_files_from(vm, &["crates/pob-calc/tests/fixtures/builds"])?;
-    let raw: Table = vm.eval("item compare fixture", ITEM_COMPARE_LUA)?;
+    let raw: Table =
+        vm.eval("item compare fixture", &[SORTED_PAIRS_LUA, ITEM_COMPARE_LUA].concat())?;
     let v = json::table_to_json(&raw)?;
     eprintln!("  item compare fixture: {} cases", v["cases"].as_array().map_or(0, Vec::len));
     Ok(vec![("crates/pob-calc/tests/fixtures/item_compare.json.gz".into(), v)])
 }
 
 const ITEM_COMPARE_LUA: &str = r##"
+-- The slots are compared in this order: with two timeless jewels over their limit, the first one
+-- changes what the second one shows.
+sortPairsOf(common.classes.ItemsTab.AddItemStatDifferences)
 local wanted = { ["08-items-marauder.xml"] = true, ["09-items-shadow.xml"] = true,
     ["10-jewels-witch.xml"] = true, ["11-flasks-ranger.xml"] = true,
     ["31-zombies-flasks-witch.xml"] = true, ["63-block-suppress-duelist.xml"] = true,
