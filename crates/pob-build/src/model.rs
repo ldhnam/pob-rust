@@ -464,6 +464,26 @@ impl Default for TimelessData {
     }
 }
 
+impl TimelessData {
+    /// Reads a build file's `<TimelessData>`.
+    pub(crate) fn read(e: &crate::xml::Element) -> TimelessData {
+        let num = |k: &str| tonumber(e.attr(k));
+        TimelessData {
+            jewel_type_id: num("jewelTypeId"),
+            conqueror_type_id: num("conquerorTypeId"),
+            devotion_variant1: num("devotionVariant1").unwrap_or(1.0),
+            devotion_variant2: num("devotionVariant2").unwrap_or(1.0),
+            jewel_socket_id: num("jewelSocketId"),
+            fallback_weight_mode_idx: num("fallbackWeightModeIdx"),
+            socket_filter: Some(e.attr("socketFilter") == Some("true")),
+            socket_allocate: Some(e.attr("socketAllocate") == Some("true")),
+            socket_filter_distance: Some(num("socketFilterDistance").unwrap_or(0.0)),
+            search_list: e.attr("searchList").map(String::from),
+            search_list_fallback: e.attr("searchListFallback").map(String::from),
+        }
+    }
+}
+
 /// `<Tree>`: the passive tree specs.
 #[derive(Debug, Clone, Default)]
 pub struct TreeSection {
@@ -841,20 +861,7 @@ fn load_build_section(b: &Element, ctx: &LoadContext<'_>) -> Build {
                 }
             }
             "TimelessData" => {
-                let num = |k: &str| tonumber(child.attr(k));
-                build.timeless = TimelessData {
-                    jewel_type_id: num("jewelTypeId"),
-                    conqueror_type_id: num("conquerorTypeId"),
-                    devotion_variant1: num("devotionVariant1").unwrap_or(1.0),
-                    devotion_variant2: num("devotionVariant2").unwrap_or(1.0),
-                    jewel_socket_id: num("jewelSocketId"),
-                    fallback_weight_mode_idx: num("fallbackWeightModeIdx"),
-                    socket_filter: Some(child.attr("socketFilter") == Some("true")),
-                    socket_allocate: Some(child.attr("socketAllocate") == Some("true")),
-                    socket_filter_distance: Some(num("socketFilterDistance").unwrap_or(0.0)),
-                    search_list: child.attr("searchList").map(String::from),
-                    search_list_fallback: child.attr("searchListFallback").map(String::from),
-                };
+                build.timeless = TimelessData::read(child);
             }
             _ => {}
         }

@@ -59,6 +59,8 @@ pub struct BuildData {
     /// The active config set's inputs as the file has them (`<Input>` elements: name and a
     /// number, text or true/false). Options without an input take PoB's defaults.
     pub config: BTreeMap<String, model::ConfigValue>,
+    /// The timeless jewel search's settings; `None` leaves the file's as they are.
+    pub timeless: Option<model::TimelessData>,
 }
 
 /// The active passive tree spec.
@@ -207,6 +209,7 @@ impl BuildFile {
 
         out.notes = root.child("Notes").map(|n| n.text().trim().to_string()).unwrap_or_default();
         out.config = config_inputs(config_set(root));
+        out.timeless = build.child("TimelessData").map(model::TimelessData::read);
         Ok(out)
     }
 
@@ -229,6 +232,11 @@ impl BuildFile {
             .position(|(k, _)| k == "targetVersion")
             .is_none()
             .then(|| b.set_attr("targetVersion", "3_0"));
+
+        if let Some(timeless) = &build.timeless {
+            b.take_children("TimelessData");
+            b.children.push(xml::Node::Element(save::timeless_element(timeless)));
+        }
 
         // Tree: update the active spec in place.
         let tree = root.child_or_insert("Tree");
@@ -614,5 +622,32 @@ mod tests {
         assert_eq!(m.get(&1234), Some(&5678));
         assert_eq!(m.get(&42), Some(&7));
         assert!(parse_mastery_effects("").is_empty());
+    }
+
+    /// The timeless jewel search's settings are saved, its lists line by line, and stay as they
+    /// are when they aren't given.
+    #[test]
+    fn timeless_search_settings() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/poe1");
+        let data = GameData::load(&data_dir).unwrap();
+        let xml =
+            r#"<PathOfBuilding><Build level="1"><Spectre id="kept"/></Build></PathOfBuilding>"#;
+        let (mut file, mut build) = BuildFile::parse(xml, &data).unwrap();
+        assert_eq!(build.timeless, None);
+        let settings = model::TimelessData {
+            jewel_type_id: Some(4.0),
+            socket_filter: Some(true),
+            socket_allocate: Some(false),
+            socket_filter_distance: Some(2.0),
+            search_list: Some("total_devotion, 1, 0, 0\nx, 2, 0, required".into()),
+            ..Default::default()
+        };
+        build.timeless = Some(settings.clone());
+        let saved = file.to_xml(&build, &data);
+        let (mut file, mut build) = BuildFile::parse(&saved, &data).unwrap();
+        assert_eq!(build.timeless, Some(settings));
+        assert!(saved.contains("id=\"kept\""));
+        build.timeless = None;
+        assert_eq!(file.to_xml(&build, &data), saved);
     }
 }

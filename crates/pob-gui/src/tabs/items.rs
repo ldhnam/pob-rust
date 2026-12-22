@@ -673,7 +673,7 @@ fn off_hand_fits(new: &str, main_hand: Option<&str>) -> bool {
 
 /// A new item's text as PoB takes it in: a weapon, armour piece, flask or tincture that could
 /// still be crafted gets 20% quality (`NormaliseQuality`). Text that can't be read stays as is.
-fn normalised(text: &str, data: Option<&ItemData>) -> String {
+pub fn normalised(text: &str, data: Option<&ItemData>) -> String {
     let item =
         data.and_then(|d| Some((d, pob_items::load_item_checked(text, None, false, d).ok()?)));
     match item {

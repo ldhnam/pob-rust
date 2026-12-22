@@ -23,10 +23,11 @@ Results are checked against the original PoB, which the project runs as a refere
   Calcs tab.
 - Node power, sorting gems by DPS, and the stat changes in the tooltips of items, passives, gems
   and config options.
+- The timeless jewel search: the seeds that give the passives you want.
 - PoB build files and share codes, both ways, and a CLI for them.
 
 **Not yet:**
-- The timeless jewel search.
+- Searching the trade site.
 - Choosing tattoos and runegrafts on the tree.
 - More than one item set, skill set or tree in the GUI.
 - The Party and Compare tabs.

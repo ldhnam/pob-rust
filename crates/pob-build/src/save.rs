@@ -133,26 +133,7 @@ fn save_build_section(build: &Build, ctx: &LoadContext<'_>) -> Element {
     for id in &build.spectres {
         push(&mut b, el("Spectre", vec![("id", Some(id.clone()))]));
     }
-    let t = &build.timeless;
-    push(
-        &mut b,
-        el(
-            "TimelessData",
-            vec![
-                ("jewelTypeId", t.jewel_type_id.map(fmt_num)),
-                ("conquerorTypeId", t.conqueror_type_id.map(fmt_num)),
-                ("devotionVariant1", Some(fmt_num(t.devotion_variant1))),
-                ("devotionVariant2", Some(fmt_num(t.devotion_variant2))),
-                ("jewelSocketId", t.jewel_socket_id.map(fmt_num)),
-                ("fallbackWeightModeIdx", t.fallback_weight_mode_idx.map(fmt_num)),
-                ("socketFilter", (t.socket_filter == Some(true)).then(|| "true".into())),
-                ("socketAllocate", (t.socket_allocate == Some(true)).then(|| "true".into())),
-                ("socketFilterDistance", t.socket_filter_distance.map(fmt_num)),
-                ("searchList", t.search_list.clone()),
-                ("searchListFallback", t.search_list_fallback.clone()),
-            ],
-        ),
-    );
+    push(&mut b, timeless_element(&build.timeless));
     b
 }
 
@@ -504,4 +485,24 @@ fn save_notes(build: &Build) -> Element {
     let mut e = Element::new("Notes");
     text(&mut e, &build.notes);
     e
+}
+
+/// `<TimelessData>`: the timeless jewel search's settings.
+pub(crate) fn timeless_element(t: &crate::model::TimelessData) -> Element {
+    el(
+        "TimelessData",
+        vec![
+            ("jewelTypeId", t.jewel_type_id.map(fmt_num)),
+            ("conquerorTypeId", t.conqueror_type_id.map(fmt_num)),
+            ("devotionVariant1", Some(fmt_num(t.devotion_variant1))),
+            ("devotionVariant2", Some(fmt_num(t.devotion_variant2))),
+            ("jewelSocketId", t.jewel_socket_id.map(fmt_num)),
+            ("fallbackWeightModeIdx", t.fallback_weight_mode_idx.map(fmt_num)),
+            ("socketFilter", (t.socket_filter == Some(true)).then(|| "true".into())),
+            ("socketAllocate", (t.socket_allocate == Some(true)).then(|| "true".into())),
+            ("socketFilterDistance", t.socket_filter_distance.map(fmt_num)),
+            ("searchList", t.search_list.clone()),
+            ("searchListFallback", t.search_list_fallback.clone()),
+        ],
+    )
 }

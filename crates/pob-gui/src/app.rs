@@ -99,6 +99,8 @@ pub struct Build {
     pub items: tabs::items::BuildItems,
     /// The Configuration tab's inputs (the active config set's).
     pub config: BTreeMap<String, pob_build::model::ConfigValue>,
+    /// The timeless jewel search's settings, once there are some.
+    pub timeless: Option<pob_build::model::TimelessData>,
 }
 
 impl Build {
@@ -115,6 +117,7 @@ impl Build {
             main_socket_group: 0,
             items: Default::default(),
             config: BTreeMap::new(),
+            timeless: None,
         }
     }
 }
@@ -146,6 +149,8 @@ pub struct App {
     download: Option<(&'static str, std::sync::mpsc::Receiver<Result<String, String>>)>,
     /// Timeless jewel tables on their way.
     timeless: crate::timeless::TableDownloads,
+    /// The timeless jewel search's window while it's open.
+    jewel_search: Option<tabs::tree_timeless::JewelSearch>,
     /// The name shown in the top bar: the file name, or "Unnamed build".
     build_name: String,
     /// Where Save writes (the opened or last saved file).
@@ -288,6 +293,7 @@ impl App {
             #[cfg(not(target_arch = "wasm32"))]
             download: None,
             timeless: Default::default(),
+            jewel_search: None,
             build_name: "Unnamed build".into(),
             save_path: None,
             level_text: String::new(),
@@ -343,6 +349,7 @@ impl App {
     /// If the build's tree version isn't available, it keeps the current version, drops
     /// unknown nodes and shows a warning.
     fn load_build(&mut self, file: BuildFile, data: BuildData) {
+        self.jewel_search = None;
         let version = if self.data.trees.contains_key(&data.tree.tree_version) {
             data.tree.tree_version.clone()
         } else {
@@ -395,6 +402,7 @@ impl App {
             main_socket_group: data.main_socket_group.saturating_sub(1),
             items: tabs::items::BuildItems { items: data.items, set: data.item_set, jewels },
             config: data.config,
+            timeless: data.timeless,
         };
         self.file = file;
         self.update_clusters();
@@ -514,6 +522,7 @@ impl App {
             item_set: self.build.items.set.clone(),
             notes: self.build.notes.clone(),
             config: self.build.config.clone(),
+            timeless: self.build.timeless.clone(),
         }
     }
 
@@ -525,6 +534,8 @@ impl App {
         let mut data = self.build_data();
         // The open tab is saved in the file but doesn't change any number.
         data.view_mode = "TREE".into();
+        // Nor do the timeless jewel search's settings.
+        data.timeless = None;
         let xml = self.file.to_xml(&data, &self.data);
         if self.calculated.as_ref().is_some_and(|c| c.xml == xml) {
             return;
@@ -1370,6 +1381,24 @@ impl eframe::App for App {
 }
 
 impl App {
+    /// Does what the user chose in the timeless jewel search, and keeps its settings.
+    fn jewel_searched(&mut self, result: Option<tabs::tree_timeless::SearchResult>) {
+        use tabs::tree_timeless::SearchResult;
+        let (Some(search), Some(result)) = (&self.jewel_search, result) else { return };
+        self.build.timeless = Some(search.saved());
+        match result {
+            SearchResult::Open => {}
+            SearchResult::Closed => self.jewel_search = None,
+            SearchResult::Add { text, socket } => {
+                let ctx = self.load_ctx();
+                let id = self.build.items.add(tabs::items::normalised(&text, Some(&ctx.items)));
+                if let Some(socket) = socket {
+                    self.build.items.jewels.insert(socket, id);
+                }
+            }
+        }
+    }
+
     /// Moves the tree to another version, dropping nodes that don't exist there.
     ///
     /// PoB converts trees the same way.
@@ -1414,6 +1443,7 @@ impl App {
                     None => (None, &mut none),
                 };
                 compare.start_frame();
+                self.tree_view.covered = self.jewel_search.is_some();
                 let action = self.tree_view.ui(
                     ui,
                     &self.build.tree_version,
@@ -1424,7 +1454,17 @@ impl App {
                     heat,
                     compare,
                 );
+                let xml = self.calculated.as_ref().map(|c| c.xml.as_str());
+                if let (Some(search), Some(xml)) = (&mut self.jewel_search, xml) {
+                    search.refresh(xml);
+                }
+                let compare = match &mut self.calculated {
+                    Some(c) => &mut c.comparisons,
+                    None => &mut none,
+                };
+                let found = self.jewel_search.as_mut().map(|search| search.ui(ui.ctx(), compare));
                 self.comparison(&ui.ctx().clone());
+                self.jewel_searched(found);
                 match action {
                     Some(tabs::tree::TreeAction::ConvertVersion(version)) => {
                         self.convert_tree(&version)
@@ -1432,6 +1472,14 @@ impl App {
                     Some(tabs::tree::TreeAction::OpenSocket(node)) => {
                         self.items_tab.open_socket(node);
                         self.tab = Tab::Items;
+                    }
+                    Some(tabs::tree::TreeAction::FindTimelessJewel) => {
+                        let ctx = self.load_ctx();
+                        let xml = self.calculated.as_ref().map(|c| c.xml.as_str());
+                        let saved = self.build.timeless.clone().unwrap_or_default();
+                        self.jewel_search = xml.and_then(|xml| {
+                            tabs::tree_timeless::JewelSearch::open(ctx, xml, &saved)
+                        });
                     }
                     None => {}
                 }

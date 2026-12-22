@@ -42,6 +42,8 @@ pub enum TreeAction {
     ConvertVersion(String),
     /// Show a jewel socket's slot on the Items tab (a right click on the socket).
     OpenSocket(u32),
+    /// Open the timeless jewel search.
+    FindTimelessJewel,
 }
 
 /// The Tree tab's state between frames.
@@ -77,6 +79,8 @@ pub struct TreeView {
     convert_to: Option<String>,
     /// The mastery whose effect is being chosen in the popup.
     mastery_popup: Option<u32>,
+    /// Whether a window of the app is open over the tree: the tree then ignores the pointer.
+    pub covered: bool,
     /// "Show Node Power" check box: the heat map.
     pub node_power: bool,
     /// The heat map's stat (index into `pob_calc::power::power_stats()`) and depth limit choice
@@ -194,6 +198,7 @@ impl TreeView {
             manage_open: false,
             convert_to: None,
             mastery_popup: None,
+            covered: false,
             node_power: false,
             heat_stat: 0,
             heat_depth: 0,
@@ -383,8 +388,14 @@ impl TreeView {
             pos2(search_rect.right() + 8.0, search_rect.top()),
             vec2(150.0, 20.0),
         );
-        w::button(ui, jewel_rect, "Find Timeless Jewel", false, false)
-            .on_disabled_hover_text("Timeless jewel search isn't available yet.");
+        if w::button(ui, jewel_rect, "Find Timeless Jewel", true, false)
+            .on_hover_text(
+                "Finds the seeds that turn the passives near a socket into the ones you want.",
+            )
+            .clicked()
+        {
+            action = Some(TreeAction::FindTimelessJewel);
+        }
         let heat_rect = if search_line_fits || one_line {
             Rect::from_min_size(
                 pos2(jewel_rect.right() + 130.0, search_rect.top()),
@@ -778,10 +789,10 @@ impl TreeView {
             .or(hovered);
         // The mastery popup takes the pointer until it closes, as in PoB; its mastery stays
         // marked with the path to it.
-        let choosing = self.mastery_popup.is_some();
+        let choosing = self.mastery_popup.is_some() || self.covered;
         let hovered = match self.mastery_popup {
             Some(id) => layout.index.get(&id).copied(),
-            None => hovered,
+            None => hovered.filter(|_| !self.covered),
         };
         let hovered_id = hovered.map(|i| layout.nodes[i].id);
 
