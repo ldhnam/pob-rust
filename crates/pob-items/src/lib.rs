@@ -159,7 +159,7 @@ pub fn slot_accepts(slot: &str, item_type: &str) -> bool {
         }
         "Helmet" | "Body Armour" | "Gloves" | "Boots" | "Amulet" | "Belt" => item_type == slot,
         "Ring 1" | "Ring 2" => item_type == "Ring",
-        s if s.starts_with("Flask") => item_type == "Flask",
+        s if s.starts_with("Flask") => item_type == "Flask" || item_type == "Tincture",
         _ => false,
     }
 }
@@ -215,6 +215,7 @@ mod tests {
         assert!(!slot_accepts("Weapon 1", "Shield"));
         assert!(slot_accepts("Ring 2", "Ring"));
         assert!(slot_accepts("Flask 3", "Flask"));
+        assert!(slot_accepts("Flask 3", "Tincture"));
         assert!(slot_accepts("Body Armour", "Body Armour"));
         assert!(!slot_accepts("Helmet", "Gloves"));
     }

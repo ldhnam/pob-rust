@@ -8,7 +8,7 @@
 
 use eframe::egui::{self, Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
 use pob_data::GameData;
-use pob_items::{Item, ItemHeader, ItemSet, Rarity, SLOTS};
+use pob_items::{Item, ItemData, ItemHeader, ItemSet, Rarity, SLOTS};
 
 use crate::compare::{CompareRequest, Comparisons};
 
@@ -153,11 +153,13 @@ impl ItemsTab {
     }
 
     /// Draws the Items tab and edits `items` in place. `compare` holds the stat differences
-    /// for tooltips and collects the ones still to work out.
+    /// for tooltips and collects the ones still to work out. `item_data` is what reading an
+    /// item in full needs (there from the first calculation on).
     pub fn ui(
         &mut self,
         ui: &mut egui::Ui,
         data: &GameData,
+        item_data: Option<&ItemData>,
         items: &mut BuildItems,
         compare: &mut Comparisons,
     ) {
@@ -277,9 +279,9 @@ impl ItemsTab {
         }
 
         self.item_list(ui, at(426.0, 28.0, 360.0, 308.0), data, items, compare);
-        self.database(ui, o, bottom, items, compare);
+        self.database(ui, (o, bottom), item_data, items, compare);
         self.display_item(ui, o + vec2(806.0, 8.0), items, compare);
-        self.editor_popup(ui, items);
+        self.editor_popup(ui, item_data);
     }
 
     /// Draws the list of the build's items, with Sort and Del Unused buttons, like PoB.
@@ -399,8 +401,8 @@ impl ItemsTab {
     fn database(
         &mut self,
         ui: &mut egui::Ui,
-        o: egui::Pos2,
-        bottom: f32,
+        (o, bottom): (egui::Pos2, f32),
+        item_data: Option<&ItemData>,
         items: &mut BuildItems,
         compare: &mut Comparisons,
     ) {
@@ -473,7 +475,7 @@ impl ItemsTab {
             .filter(|e| match DB_SLOTS[self.db_slot] {
                 "Any slot" => true,
                 "Ring" => e.item_type == "Ring",
-                "Flask" => e.item_type == "Flask",
+                "Flask" => pob_items::slot_accepts("Flask 1", &e.item_type),
                 "Jewel" => e.item_type.contains("Jewel"),
                 "Other" => {
                     !SLOTS.iter().any(|s| pob_items::slot_accepts(s, &e.item_type))
@@ -512,13 +514,13 @@ impl ItemsTab {
         if let Some(i) = res.clicked {
             self.db_selected = Some(i);
             if ui.input(|inp| inp.modifiers.command) {
-                items.add(entries[i].text.clone());
+                items.add(normalised(&entries[i].text, item_data));
                 self.message =
                     Some((format!("Added {} to the build", entries[i].header.name), false));
             }
         }
         if let Some(i) = res.double_clicked {
-            self.display = Some((entries[i].text.clone(), None));
+            self.display = Some((normalised(&entries[i].text, item_data), None));
         }
         if let Some(i) = res.hovered {
             let (text, header) = (entries[i].text.clone(), entries[i].header.clone());
@@ -612,7 +614,7 @@ impl ItemsTab {
     ///
     /// "Done" shows the text as the display item if it parses, otherwise keeps the popup open
     /// with an error.
-    fn editor_popup(&mut self, ui: &mut egui::Ui, _items: &mut BuildItems) {
+    fn editor_popup(&mut self, ui: &mut egui::Ui, item_data: Option<&ItemData>) {
         use crate::ui::widgets as w;
         // `take` moves the editor state out and leaves `None`. The window closure then owns
         // `text` and can also use `self`; the state is put back at the end if the popup stays
@@ -639,7 +641,13 @@ impl ItemsTab {
                 if w::button(ui, ok, "Done", true, false).clicked() {
                     if self.header(&text).is_some() {
                         let id = self.display.as_ref().and_then(|(_, id)| *id);
-                        self.display = Some((text.trim().to_string(), id));
+                        // A new item gets PoB's default quality, an edited one keeps its own.
+                        let text = text.trim();
+                        let text = match self.display {
+                            Some(_) => text.to_string(),
+                            None => normalised(text, item_data),
+                        };
+                        self.display = Some((text, id));
                         keep = false;
                     } else {
                         self.editor = Some((text.clone(), Some("That doesn't look like item text (it should start with \"Rarity:\").".into())));
@@ -653,6 +661,21 @@ impl ItemsTab {
                     self.editor = Some((text.clone(), error.clone()));
                 }
             });
+    }
+}
+
+/// A new item's text as PoB takes it in: a weapon, armour piece, flask or tincture that could
+/// still be crafted gets 20% quality (`NormaliseQuality`). Text that can't be read stays as is.
+fn normalised(text: &str, data: Option<&ItemData>) -> String {
+    let item =
+        data.and_then(|d| Some((d, pob_items::load_item_checked(text, None, false, d).ok()?)));
+    match item {
+        Some((data, mut item)) if item.base_name.is_some() => {
+            item.normalise_quality(data);
+            item.build_mod_list(data);
+            item.build_raw()
+        }
+        _ => text.to_string(),
     }
 }
 
@@ -704,5 +727,27 @@ fn item_tooltip(ui: &mut egui::Ui, text: &str, header: Option<&ItemHeader>, diff
             ui.add_space(8.0);
         }
         ui.label(crate::text::job(line, 13.0));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_items_get_20_quality() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/poe1");
+        let data = ItemData::from_game_data(&GameData::load(&dir).unwrap());
+        let quality = |text: &str| {
+            let text = normalised(text, Some(&data));
+            text.lines().find_map(|l| l.strip_prefix("Quality: ")).map(str::to_string)
+        };
+        let sword = "Rarity: RARE\nTest Blade\nRusted Sword\nQuality: 0\nImplicits: 0";
+        assert_eq!(quality(sword).as_deref(), Some("20"));
+        assert_ne!(quality(&format!("{sword}\nCorrupted")).as_deref(), Some("20"));
+        assert_eq!(quality(&sword.replace("Quality: 0", "Quality: 28")).as_deref(), Some("28"));
+        assert_eq!(quality("Rarity: RARE\nTest Loop\nRuby Ring\nImplicits: 0"), None);
+        // Text that isn't an item stays as it is.
+        assert_eq!(normalised("hello", Some(&data)), "hello");
     }
 }

@@ -1334,7 +1334,8 @@ impl App {
                 let mut none = compare::Comparisons::default();
                 let compare = self.calculated.as_mut().map_or(&mut none, |c| &mut c.comparisons);
                 compare.start_frame();
-                self.items_tab.ui(ui, &self.data, &mut self.build.items, compare);
+                let item_data = self.load_ctx.map(|c| &c.items);
+                self.items_tab.ui(ui, &self.data, item_data, &mut self.build.items, compare);
                 self.comparison(&ui.ctx().clone());
             }
             Tab::ImportExport => {
