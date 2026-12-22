@@ -11,6 +11,8 @@ use crate::{DataError, parse_json};
 pub const JSON_TABLES: &[&str] = &[
     "enchantments.json",
     "essences.json",
+    "delve_drop_only.json",
+    "incursion_drop_only.json",
     "cluster_jewels.json",
     "pantheons.json",
     "costs.json",

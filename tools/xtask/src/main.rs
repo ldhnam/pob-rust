@@ -205,7 +205,7 @@ fn build_wasm(test: bool) -> Result<()> {
 /// long as each other (measured 2026-12-22): put a new fixture in the shortest one.
 /// `item_craft` is left out, as it takes 40 s alone: check it when its script changes.
 const CALC_FIXTURES: [&str; 4] = [
-    "calc_setup,item_sort",
+    "calc_setup,item_sort,item_added",
     "calc_output,timeless_nodes,timeless,item_db",
     "change_compare,node_compare,item_edit",
     "item_compare,gem_sort,node_power,tree_jewels,calc_calculator",

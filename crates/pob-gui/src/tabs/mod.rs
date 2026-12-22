@@ -6,6 +6,7 @@
 pub mod calcs;
 pub mod config;
 pub mod import_export;
+mod item_added;
 mod item_browser;
 mod item_craft;
 mod item_sorting;

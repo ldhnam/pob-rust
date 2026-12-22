@@ -1,0 +1,154 @@
+{
+  "AddedManaRegenerationDelve": {"1":"Regenerate (3-5) Mana per second","categories":["Ring","Amulet"]},
+  "AddedPhysicalSpellDamageDelve___": {"1":"Adds (11-22) to (34-46) Physical Damage to Spells","categories":["Amulet"]},
+  "AdditionalCurseOnEnemiesDelve": {"1":"You can apply an additional Curse","categories":["Shield","Gloves"]},
+  "AuraEffectOnEnemiesDelve_____": {"1":"(12-18)% increased Effect of Non-Curse Auras from your Skills on Enemies","categories":["Gloves"]},
+  "BleedingDamageChanceDelve__": {
+    "1": "(30-50)% increased Damage with Bleeding",
+    "2": "Attacks have 25% chance to cause Bleeding",
+    "categories": ["Gloves"]
+  },
+  "ChaosDamageLifeLeechDelve": {"1":"0.4% of Chaos Damage Leeched as Life","categories":["Ring"]},
+  "ChaosDamageTakenDelve": {"1":"(4-6)% reduced Chaos Damage taken","categories":["Body Armour"]},
+  "ColdAilmentDurationDelve": {"1":"(15-25)% increased Duration of Cold Ailments","categories":["Gloves"]},
+  "ColdDamageLifeLeechDelve": {"1":"0.4% of Cold Damage Leeched as Life","categories":["Ring"]},
+  "ColdDamageTakenDelve": {"1":"(4-6)% reduced Cold Damage taken","categories":["Body Armour"]},
+  "CorruptedBloodImmunityDelve": {"1":"Corrupted Blood cannot be inflicted on you","categories":["Shield"]},
+  "CurseAreaOfEffectDelve": {"1":"(25-40)% increased Area of Effect of Hex Skills","categories":["Ring"]},
+  "CurseOnHitLevelConductivityDelve": {"1":"Curse Enemies with Conductivity on Hit","categories":["Ring"]},
+  "CurseOnHitLevelDespairDelve": {"1":"Curse Enemies with Despair on Hit","categories":["Ring"]},
+  "CurseOnHitLevelFlammabilityDelve": {"1":"Curse Enemies with Flammability on Hit","categories":["Ring"]},
+  "CurseOnHitLevelFrostbiteDelve": {"1":"Curse Enemies with Frostbite on Hit","categories":["Ring"]},
+  "CurseOnHitLevelVulnerabilityDelve": {"1":"Curse Enemies with Vulnerability on Hit","categories":["Ring"]},
+  "DoubleDamageChanceDelve": {
+    "1": "10% chance to deal Double Damage",
+    "categories": [
+      "Claw",
+      "Dagger",
+      "Wand",
+      "One Handed Sword",
+      "One Handed Axe",
+      "One Handed Mace",
+      "Sceptre",
+      "Dagger: Rune Dagger",
+      "Bow",
+      "Staff",
+      "Two Handed Sword",
+      "Two Handed Axe",
+      "Two Handed Mace"
+    ]
+  },
+  "FasterBleedDelve": {"1":"Bleeding you inflict deals Damage (5-10)% faster","categories":["Gloves"]},
+  "FasterIgniteDelve_": {"1":"Ignites you inflict deal Damage (5-10)% faster","categories":["Gloves"]},
+  "FasterPoisonDelve_": {"1":"Poisons you inflict deal Damage (5-10)% faster","categories":["Gloves"]},
+  "FireDamageLifeLeechDelve": {"1":"0.4% of Fire Damage Leeched as Life","categories":["Ring"]},
+  "FireDamageTakenDelve": {"1":"(4-6)% reduced Fire Damage taken","categories":["Body Armour"]},
+  "ImpaleChanceDelve__": {"1":"(5-10)% chance to Impale Enemies on Hit with Attacks","categories":["Ring"]},
+  "IncreaseSocketedCurseGemLevelDelve_": {"1":"+2 to Level of Socketed Curse Gems","categories":["Helmet"]},
+  "IncreasedDamagePerCurseDelve": {"1":"(8-10)% increased Damage with Hits and Ailments per Curse on Enemy","categories":["Amulet"]},
+  "LifeReservationEfficiencyDelve": {"1":"10% increased Life Reservation Efficiency of Skills","categories":["Ring"]},
+  "LightningAilmentEffectDelve": {"1":"(15-25)% increased Effect of Lightning Ailments","categories":["Gloves"]},
+  "LightningDamageLifeLeechDelve__": {"1":"0.4% of Lightning Damage Leeched as Life","categories":["Ring"]},
+  "LightningDamageTakenDelve": {"1":"(4-6)% reduced Lightning Damage taken","categories":["Body Armour"]},
+  "LocalChaosDamageHybridDelve": {
+    "1": "(15-30)% increased Chaos Damage",
+    "2": "Adds (18-28) to (39-49) Chaos Damage",
+    "categories": ["Claw","Dagger","Wand","One Handed Sword","One Handed Axe","One Handed Mace"]
+  },
+  "LocalChaosDamageHybridTwoHandDelve": {
+    "1": "(15-30)% increased Chaos Damage",
+    "2": "Adds (32-50) to (68-86) Chaos Damage",
+    "categories": ["Bow","Staff","Two Handed Sword","Two Handed Axe","Two Handed Mace"]
+  },
+  "LocalColdDamageHybridDelve": {
+    "1": "(20-40)% increased Cold Damage",
+    "2": "Adds (15-20) to (30-35) Cold Damage",
+    "categories": ["Claw","Dagger","Wand","One Handed Sword","One Handed Axe","One Handed Mace"]
+  },
+  "LocalColdDamageHybridTwoHandDelve": {
+    "1": "(20-40)% increased Cold Damage",
+    "2": "Adds (26-35) to (52-60) Cold Damage",
+    "categories": ["Bow","Staff","Two Handed Sword","Two Handed Axe","Two Handed Mace"]
+  },
+  "LocalFireDamageHybridDelve": {
+    "1": "(20-40)% increased Fire Damage",
+    "2": "Adds (18-24) to (36-42) Fire Damage",
+    "categories": ["Claw","Dagger","Wand","One Handed Sword","One Handed Axe","One Handed Mace"]
+  },
+  "LocalFireDamageHybridTwoHandDelve": {
+    "1": "(20-40)% increased Fire Damage",
+    "2": "Adds (31-42) to (64-74) Fire Damage",
+    "categories": ["Bow","Staff","Two Handed Sword","Two Handed Axe","Two Handed Mace"]
+  },
+  "LocalIncreaseSocketedAuraLevelDelve": {"1":"+2 to Level of Socketed Aura Gems","categories":["Helmet","Shield"]},
+  "LocalIncreaseSocketedMinionGemLevelDelve": {"1":"+2 to Level of Socketed Minion Gems","categories":["Boots"]},
+  "LocalLightningDamageHybridDelve": {
+    "1": "(20-40)% increased Lightning Damage",
+    "2": "Adds (2-5) to (63-66) Lightning Damage",
+    "categories": ["Claw","Dagger","Wand","One Handed Sword","One Handed Axe","One Handed Mace"]
+  },
+  "LocalLightningDamageHybridTwoHandDelve": {
+    "1": "(20-40)% increased Lightning Damage",
+    "2": "Adds (2-9) to (110-116) Lightning Damage",
+    "categories": ["Bow","Staff","Two Handed Sword","Two Handed Axe","Two Handed Mace"]
+  },
+  "MarkEffectDelve": {"1":"(15-25)% increased Effect of your Marks","categories":["Shield"]},
+  "MaximumManaIncreasePercentDelve_": {"1":"(10-15)% increased maximum Mana","categories":["Amulet"]},
+  "MaximumMinionCountSkeletonDelve": {"1":"+1 to maximum number of Skeletons","categories":["Body Armour"]},
+  "MaximumMinionCountSpectreDelve": {"1":"+1 to maximum number of Spectres","categories":["Body Armour"]},
+  "MaximumMinionCountZombieDelve": {"1":"+1 to maximum number of Raised Zombies","categories":["Body Armour"]},
+  "MinionAreaOfEffectDelve": {"1":"Minions have (20-30)% increased Area of Effect","categories":["Wand"]},
+  "MinionCriticalStrikeMultiplierDelve": {"1":"Minions have +(30-38)% to Critical Strike Multiplier","categories":["Wand"]},
+  "MinionDamageDelve": {"1":"Minions deal (25-35)% increased Damage","categories":["Ring"]},
+  "MinionLargerAggroRadiusDelve": {"1":"Minions are Aggressive","categories":["Wand"]},
+  "MinionLeechDelve___": {"1":"Minions Leech 1% of Damage as Life","categories":["Wand"]},
+  "PercentDamageGoesToManaDelve": {"1":"(5-8)% of Damage taken Recouped as Mana","categories":["Helmet","Boots"]},
+  "PhysicalDamageConvertedToColdDelve": {"1":"10% of Physical Damage Converted to Cold Damage","categories":["Ring"]},
+  "PhysicalDamageConvertedToFireDelve": {"1":"10% of Physical Damage Converted to Fire Damage","categories":["Ring"]},
+  "PhysicalDamageConvertedToLightningDelve": {"1":"10% of Physical Damage Converted to Lightning Damage","categories":["Ring"]},
+  "ReducedManaReservationsCostDelve_": {"1":"10% increased Mana Reservation Efficiency of Skills","categories":["Helmet"]},
+  "SpellAddedChaosDamageHybridDelve": {
+    "1": "(15-30)% increased Chaos Damage",
+    "2": "Adds (14-19) to (29-33) Chaos Damage to Spells",
+    "categories": ["Sceptre","Dagger: Rune Dagger"]
+  },
+  "SpellAddedChaosDamageHybridTwoHandDelve": {"1":"(15-30)% increased Chaos Damage","2":"Adds (23-30) to (45-53) Chaos Damage to Spells","categories":["Staff"]},
+  "SpellAddedColdDamageHybridDelve_": {
+    "1": "(20-40)% increased Cold Damage",
+    "2": "Adds (15-20) to (30-35) Cold Damage to Spells",
+    "categories": ["Sceptre","Dagger: Rune Dagger"]
+  },
+  "SpellAddedColdDamageHybridTwoHandDelve": {"1":"(20-40)% increased Cold Damage","2":"Adds (27-36) to (54-63) Cold Damage to Spells","categories":["Staff"]},
+  "SpellAddedFireDamageHybridDelve": {
+    "1": "(20-40)% increased Fire Damage",
+    "2": "Adds (18-25) to (36-43) Fire Damage to Spells",
+    "categories": ["Sceptre","Dagger: Rune Dagger"]
+  },
+  "SpellAddedFireDamageHybridTwoHandDelve": {"1":"(20-40)% increased Fire Damage","2":"Adds (30-39) to (59-69) Fire Damage to Spells","categories":["Staff"]},
+  "SpellAddedLightningDamageHybridDelve": {
+    "1": "(20-40)% increased Lightning Damage",
+    "2": "Adds (1-5) to (63-66) Lightning Damage to Spells",
+    "categories": ["Sceptre","Dagger: Rune Dagger"]
+  },
+  "SpellAddedLightningDamageHybridTwoHandDelve": {
+    "1": "(20-40)% increased Lightning Damage",
+    "2": "Adds (3-9) to (114-120) Lightning Damage to Spells",
+    "categories": ["Staff"]
+  },
+  "SpellAddedPhysicalDamageHybridDelve": {
+    "1": "(20-40)% increased Global Physical Damage",
+    "2": "Adds (14-19) to (29-33) Physical Damage to Spells",
+    "categories": ["Sceptre","Dagger: Rune Dagger"]
+  },
+  "SpellAddedPhysicalDamageHybridTwoHandDelve": {
+    "1": "(20-40)% increased Global Physical Damage",
+    "2": "Adds (23-30) to (45-53) Physical Damage to Spells",
+    "categories": ["Staff"]
+  },
+  "SpiritAndPhantasmRefreshOnUniqueDelve": {
+    "1": "Summoned Phantasms have 5% chance to refresh their Duration when they Hit a Rare or Unique Enemy",
+    "2": "Summoned Raging Spirits have 5% chance to refresh their Duration when they Hit a Rare or Unique Enemy",
+    "categories": ["Gloves"]
+  },
+  "ZeroChaosResistanceDelve": {"1":"Chaos Resistance is Zero","categories":["Helmet"]}
+}

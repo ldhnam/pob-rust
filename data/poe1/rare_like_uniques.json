@@ -2782,6 +2782,7 @@
     "ignoreModType": false,
     "prefixLimit": 3,
     "suffixLimit": 3,
+    "supportsCustomModifiers": {"CUSTOM":true,"ESSENCE":true,"VEILED":true},
     "validBaseTags": [["deepwater_sword","default","not_for_sale","one_hand_weapon","onehand","sword","weapon"]]
   },
   "paradoxica": {

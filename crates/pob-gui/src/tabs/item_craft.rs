@@ -2,7 +2,7 @@
 //! like Path of Building's (PoB's).
 //!
 //! [`ItemControls`] reads the shown item's text and draws a control for each thing that can be
-//! changed: variants, sockets and links, influences, quality, catalyst, affixes and rolls. The
+//! changed: variants, sockets and links, influences, quality, catalyst, affixes, added mods and rolls. The
 //! rules are in `pob_items::edit` and `pob_items::craft`; a change gives the item's new text.
 //! [`CraftPopup`] makes a new item from a base.
 
@@ -13,6 +13,7 @@ use pob_items::item::AffixInfo;
 use pob_items::range::{Range, apply_range};
 use pob_items::{ItemData, ParsedItem, Rarity};
 
+use super::item_added::{AddModPopup, PopupResult};
 use crate::ui::{style, widgets as w};
 
 /// Socket colours: the letter in item text, and as shown.
@@ -30,6 +31,8 @@ pub struct ItemControls {
     affixes: Vec<(AffixSlot, Vec<AffixGroup>)>,
     /// The line chosen in the drop-down of lines with a roll.
     range_line: usize,
+    /// "Add modifier...", while it's open.
+    adding: Option<AddModPopup>,
 }
 
 impl ItemControls {
@@ -38,6 +41,7 @@ impl ItemControls {
         if self.text != text {
             let item = pob_items::load_item_checked(text, None, false, data).ok();
             self.range_line = 0;
+            self.adding = None;
             self.set(text.to_string(), item.filter(|i| i.base_name.is_some()), data);
         }
     }
@@ -258,6 +262,35 @@ impl ItemControls {
         }
         if !self.affixes.is_empty() {
             y += 8.0;
+        }
+
+        // Added mods, each with a button to take it off.
+        if item.takes_added_mods(data) {
+            if w::button(ui, at(0.0, y, 120.0, 20.0), "Add modifier...", true, false).clicked() {
+                self.adding = Some(AddModPopup::new(item, data));
+            }
+            y += 24.0;
+        }
+        for (place, crafted, text) in item.added_lines(data) {
+            if w::button(ui, at(0.0, y, 70.0, 20.0), "Remove", true, false).clicked() {
+                change(&|it| it.remove_added(data, place));
+            }
+            let label = if crafted { "^7Crafted: ^xB8DAF1" } else { "^7Custom: ^x5CF0BB" };
+            w::label(ui, o + vec2(76.0, y + 2.0), &format!("{label}{text}"), style::TEXT_SIZE);
+            y += 22.0;
+        }
+        if item.takes_added_mods(data) {
+            y += 4.0;
+        }
+        if let Some(popup) = &mut self.adding {
+            match popup.ui(ui.ctx(), item, data) {
+                PopupResult::Open => {}
+                PopupResult::Cancelled => self.adding = None,
+                PopupResult::Added(new) => {
+                    self.adding = None;
+                    change(&|it| it.clone_from(&new));
+                }
+            }
         }
 
         // The rolls of the item's other lines.

@@ -248,7 +248,7 @@ impl ParsedItem {
         let mut found: Vec<(&String, &AffixInfo, bool)> = Vec::new();
         for (id, m) in pool {
             // Mods that only delve crafting gives are in "Add modifier...".
-            let delve = matches!(m.affix.as_str(), "Subterranean" | "of the Underground");
+            let delve = crate::added::is_delve(m);
             if !(any_type || m.affix_type.as_deref() == Some(ty))
                 || groups.contains(m.group.as_str())
                 || delve

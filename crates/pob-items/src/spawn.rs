@@ -127,6 +127,18 @@ impl<'a> SpawnRules<'a> {
         weight
     }
 
+    /// PoB's `GetModSpawnWeight` with only the item's base and influences: whether it's over 0.
+    pub(crate) fn can_spawn(&self, m: &AffixInfo) -> bool {
+        self.weight(m, &BTreeSet::new(), None, |key| self.base_tags.contains(key)) > 0.0
+    }
+
+    /// PoB's `GetNecropolisModSpawnWeight` over 0: these mods name the base's tags in their way.
+    pub(crate) fn necropolis_can_spawn(&self, m: &AffixInfo) -> bool {
+        let own = |key: &String| self.base_tags.contains(key.replace("necropolis_", "").as_str());
+        let first = m.weight_key.iter().position(own);
+        first.is_some_and(|i| m.weight_val.get(i).is_some_and(|w| *w > 0.0))
+    }
+
     /// PoB's `CanHaveMod`: whether the mod can roll on this item.
     pub(crate) fn can_have(&self, m: &AffixInfo) -> bool {
         let it = self.item;

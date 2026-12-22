@@ -149,6 +149,7 @@ fn affixes() {
     let counts: Vec<(&str, usize)> = tables.iter().map(|(k, v)| (k.as_str(), v.len())).collect();
     // Counts from PoB v2.69.0 (`pob-export` checks them against PoB's loaded tables).
     let expected = [
+        ("beastcraft", 12),
         ("corrupted", 372),
         ("delve", 275),
         ("eldritch", 4086),

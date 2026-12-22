@@ -65,6 +65,7 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "item_db", export: export_item_db },
     Dataset { name: "item_craft", export: export_item_craft },
     Dataset { name: "item_edit", export: export_item_edit },
+    Dataset { name: "item_added", export: export_item_added },
     Dataset { name: "tree_clusters", export: export_tree_clusters },
     Dataset { name: "skills_gems", export: export_skills_gems },
     Dataset { name: "build_load", export: export_build_load },
@@ -167,6 +168,7 @@ const SIMPLE_TABLES: &[SimpleTable] = &[
     affixes("mods/master.json", r#"LoadModule("Data/ModMaster")"#, "data.masterMods"),
     affixes("mods/veiled.json", r#"LoadModule("Data/ModVeiled")"#, "data.veiledMods"),
     affixes("mods/necropolis.json", r#"LoadModule("Data/ModNecropolis")"#, "data.necropolisMods"),
+    affixes("mods/beastcraft.json", r#"LoadModule("Data/BeastCraft")"#, "data.beastCraft"),
     affixes(
         "mods/watchers_eye.json",
         r#"LoadModule("Data/Uniques/Special/WatchersEye")"#,
@@ -192,6 +194,17 @@ const SIMPLE_TABLES: &[SimpleTable] = &[
             Weapon = data.enchantments.Weapon, UtilityFlask = data.enchantments.UtilityFlask }"#,
     ),
     plain("essences.json", r#"LoadModule("Data/Essence")"#, "data.essences"),
+    // Mods that only drop (from delve and incursion), each with the item types that can have it.
+    plain(
+        "delve_drop_only.json",
+        r#"LoadModule("Data/DelveDropOnly")"#,
+        r#"require("Data.DelveDropOnly")"#,
+    ),
+    plain(
+        "incursion_drop_only.json",
+        r#"LoadModule("Data/IncursionDropOnly")"#,
+        r#"require("Data.IncursionDropOnly")"#,
+    ),
     plain("cluster_jewels.json", r#"LoadModule("Data/ClusterJewels")"#, "data.clusterJewels"),
     plain("pantheons.json", r#"LoadModule("Data/Pantheons")"#, "data.pantheons"),
     plain("costs.json", r#"LoadModule("Data/Costs")"#, "data.costs"),
@@ -346,7 +359,8 @@ const RARE_LIKE_UNIQUES_LUA: &str = r#"(function()
     for title, d in pairs(data.rareLikeUniques) do
         local entry = { prefixLimit = d.prefixLimit, suffixLimit = d.suffixLimit,
             ignoreModType = d.ignoreModType or false,
-            allowDuplicateGroups = d.allowDuplicateGroups or false }
+            allowDuplicateGroups = d.allowDuplicateGroups or false,
+            supportsCustomModifiers = d.supportsCustomModifiers }
         for name, tbl in pairs(data.itemMods) do
             if tbl == d.affixes then entry.affixTable = name end
         end
@@ -2788,6 +2802,15 @@ fn export_item_craft(vm: &UpstreamVm) -> Result<ExportedFiles> {
     Ok(vec![("crates/pob-items/tests/fixtures/item_craft.json.gz".into(), v)])
 }
 
+/// What "Add modifier..." offers for every item type, and the item's text after adding some.
+fn export_item_added(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    let raw: Table =
+        vm.eval("added modifiers fixture", &[ITEM_CRAFT_SETUP_LUA, ITEM_ADDED_LUA].concat())?;
+    let v = json::table_to_json(&raw)?;
+    eprintln!("  added modifiers fixture: {} items", v["cases"].as_array().map_or(0, Vec::len));
+    Ok(vec![("crates/pob-items/tests/fixtures/item_added.json.gz".into(), v)])
+}
+
 /// Edits made with the shown item's controls. Apart from `item_craft`, which takes much longer.
 fn export_item_edit(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let raw: Table =
@@ -3070,6 +3093,73 @@ for _, colours in ipairs({ "R", "G-B", "R-R B", "W-W-W A" }) do
     edits({ unique = "sockets " .. colours }, { { "addSocket" }, { "addSocket" }, { "link", 1, true } })
 end
 return { edits = out.edits }
+"##;
+
+const ITEM_ADDED_LUA: &str = r##"
+-- Items to open "Add modifier..." for: per type a crafted rare, one with affixes, and a rare
+-- that isn't crafted (which offers all prefixes and suffixes); also a unique that takes some.
+local function shown(raw) tab:SetDisplayItem(new("Item"):Item(raw)) end
+local cases, count = {}, 0
+local function open(what)
+    local item = tab.displayItem
+    local case = { what = what, raw = item:BuildRaw(), sources = {} }
+    local result
+    local setDisplayItem = tab.SetDisplayItem
+    tab.SetDisplayItem = function(_, new) result = new end
+    tab:AddCustomModifierToDisplayItem()
+    local c = main.popups[1].controls
+    for i, source in ipairs(c.source.list) do
+        count = count + 1
+        c.source.selIndex = i
+        c.source.selFunc(i, source)
+        local rows = {}
+        if source.sourceId == "CUSTOM" then
+            c.custom.buf = "+10 to Strength"
+        else
+            -- PoB leaves mods with the same stats and level in a random order.
+            if source.sourceId == "PREFIX" or source.sourceId == "SUFFIX" then
+                table.sort(c.modSelect.list, function(a, b) return a.label < b.label end)
+            end
+            for r, m in ipairs(c.modSelect.list) do rows[r] = m.label end
+            c.modSelect.selIndex = (count * 7) % #rows + 1
+        end
+        c.save.onClick()
+        case.sources[i] = { name = source.label, pick = c.modSelect.selIndex, raw = result:BuildRaw(),
+            rows = place("lists", table.concat(rows, "\n"), rows) }
+    end
+    tab.SetDisplayItem = setDisplayItem
+    cases[#cases + 1] = case
+end
+for ty, typeName in ipairs(data.itemBaseTypeList) do
+    local base = create(ty, 1, 3)
+    local item = tab.displayItem
+    if item.rarity == "RARE" or item.rarity == "MAGIC" then
+        open(base .. ", crafted")
+        if not item.clusterJewel then
+            for _, i in ipairs({ 1, 4 }) do
+                local drop = tab.controls["displayItemAffix" .. i]
+                if drop.shown() and #drop.list > 1 then
+                    drop.slider.val = 0.5
+                    drop.selIndex = (ty * 5) % (#drop.list - 1) + 2
+                    drop.selFunc(drop.selIndex, drop.list[drop.selIndex])
+                end
+            end
+            open(base .. ", affixes")
+        end
+        shown("Rarity: RARE\nTest Item\n" .. base .. "\nWarlord Item\nImplicits: 0\n+5 to Strength\n")
+        open(base .. ", plain")
+    end
+end
+for _, list in pairs(data.uniques) do
+    for _, raw in ipairs(list) do
+        local item = new("Item"):Item("Rarity: UNIQUE\n" .. raw)
+        if item.rareLikeUnique and item.rareLikeUnique.supportsCustomModifiers then
+            shown(item:BuildRaw())
+            open(item.title)
+        end
+    end
+end
+return { cases = cases, lists = out.lists }
 "##;
 
 const ITEMS_MODS_LUA: &str = r##"

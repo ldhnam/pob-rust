@@ -18,7 +18,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use pob_data::GameData;
-use pob_data::raw::RawItemBase;
+use pob_data::raw::{RawAffix, RawItemBase};
 use pob_mods::Mod;
 use serde::Serialize;
 
@@ -52,6 +52,23 @@ pub struct AffixInfo {
 }
 
 impl AffixInfo {
+    fn from_raw(a: &RawAffix) -> AffixInfo {
+        AffixInfo {
+            affix: a.affix.clone(),
+            affix_type: a.affix_type.clone(),
+            level: f64::from(a.level),
+            lines: a.lines.clone(),
+            stat_order: a.stat_order.clone(),
+            mod_tags: a.mod_tags.clone(),
+            group: a.group.clone(),
+            tags: a.tags.clone(),
+            weight_key: a.weight_key.clone(),
+            weight_val: a.weight_val.clone(),
+            weight_multiplier_key: a.weight_multiplier_key.clone(),
+            weight_multiplier_val: a.weight_multiplier_val.clone(),
+        }
+    }
+
     /// Reads one entry of an exported affix table written as JSON.
     fn from_json(a: &serde_json::Value) -> AffixInfo {
         let strings = |k: &str| -> Vec<String> {
@@ -95,6 +112,18 @@ pub struct RareLikeUnique {
     pub affixes: HashMap<String, AffixInfo>,
     /// The tags of each base whose mods it may roll (`None`: the item's own base).
     pub valid_base_tags: Option<Vec<BTreeSet<String>>>,
+    /// The sources of "Add modifier..." it takes (`None`: it has no such button).
+    pub added_sources: Option<BTreeSet<String>>,
+}
+
+/// An essence and the mod it gives each item type.
+#[derive(Debug, Clone, Default)]
+pub struct Essence {
+    pub name: String,
+    pub kind: f64,
+    pub tier: f64,
+    /// Item type → mod id.
+    pub mods: BTreeMap<String, String>,
 }
 
 /// A cluster jewel base's limits (PoB's `data.clusterJewels.jewels[base]`).
@@ -118,6 +147,12 @@ pub struct ItemData {
     /// Unique title → (original mod id → Foulborn mod id).
     pub foulborn_map: HashMap<String, BTreeMap<String, String>>,
     pub cluster_jewels: HashMap<String, ClusterJewelInfo>,
+    /// The crafting bench's mods, each with the item types it is for.
+    pub master_mods: Vec<(AffixInfo, BTreeSet<String>)>,
+    pub essences: Vec<Essence>,
+    /// Mods that only drop: mod id → the item types that can have it.
+    pub delve_drops: BTreeMap<String, Vec<String>>,
+    pub incursion_drops: BTreeMap<String, Vec<String>>,
     pub scalability: ModScalability,
     /// Unique titles whose crucible trees also roll caster (or minion) weapon mods.
     pub caster_crucible_uniques: BTreeSet<String>,
@@ -143,6 +178,10 @@ const ITEM_MOD_TABLES: &[(&str, &[&str])] = &[
     ("JewelCharm", &["jewel_charm"]),
     ("Foulborn", &["foulborn"]),
     ("Mercenary", &["mercenary"]),
+    // Not in PoB's `data.itemMods`, but the same kind of table.
+    ("Veiled", &["veiled"]),
+    ("Necropolis", &["necropolis"]),
+    ("Beastcraft", &["beastcraft"]),
     (
         "Item",
         &[
@@ -166,23 +205,7 @@ impl ItemData {
             let mut table = HashMap::new();
             for file in *files {
                 for (id, a) in data.affixes.get(*file).into_iter().flatten() {
-                    table.insert(
-                        id.clone(),
-                        AffixInfo {
-                            affix: a.affix.clone(),
-                            affix_type: a.affix_type.clone(),
-                            level: f64::from(a.level),
-                            lines: a.lines.clone(),
-                            stat_order: a.stat_order.clone(),
-                            mod_tags: a.mod_tags.clone(),
-                            group: a.group.clone(),
-                            tags: a.tags.clone(),
-                            weight_key: a.weight_key.clone(),
-                            weight_val: a.weight_val.clone(),
-                            weight_multiplier_key: a.weight_multiplier_key.clone(),
-                            weight_multiplier_val: a.weight_multiplier_val.clone(),
-                        },
-                    );
+                    table.insert(id.clone(), AffixInfo::from_raw(a));
                 }
             }
             item_mods.insert((*name).to_string(), table);
@@ -215,9 +238,38 @@ impl ItemData {
                     affix_table: r["affixTable"].as_str().map(String::from),
                     affixes,
                     valid_base_tags,
+                    added_sources: r["supportsCustomModifiers"].as_object().map(|sources| {
+                        let on = sources.iter().filter(|(_, on)| on.as_bool() == Some(true));
+                        on.map(|(id, _)| id.clone()).collect()
+                    }),
                 },
             );
         }
+        let essences = (json("essences.json").as_object().into_iter().flatten())
+            .map(|(_, e)| Essence {
+                name: e["name"].as_str().unwrap_or_default().to_string(),
+                kind: e["type"].as_f64().unwrap_or(0.0),
+                tier: e["tier"].as_f64().unwrap_or(0.0),
+                mods: (e["mods"].as_object().into_iter().flatten())
+                    .filter_map(|(ty, id)| Some((ty.clone(), id.as_str()?.to_string())))
+                    .collect(),
+            })
+            .collect();
+        let drops = |file: &str| -> BTreeMap<String, Vec<String>> {
+            let table = json(file);
+            let mods = table.as_object().into_iter().flatten();
+            mods.map(|(id, entry)| {
+                let types = entry["categories"].as_array().into_iter().flatten();
+                (id.clone(), types.filter_map(|t| t.as_str().map(String::from)).collect())
+            })
+            .collect()
+        };
+        let master_mods = (data.master_mods.iter())
+            .map(|m| {
+                let types = m.types.iter().filter(|(_, on)| **on).map(|(ty, _)| ty.clone());
+                (AffixInfo::from_raw(m), types.collect())
+            })
+            .collect();
         let mut foulborn_map = HashMap::new();
         for (title, m) in json("foulborn_map.json").as_object().into_iter().flatten() {
             let pairs = m
@@ -259,6 +311,10 @@ impl ItemData {
             rare_like_uniques,
             foulborn_map,
             cluster_jewels,
+            master_mods,
+            essences,
+            delve_drops: drops("delve_drop_only.json"),
+            incursion_drops: drops("incursion_drop_only.json"),
             scalability,
             caster_crucible_uniques: titles("caster"),
             minion_crucible_uniques: titles("minion"),

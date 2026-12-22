@@ -144,7 +144,7 @@ fn num(v: f64) -> Value {
 }
 
 /// PoB's `itemLib.isZeroValueLine`: a line whose value rolled to zero.
-fn is_zero_value_line(line: &str) -> bool {
+pub(crate) fn is_zero_value_line(line: &str) -> bool {
     lfind(line, "^%+?0%%? ", false)
         || (lfind(line, " %+?0%%? ", false)
             && !lfind(line, "0 to [1-9]", false)
@@ -300,7 +300,10 @@ impl ParsedItem {
         let Some(base) = self.base_name.as_deref().and_then(|b| data.bases.get(b)) else {
             return;
         };
-        let mut out = ItemMods::default();
+        // The quality a "+#% to Quality" mod gave when the lists were last built, so that adding or
+        // removing such a mod changes the quality by the difference.
+        let crafted_quality = self.mods.as_ref().and_then(|m| m.crafted_quality);
+        let mut out = ItemMods { crafted_quality, ..ItemMods::default() };
         if base.armour.is_some() && base.weapon.is_none() && self.armour_data.is_none() {
             self.armour_data = Some(BTreeMap::new());
         }

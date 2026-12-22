@@ -34,6 +34,7 @@ pub const AFFIX_FILES: &[&str] = &[
     "mercenary",
     "veiled",
     "necropolis",
+    "beastcraft",
     "watchers_eye",
 ];
 

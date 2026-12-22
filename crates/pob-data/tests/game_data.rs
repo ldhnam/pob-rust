@@ -23,7 +23,7 @@ fn loads_everything_with_expected_counts() {
             skill_stat_map: 714,
             bases: 1271,
             uniques: 1344,
-            affixes: 24_268,
+            affixes: 24_280,
             master_mods: 748,
             monsters: 1907,
             stat_descriptors: 14_860,
