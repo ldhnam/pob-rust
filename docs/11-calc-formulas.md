@@ -1125,6 +1125,18 @@ CombinedDPS = (base + ImpaleDPS + TotalDotDPS) × max(CullMultiplier, 1) × Rese
 - `calcs.buildOutput`: `FullDPS` and `FullDotDPS` (below), `ExtraPoints`, and the tree's
   increased life, mana and defences (`Spec:*`).
 
+### Weapons for spells and Energy Blade (`calcs.offence`; Rust `stat_bonuses`)
+
+- Energy Blade: with an enabled Energy Blade gem the setup runs again with the condition
+  `AffectedByEnergyBlade`. Each weapon but a bow becomes a plain "Energy Blade One Handed" or
+  "Two Handed" that keeps its sockets, without the weapon's mods. Its attack rate is the base's ×
+  `mod(EnergyBladeAttackSpeed)`, and each damage type is the base's plus
+  `floor(EnergyBladeMin/Max<type> × mod(EnergyBladeDamage))`.
+- Battlemage: `floor(main hand damage × MainHandWeaponDamageAppliesToSpells%)` (100% by default)
+  is added to spells.
+- Spellblade, with a one-handed melee weapon: the same with
+  `OneHandWeaponDamageAppliesToSpells%`; with two weapons, 60% of that from each hand.
+
 ### The misc calculator and node power (`getMiscCalculator`, `PowerBuilder`; Rust `MiscCalculator`, `power`)
 
 The misc calculator calculates the build in `CALCULATOR` mode (no breakdowns) with an override:

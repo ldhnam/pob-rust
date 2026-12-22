@@ -846,6 +846,7 @@ fn init_env_with<'c>(
     for c in &calc_override.conditions {
         db.conditions.insert(c.as_str().into(), true);
     }
+    let energy_blade = db.conditions.get(&"AffectedByEnergyBlade".into()) == Some(&true);
 
     // The passive tree: counts first (PoB adds them before the items), then, after the items,
     // the allocated nodes' mods.
@@ -887,6 +888,7 @@ fn init_env_with<'c>(
         view.as_ref(),
         extra_jewel_funcs,
         calc_override.rep_slot.as_ref(),
+        energy_blade,
     );
     db.add_list(std::mem::take(&mut gear.player_mods));
     for (k, v) in &gear.player_multipliers {
@@ -966,6 +968,13 @@ fn init_env_with<'c>(
         (env.mode == CalcMode::Calcs).then_some(env.calcs_input.skill_number),
         calc_override.gem.as_ref(),
     );
+    // Energy Blade turns the weapons into others: PoB runs the whole setup again with this
+    // condition, which `equip_items` checks (once: the condition is then set).
+    if setup.energy_blade && !energy_blade {
+        let mut with_blade = crate::env::CalcOverride::clone(calc_override);
+        with_blade.conditions.push("AffectedByEnergyBlade".into());
+        return init_env_with(build, ctx, mode, &Rc::new(with_blade), extra_jewel_funcs);
+    }
     env.active_skills = setup.skills;
     env.gem_requirements = setup.requirements;
     let mut main = setup.main;

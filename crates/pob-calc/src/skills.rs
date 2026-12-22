@@ -24,7 +24,7 @@
 //! groups in its slot. A group's slot can have an imbued support, and "Socketed Support Gems can
 //! also support Skills from your Main Hand" makes one slot's supports apply to another's skills.
 //!
-//! Not ported yet, marked with a TODO where it belongs: Energy Blade.
+//! An enabled Energy Blade gem is reported back, since the setup then runs again with it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -179,6 +179,8 @@ pub struct SkillSetup<'a> {
     /// The gems' attribute requirements (PoB's `env.requirementsTableGems`). `skill` is the
     /// index of the gem's first active skill, whose requirement multiplier applies.
     pub requirements: Vec<(Requirement, Option<usize>)>,
+    /// An enabled gem is Energy Blade, which replaces the weapons.
+    pub energy_blade: bool,
 }
 
 /// A group's mod config (PoB's `groupCfg`): its slot, and the gems of each colour counted so
@@ -745,15 +747,16 @@ pub fn setup_skills<'a>(
         .and_then(|s| s.use_second_weapon_set)
         .unwrap_or(false);
     // A group in a weapon swap slot counts only with that weapon set.
-    let in_use = |index: usize, group: &Group| {
+    let switched_on = |group: &Group| {
         let weapon_set = match group.slot.as_deref() {
             Some("Weapon 1" | "Weapon 2") => Some(1),
             Some("Weapon 1 Swap" | "Weapon 2 Swap") => Some(2),
             _ => None,
         };
         let slot_enabled = weapon_set.is_none_or(|ws| ws == if use_second { 2 } else { 1 });
-        index == main_group || (group.enabled && slot_enabled)
+        group.enabled && slot_enabled
     };
+    let in_use = |index: usize, group: &Group| index == main_group || switched_on(group);
     // The socket index of each gem in its item: groups in one slot fill its sockets in turn.
     let mut socket_index: BTreeMap<(usize, usize), usize> = BTreeMap::new();
     let mut slot_counts: BTreeMap<String, usize> = BTreeMap::new();
@@ -1012,7 +1015,13 @@ pub fn setup_skills<'a>(
                 effect.skill_part = effect.skill_part_calcs;
             }
         }
-        // TODO: Energy Blade, which makes PoB set up the calculation again.
+        // Energy Blade, for which the whole setup runs again (see `init_env`).
+        out.energy_blade |= switched_on(group)
+            && group.gems.iter().filter(|g| g.enabled).any(|g| {
+                let id = gem_data(&c, g).map(|d| d.granted_effect_id.as_str());
+                let skill = id.or(g.skill_id.as_deref()).and_then(|id| c.skills.skills.get(id));
+                skill.is_some_and(|s| s.name == "Energy Blade" && s.support != Some(true))
+            });
     }
     out
 }

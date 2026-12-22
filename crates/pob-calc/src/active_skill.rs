@@ -66,7 +66,7 @@ impl WeaponData {
 }
 
 /// PoB's `data.weaponTypeInfo`: held in one hand, melee, and the mod flag name.
-fn weapon_type_info(ty: &str) -> Option<(bool, bool, &'static str)> {
+pub(crate) fn weapon_type_info(ty: &str) -> Option<(bool, bool, &'static str)> {
     Some(match ty {
         "None" => (true, true, "Unarmed"),
         "Bow" => (false, false, "Bow"),

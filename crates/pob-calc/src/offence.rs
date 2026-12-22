@@ -1593,7 +1593,98 @@ fn stat_bonuses(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMa
             env.player.set(name, v);
         }
     }
-    // TODO: Energy Blade (`AffectedByEnergyBlade`, from buffs), Battlemage and Spellblade.
+    energy_blade_weapons(env, skill);
+    battlemage_and_spellblade(env, skill);
+}
+
+/// Energy Blade: the blades in the weapon slots take their damage and attack speed from the
+/// buff's mods, starting again from their base each time.
+fn energy_blade_weapons(env: &mut Env<'_>, skill: &ActiveSkill<'_>) {
+    if env.player.mod_db.conditions.get(&Var::new("AffectedByEnergyBlade")) != Some(&true) {
+        return;
+    }
+    let Some(ctx) = env.source.as_ref().map(|s| s.ctx) else { return };
+    let mut hands = [env.weapons.weapon_data1.clone(), env.weapons.weapon_data2.clone()];
+    {
+        let q = SkillQ::new(env, &skill.mods);
+        let cfg = Some(&skill.cfg);
+        let calc_mod =
+            |name: &str| (1.0 + q.sum(ModType::Inc, cfg, &[name]) / 100.0) * q.more(cfg, &[name]);
+        let damage_mod = calc_mod("EnergyBladeDamage");
+        let speed_mod = calc_mod("EnergyBladeAttackSpeed");
+        for (weapon, slot) in hands.iter_mut().zip(["Weapon 1", "Weapon 2"]) {
+            if !holds_weapon(env, slot) {
+                continue;
+            }
+            // Only a weapon named like its base (the blades are) has base values to start from.
+            let base = weapon.name.as_ref().and_then(|n| ctx.items.bases.get(n));
+            let Some(base) = base.and_then(|b| b.weapon.as_ref()) else { continue };
+            let mut set = |key: String, value: f64| weapon.values.insert(key, value);
+            set("CritChance".into(), base.crit_chance_base.unwrap_or(0.0));
+            set("AttackRate".into(), base.attack_rate_base.unwrap_or(0.0) * speed_mod);
+            set("Range".into(), base.range.unwrap_or(0.0));
+            for damage in DAMAGE_TYPES {
+                for (part, physical) in [("Min", base.physical_min), ("Max", base.physical_max)] {
+                    let own = physical.filter(|_| damage == "Physical").unwrap_or(0.0);
+                    let added = q.sum(ModType::Base, cfg, &[&format!("EnergyBlade{part}{damage}")]);
+                    set(format!("{damage}{part}"), own + (added * damage_mod).floor());
+                }
+            }
+        }
+    }
+    [env.weapons.weapon_data1, env.weapons.weapon_data2] = hands;
+}
+
+/// Whether a weapon slot holds an item with weapon stats. (An empty main hand has the unarmed
+/// attack's stats, so the weapon data alone doesn't tell.)
+fn holds_weapon(env: &Env<'_>, slot: &str) -> bool {
+    let item = env.gear.items.get(slot);
+    item.and_then(|i| i.mods.as_ref()).is_some_and(|m| !m.weapon_data.is_empty())
+}
+
+/// Battlemage and Spellblade: part of the weapons' damage added to spells.
+fn battlemage_and_spellblade(env: &Env<'_>, skill: &mut ActiveSkill<'_>) {
+    if !holds_weapon(env, "Weapon 1") {
+        return;
+    }
+    let mut new: Vec<Mod> = Vec::new();
+    {
+        let q = SkillQ::new(env, &skill.mods);
+        let cfg = Some(&skill.cfg);
+        let (main, off) = (&env.weapons.weapon_data1, &env.weapons.weapon_data2);
+        let mut add = |weapon: &crate::active_skill::WeaponData, multiplier: f64, source: &str| {
+            for damage in DAMAGE_TYPES {
+                for part in ["Min", "Max"] {
+                    let name = format!("{damage}{part}");
+                    let own = weapon.values.get(&name).copied().unwrap_or(0.0);
+                    new.push(
+                        Mod::new(ModName::new(&name), ModType::Base, (own * multiplier).floor())
+                            .with_source(source)
+                            .with_flags(ModFlags::Spell),
+                    );
+                }
+            }
+        };
+        if q.flag(None, "Battlemage") {
+            let percent = q.max(cfg, "MainHandWeaponDamageAppliesToSpells").unwrap_or(100.0);
+            add(main, percent / 100.0, "Battlemage");
+        }
+        let info = |w: &crate::active_skill::WeaponData| {
+            w.ty.as_deref().and_then(crate::active_skill::weapon_type_info)
+        };
+        // Spellblade needs a one-handed melee weapon; with two weapons each gives 60%.
+        if let Some(percent) = q.max(cfg, "OneHandWeaponDamageAppliesToSpells")
+            && matches!(info(main), Some((true, true, _)))
+        {
+            let dual = info(off).is_some();
+            let multiplier = percent / 100.0 * if dual { 0.6 } else { 1.0 };
+            add(main, multiplier, "Spellblade Main Hand");
+            if dual {
+                add(off, multiplier, "Spellblade Off Hand");
+            }
+        }
+    }
+    skill.mods.add_list(new);
 }
 
 /// Mods that turn one stat into another, from uniques, notables and supports.

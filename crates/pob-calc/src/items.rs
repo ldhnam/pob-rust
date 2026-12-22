@@ -18,7 +18,7 @@
 //! (`crate::skills`) turns those into socket groups. The gems of the socket groups in a slot
 //! count for its socket multipliers.
 //!
-//! Not ported yet, marked with a TODO where it belongs: Energy Blade.
+//! Energy Blade turns the weapons into blades ([`equip_items`]' `energy_blade`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -348,6 +348,7 @@ pub fn equip_items(
     view: Option<&crate::tree::TreeView<'_>>,
     extra_funcs: Option<&ModList>,
     rep: Option<&(String, ParsedItem)>,
+    energy_blade: bool,
 ) -> ItemSetup {
     let mut out = ItemSetup::default();
     let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
@@ -578,18 +579,27 @@ pub fn equip_items(
         if is_abyss {
             abyss_counts(&mut out.db, &item, slot);
         }
-        merge_item_mods(
-            &mut out,
-            &items,
-            &item,
-            slot,
-            src,
-            scale,
-            gloves_mod,
-            boots_mod,
-            initial_nodes,
-            sub_type(ctx, &item) == Some("Charm"),
-        );
+        let blade = (energy_blade && matches!(name, "Weapon 1" | "Weapon 2"))
+            .then(|| energy_blade_item(ctx, &item))
+            .flatten();
+        if let Some(blade) = blade {
+            // The weapon's own mods don't count, only its place, sockets and counts do.
+            items.insert(name.to_string(), blade.clone());
+            out.items.insert(name.to_string(), blade);
+        } else {
+            merge_item_mods(
+                &mut out,
+                &items,
+                &item,
+                slot,
+                src,
+                scale,
+                gloves_mod,
+                boots_mod,
+                initial_nodes,
+                sub_type(ctx, &item) == Some("Charm"),
+            );
+        }
         if let Some(class) = &item.class_restriction
             && !class.is_empty()
         {
@@ -1077,7 +1087,6 @@ fn merge_item_mods(
         }
         db.add_list(combined.mods);
     } else {
-        // TODO: Energy Blade replaces the weapons (`AffectedByEnergyBlade`).
         db.scale_add_list(src, scale, false);
     }
 }
@@ -1140,6 +1149,21 @@ fn kalandras_touch(
             db.scale_add_mod(m, scale, false);
         }
     }
+}
+
+/// The blade Energy Blade turns a weapon into: a plain one- or two-handed sword that keeps the
+/// weapon's sockets. `None` for bows and items that aren't weapons, which stay as they are.
+fn energy_blade_item(ctx: &LoadContext<'_>, item: &ParsedItem) -> Option<ParsedItem> {
+    let data = item.mods.as_ref()?.weapon_data.first()?;
+    let ty = data.get("type").and_then(Value::as_str).filter(|t| *t != "Bow")?;
+    let (one_hand, _, _) = crate::active_skill::weapon_type_info(ty)?;
+    let name = if one_hand { "Energy Blade One Handed" } else { "Energy Blade Two Handed" };
+    let mut blade =
+        pob_items::parse_item(&format!("Rarity: NORMAL\n{name}"), None, false, &ctx.items);
+    blade.build_mod_list(&ctx.items);
+    blade.sockets.clone_from(&item.sockets);
+    blade.abyssal_socket_count = item.abyssal_socket_count;
+    Some(blade)
 }
 
 /// A calc `WeaponData` from an item's weapon data table (PoB's `item.weaponData[hand]`).
