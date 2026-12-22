@@ -494,6 +494,11 @@ instead of as a wrong final number.
 - [x] **T8.2** ✅ 2026-12-22 wasm package: `pob-wasm` exposes `calc(build_code) -> JSON` to JavaScript, built by `cargo xtask wasm`. Done when: a Node script loads the package, calculates a test build and gets the same JSON as `pob calc --json`.
 - [ ] **T8.3** CLI release binaries: one archive per system (macOS, Linux, Windows) with the `pob` program and its game data. CI is off, so they are built locally. Done when: an unpacked archive calculates a build outside the repo.
 - [ ] **T8.4** Corpus ≥ 98% within tolerance. Needs player builds (see T7.6).
+- [ ] **T8.5** Faster builds and tests that use less CPU (requested 2026-12-22: the computer gets noisy). Measured that day on 12 cores: `cargo nextest` runs 222 tests in 17 s; `cargo xtask wasm --test` takes 70 s and 179 s of CPU time; builds and tests side by side brought the load to 23.
+  - Measure first: `cargo build --timings` for the slowest crates, and the slowest tests in `cargo nextest`.
+  - Ideas: tests that share the loaded game data instead of each loading it; fewer test binaries to link; less debug info in the dev and release profiles; optimization levels per crate; splitting the large generated ModParser files; running only the tests of changed crates while working, and all of them before a merge.
+  - Quiet by default: a limit on cores for builds and tests, and one command for the commit gate that runs its steps one after another at low priority.
+  - Done when: the CPU time (user + system) of a rebuild after a small `pob-calc` change, of the test suite and of the full gate is written down before and after, each is clearly lower, and every test and check still runs before a merge.
 
 ## M10 · GUI depth *(break down when reached)*
 
