@@ -11,6 +11,8 @@
 //! PoB sets up the side environment again after each skill, keeping the skills themselves
 //! with their skill data rebuilt; here each skill gets a new environment.
 
+use pob_types::SkillFlag;
+
 use crate::env::{CalcMode, Env, Output, OutputValue};
 
 /// One line of the full DPS list (PoB's `fullDPS.skills` entries).
@@ -175,7 +177,7 @@ pub(crate) fn full_dps(env: &Env<'_>) -> FullDps {
             if let Some(v) = num(m, "DecayDPS").filter(|v| *v > 0.0) {
                 t.decay += v;
             }
-            let stacks = skill.flags.contains("DotCanStack");
+            let stacks = skill.flags.contains(SkillFlag::DotCanStack);
             if let Some(v) = num(m, "TotalDot").filter(|v| *v > 0.0)
                 && (stacks || num(player, "TotalDot") == Some(0.0))
             {
@@ -217,7 +219,7 @@ pub(crate) fn full_dps(env: &Env<'_>) -> FullDps {
             t.decay += v;
         }
         if let Some(v) = num(player, "TotalDot").filter(|v| *v > 0.0) {
-            t.dot += v * if skill.flags.contains("DotCanStack") { count } else { 1.0 };
+            t.dot += v * if skill.flags.contains(SkillFlag::DotCanStack) { count } else { 1.0 };
         }
         if let Some(v) = num(player, "CullMultiplier").filter(|v| *v > 1.0 && *v > t.cull) {
             t.cull = v;

@@ -357,7 +357,7 @@ pub fn is_relevant(
     if let Some(list) = entry.names("ifFlag") {
         let Some(skill) = &env.main_skill else { return false };
         let has = |f: &String| {
-            skill.flags.contains(f)
+            skill.flags.contains_name(f)
                 || ModQuery::new(&skill.mods)
                     .with_parent(&env.player.mod_db)
                     .flag(None, &crate::tools::names(&[f.as_str()]))
@@ -383,7 +383,7 @@ pub fn is_relevant(
         }
     }
     if let Some(list) = entry.names("ifSkillFlag")
-        && !list.iter().any(|f| env.active_skills.iter().any(|s| s.flags.contains(f)))
+        && !list.iter().any(|f| env.active_skills.iter().any(|s| s.flags.contains_name(f)))
     {
         return false;
     }

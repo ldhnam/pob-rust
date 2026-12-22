@@ -11,7 +11,7 @@
 //! Each step adds its mods before the next one reads the database, as PoB does.
 
 use pob_mods::{ListValue, Mod, ModCfg, ModQuery, ModStorage, ModValue, Tag};
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillType, Var};
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillFlag, SkillType, Var};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -158,8 +158,8 @@ fn combat_states(m: &mut Misc<'_, '_>, tables: &BTreeMap<String, Value>) {
     if surge {
         arcane_surge(m);
     }
-    let self_cast =
-        m.player && m.env.main_skill.as_ref().is_some_and(|s| s.flags.contains("selfCast"));
+    let self_cast = m.player
+        && m.env.main_skill.as_ref().is_some_and(|s| s.flags.contains(SkillFlag::SelfCast));
     if m.flag("Fanaticism") && self_cast {
         let effect = (75.0 * (1.0 + m.sum(ModType::Inc, &["BuffEffectOnSelf"]) / 100.0)).floor();
         m.new_flagged("Speed", ModType::More, effect, "Fanaticism", ModFlags::Cast);

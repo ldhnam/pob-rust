@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 
 use pob_mods::{ListValue, ModCfg, ModValue};
-use pob_types::{KeywordFlags, ModFlags, ModType, SkillType};
+use pob_types::{KeywordFlags, ModFlags, ModType, SkillFlag, SkillType};
 use serde_json::Value;
 
 use super::ailments::debuff_duration_mult;
@@ -68,10 +68,10 @@ fn decay(
     tables: &BTreeMap<String, Value>,
 ) {
     let Some(base) = data_num(&skill.skill_data, "decay") else { return };
-    if !skill.flags.contains("hit") || !info.can_deal[4] {
+    if !skill.flags.contains(SkillFlag::Hit) || !info.can_deal[4] {
         return;
     }
-    skill.flags.insert("decay".into());
+    skill.flags.insert(SkillFlag::Decay);
     let cfg = ModCfg {
         flags: ModFlags::Dot,
         keyword_flags: (skill.cfg.keyword_flags - KeywordFlags::Hit) | KeywordFlags::ChaosDot,
@@ -260,7 +260,7 @@ fn skill_dot(
         env.player.set(&k, v);
     }
     if has_dot {
-        skill.flags.insert("dot".into());
+        skill.flags.insert(SkillFlag::Dot);
     }
     env.player.set("TotalDotInstance", instance);
     let (can_stack, burning, caustic, corrupting, as_totems) = {
@@ -284,7 +284,7 @@ fn skill_dot(
         }
     };
     if can_stack {
-        skill.flags.insert("DotCanStack".into());
+        skill.flags.insert(SkillFlag::DotCanStack);
         let speed = if dot_cfg.keyword_flags.intersects(KeywordFlags::Mine) {
             p.out("MineLayingSpeed")
         } else if dot_cfg.keyword_flags.intersects(KeywordFlags::Trap) {
@@ -307,8 +307,8 @@ fn skill_dot(
             ground(p, "CorruptingBloodDPS", "");
         }
     } else {
-        if as_totems && skill.flags.contains("totem") {
-            skill.flags.insert("DotCanStack".into());
+        if as_totems && skill.flags.contains(SkillFlag::Totem) {
+            skill.flags.insert(SkillFlag::DotCanStack);
         }
         // Each attached brand's damage over time counts.
         let counts_brands = skill.skill_types.contains(SkillType::Brand)
@@ -331,7 +331,7 @@ fn per_second_costs(env: &mut Env<'_>, skill: &ActiveSkill<'_>) {
             q.flag(None, "HasSeals") && q.flag(None, "UseMaxUnleash"),
         )
     };
-    let f = |n: &str| skill.flags.contains(n);
+    let f = |n: SkillFlag| skill.flags.contains(n);
     for resource in COST_ORDER {
         let p = &mut env.player;
         let cost = p.out(&format!("{resource}Cost"));
@@ -353,14 +353,14 @@ fn per_second_costs(env: &mut Env<'_>, skill: &ActiveSkill<'_>) {
         // How often the skill is used, by trap throwing, mine laying, totem placement, Seals'
         // full unleash or its own speed.
         let positive_cooldown = cooldown.filter(|c| *c > 0.0);
-        let use_speed = if f("trap") || f("mine") {
+        let use_speed = if f(SkillFlag::Trap) || f(SkillFlag::Mine) {
             let pre = p.get("TrapThrowingSpeed").or_else(|| p.get("MineLayingSpeed"));
             let cd = p.get("TrapCooldown").or(cooldown);
             match cd {
                 Some(c) if c > 0.0 => 1.0 / c,
                 _ => pre.unwrap_or(0.0),
             }
-        } else if f("totem") {
+        } else if f(SkillFlag::Totem) {
             let placement = p.out("TotemPlacementSpeed");
             let base = match positive_cooldown {
                 Some(c) => {
@@ -539,7 +539,7 @@ fn self_hits(env: &mut Env<'_>, skill: &ActiveSkill<'_>) {
         taken.push(self_hit_damage(env, skill, &ty, base));
     }
     if let Some((ty, Some(base), _)) = first("EyeOfInnocenceSelfDamage")
-        && skill.flags.contains("ignite")
+        && skill.flags.contains(SkillFlag::Ignite)
     {
         taken.push(self_hit_damage(env, skill, &ty, base));
     }
@@ -599,18 +599,18 @@ fn combined_dps(
     let cap = misc(tables, "DotDpsCap");
     let monster = monster_life(env, skill, tables);
     let dps_mult = data_num(&skill.skill_data, "dpsMultiplier").unwrap_or(1.0);
-    let f = |n: &str| skill.flags.contains(n);
+    let f = |n: SkillFlag| skill.flags.contains(n);
     let (dot, ignite, can_stack, explode, bleed, impale, attack) = (
-        f("dot"),
-        f("ignite"),
-        f("igniteCanStack"),
-        f("monsterExplode"),
-        f("bleed"),
-        f("impale"),
-        f("attack"),
+        f(SkillFlag::Dot),
+        f(SkillFlag::Ignite),
+        f(SkillFlag::IgniteCanStack),
+        f(SkillFlag::MonsterExplode),
+        f(SkillFlag::Bleed),
+        f(SkillFlag::Impale),
+        f(SkillFlag::Attack),
     );
-    let double_hits =
-        data_true(&skill.skill_data, "doubleHitsWhenDualWielding") && f("bothWeaponAttack");
+    let double_hits = data_true(&skill.skill_data, "doubleHitsWhenDualWielding")
+        && f(SkillFlag::BothWeaponAttack);
     let hand = |env: &Env<'_>, i: usize, k: &str| match env.player.hands[i].get(k) {
         Some(crate::env::OutputValue::Num(n)) => Some(*n),
         _ => None,
@@ -690,7 +690,7 @@ fn combined_dps(
             p.set("WithImpaleDPS", p.out("AverageDamage") + impale_dps);
             average += impale_dps;
         } else {
-            skill.flags.insert("notAverage".into());
+            skill.flags.insert(SkillFlag::NotAverage);
             impale_dps *= p.get("HitSpeed").unwrap_or_else(|| p.out("Speed"));
             p.set("WithImpaleDPS", p.out("TotalDPS") + impale_dps);
         }
@@ -736,7 +736,7 @@ fn combined_dps(
             mirage_total += v;
             combined += v;
         }
-        let stacks = skill.flags.contains("DotCanStack");
+        let stacks = skill.flags.contains(SkillFlag::DotCanStack);
         if let Some(v) = m("TotalDot")
             && (stacks || p.get("TotalDot").is_none_or(|t| t == 0.0))
         {

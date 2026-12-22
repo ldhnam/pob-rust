@@ -19,7 +19,7 @@ use std::rc::Rc;
 use pob_build::model::ConfigValue;
 use pob_data::raw::{RawModOrGroup, RawMonster};
 use pob_mods::{DataValue, ListValue, Mod, ModDb, ModQuery, ModStorage, ModValue, Tag};
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType, Var};
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillFlag, Var};
 use serde_json::{Value, json};
 
 use crate::active_skill::{
@@ -221,7 +221,7 @@ fn create_minion_skills<'a>(
     if ids.is_empty() {
         ids.push("Melee".into());
     }
-    let spectre = main.flags.contains("spectre");
+    let spectre = main.flags.contains(SkillFlag::Spectre);
     let effectiveness = match main.skill_data.get("minionDamageEffectiveness") {
         Some(DataValue::Number(n)) => *n,
         _ => 0.0,
@@ -269,11 +269,9 @@ fn create_minion_skills<'a>(
         let effect = SkillEffect::new(id, raw, level, 0.0);
         let mut skill = create_minion_skill(effect, &weapons, main);
         build_active_skill_mod_list(&sctx, &weapons, &mut skill);
-        for flag in ["minion", "minionSkill", "haveMinion"] {
-            skill.flags.insert(flag.into());
-        }
+        skill.flags.extend([SkillFlag::Minion, SkillFlag::MinionSkill, SkillFlag::HaveMinion]);
         if spectre {
-            skill.flags.insert("spectre".into());
+            skill.flags.insert(SkillFlag::Spectre);
         }
         skill
             .skill_data
@@ -523,7 +521,7 @@ pub(crate) fn find_guardian(env: &mut Env<'_>) {
     let mut found: Option<usize> = None;
     for (i, skill) in env.active_skills.iter().enumerate() {
         let guardian = skill.minion.as_ref().is_some_and(|m| m.ty == "AnimatedArmour")
-            && !skill.flags.contains("disable");
+            && !skill.flags.contains(SkillFlag::Disable);
         if guardian && (found.is_none() || Some(i) == env.main_skill_index) {
             found = Some(i);
         }

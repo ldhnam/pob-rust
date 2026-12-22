@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use pob_mods::{Mod, ModCfg, ModStorage, Tag};
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillType, Var};
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillFlag, SkillType, Var};
 use serde_json::Value;
 
 use super::damage::{
@@ -78,8 +78,8 @@ pub(super) fn ailments(
     tables: &BTreeMap<String, Value>,
 ) {
     leech_rates(env, skill, tables);
-    for ailment in AILMENTS {
-        skill.flags.remove(&ailment.to_lowercase());
+    for flag in AILMENTS.into_iter().filter_map(ailment_flag) {
+        skill.flags.remove(flag);
     }
     let debuff_mult = debuff_duration_mult(env, skill, tables);
     let (ignite_can_stack, ignite_to_chaos, conversion) = {
@@ -91,10 +91,9 @@ pub(super) fn ailments(
             conversion_table(&q, &skill.cfg),
         )
     };
-    for (flag, on) in [("igniteCanStack", ignite_can_stack), ("igniteToChaos", ignite_to_chaos)] {
-        set_flag(skill, flag, on);
-    }
-    skill.flags.remove("impale");
+    skill.flags.set(SkillFlag::IgniteCanStack, ignite_can_stack);
+    skill.flags.set(SkillFlag::IgniteToChaos, ignite_to_chaos);
+    skill.flags.remove(SkillFlag::Impale);
     let ctx = Ctx {
         can_deal: info.can_deal,
         quantity: info.quantity,
@@ -117,7 +116,7 @@ pub(super) fn ailments(
             skill.cfg.skill_cond = pass.cfg.skill_cond.clone();
         }
     }
-    if skill.flags.contains("attack") {
+    if skill.flags.contains(SkillFlag::Attack) {
         merge_hands(env, skill);
     }
 }
@@ -141,13 +140,10 @@ pub(super) fn debuff_duration_mult(
     1.0 / expire.max(misc(tables, "BuffExpirationSlowCap"))
 }
 
-/// Sets or clears a skill flag (PoB's `skillFlags[name] = on`).
-pub(super) fn set_flag(skill: &mut ActiveSkill<'_>, name: &str, on: bool) {
-    if on {
-        skill.flags.insert(name.into());
-    } else {
-        skill.flags.remove(name);
-    }
+/// The flag of a skill that inflicts an ailment: its name in lower case (PoB's
+/// `skillFlags[ailment:lower()]`).
+fn ailment_flag(ailment: &str) -> Option<SkillFlag> {
+    SkillFlag::from_name(&ailment.to_lowercase())
 }
 
 /// Leech per second and per hit, limited by the maximum leech rates, and the gain rates with
@@ -227,9 +223,9 @@ fn leech_rates(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap
     for (k, v) in out {
         p.set(k, v);
     }
-    set_flag(skill, "leechLife", life_rate > 0.0);
-    set_flag(skill, "leechES", es_rate > 0.0);
-    set_flag(skill, "leechMana", mana_rate > 0.0);
+    skill.flags.set(SkillFlag::LeechLife, life_rate > 0.0);
+    skill.flags.set(SkillFlag::LeechES, es_rate > 0.0);
+    skill.flags.set(SkillFlag::LeechMana, mana_rate > 0.0);
 }
 
 /// A `Condition` tag on a variable.
@@ -295,10 +291,10 @@ fn perfect_agony(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass) {
 /// The chance to inflict each ailment, knockback and impale, on a hit and on a crit.
 fn inflict_chances(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &mut Pass, ctx: &Ctx) {
     let target = pass.target;
-    let f = |n: &str| skill.flags.contains(n);
-    let (is_attack, is_hit) = (f("attack"), f("hit"));
+    let is_attack = skill.flags.contains(SkillFlag::Attack);
+    let is_hit = skill.flags.contains(SkillFlag::Hit);
     let mut out: Vec<(String, f64)> = Vec::new();
-    let mut flags: Vec<String> = Vec::new();
+    let mut flags: Vec<SkillFlag> = Vec::new();
     let mut new: Vec<Mod> = Vec::new();
     let push = |out: &mut Vec<(String, f64)>, k: &str, v: f64| out.push((k.into(), v));
     for crit in [true, false] {
@@ -391,7 +387,8 @@ fn inflict_chances(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &mut Pa
                 }
                 let crit_part = if q.flag(cfg, "NeverCrit") { 0.0 } else { on_crit };
                 if on_hit + crit_part > 0.0 {
-                    flags.push(format!("inflict{ailment}"));
+                    // `extend` takes an `Option` too: it adds the flag if there is one.
+                    flags.extend(SkillFlag::from_name(&format!("inflict{ailment}")));
                 }
             }
         }
@@ -410,7 +407,7 @@ fn inflict_chances(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &mut Pa
             push(&mut out, "ImpaleChance", impale);
             for element in ["Fire", "Cold", "Lightning"] {
                 if q.sum(ModType::Base, cfg, &[&format!("{element}ExposureChance")]) > 0.0 {
-                    flags.push(format!("apply{element}Exposure"));
+                    flags.extend(SkillFlag::from_name(&format!("apply{element}Exposure")));
                 }
             }
         }
@@ -458,9 +455,7 @@ fn inflict_chances(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &mut Pa
     for (k, v) in values {
         pset(env, target, &k, v);
     }
-    for flag in flags {
-        skill.flags.insert(flag);
-    }
+    skill.flags.extend(flags);
     skill.mods.add_list(new);
 }
 
@@ -674,7 +669,7 @@ fn bleed(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx)
         let totems = Q::player(env).override_number("TotemsSummoned").unwrap_or_else(|| {
             q.sum(ModType::Base, Some(&skill.cfg), &["ActiveTotemLimit", "ActiveBallistaLimit"])
         });
-        if skill.flags.contains("totem") {
+        if skill.flags.contains(SkillFlag::Totem) {
             stacks *= totems;
         }
         if config_stacks > 0.0 {
@@ -786,8 +781,7 @@ fn bleed(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx)
     }
     skill.mods.add_list(new);
     if bleeding {
-        skill.flags.insert("bleed".into());
-        skill.flags.insert("duration".into());
+        skill.flags.extend([SkillFlag::Bleed, SkillFlag::Duration]);
     }
 }
 
@@ -1011,8 +1005,7 @@ fn poison(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx
         env.player.set_bool("CausticGroundFromPoison", true);
     }
     if poisoned {
-        skill.flags.insert("poison".into());
-        skill.flags.insert("duration".into());
+        skill.flags.extend([SkillFlag::Poison, SkillFlag::Duration]);
     }
 }
 
@@ -1027,7 +1020,7 @@ fn ignite(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx
     skill.named_cfgs.insert(cfg_name(pass, "ignite"), dot_cfg.clone());
     let cfg = Some(&pass.cfg);
     let tables = ctx.tables;
-    let can_stack = skill.flags.contains("igniteCanStack");
+    let can_stack = skill.flags.contains(SkillFlag::IgniteCanStack);
     let mut out: Vec<(&str, f64)> = Vec::new();
     let mut global: Vec<(&str, f64)> = Vec::new();
     let mut igniting = false;
@@ -1203,7 +1196,7 @@ fn ignite(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx
         env.player.set_bool("BurningGroundFromIgnite", true);
     }
     if igniting {
-        skill.flags.insert("ignite".into());
+        skill.flags.insert(SkillFlag::Ignite);
     }
 }
 
@@ -1259,7 +1252,7 @@ fn non_damaging_ailments(
     let target = pass.target;
     let num = |env: &Env<'_>, k: &str| pget(env, target, k).unwrap_or(0.0);
     let mut out: Vec<(String, f64)> = Vec::new();
-    let mut flags: Vec<String> = Vec::new();
+    let mut flags: Vec<SkillFlag> = Vec::new();
     let crit = num(env, "CritChance");
     // PoB also works out the enemy's ailment threshold here, for its breakdowns only.
     {
@@ -1269,7 +1262,7 @@ fn non_damaging_ailments(
         let types = &skill.skill_types;
         // Chilling areas (like Frost Wall's ground) chill without a hit.
         if types.contains(SkillType::ChillingArea) || types.contains(SkillType::NonHitChill) {
-            flags.push("chill".into());
+            flags.push(SkillFlag::Chill);
             let effect = (1.0 + q.sum(ModType::Inc, cfg, &["EnemyChillEffect"]) / 100.0)
                 * q.more(cfg, &["EnemyChillEffect"])
                 * enemy.modv(&["SelfChillEffect"]);
@@ -1299,7 +1292,7 @@ fn non_damaging_ailments(
         let (chance, damage) = ailment_damage((on_hit, on_crit), crit, hit, crit_dmg);
         out.push(("FreezeChance".into(), chance));
         if damage * q.more(cfg, &["FreezeAsThoughDealing"]) > 0.0 {
-            flags.push("freeze".into());
+            flags.push(SkillFlag::Freeze);
             let list =
                 ["EnemyFreezeDuration", "EnemyAilmentDuration", "EnemyElementalAilmentDuration"];
             let self_list = [
@@ -1333,7 +1326,7 @@ fn non_damaging_ailments(
         out.push((format!("{name}Chance"), chance));
         // Dealing no damage applies nothing.
         if damage * q.more(cfg, &[&format!("{name}AsThoughDealing")]) > 0.0 {
-            flags.push(name.to_lowercase());
+            flags.extend(ailment_flag(name));
             let list = [
                 &format!("Enemy{name}Duration") as &str,
                 "EnemyElementalAilmentDuration",
@@ -1357,9 +1350,7 @@ fn non_damaging_ailments(
     for (k, v) in out {
         pset(env, target, &k, v);
     }
-    for flag in flags {
-        skill.flags.insert(flag);
-    }
+    skill.flags.extend(flags);
 }
 
 /// Knockback chance and distance, and the enemy's stun threshold and stun duration.
@@ -1425,7 +1416,7 @@ fn impale(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, pass: &Pass, ctx: &Ctx
     if !ctx.can_deal[0] || chance + chance_on_crit <= 0.0 {
         return;
     }
-    skill.flags.insert("impale".into());
+    skill.flags.insert(SkillFlag::Impale);
     let tables = ctx.tables;
     let mut out: Vec<(&str, f64)> = Vec::new();
     let mut global: Vec<(&str, f64)> = Vec::new();
@@ -1497,7 +1488,7 @@ fn merge_hands(env: &mut Env<'_>, skill: &ActiveSkill<'_>) {
     });
     list.push(("IgniteChance", Average));
     list.push(("IgniteDPS", ChanceAilment("IgniteChance")));
-    if skill.flags.contains("igniteCanStack") {
+    if skill.flags.contains(SkillFlag::IgniteCanStack) {
         list.push(("IgniteDamage", Chance("IgniteChance")));
         if show_average {
             list.push(("TotalIgniteAverageDamage", Dps));

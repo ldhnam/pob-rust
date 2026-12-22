@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 
 use pob_lua_pattern::{Capture, Replacement};
+use pob_types::{SkillFlag, SkillFlags};
 
 use crate::env::{Actor, Env, OutputValue};
 
@@ -163,8 +164,8 @@ pub(crate) struct DisplayStat {
     pub(crate) label: &'static str,
     pub(crate) fmt: &'static str,
     color: Option<&'static str>,
-    pub(crate) flag: Option<&'static str>,
-    pub(crate) not_flag: Option<&'static str>,
+    pub(crate) flag: Option<SkillFlag>,
+    pub(crate) not_flag: Option<SkillFlag>,
     pub(crate) cond: Option<Cond>,
     warn: Option<Warn>,
     warn_color: bool,
@@ -185,11 +186,11 @@ impl DisplayStat {
         self.color = Some(c);
         self
     }
-    fn flag(mut self, f: &'static str) -> Self {
+    fn flag(mut self, f: SkillFlag) -> Self {
         self.flag = Some(f);
         self
     }
-    fn not_flag(mut self, f: &'static str) -> Self {
+    fn not_flag(mut self, f: SkillFlag) -> Self {
         self.not_flag = Some(f);
         self
     }
@@ -274,27 +275,27 @@ pub(crate) fn display_stats() -> Vec<DisplayStat> {
     vec![
         s("ActiveMinionLimit", "Active Minion Limit", "d"),
         s("AverageHit", "Average Hit", ".1f").compact(),
-        s("PvpAverageHit", "PvP Average Hit", ".1f").compact().flag("isPvP"),
-        s("AverageDamage", "Average Damage", ".1f").compact().flag("attack"),
+        s("PvpAverageHit", "PvP Average Hit", ".1f").compact().flag(SkillFlag::IsPvP),
+        s("AverageDamage", "Average Damage", ".1f").compact().flag(SkillFlag::Attack),
         s("AverageDamage", "Average Damage", ".1f")
             .compact()
-            .flag("monsterExplode")
+            .flag(SkillFlag::MonsterExplode)
             .cond(|_, o| o.get("HitChance") != Some(100.0)),
         s("AverageBurstDamage", "Average Burst Damage", ".1f")
             .compact()
             .cond(|v, o| o.get("AverageBurstHits").is_some_and(|h| h > 1.0) && v > 0.0),
-        s("PvpAverageDamage", "PvP Average Damage", ".1f").compact().flag("attackPvP"),
-        s("Speed", "Attack Rate", ".2f").flag("attack").cond(untriggered),
+        s("PvpAverageDamage", "PvP Average Damage", ".1f").compact().flag(SkillFlag::AttackPvP),
+        s("Speed", "Attack Rate", ".2f").flag(SkillFlag::Attack).cond(untriggered),
         s("KineticFusilladeMaxEffectiveAPS", "Max Eff. KF Attack Rate", ".2f")
-            .flag("attack")
+            .flag(SkillFlag::Attack)
             .cond(positive),
-        s("Speed", "Cast Rate", ".2f").flag("spell").cond(untriggered),
+        s("Speed", "Cast Rate", ".2f").flag(SkillFlag::Spell).cond(untriggered),
         s("Speed", "Effective Trigger Rate", ".2f")
-            .not_flag("skipEffectiveRate")
+            .not_flag(SkillFlag::SkipEffectiveRate)
             .cond(|_, o| o.or0("TriggerTime") != 0.0),
-        s("WarcryCastTime", "Cast Time", ".2fs").flag("warcry"),
+        s("WarcryCastTime", "Cast Time", ".2fs").flag(SkillFlag::Warcry),
         s("HitSpeed", "Hit Rate", ".2f").cond(no_trigger_time),
-        s("HitTime", "Channel Time", ".2fs").flag("channelRelease").cond(no_trigger_time),
+        s("HitTime", "Channel Time", ".2fs").flag(SkillFlag::ChannelRelease).cond(no_trigger_time),
         s("ChannelTimeToTrigger", "Channel Time", ".2fs"),
         s("TrapThrowingTime", "Trap Throwing Time", ".2fs"),
         s("TrapCooldown", "Trap Cooldown", ".3fs"),
@@ -302,47 +303,50 @@ pub(crate) fn display_stats() -> Vec<DisplayStat> {
         s("TrapThrowCount", "Avg. Traps per Throw", ".2f"),
         s("MineThrowCount", "Avg. Mines per Throw", ".2f"),
         s("TotemPlacementTime", "Totem Placement Time", ".2fs").cond(no_trigger_time),
-        s("PreEffectiveCritChance", "Crit Chance", ".2f%%").flag("hit"),
+        s("PreEffectiveCritChance", "Crit Chance", ".2f%%").flag(SkillFlag::Hit),
         s("CritChance", "Effective Crit Chance", ".2f%%")
-            .flag("hit")
+            .flag(SkillFlag::Hit)
             .cond(|v, o| o.ne(v, "PreEffectiveCritChance")),
         s("CritMultiplier", "Crit Multiplier", "d%%").pc().cond(|_, o| o.or0("CritChance") > 0.0),
-        s("HitChance", "Hit Chance", ".0f%%").flag("attack"),
+        s("HitChance", "Hit Chance", ".0f%%").flag(SkillFlag::Attack),
         s("HitChance", "Hit Chance", ".0f%%").cond(|_, o| o.truthy("enemyHasSpellBlock")),
-        s("TotalDPS", "Hit DPS", ".1f").compact().flag("notAverage"),
-        s("PvpTotalDPS", "PvP Hit DPS", ".1f").compact().flag("notAveragePvP"),
+        s("TotalDPS", "Hit DPS", ".1f").compact().flag(SkillFlag::NotAverage),
+        s("PvpTotalDPS", "PvP Hit DPS", ".1f").compact().flag(SkillFlag::NotAveragePvP),
         s("TotalDPS", "Hit DPS", ".1f")
             .compact()
-            .flag("showAverage")
+            .flag(SkillFlag::ShowAverage)
             .cond(|_, o| o.or0("TriggerTime") != 0.0),
         s("TotalDot", "DoT DPS", ".1f").compact(),
-        s("WithDotDPS", "Total DPS inc. DoT", ".1f").compact().flag("notAverage").cond(|v, o| {
-            o.ne(v, "TotalDPS")
-                && o.or0("PoisonDPS") == 0.0
-                && o.or0("IgniteDPS") == 0.0
-                && o.or0("ImpaleDPS") == 0.0
-                && o.or0("BleedDPS") == 0.0
-        }),
+        s("WithDotDPS", "Total DPS inc. DoT", ".1f").compact().flag(SkillFlag::NotAverage).cond(
+            |v, o| {
+                o.ne(v, "TotalDPS")
+                    && o.or0("PoisonDPS") == 0.0
+                    && o.or0("IgniteDPS") == 0.0
+                    && o.or0("ImpaleDPS") == 0.0
+                    && o.or0("BleedDPS") == 0.0
+            },
+        ),
         s("BleedDPS", "Bleed DPS", ".1f")
             .compact()
             .warn(|v, o| o.over_cap(v, "Bleed DPS exceeds in game limit")),
         s("CorruptingBloodDPS", "Corrupting Blood DPS", ".1f")
             .compact()
             .warn(|v, o| o.over_cap(v, "Corrupting Blood DPS exceeds in game limit")),
-        s("BleedDamage", "Total Damage per Bleed", ".1f").compact().flag("showAverage"),
-        s("WithBleedDPS", "Total DPS inc. Bleed", ".1f").compact().flag("notAverage").cond(
-            |v, o| {
+        s("BleedDamage", "Total Damage per Bleed", ".1f").compact().flag(SkillFlag::ShowAverage),
+        s("WithBleedDPS", "Total DPS inc. Bleed", ".1f")
+            .compact()
+            .flag(SkillFlag::NotAverage)
+            .cond(|v, o| {
                 o.ne(v, "TotalDPS")
                     && o.or0("TotalDot") == 0.0
                     && o.or0("PoisonDPS") == 0.0
                     && o.or0("ImpaleDPS") == 0.0
                     && o.or0("IgniteDPS") == 0.0
-            },
-        ),
+            }),
         s("IgniteDPS", "Ignite DPS", ".1f")
             .compact()
             .warn(|v, o| o.over_cap(v, "Ignite DPS exceeds in game limit")),
-        s("IgniteDamage", "Total Damage per Ignite", ".1f").compact().flag("showAverage"),
+        s("IgniteDamage", "Total Damage per Ignite", ".1f").compact().flag(SkillFlag::ShowAverage),
         s("BurningGroundDPS", "Burning Ground DPS", ".1f")
             .compact()
             .warn(|v, o| o.over_cap(v, "Burning Ground DPS exceeds in game limit")),
@@ -350,15 +354,16 @@ pub(crate) fn display_stats() -> Vec<DisplayStat> {
             .compact()
             .cond(|v, o| o.ne(v, "BurningGroundDPS"))
             .warn(|v, o| o.over_cap(v, "Mirage Burning Ground DPS exceeds in game limit")),
-        s("WithIgniteDPS", "Total DPS inc. Ignite", ".1f").compact().flag("notAverage").cond(
-            |v, o| {
+        s("WithIgniteDPS", "Total DPS inc. Ignite", ".1f")
+            .compact()
+            .flag(SkillFlag::NotAverage)
+            .cond(|v, o| {
                 o.ne(v, "TotalDPS")
                     && o.or0("TotalDot") == 0.0
                     && o.or0("PoisonDPS") == 0.0
                     && o.or0("ImpaleDPS") == 0.0
                     && o.or0("BleedDPS") == 0.0
-            },
-        ),
+            }),
         s("WithIgniteAverageDamage", "Average Dmg. inc. Ignite", ".1f").compact(),
         s("PoisonDPS", "Single Poison DPS", ".1f")
             .compact()
@@ -372,15 +377,16 @@ pub(crate) fn display_stats() -> Vec<DisplayStat> {
             .warn(|v, o| o.over_cap(v, "Mirage Caustic Ground DPS exceeds in game limit")),
         s("PoisonDamage", "Total Damage per Poison", ".1f").compact(),
         // PoB lists `flag = "poison", flag = "notAverage"`; Lua keeps the last.
-        s("WithPoisonDPS", "Total DPS inc. Poison", ".1f").compact().flag("notAverage").cond(
-            |v, o| {
+        s("WithPoisonDPS", "Total DPS inc. Poison", ".1f")
+            .compact()
+            .flag(SkillFlag::NotAverage)
+            .cond(|v, o| {
                 o.ne(v, "TotalDPS")
                     && o.or0("TotalDot") == 0.0
                     && o.or0("IgniteDPS") == 0.0
                     && o.or0("ImpaleDPS") == 0.0
                     && o.or0("BleedDPS") == 0.0
-            },
-        ),
+            }),
         s("DecayDPS", "Decay DPS", ".1f").compact(),
         s("TotalDotDPS", "Total DoT DPS", ".1f")
             .compact()
@@ -400,57 +406,65 @@ pub(crate) fn display_stats() -> Vec<DisplayStat> {
             })
             .warn(|v, o| o.over_cap(v, "DoT DPS exceeds in game limit")),
         // The impale rows list `flag = "impale"` and then the averaging flag; Lua keeps the last.
-        s("ImpaleDPS", "Impale Damage", ".1f").compact().flag("showAverage"),
-        s("WithImpaleDPS", "Damage inc. Impale", ".1f").compact().flag("showAverage").cond(
-            |v, o| {
+        s("ImpaleDPS", "Impale Damage", ".1f").compact().flag(SkillFlag::ShowAverage),
+        s("WithImpaleDPS", "Damage inc. Impale", ".1f")
+            .compact()
+            .flag(SkillFlag::ShowAverage)
+            .cond(|v, o| {
                 o.ne(v, "TotalDPS")
                     && o.or0("TotalDot") == 0.0
                     && o.or0("IgniteDPS") == 0.0
                     && o.or0("PoisonDPS") == 0.0
                     && o.or0("BleedDPS") == 0.0
-            },
-        ),
-        s("ImpaleDPS", "Impale DPS", ".1f").compact().flag("notAverage"),
-        s("WithImpaleDPS", "Total DPS inc. Impale", ".1f").compact().flag("notAverage").cond(
-            |v, o| {
+            }),
+        s("ImpaleDPS", "Impale DPS", ".1f").compact().flag(SkillFlag::NotAverage),
+        s("WithImpaleDPS", "Total DPS inc. Impale", ".1f")
+            .compact()
+            .flag(SkillFlag::NotAverage)
+            .cond(|v, o| {
                 o.ne(v, "TotalDPS")
                     && o.or0("TotalDot") == 0.0
                     && o.or0("IgniteDPS") == 0.0
                     && o.or0("PoisonDPS") == 0.0
                     && o.or0("BleedDPS") == 0.0
-            },
-        ),
-        s("MirageDPS", "Total Mirage DPS", ".1f").compact().flag("mirageArcher").cond(positive),
-        s("MirageDPS", "Total Wisp DPS", ".1f").compact().flag("wisp").cond(positive),
+            }),
+        s("MirageDPS", "Total Mirage DPS", ".1f")
+            .compact()
+            .flag(SkillFlag::MirageArcher)
+            .cond(positive),
+        s("MirageDPS", "Total Wisp DPS", ".1f").compact().flag(SkillFlag::Wisp).cond(positive),
         s("CullingDPS", "Culling DPS", ".1f").compact().cond(|_, o| o.or0("CullingDPS") > 0.0),
         s("ReservationDPS", "Reservation DPS", ".1f")
             .compact()
             .cond(|_, o| o.or0("ReservationDPS") > 0.0),
-        s("CombinedDPS", "Combined DPS", ".1f").compact().flag("notAverage").cond(|v, o| {
-            v != o.or0("TotalDPS") + o.or0("TotalDot")
-                && o.ne(v, "WithImpaleDPS")
-                && (o.truthy("showTotalDotDPS")
-                    || (o.ne(v, "WithPoisonDPS")
-                        && o.ne(v, "WithIgniteDPS")
-                        && o.ne(v, "WithBleedDPS")))
-        }),
-        s("CombinedAvg", "Combined Total Damage", ".1f").compact().flag("showAverage").cond(
+        s("CombinedDPS", "Combined DPS", ".1f").compact().flag(SkillFlag::NotAverage).cond(
             |v, o| {
+                v != o.or0("TotalDPS") + o.or0("TotalDot")
+                    && o.ne(v, "WithImpaleDPS")
+                    && (o.truthy("showTotalDotDPS")
+                        || (o.ne(v, "WithPoisonDPS")
+                            && o.ne(v, "WithIgniteDPS")
+                            && o.ne(v, "WithBleedDPS")))
+            },
+        ),
+        s("CombinedAvg", "Combined Total Damage", ".1f")
+            .compact()
+            .flag(SkillFlag::ShowAverage)
+            .cond(|v, o| {
                 (o.ne(v, "AverageDamage") && o.or0("TotalDot") == 0.0)
                     && (o.ne(v, "WithPoisonDPS")
                         || o.ne(v, "WithIgniteDPS")
                         || o.ne(v, "WithBleedDPS"))
-            },
-        ),
+            }),
         s("ExplodeChance", "Total Explode Chance", ".0f%%"),
         s("CombinedAvgToMonsterLife", "Enemy Life Equivalent", ".1f%%"),
-        s("Cooldown", "Skill Cooldown", ".3fs").not_flag("skipEffectiveRate"),
+        s("Cooldown", "Skill Cooldown", ".3fs").not_flag(SkillFlag::SkipEffectiveRate),
         s("SealCooldown", "Seal Gain Frequency", ".2fs"),
         s("SealMax", "Max Number of Seals", "d"),
         s("TimeMaxSeals", "Time to Gain Max Seals", ".2fs"),
         s("AreaOfEffectRadiusMetres", "AoE Radius", ".1fm"),
-        s("BrandAttachmentRangeMetre", "Attachment Range", ".1fm").flag("brand"),
-        s("BrandTicks", "Activations per Brand", "d").flag("brand"),
+        s("BrandAttachmentRangeMetre", "Attachment Range", ".1fm").flag(SkillFlag::Brand),
+        s("BrandTicks", "Activations per Brand", "d").flag(SkillFlag::Brand),
         s("ManaCost", "Mana Cost", "d").color(MANA).cond(|_, o| o.truthy("ManaHasCost")),
         s("ManaPercentCost", "Mana Cost", "d%%")
             .color(MANA)
@@ -511,7 +525,7 @@ pub(crate) fn display_stats() -> Vec<DisplayStat> {
             .compact()
             .suffix(Suffix::Text("Guard"))
             .suffix_cond(|_, o| o.truthy("GuardSkillActive")),
-        s("PvPTotalTakenHit", "PvP Hit Taken", ".1f").flag("isPvP").compact(),
+        s("PvPTotalTakenHit", "PvP Hit Taken", ".1f").flag(SkillFlag::IsPvP).compact(),
         s("PhysicalMaximumHitTaken", "Phys Max Hit", ".0f")
             .compact()
             .color(PHYS)
@@ -702,7 +716,7 @@ pub(crate) fn minion_display_stats() -> Vec<DisplayStat> {
         s("Speed", "Attack/Cast Rate", ".2f").cond(|v, o| v > 0.0 && o.or0("TriggerTime") == 0.0),
         s("HitSpeed", "Hit Rate", ".2f"),
         s("Speed", "Effective Trigger Rate", ".2f")
-            .not_flag("skipEffectiveRate")
+            .not_flag(SkillFlag::SkipEffectiveRate)
             .cond(|_, o| o.or0("TriggerTime") != 0.0),
         s("TotalDPS", "Hit DPS", ".1f").compact(),
         s("TotalDot", "DoT DPS", ".1f").compact(),
@@ -740,10 +754,12 @@ pub(crate) fn minion_display_stats() -> Vec<DisplayStat> {
                     && o.ne(v, "BleedDPS")
             })
             .warn(|v, o| o.over_cap(v, "Minion DoT DPS exceeds in game limit")),
-        s("ImpaleDPS", "Impale DPS", ".1f").compact().flag("impale"),
-        s("WithImpaleDPS", "Total DPS inc. Impale", ".1f").compact().flag("impale").cond(|v, o| {
-            o.ne(v, "TotalDPS") && zero(o, &["TotalDot", "IgniteDPS", "PoisonDPS", "BleedDPS"])
-        }),
+        s("ImpaleDPS", "Impale DPS", ".1f").compact().flag(SkillFlag::Impale),
+        s("WithImpaleDPS", "Total DPS inc. Impale", ".1f").compact().flag(SkillFlag::Impale).cond(
+            |v, o| {
+                o.ne(v, "TotalDPS") && zero(o, &["TotalDot", "IgniteDPS", "PoisonDPS", "BleedDPS"])
+            },
+        ),
         s("CullingDPS", "Culling DPS", ".1f").compact().cond(|_, o| o.or0("CullingDPS") > 0.0),
         s("ReservationDPS", "Reservation DPS", ".1f")
             .compact()
@@ -755,7 +771,7 @@ pub(crate) fn minion_display_stats() -> Vec<DisplayStat> {
                 && o.ne(v, "WithIgniteDPS")
                 && o.ne(v, "WithBleedDPS")
         }),
-        s("Cooldown", "Skill Cooldown", ".3fs").not_flag("skipEffectiveRate"),
+        s("Cooldown", "Skill Cooldown", ".3fs").not_flag(SkillFlag::SkipEffectiveRate),
         s("Life", "Total Life", ".1f").compact().color(LIFE),
         s("LifeRegenRecovery", "Life Recovery", ".1f").color(LIFE),
         s("LifeLeechGainRate", "Life Leech/On Hit Rate", ".1f").color(LIFE),
@@ -767,9 +783,9 @@ pub(crate) fn minion_display_stats() -> Vec<DisplayStat> {
 
 /// PoB's `matchFlags`: the skill has the required flag and not the excluded one.
 pub(crate) fn match_flags(
-    flag: Option<&str>,
-    not_flag: Option<&str>,
-    flags: &std::collections::BTreeSet<String>,
+    flag: Option<SkillFlag>,
+    not_flag: Option<SkillFlag>,
+    flags: SkillFlags,
 ) -> bool {
     flag.is_none_or(|f| flags.contains(f)) && not_flag.is_none_or(|f| !flags.contains(f))
 }
@@ -934,7 +950,6 @@ pub fn sidebar(
     nf: &NumberFormat,
 ) -> Sidebar {
     let mut out = Sidebar::default();
-    let no_flags = std::collections::BTreeSet::new();
     let skill = env.main_skill.as_ref();
     if let Some(skill) = skill {
         push_info_message(&mut out, skill);
@@ -949,7 +964,7 @@ pub fn sidebar(
         }
         let ctx =
             Ctx { actor: &minion.actor, requirement_sources: &env.requirement_sources, dot_cap };
-        let flags = minion_skill.map_or(&no_flags, |s| &s.flags);
+        let flags = minion_skill.map(|s| s.flags).unwrap_or_default();
         add_display_stats(&mut out, &minion_display_stats(), &ctx, flags, nf);
         let q = crate::tools::Q::new(&minion.actor, &env.enemy);
         // The minion's outputs have no cost lists.
@@ -957,7 +972,7 @@ pub fn sidebar(
         out.lines.push(StatLine { height: 10, centred: false, label: None, value: None });
         out.lines.push(StatLine::header("^7Player:"));
     }
-    if let Some(s) = skill.filter(|s| s.flags.contains("disable")) {
+    if let Some(s) = skill.filter(|s| s.flags.contains(SkillFlag::Disable)) {
         out.lines.push(StatLine {
             height: 16,
             centred: false,
@@ -967,7 +982,7 @@ pub fn sidebar(
         out.lines.push(StatLine::note(s.disable_reason.clone().unwrap_or_default()));
     }
     let ctx = Ctx { actor: &env.player, requirement_sources: &env.requirement_sources, dot_cap };
-    let flags = skill.map_or(&no_flags, |s| &s.flags);
+    let flags = skill.map(|s| s.flags).unwrap_or_default();
     add_display_stats(&mut out, &display_stats(), &ctx, flags, nf);
     full_dps_lines(&mut out, &env.full_dps.skills, nf);
     let q = crate::tools::Q::player(env);
@@ -1029,7 +1044,7 @@ fn add_display_stats(
     out: &mut Sidebar,
     stats: &[DisplayStat],
     ctx: &Ctx<'_>,
-    flags: &std::collections::BTreeSet<String>,
+    flags: SkillFlags,
     nf: &NumberFormat,
 ) {
     for st in stats {
@@ -1236,9 +1251,9 @@ mod tests {
     fn duplicate_flag_keeps_the_last() {
         let stats = display_stats();
         let poison = stats.iter().find(|s| s.stat == Some("WithPoisonDPS")).unwrap();
-        assert_eq!(poison.flag, Some("notAverage"));
+        assert_eq!(poison.flag, Some(SkillFlag::NotAverage));
         let impale = stats.iter().find(|s| s.label == "Impale Damage").unwrap();
-        assert_eq!(impale.flag, Some("showAverage"));
+        assert_eq!(impale.flag, Some(SkillFlag::ShowAverage));
     }
 
     /// The power report takes the first display stat's format, ×100 for `pc` and `mod`

@@ -2,8 +2,9 @@
 //!
 //! A *mod* (modifier) is one effect, like "+10 to Strength". This crate holds the pieces that
 //! describe mods and skills: flag sets ([`ModFlags`], [`KeywordFlags`]), skill types
-//! ([`SkillType`], [`SkillTypes`]), the [`ModType`] enum, ids like [`ActorId`], and interned
-//! string keys ([`ModName`], [`StatKey`], [`Var`]). The flags and skill types are generated
+//! ([`SkillType`], [`SkillTypes`]), skill flags ([`SkillFlag`], [`SkillFlags`]), the
+//! [`ModType`] enum, ids like [`ActorId`], and interned string keys ([`ModName`], [`StatKey`],
+//! [`Var`]). The flags and skill types are generated
 //! from Path of Building's Lua data (see [`generated`]), so don't edit them by hand.
 
 pub mod generated;
@@ -13,12 +14,15 @@ mod mod_type;
 // Only compiled when the crate is built with the `serde` feature turned on.
 #[cfg(feature = "serde")]
 mod serde_impls;
+mod skill_flags;
 mod skill_types;
 
 pub use generated::flags::{KeywordFlags, ModFlags, SKILL_TYPE_COUNT, SkillType};
+pub use generated::skill_names::{SKILL_FLAG_COUNT, SkillFlag};
 pub use ids::{ActorId, ItemId, NodeId};
 pub use intern::{ModName, StatKey, Var};
 pub use mod_type::ModType;
+pub use skill_flags::SkillFlags;
 pub use skill_types::SkillTypes;
 
 // `#[cfg(test)]` compiles this module only for `cargo test`.

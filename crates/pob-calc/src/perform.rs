@@ -36,7 +36,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pob_build::model::ConfigValue;
 use pob_mods::{ListValue, Mod, ModCfg, ModQuery, ModSource, ModStorage, ModValue, SkillGrant};
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillType, Var};
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillFlag, SkillType, Var};
 use serde_json::Value;
 
 use crate::env::{Actor, Env};
@@ -323,7 +323,7 @@ fn cached_stages(env: &mut Env<'_>) {
     let main_cfg = env.main_skill.as_ref().map(|s| s.cfg.clone());
     let mut new_mods: Vec<(usize, Vec<Mod>)> = Vec::new();
     for (i, skill) in env.active_skills.iter().enumerate() {
-        if skill.flags.contains("disable")
+        if skill.flags.contains(SkillFlag::Disable)
             || skill.skill_part != Some(2)
             || env.limited_skills.contains(&skill_uuid(skill))
         {
@@ -468,12 +468,12 @@ fn ally_life(
     for i in 0..env.active_skills.len() {
         let skill = &env.active_skills[i];
         if skill.minion.is_none()
-            || skill.flags.contains("disable")
+            || skill.flags.contains(SkillFlag::Disable)
             || skill.skill_types.contains(SkillType::MinionsAreUndamagable)
         {
             continue;
         }
-        let spectre = skill.flags.contains("spectre");
+        let spectre = skill.flags.contains(SkillFlag::Spectre);
         let name = skill.effects[0].skill.name.as_str();
         let skill_pool = if spectre {
             Some(&SPECTRE_POOL)
@@ -557,7 +557,10 @@ fn ally_life(
     let mut vaal: Option<f64> = None;
     for skill in &env.active_skills {
         let totem_level = skill.skill_data.contains_key("totemLevel");
-        if !skill.flags.contains("totem") || skill.flags.contains("disable") || !totem_level {
+        if !skill.flags.contains(SkillFlag::Totem)
+            || skill.flags.contains(SkillFlag::Disable)
+            || !totem_level
+        {
             continue;
         }
         let life = crate::offence::skill_totem_life(env, skill, tables);
@@ -931,14 +934,14 @@ fn skill_reservations(env: &mut Env<'_>, reserved: &mut Reserved) {
         };
         if data_true("requiresManaReservation") && mana == 0.0 {
             let skill = &mut env.active_skills[i];
-            skill.flags.insert("disable".into());
+            skill.flags.insert(SkillFlag::Disable);
             skill.disable_reason = Some("This skill requires reserving Mana".into());
             continue;
         }
         let reserves = (skill.skill_types.contains(SkillType::HasReservation)
             || data_true("triggeredByAutoexertion"))
             && !skill.skill_types.contains(SkillType::ReservationBecomesCost)
-            && !skill.flags.contains("disable");
+            && !skill.flags.contains(SkillFlag::Disable);
         if !reserves {
             continue;
         }
@@ -1082,7 +1085,7 @@ fn skill_reservations(env: &mut Env<'_>, reserved: &mut Reserved) {
         .iter()
         .filter(|s| {
             s.skill_types.contains(SkillType::HasReservation)
-                && !s.flags.contains("disable")
+                && !s.flags.contains(SkillFlag::Disable)
                 && !s.buffs.is_empty()
         })
         .map(|s| {
@@ -1125,7 +1128,7 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
     for i in 0..env.active_skills.len() {
         let skill = &env.active_skills[i];
         let types = |t: SkillType| skill.skill_types.contains(t);
-        let flag = |f: &str| skill.flags.contains(f);
+        let flag = |f: SkillFlag| skill.flags.contains(f);
         let q = ModQuery::new(&skill.mods).with_parent(&env.player.mod_db);
         let cfg = Some(&skill.cfg);
         let sum = |cfg: Option<&ModCfg>, list: &[&str]| q.sum(ModType::Base, cfg, &names(list));
@@ -1161,7 +1164,7 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
                 env.enemy.mod_db.multipliers.get(&Var::new("BrandsAttached")).copied();
             enemy_multipliers.push(("BrandsAttached", attached.max(enemy_attached.unwrap_or(0.0))));
         }
-        if flag("totem") {
+        if flag(SkillFlag::Totem) {
             // PoB reads the limit from the main skill, whichever skill is the totem.
             let limit = env.main_skill.as_ref().map_or(0.0, |m| {
                 ModQuery::new(&m.mods).with_parent(&env.player.mod_db).sum(
@@ -1179,7 +1182,10 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
             enemy_multipliers.push(("TotemsSummoned", summoned.max(enemy_totems.unwrap_or(0.0))));
         }
         // PoB checks `Sum("BASE", nil, "MaxDoom")`, a number, so every hex qualifies.
-        if flag("hex") && flag("curse") && !types(SkillType::TotemCastsWhenNotDetached) {
+        if flag(SkillFlag::Hex)
+            && flag(SkillFlag::Curse)
+            && !types(SkillType::TotemCastsWhenNotDetached)
+        {
             let hex_doom = player_cfg_sum(env, "Multiplier:HexDoomStack");
             let max_doom = sum(None, &["MaxDoom"]);
             let doom_effect = q.more(None, &names(&["DoomEffect"]));
@@ -1250,7 +1256,7 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
                 out.guaranteed_bonechill = true;
                 player_mods.push(flag_mod("SkitterbotBonechill"));
             }
-        } else if flag("guaranteedChill")
+        } else if flag(SkillFlag::GuaranteedChill)
             || types(SkillType::ChillingArea)
             || (types(SkillType::NonHitChill) && !skill_flag("CannotChill"))
         {
@@ -1262,7 +1268,7 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
         }
         // The skill's minions: each type counts up to its limit (`<limit>` output), or one.
         let mut minion_limits: Vec<(String, f64)> = Vec::new();
-        if !flag("disable")
+        if !flag(SkillFlag::Disable)
             && let Some(monsters) = env.monsters
         {
             for ty in &skill.minion_list {
@@ -1296,7 +1302,7 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
                 if !types(SkillType::Vaal) {
                     entry.non_vaal = Some(entry.non_vaal.unwrap_or(0.0).max(count));
                 }
-                if flag("permanentMinion") {
+                if flag(SkillFlag::PermanentMinion) {
                     entry.permanent = Some(entry.permanent.unwrap_or(0.0).max(count));
                 }
             }
@@ -1304,7 +1310,7 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
         if types(SkillType::CreatesMinion) && !types(SkillType::MinionsAreUndamagable) {
             player_mods.push(Mod::new("Condition:HaveDamageableMinion", ModType::Flag, true));
         }
-        if env.mode_buffs && flag("warcry") {
+        if env.mode_buffs && flag(SkillFlag::Warcry) {
             let main_cfg = env.main_skill.as_ref().map(|m| m.cfg.clone());
             let player = Q::player(env);
             if name == "Rallying Cry"
@@ -1320,7 +1326,7 @@ fn per_skill_effects(env: &mut Env<'_>) -> SkillEffects {
                 player_mods.push(Mod::new("SeismicActive", ModType::Flag, true));
             }
         }
-        if data_true("triggeredOnDeath") && !flag("minion") {
+        if data_true("triggeredOnDeath") && !flag(SkillFlag::Minion) {
             new_skill_data.push(("triggered", pob_mods::DataValue::Bool(true)));
             let main_cfg = env.main_skill.as_ref().map(|m| m.cfg.clone());
             for ty in [ModType::Inc, ModType::More] {
@@ -1539,7 +1545,7 @@ fn enemy_ailments(env: &mut Env<'_>, guaranteed_bonechill: bool) {
                     // one. Scorch, sap and brittle have no guaranteed sources from hits.
                     let from_skill = skill.filter(|s| {
                         !matches!(name, "Scorch" | "Sap" | "Brittle")
-                            && s.flags.contains("hit")
+                            && s.flags.contains(SkillFlag::Hit)
                             && player.flag("ChecksHighestDamage")
                             && !crate::offence::skill_flag(env, s, &format!("Cannot{name}"))
                     });
@@ -2114,23 +2120,23 @@ fn weapon_conditions(env: &mut Env<'_>) {
 /// player can inflict.
 fn combat_conditions(env: &mut Env<'_>) {
     let Some(skill) = env.main_skill.as_ref() else { return };
-    let f = |n: &str| skill.flags.contains(n);
+    let f = |n: SkillFlag| skill.flags.contains(n);
     let t = |n: SkillType| skill.skill_types.contains(n);
     let triggered = match skill.skill_data.get("triggered") {
         None | Some(pob_mods::DataValue::Bool(false)) => false,
         Some(_) => true,
     };
     let mut set: Vec<&str> = Vec::new();
-    if !triggered && !f("trap") && !f("mine") && !f("totem") {
-        if f("attack") {
+    if !triggered && !f(SkillFlag::Trap) && !f(SkillFlag::Mine) && !f(SkillFlag::Totem) {
+        if f(SkillFlag::Attack) {
             set.push("AttackedRecently");
-        } else if f("spell") {
+        } else if f(SkillFlag::Spell) {
             set.push("CastSpellRecently");
         }
         if t(SkillType::Movement) {
             set.push("UsedMovementSkillRecently");
         }
-        if f("minion") && !f("permanentMinion") {
+        if f(SkillFlag::Minion) && !f(SkillFlag::PermanentMinion) {
             set.push("UsedMinionSkillRecently");
         }
         if t(SkillType::Vaal) {
@@ -2140,25 +2146,25 @@ fn combat_conditions(env: &mut Env<'_>) {
             set.push("Channelling");
         }
     }
-    if f("hit") && !f("trap") && !f("mine") && !f("totem") {
+    if f(SkillFlag::Hit) && !f(SkillFlag::Trap) && !f(SkillFlag::Mine) && !f(SkillFlag::Totem) {
         set.push("HitRecently");
-        if f("spell") {
+        if f(SkillFlag::Spell) {
             set.push("HitSpellRecently");
         }
     }
-    if f("totem") {
+    if f(SkillFlag::Totem) {
         set.extend(["HaveTotem", "SummonedTotemRecently"]);
-        if f("hit") {
+        if f(SkillFlag::Hit) {
             set.push("TotemsHitRecently");
-            if f("spell") {
+            if f(SkillFlag::Spell) {
                 set.push("TotemsSpellHitRecently");
             }
         }
     }
-    if f("mine") {
+    if f(SkillFlag::Mine) {
         set.push("DetonatedMinesRecently");
     }
-    if f("trap") {
+    if f(SkillFlag::Trap) {
         set.push("TriggeredTrapsRecently");
     }
     {

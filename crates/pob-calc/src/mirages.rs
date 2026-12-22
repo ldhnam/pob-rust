@@ -23,7 +23,7 @@
 use std::collections::BTreeMap;
 
 use pob_mods::{DataValue, Mod, ModCfg, ModList, ModQuery, ModStorage, ModValue};
-use pob_types::{ModName, ModType, SkillType, Var};
+use pob_types::{ModName, ModType, SkillFlag, SkillType, Var};
 use serde_json::Value;
 
 use crate::active_skill::{
@@ -45,7 +45,7 @@ enum Kind {
 /// offence (Saviour's Reflection, Tawhoa's Chosen), so offence must not run.
 pub(crate) fn mirages(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) -> bool {
     let Some(main) = env.main_skill.as_ref() else { return false };
-    if used_by_mirage(main) || main.flags.contains("disable") {
+    if used_by_mirage(main) || main.flags.contains(SkillFlag::Disable) {
         return false;
     }
     let name = main.effects[0].skill.name.as_str();
@@ -173,8 +173,8 @@ fn copy_env<'a>(env: &Env<'a>, skill: &ActiveSkill<'a>) -> Option<(Env<'a>, Acti
     copy.mods.start_layer();
     copy.actor_db = Some(actor_db);
     copy.cfg.skill_cond.insert(Var::new("usedByMirage"), true);
-    copy.flags.remove("multiPart");
-    copy.flags.remove("haveMinion");
+    copy.flags.remove(SkillFlag::MultiPart);
+    copy.flags.remove(SkillFlag::HaveMinion);
     new_env.limited_skills.insert(skill_uuid(&copy));
     let stored = env.main_skill.as_ref().and_then(|m| data_num(m, "storedUses"));
     match stored {
@@ -253,7 +253,10 @@ fn follower<'a>(
     }
     let output = new_env.player.output;
     main.mirage = Some(Box::new(Mirage { name, count, skill_part_name, output }));
-    main.flags.insert(if matches!(kind, Kind::Archer) { "mirageArcher" } else { "wisp" }.into());
+    main.flags.insert(match kind {
+        Kind::Archer => SkillFlag::MirageArcher,
+        _ => SkillFlag::Wisp,
+    });
 }
 
 /// After a mirage's calculation replaced the main skill's: the copy becomes the main skill,
@@ -270,7 +273,7 @@ fn take_over<'a>(env: &mut Env<'a>, mut new_env: Env<'a>, info: String) {
 fn not_found(env: &mut Env<'_>, reason: &str) {
     if let Some(main) = env.main_skill.as_mut() {
         main.disable_reason = Some(reason.into());
-        main.flags.insert("disable".into());
+        main.flags.insert(SkillFlag::Disable);
     }
 }
 
@@ -346,7 +349,7 @@ fn tawhoa(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         if used_by_mirage(skill)
             || Some(i) == main_index
             || crate::triggers::is_triggered(skill)
-            || skill.flags.contains("disable")
+            || skill.flags.contains(SkillFlag::Disable)
             || !types
             || excluded
         {
@@ -387,7 +390,7 @@ fn tawhoa(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     let more_damage = skill_sum(env, &main.mods, &main.cfg, "ChieftainMirageChieftainMoreDamage");
     copy.skill_data.insert("triggerRate".into(), DataValue::Number(rate));
     copy.skill_data.insert("triggered".into(), DataValue::Bool(true));
-    copy.flags.insert("triggered".into());
+    copy.flags.insert(SkillFlag::Triggered);
     copy.mods.add_list([
         plain("HasNoCost", ModType::Flag, true, "Used by Tawhoa's Chosen"),
         plain("Damage", ModType::More, more_damage, "Tawhoa's Chosen"),

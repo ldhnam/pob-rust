@@ -21,7 +21,7 @@
 use std::collections::BTreeMap;
 
 use pob_mods::{DataValue, ListValue, Mod, ModQuery, ModStorage, ModValue, Tag};
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillType, Var};
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillFlag, SkillType, Var};
 use serde_json::Value;
 
 use super::damage::pget;
@@ -326,7 +326,11 @@ fn brand_hit_time(env: &Env<'_>, s: &ActiveSkill<'_>, repeat: f64) -> f64 {
 /// The life, energy shield or chaos resistance the skill's self damage and life-based damage
 /// use: the totem's for a totem skill, else the player's.
 fn own_or_totem(env: &Env<'_>, s: &ActiveSkill<'_>, player_key: &str, totem_key: &str) -> f64 {
-    if s.flags.contains("totem") { env.player.out(totem_key) } else { env.player.out(player_key) }
+    if s.flags.contains(SkillFlag::Totem) {
+        env.player.out(totem_key)
+    } else {
+        env.player.out(player_key)
+    }
 }
 
 // `initialFunc`
@@ -344,9 +348,9 @@ fn cyclone(env: &mut Env<'_>, s: &mut ActiveSkill<'_>, source: &str) {
                 + 10.0 * q.sum(ModType::Base, cfg.as_ref(), &["MeleeWeaponRangeMetre"])
                 + w.values.get("rangeBonus").copied().unwrap_or(0.0)
         };
-        if s.flags.contains("weapon1Attack") && w1.values.contains_key("range") {
+        if s.flags.contains(SkillFlag::Weapon1Attack) && w1.values.contains_key("range") {
             let first = bonus(w1, true);
-            if s.flags.contains("weapon2Attack") && w2.values.contains_key("range") {
+            if s.flags.contains(SkillFlag::Weapon2Attack) && w2.values.contains_key("range") {
                 (first + bonus(w2, false)) / 2.0
             } else {
                 first
@@ -951,7 +955,7 @@ fn ball_lightning(
             let strike_radius = base_strike_radius + enemy_radius(&q, s);
             let cast_dist = if let Some(d) = s.cfg.skill_dist {
                 d
-            } else if s.flags.contains("triggered") {
+            } else if s.flags.contains(SkillFlag::Triggered) {
                 // Triggered by Cyclone: about half a strike radius away on average.
                 (base_strike_radius / 2.0).floor()
             } else {
@@ -1250,7 +1254,7 @@ fn righteous_fire(
     _: &BTreeMap<String, Value>,
 ) {
     let p = &env.player;
-    let dot = if s.flags.contains("totem") && p.out("TotemLife") > 1.0 {
+    let dot = if s.flags.contains(SkillFlag::Totem) && p.out("TotemLife") > 1.0 {
         p.out("TotemLife") * num(s, "RFLifeMultiplier")
             + p.out("TotemEnergyShield") * num(s, "RFESMultiplier")
     } else if p.out("LifeUnreserved") > 1.0 {
@@ -1281,7 +1285,7 @@ fn vaal_righteous_fire(
     _: &BTreeMap<String, Value>,
 ) {
     let p = &env.player;
-    let pool = if s.flags.contains("totem") {
+    let pool = if s.flags.contains(SkillFlag::Totem) {
         p.out("TotemLife")
     } else {
         p.out("Life") + p.out("EnergyShield")
@@ -1444,8 +1448,8 @@ fn frozen_sweep(
     parent_name: &str,
 ) {
     s.skill_data.insert("showAverage".into(), DataValue::Bool(false));
-    s.flags.remove("showAverage");
-    s.flags.insert("notAverage".into());
+    s.flags.remove(SkillFlag::ShowAverage);
+    s.flags.insert(SkillFlag::NotAverage);
     // PoB takes the first Frozen Legion in the actor's skills (it compares the main skill's
     // socket group slot with this skill's, which is the same skill here). Without one, PoB's
     // function fails; nothing changes here.
@@ -1746,7 +1750,7 @@ fn explosive_arrow(
         let cfg = Some(&s.cfg);
         let duration = skill_duration(env, &q, &s.cfg, &s.skill_data, tables);
         let fuse_limit = q.sum(ModType::Base, cfg, &["ExplosiveArrowMaxFuseCount"]);
-        let totems = s.flags.contains("totem").then(|| {
+        let totems = s.flags.contains(SkillFlag::Totem).then(|| {
             Q::player(env).override_number("TotemsSummoned").unwrap_or_else(|| {
                 q.sum(ModType::Base, cfg, &["ActiveTotemLimit", "ActiveBallistaLimit"])
             })

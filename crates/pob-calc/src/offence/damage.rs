@@ -12,7 +12,7 @@ use pob_build::model::ConfigValue;
 use pob_mods::{
     DataValue, ListValue, Mod, ModCfg, ModStorage, ModStorageDyn, ModValue, convert_mod_chain,
 };
-use pob_types::{ModFlags, ModName, ModType, SkillType, Var};
+use pob_types::{ModFlags, ModName, ModType, SkillFlag, SkillType, Var};
 use serde_json::Value;
 
 use super::skill_funcs::{self, SkillFunc};
@@ -93,7 +93,7 @@ pub(super) fn damage(
         }
         // TODO: attacks keep it in the weapon configs, which aren't kept between parts yet.
     }
-    if skill.flags.contains("attack") {
+    if skill.flags.contains(SkillFlag::Attack) {
         merge_hands(env, skill);
     }
     // A summoning skill's summon speed, which some of its minion's skills use as their rate.
@@ -261,7 +261,7 @@ fn exerting_cries(
         if name != cry.name
             || cry.required.is_some_and(|r| !types.contains(r))
             || env.player.truthy(&format!("{}Calculated", cry.prefix))
-            || skill.flags.contains("disable")
+            || skill.flags.contains(SkillFlag::Disable)
         {
             continue;
         }
@@ -308,8 +308,8 @@ fn exerting_cries(
     let max_hit = SkillQ::new(env, &skill.mods).flag(None, "Condition:WarcryMaxHit");
     let ailment = if max_hit {
         skill.skill_data.insert("showAverage".into(), DataValue::Bool(true));
-        skill.flags.insert("showAverage".into());
-        skill.flags.remove("notAverage");
+        skill.flags.insert(SkillFlag::ShowAverage);
+        skill.flags.remove(SkillFlag::NotAverage);
         env.player.out("MaxOffensiveWarcryEffect")
     } else {
         env.player.out("OffensiveWarcryEffect")
@@ -391,16 +391,14 @@ fn cry_effects(
 /// PoB's `calcAreaOfEffect` again, after a mod changed the area (Seismic Cry, Fist of War).
 fn recalculate_area(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>) {
     let mut out: Vec<(String, f64)> = Vec::new();
-    let mut set_flags: Vec<&str> = Vec::new();
+    let mut set_flags: Vec<SkillFlag> = Vec::new();
     let mut data: Vec<(&str, DataValue)> = Vec::new();
     {
         let q = SkillQ::new(env, &skill.mods);
         let ranges = (env.weapons.weapon_range1, env.weapons.weapon_range2);
         area_of_effect(&q, skill, ranges, &mut out, &mut set_flags, &mut data);
     }
-    for f in set_flags {
-        skill.flags.insert(f.into());
-    }
+    skill.flags.extend(set_flags);
     for (k, v) in data {
         skill.skill_data.insert(k.into(), v);
     }
@@ -481,23 +479,23 @@ fn pacts(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<Strin
     let Some(key) = pact_name.strip_prefix("Pact of ") else { return };
     let key = if key == "K'Tash" { "Ktash" } else { key };
     let t = |n: SkillType| skill.skill_types.contains(n);
-    let f = |n: &str| skill.flags.contains(n);
+    let f = |n: SkillFlag| skill.flags.contains(n);
     let vaal = t(SkillType::Vaal);
     let applies = match key {
         "Beidat" => {
             !vaal
                 && !t(SkillType::Channel)
-                && (f("projectile")
+                && (f(SkillFlag::Projectile)
                     || t(SkillType::Cascadable)
-                    || (f("chaining") && !f("projectile")))
+                    || (f(SkillFlag::Chaining) && !f(SkillFlag::Projectile)))
         }
         "Ghorr" => !vaal && t(SkillType::DamageOverTime),
         "Ktash" => vaal && (t(SkillType::Damage) || t(SkillType::DamageOverTime)),
-        "Lycia" => !vaal && t(SkillType::Channel) && f("selfCast"),
+        "Lycia" => !vaal && t(SkillType::Channel) && f(SkillFlag::SelfCast),
         _ => false,
     };
     let calculated = format!("PactOf{key}Calculated");
-    if !applies || env.player.truthy(&calculated) || f("disable") {
+    if !applies || env.player.truthy(&calculated) || f(SkillFlag::Disable) {
         return;
     }
     let tick = misc(tables, "ServerTickRate");
@@ -546,7 +544,7 @@ fn pacts(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<Strin
         match key {
             "Beidat" => {
                 // Coverage bonuses use the same uptime as the damage bonus.
-                if f("projectile")
+                if f(SkillFlag::Projectile)
                     && !q.flag(scfg, "NoAdditionalProjectiles")
                     && !q.flag(scfg, "SingleProjectile")
                 {
@@ -554,8 +552,8 @@ fn pacts(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<Strin
                     out.push(("BeidatAdditionalProjectiles".into(), extra));
                     out.push(("ProjectileCount".into(), p.out("ProjectileCount") + extra));
                 }
-                if f("chaining")
-                    && !f("projectile")
+                if f(SkillFlag::Chaining)
+                    && !f(SkillFlag::Projectile)
                     && !q.flag(scfg, "CannotChain")
                     && !q.flag(scfg, "NoAdditionalChains")
                 {
@@ -1271,9 +1269,9 @@ fn hit_damage(
     let scaled = num(env, "ScaledDamageEffect");
     let ruthless = num(env, "RuthlessBlowHitEffect");
     let fist = num(env, "FistOfWarDamageEffect");
-    let is_hit = skill.flags.contains("hit");
-    let f = |n: &str| skill.flags.contains(n);
-    let indirect = f("trap") || f("mine") || f("totem");
+    let is_hit = skill.flags.contains(SkillFlag::Hit);
+    let f = |n: SkillFlag| skill.flags.contains(n);
+    let indirect = f(SkillFlag::Trap) || f(SkillFlag::Mine) || f(SkillFlag::Totem);
     let mut totals = HitTotals {
         hit_min: 0.0,
         hit_max: 0.0,
@@ -1618,14 +1616,14 @@ fn enemy_mitigation(
     } else {
         -resist
     };
-    let f = |n: &str| skill.flags.contains(n);
-    if f("projectile") {
+    let f = |n: SkillFlag| skill.flags.contains(n);
+    if f(SkillFlag::Projectile) {
         taken_inc += enemy.sum(ModType::Inc, &["ProjectileDamageTaken"]);
     }
-    if f("projectile") && f("attack") {
+    if f(SkillFlag::Projectile) && f(SkillFlag::Attack) {
         taken_inc += enemy.sum(ModType::Inc, &["ProjectileAttackDamageTaken"]);
     }
-    if f("trap") || f("mine") {
+    if f(SkillFlag::Trap) || f(SkillFlag::Mine) {
         taken_inc += enemy.sum(ModType::Inc, &["TrapMineDamageTaken"]);
     }
     let mut eff_mult = (1.0 + taken_inc / 100.0) * taken_more;
@@ -1757,8 +1755,8 @@ fn after_hit_damage(
         ]);
 
         // Gain on hit and on kill (not for traps, mines and totems).
-        let f = |n: &str| skill.flags.contains(n);
-        let indirect = f("mine") || f("trap") || f("totem");
+        let f = |n: SkillFlag| skill.flags.contains(n);
+        let indirect = f(SkillFlag::Mine) || f(SkillFlag::Trap) || f(SkillFlag::Totem);
         let flag = |name: &str| q.flag(cfg, name);
         let sum = |name: &str| q.sum(ModType::Base, cfg, &[name]);
         let enemy_sum = |name: &str| enemy.q().sum(ModType::Base, cfg, &names(&[name]));
@@ -1792,7 +1790,7 @@ fn after_hit_damage(
         let average_hit = totals.hit_avg * (1.0 - crit / 100.0) + totals.crit_avg * crit / 100.0;
         out.push(("AverageHit", average_hit));
         let mut hit_chance = num(env, "HitChance");
-        if f("monsterExplode") {
+        if f(SkillFlag::MonsterExplode) {
             let life = super::monster_life(env, skill, tables);
             out.push(("AverageHitToMonsterLifePercentage", average_hit / life * 100.0));
             if data_true(&skill.skill_data, "hitChanceIsExplodeChance") {
@@ -1833,38 +1831,24 @@ fn pvp(
     totals: &HitTotals,
     tables: &BTreeMap<String, Value>,
 ) {
-    let pvp_flags = [
-        "isPvP",
-        "notAttackPvP",
-        "attackPvP",
-        "weapon1AttackPvP",
-        "weapon2AttackPvP",
-        "notAveragePvP",
-    ];
-    for flag in pvp_flags {
-        skill.flags.remove(flag);
+    let pvp = config_true(env, "PvpScaling");
+    // A copy of the flags (`SkillFlags` is `Copy`), so `skill.flags` can change in the loop.
+    let flags = skill.flags;
+    let f = |n: SkillFlag| flags.contains(n);
+    for (flag, on) in [
+        (SkillFlag::IsPvP, true),
+        (SkillFlag::AttackPvP, f(SkillFlag::Attack)),
+        (SkillFlag::NotAttackPvP, !f(SkillFlag::Attack)),
+        (SkillFlag::Weapon1AttackPvP, f(SkillFlag::Weapon1Attack)),
+        (SkillFlag::Weapon2AttackPvP, f(SkillFlag::Weapon2Attack)),
+        (SkillFlag::NotAveragePvP, f(SkillFlag::NotAverage)),
+    ] {
+        skill.flags.set(flag, pvp && on);
     }
-    if !config_true(env, "PvpScaling") {
+    if !pvp {
         return;
     }
-    let set: Vec<&str> = {
-        let f = |n: &str| skill.flags.contains(n);
-        [
-            ("isPvP", true),
-            ("attackPvP", f("attack")),
-            ("notAttackPvP", !f("attack")),
-            ("weapon1AttackPvP", f("weapon1Attack")),
-            ("weapon2AttackPvP", f("weapon2Attack")),
-            ("notAveragePvP", f("notAverage")),
-        ]
-        .into_iter()
-        .filter_map(|(k, on)| on.then_some(k))
-        .collect()
-    };
-    for flag in set {
-        skill.flags.insert(flag.into());
-    }
-    let f = |n: &str| skill.flags.contains(n);
+    let f = |n: SkillFlag| skill.flags.contains(n);
     let target = pass.target;
     let num = |k: &str| pget(env, target, k).unwrap_or(0.0);
     let q = SkillQ::new(env, &skill.mods);
@@ -1877,9 +1861,9 @@ fn pvp(
     } else {
         let t = if let Some(cooldown) = data_num(&skill.skill_data, "cooldown") {
             cooldown
-        } else if f("mine") {
+        } else if f(SkillFlag::Mine) {
             pget(env, target, "MineLayingTime").unwrap_or(1.0) / action_speed
-        } else if f("trap") {
+        } else if f(SkillFlag::Trap) {
             pget(env, target, "TrapThrowingTime").unwrap_or(1.0) / action_speed
         } else {
             1.0 / (speed / action_speed) * q.more(cfg, &["PvpTvalueMultiplier"])

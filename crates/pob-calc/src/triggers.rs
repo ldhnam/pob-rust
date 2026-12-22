@@ -29,7 +29,7 @@ use std::collections::BTreeMap;
 use pob_build::model::ConfigValue;
 use pob_data::raw::RawSkill;
 use pob_mods::{DataValue, Mod, ModQuery, ModStorage, ModValue, Tag};
-use pob_types::{ModFlags, ModName, ModType, SkillType};
+use pob_types::{ModFlags, ModName, ModType, SkillFlag, SkillType};
 use serde_json::{Value, json};
 
 use crate::active_skill::ActiveSkill;
@@ -454,7 +454,7 @@ fn find_trigger_skill(
     };
     let costs_enough = minimum_cost.is_none_or(|(stat, min)| entry.get(stat).unwrap_or(0.0) >= min);
     let usable = costs_enough
-        && !skill.flags.contains("disable")
+        && !skill.flags.contains(SkillFlag::Disable)
         && !skill
             .cfg
             .skill_cond
@@ -502,7 +502,7 @@ pub(crate) fn minion_triggers(env: &mut Env<'_>, tables: &BTreeMap<String, Value
 
 fn run(env: &mut Env<'_>, minion: bool, tables: &BTreeMap<String, Value>) {
     let Some(main) = actor_main(env, minion) else { return };
-    if main.flags.contains("disable") || env.limited_skills.contains(&skill_uuid(main)) {
+    if main.flags.contains(SkillFlag::Disable) || env.limited_skills.contains(&skill_uuid(main)) {
         return;
     }
     let skill_id = main.effects[0].skill_id.clone();
@@ -554,11 +554,12 @@ fn default_handler(
     let mut triggered_skills = c.triggered_skills.take().unwrap_or_default();
     let main_r = main_ref(env, minion);
     let Some(main) = actor_main(env, minion) else { return };
-    let global = main.flags.contains("globalTrigger");
+    let global = main.flags.contains(SkillFlag::GlobalTrigger);
     // Only attacks with the granting weapon set off a weapon's own trigger.
     let weapon_flag = if c.source_weapon {
         group_slot(main)
-            .map(|s| if s.starts_with("Weapon 2") { "weapon2Attack" } else { "weapon1Attack" })
+            .map(|s| s.starts_with("Weapon 2"))
+            .map(|off| if off { SkillFlag::Weapon2Attack } else { SkillFlag::Weapon1Attack })
     } else {
         None
     };
@@ -607,7 +608,7 @@ fn default_handler(
 
     // Dual wielding halves the rate of a weapon's own trigger, or of a support from an item.
     if let (Some(rate), Some(src)) = (trig_rate, source_skill) {
-        let both = c.source_weapon && src.flags.contains("bothWeaponAttack");
+        let both = c.source_weapon && src.flags.contains(SkillFlag::BothWeaponAttack);
         let item_support = main.triggered_by.is_some_and(|i| {
             main.effects[i].skill.support == Some(true)
                 && main.effects[i].skill.from_item == Some(true)
@@ -623,7 +624,7 @@ fn default_handler(
     }
     let mut ignores_tick =
         data_true(main, "ignoresTickRate") || data_num(main, "storedUses").is_some_and(|u| u > 1.0);
-    let mut new_flags: Vec<&str> = Vec::new();
+    let mut has_seals = false;
     if let (Some(src), Some(entry)) = (source_skill, &entry) {
         // Unleash: each use releases its seals.
         if skill_query(env, src).flag(None, &names(&["HasSeals"]))
@@ -632,14 +633,14 @@ fn default_handler(
             let mult =
                 entry.main_skill.as_ref().and_then(|s| data_num(s, "dpsMultiplier")).unwrap_or(1.0);
             trig_rate = trig_rate.map(|r| r * mult);
-            new_flags.push("HasSeals");
+            has_seals = true;
             ignores_tick = true;
         }
         // A skill part where every projectile hits.
         let all_projectiles = src.skill_part_name.as_deref().is_some_and(|p| {
             pob_lua_pattern::str::find(p, "(.*)All(.*)Projectiles(.*)").ok().flatten().is_some()
         });
-        if all_projectiles && src.flags.contains("projectile") {
+        if all_projectiles && src.flags.contains(SkillFlag::Projectile) {
             trig_rate = trig_rate.map(|r| r * entry.get("ProjectileCount").unwrap_or(1.0));
         }
     }
@@ -697,8 +698,8 @@ fn default_handler(
         }
     }
     if let Some(main) = actor_main_mut(env, minion) {
-        for f in new_flags {
-            main.flags.insert(f.into());
+        if has_seals {
+            main.flags.insert(SkillFlag::HasSeals);
         }
         if ignores_tick {
             main.skill_data.insert("ignoresTickRate".into(), DataValue::Bool(true));
@@ -792,7 +793,7 @@ fn default_handler(
     }
 
     let main = actor_main(env, minion).expect("checked above");
-    let mut global = main.flags.contains("globalTrigger");
+    let mut global = main.flags.contains(SkillFlag::GlobalTrigger);
     let player_is_doom_blast =
         env.main_skill.as_ref().is_some_and(|m| m.effects[0].skill.name == "Doom Blast");
     let effective = if player_is_doom_blast && doom_source.as_deref() == Some("vixen") {
@@ -829,7 +830,7 @@ fn default_handler(
     } else {
         global = true;
         if let Some(main) = actor_main_mut(env, minion) {
-            main.flags.insert("globalTrigger".into());
+            main.flags.insert(SkillFlag::GlobalTrigger);
         }
         rate_cap
     };
@@ -837,7 +838,7 @@ fn default_handler(
 
     let main = actor_main(env, minion).expect("checked above");
     let player_skip =
-        env.main_skill.as_ref().is_some_and(|m| m.flags.contains("skipEffectiveRate"));
+        env.main_skill.as_ref().is_some_and(|m| m.flags.contains(SkillFlag::SkipEffectiveRate));
     let skill_rate = if effective != 0.0 && !player_skip {
         let mut chance = 100.0;
         if let (Some(src), Some(entry)) = (source_skill, &entry)
@@ -954,7 +955,7 @@ fn default_handler(
 /// triggers the linked spells at its trigger interval, shared between them.
 fn channelling_handler(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     let Some(main) = env.main_skill.as_ref() else { return };
-    if main.flags.contains("minion") || main.flags.contains("disable") {
+    if main.flags.contains(SkillFlag::Minion) || main.flags.contains(SkillFlag::Disable) {
         return;
     }
     let main_r = main_ref(env, false);
@@ -1025,10 +1026,10 @@ fn channelling_handler(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     env.player.set("ChannelTimeToTrigger", interval);
     if let Some(main) = env.main_skill.as_mut() {
         if cooldown_override.is_some() {
-            main.flags.insert("hasOverride".into());
+            main.flags.insert(SkillFlag::HasOverride);
         }
         main.skill_data.insert("triggered".into(), DataValue::Bool(true));
-        main.flags.insert("globalTrigger".into());
+        main.flags.insert(SkillFlag::GlobalTrigger);
         main.skill_data.insert("triggerRate".into(), DataValue::Number(rate));
         main.skill_data.insert("triggerSourceUUID".into(), DataValue::Str(source_uuid));
         main.info_message = Some(format!("Cast While Channeling's Trigger: {source_name}"));
@@ -1039,8 +1040,8 @@ fn channelling_handler(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
 /// used, as soon as its cooldown allows.
 fn focus_handler(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     let Some(main) = env.main_skill.as_ref() else { return };
-    if main.flags.contains("minion")
-        || main.flags.contains("disable")
+    if main.flags.contains(SkillFlag::Minion)
+        || main.flags.contains(SkillFlag::Disable)
         || main.triggered_by.is_none()
     {
         return;
@@ -1067,7 +1068,7 @@ fn focus_handler(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         main.info_message = Some("Assuming perfect focus Re-Use".into());
         main.info_trigger = Some("Focus".into());
         main.skill_data.insert("triggerRate".into(), DataValue::Number(rate));
-        main.flags.insert("globalTrigger".into());
+        main.flags.insert(SkillFlag::GlobalTrigger);
     }
 }
 
@@ -1100,9 +1101,9 @@ fn trigger_config<'a>(
         |f: fn(&Env<'_>, &ActiveSkill<'_>) -> bool| -> Option<SkillCond> { Some(Box::new(f)) };
     let main_name =
         env.main_skill.as_ref().map(|m| m.effects[0].skill.name.clone()).unwrap_or_default();
-    let set_flag = |env: &mut Env<'_>, flag: &str| {
+    let set_flag = |env: &mut Env<'_>, flag: SkillFlag| {
         if let Some(m) = env.main_skill.as_mut() {
-            m.flags.insert(flag.into());
+            m.flags.insert(flag);
         }
     };
     let set_data = |env: &mut Env<'_>, k: &str, v: DataValue| {
@@ -1144,20 +1145,20 @@ fn trigger_config<'a>(
             }
         }
         "the hidden blade" => {
-            set_flag(env, "globalTrigger");
+            set_flag(env, SkillFlag::GlobalTrigger);
             set_data(env, "triggerRateCapOverride", DataValue::Number(2.0));
             if player_flag(env, "Condition:Phasing") {
                 TriggerConfig { source: self_source(env), ..TriggerConfig::default() }
             } else {
                 if let Some(m) = env.main_skill.as_mut() {
-                    m.flags.insert("disable".into());
+                    m.flags.insert(SkillFlag::Disable);
                     m.disable_reason = Some("This skill is requires you to be phasing".into());
                 }
                 return None;
             }
         }
         "replica eternity shroud" | "shroud of the lightless" | "tempest shield" => {
-            set_flag(env, "globalTrigger");
+            set_flag(env, SkillFlag::GlobalTrigger);
             TriggerConfig { source: self_source(env), ..TriggerConfig::default() }
         }
         "limbsplit" | "the cauteriser" => TriggerConfig {
@@ -1278,7 +1279,7 @@ fn trigger_config<'a>(
                 let candidate = (has_type(s, SkillType::Damage)
                     || has_type(s, SkillType::Attack)
                     || has_type(s, SkillType::Spell))
-                    && !s.flags.contains("aura")
+                    && !s.flags.contains(SkillFlag::Aura)
                     && SkillRef::Player(i) != main_r
                     && !data_true(s, "triggeredByCraft")
                     && s.effects[0].skill.from_item != Some(true)
@@ -1288,8 +1289,13 @@ fn trigger_config<'a>(
                     // A totem, golem, banner or ballista skill gives its cast rate instead
                     // (whichever source is kept, as in PoB).
                     let s = &env.active_skills[i];
-                    let placed = ["totem", "golem", "banner", "ballista"];
-                    if placed.iter().any(|f| s.flags.contains(*f))
+                    let placed = [
+                        SkillFlag::Totem,
+                        SkillFlag::Golem,
+                        SkillFlag::Banner,
+                        SkillFlag::Ballista,
+                    ];
+                    if placed.into_iter().any(|f| s.flags.contains(f))
                         && let Some(cast) = s.effects[0].skill.cast_time
                     {
                         let effect = &s.effects[0];
@@ -1451,11 +1457,11 @@ fn trigger_config<'a>(
             let n = names(&["CWDTThreshold"]);
             let modv = (1.0 + q.sum(ModType::Inc, None, &n) / 100.0) * q.more(None, &n);
             env.player.set("CWDTThreshold", threshold * modv);
-            set_flag(env, "globalTrigger");
+            set_flag(env, SkillFlag::GlobalTrigger);
             TriggerConfig { source: self_source(env), ..TriggerConfig::default() }
         }
         "cast when stunned" | "cast on ward break" => {
-            set_flag(env, "globalTrigger");
+            set_flag(env, SkillFlag::GlobalTrigger);
             let k = if key == "cast when stunned" {
                 "chanceToTriggerOnStun"
             } else {
@@ -1470,7 +1476,7 @@ fn trigger_config<'a>(
         }
         "spellslinger" => {
             if main_name == "Spellslinger" {
-                set_flag(env, "skipEffectiveRate");
+                set_flag(env, SkillFlag::SkipEffectiveRate);
             }
             set_data(env, "sourceRateIsFinal", DataValue::Bool(true));
             TriggerConfig {
@@ -1493,8 +1499,8 @@ fn trigger_config<'a>(
             };
             let mut trigger_effect = None;
             if main_name == active {
-                set_flag(env, "globalTrigger");
-                set_flag(env, "skipEffectiveRate");
+                set_flag(env, SkillFlag::GlobalTrigger);
+                set_flag(env, SkillFlag::SkipEffectiveRate);
             } else {
                 // The cooldown comes from the active part.
                 trigger_effect = active_part(env, active);
@@ -1540,7 +1546,7 @@ fn trigger_config<'a>(
             }
         }
         "shattershard" => {
-            set_flag(env, "globalTrigger");
+            set_flag(env, SkillFlag::GlobalTrigger);
             let main = env.main_skill.as_ref()?;
             let uuid = skill_uuid(main);
             if needs_build(env, &uuid) {
@@ -1599,7 +1605,7 @@ fn trigger_config<'a>(
             }
         }
         "cast on death" => {
-            set_flag(env, "globalTrigger");
+            set_flag(env, SkillFlag::GlobalTrigger);
             set_data(env, "triggered", DataValue::Bool(true));
             if let Some(m) = env.main_skill.as_mut() {
                 m.info_message = Some(format!("{} Triggered on Death", m.effects[0].skill.name));
@@ -1678,7 +1684,9 @@ fn trigger_config<'a>(
         "focus" => TriggerConfig { handler: Handler::Focus, ..TriggerConfig::default() },
         "snipe" => return snipe(env),
         "avenging flame" => TriggerConfig {
-            trigger_skill_cond: cond(|env, s| s.flags.contains("totem") && slot_match(env, s)),
+            trigger_skill_cond: cond(|env, s| {
+                s.flags.contains(SkillFlag::Totem) && slot_match(env, s)
+            }),
             comparer: Some(Comparer::TotemLife),
             ignore_source_rate: true,
             ..TriggerConfig::default()
@@ -1704,7 +1712,7 @@ fn trigger_config<'a>(
             }
         }
         "svalinn cast on block" | "festering resentment cast on block" => {
-            set_flag(env, "globalTrigger");
+            set_flag(env, SkillFlag::GlobalTrigger);
             TriggerConfig {
                 source: self_source(env),
                 triggered_skill_cond: cond(|env, s| {
@@ -1762,7 +1770,7 @@ fn trigger_config<'a>(
             if interval == f64::INFINITY {
                 return None;
             }
-            set_flag(env, "globalTrigger");
+            set_flag(env, SkillFlag::GlobalTrigger);
             set_data(env, "triggerRateCapOverride", DataValue::Number(1.0 / interval));
             TriggerConfig { source: self_source(env), ..TriggerConfig::default() }
         }
@@ -1877,7 +1885,7 @@ fn snipe<'a>(env: &mut Env<'a>) -> Option<TriggerConfig<'a>> {
         }
         let entry = cached(env, &uuid);
         let speed = entry.as_ref().and_then(|e| e.get("HitSpeed"));
-        let usable = !skill.flags.contains("disable")
+        let usable = !skill.flags.contains(SkillFlag::Disable)
             && !skill
                 .cfg
                 .skill_cond

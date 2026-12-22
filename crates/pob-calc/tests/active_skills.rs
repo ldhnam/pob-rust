@@ -19,6 +19,7 @@ use pob_calc::init_env;
 use pob_modparser::conformance::same_mods;
 use pob_modparser::mods_from_json;
 use pob_mods::{DataValue, Mod};
+use pob_types::SkillFlag;
 use serde_json::Value;
 
 fn root() -> PathBuf {
@@ -103,13 +104,14 @@ fn active_skills_match_pob() {
         if types != strings(&pob["skillTypes"]) {
             f.push(format!("types ours {:?} pob {}", skill.skill_types, pob["skillTypes"]));
         }
-        if skill.flags != strings(&pob["skillFlags"]) {
+        let flags: BTreeSet<String> = skill.flags.iter().map(|f| f.name().to_string()).collect();
+        if flags != strings(&pob["skillFlags"]) {
             f.push(format!("flags ours {:?} pob {}", skill.flags, pob["skillFlags"]));
         }
         if skill.disable_reason.as_deref() != pob["disableReason"].as_str() {
             f.push(format!("disable ours {:?} pob {}", skill.disable_reason, pob["disableReason"]));
         }
-        if !skill.flags.contains("disable") {
+        if !skill.flags.contains(SkillFlag::Disable) {
             let num = |v: &Value| v.as_u64();
             if Some(skill.cfg.flags.bits()) != num(&pob["cfgFlags"]) {
                 f.push(format!(

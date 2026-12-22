@@ -35,7 +35,7 @@ use pob_mods::{
     DataValue, ListValue, Mod, ModCfg, ModDb, ModList, ModQuery, ModStorage, ModValue, TabulateRow,
     Tag,
 };
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillType, Var};
+use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillFlag, SkillType, Var};
 use serde_json::Value;
 
 use crate::active_skill::ActiveSkill;
@@ -286,7 +286,7 @@ pub(crate) fn skill_duration_of(
 /// with the weapon's flags, and the `MainHandAttack`/`OffHandAttack` condition.
 pub(crate) fn weapon_cfg(skill: &ActiveSkill<'_>, main_hand: bool) -> Option<ModCfg> {
     let flags = if main_hand { skill.weapon1_flags } else { skill.weapon2_flags };
-    let attack = if main_hand { "weapon1Attack" } else { "weapon2Attack" };
+    let attack = if main_hand { SkillFlag::Weapon1Attack } else { SkillFlag::Weapon2Attack };
     if !skill.flags.contains(attack) {
         return None;
     }
@@ -329,11 +329,11 @@ pub fn offence(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
 
 fn offence_for(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<String, Value>) {
     if data_true(&skill.skill_data, "showAverage") {
-        skill.flags.insert("showAverage".into());
+        skill.flags.insert(SkillFlag::ShowAverage);
     } else {
-        skill.flags.insert("notAverage".into());
+        skill.flags.insert(SkillFlag::NotAverage);
     }
-    if skill.flags.contains("disable") {
+    if skill.flags.contains(SkillFlag::Disable) {
         env.player.set("CombinedDPS", 0.0);
         return;
     }
@@ -341,12 +341,12 @@ fn offence_for(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap
     let triggered = data_true(&skill.skill_data, "triggered");
     skill.cfg.skill_cond.insert(Var::new("SkillIsTriggered"), triggered);
     if triggered {
-        skill.flags.insert("triggered".into());
+        skill.flags.insert(SkillFlag::Triggered);
     }
     let focused = data_true(&skill.skill_data, "chanceToTriggerOnFocus");
     skill.cfg.skill_cond.insert(Var::new("SkillIsFocused"), focused);
     if focused {
-        skill.flags.insert("focused".into());
+        skill.flags.insert(SkillFlag::Focused);
     }
 
     update_skill_data(env, skill);
@@ -862,7 +862,7 @@ fn after_costs(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>) {
         }
     }
     if let Some(percent) = data_num(&skill.skill_data, "sacrificeLifePercent") {
-        let life = if skill.flags.contains("totem") {
+        let life = if skill.flags.contains(SkillFlag::Totem) {
             env.player.out("TotemLife")
         } else {
             env.player.out("LifeUnreserved")
@@ -904,7 +904,7 @@ fn explosions(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<
         set.push((format!("{damage}BonusMin"), monster_life * mult));
         set.push((format!("{damage}BonusMax"), monster_life * mult));
     }
-    if skill.flags.contains("monsterExplode") {
+    if skill.flags.contains(SkillFlag::MonsterExplode) {
         for damage in DAMAGE_TYPES {
             let percent =
                 data_num(data, &format!("{damage}EffectiveExplodePercentage")).unwrap_or(0.0);
@@ -946,7 +946,7 @@ fn damage_passes(env: &Env<'_>, skill: &ActiveSkill<'_>) -> Vec<Pass> {
             })
             .collect()
     };
-    if !skill.flags.contains("attack") {
+    if !skill.flags.contains(SkillFlag::Attack) {
         return vec![Pass {
             label: "Skill",
             source: numbers(&skill.skill_data),
@@ -997,7 +997,7 @@ fn damage_passes(env: &Env<'_>, skill: &ActiveSkill<'_>) -> Vec<Pass> {
 /// How often the skill hits: accuracy and hit chance against the enemy (evasion and block),
 /// attack or cast speed, and hit time, per pass; then the hands merged for attacks.
 fn hit_rate(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<String, Value>) {
-    let is_attack = skill.flags.contains("attack");
+    let is_attack = skill.flags.contains(SkillFlag::Attack);
     // PoB sets this from the merged keystones; a missing keystone leaves it unset (nil).
     if is_attack && env.keystones_added.contains("Precise Technique") {
         env.player.set_bool("PreciseTechnique", true);
@@ -1166,7 +1166,7 @@ fn hit_rate(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<St
                         env.player.out("ActionSpeedMod"),
                         tick,
                     );
-                    let trauma = if skill.flags.contains("bothWeaponAttack") {
+                    let trauma = if skill.flags.contains(SkillFlag::BothWeaponAttack) {
                         trauma / 2.0
                     } else {
                         trauma
@@ -1203,18 +1203,18 @@ fn hit_rate(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<St
                     );
                 }
                 let inc = q.sum(ModType::Inc, cfg, &["Speed"]);
-                let mut speed = if skill.flags.contains("warcry") {
+                let mut speed = if skill.flags.contains(SkillFlag::Warcry) {
                     1.0 / env.player.out("WarcryCastTime")
                 } else {
                     1.0 / (base_time / crate::tools::round_dec((1.0 + inc / 100.0) * more, 2)
                         + q.sum(ModType::Base, cfg, &["TotalAttackTime"])
                         + q.sum(ModType::Base, cfg, &["TotalCastTime"]))
                 };
-                if skill.flags.contains("selfCast") {
+                if skill.flags.contains(SkillFlag::SelfCast) {
                     speed *= env.player.out("ActionSpeedMod");
                 }
                 set(&mut own, &mut out, "CastRate", speed);
-                if skill.flags.contains("totem") {
+                if skill.flags.contains(SkillFlag::Totem) {
                     let totem_action =
                         1.0 + Q::player(env).sum(ModType::Inc, &["TotemActionSpeed"]) / 100.0;
                     set(&mut own, &mut out, "TotemActionSpeed", totem_action);
@@ -1232,7 +1232,7 @@ fn hit_rate(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<St
                     pass_cooldown = Some(c);
                     speed = speed.min(1.0 / c * repeats);
                 }
-                if pass_cooldown.is_some() && skill.flags.contains("selfCast") {
+                if pass_cooldown.is_some() && skill.flags.contains(SkillFlag::SelfCast) {
                     not_average = true;
                 }
                 if !skill.skill_types.contains(SkillType::Channel) {
@@ -1270,8 +1270,8 @@ fn hit_rate(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<St
             skill.mods.conditions.insert(Var::new(&name), value);
         }
         if not_average {
-            skill.flags.insert("notAverage".into());
-            skill.flags.remove("showAverage");
+            skill.flags.insert(SkillFlag::NotAverage);
+            skill.flags.remove(SkillFlag::ShowAverage);
         }
         if not_average || data_average_off {
             skill.skill_data.insert("showAverage".into(), DataValue::Bool(false));
@@ -1367,7 +1367,7 @@ fn after_hit_rate(
     }
     skill.skill_data.insert("dpsMultiplier".into(), DataValue::Number(dps_mult));
     if snipe {
-        skill.flags.insert("channelRelease".into());
+        skill.flags.insert(SkillFlag::ChannelRelease);
     }
     // PoB's `HasTrauma and Sum(...)`: `Flag` gives nil, not false, so it stays unset without
     // trauma.
@@ -1378,7 +1378,7 @@ fn after_hit_rate(
     let buffs = env.player.mod_db.multipliers.entry(Var::new("BuffOnSelf")).or_insert(0.0);
     *buffs += trauma_stacks + voltaxic;
 
-    if !skill.flags.contains("attack") {
+    if !skill.flags.contains(SkillFlag::Attack) {
         return;
     }
     let hand = |env: &Env<'_>, i: usize, k: &str| match env.player.hands[i].get(k) {
@@ -1400,7 +1400,7 @@ fn after_hit_rate(
         ));
     }
     let use_off_hand = SkillQ::new(env, &skill.mods).flag(None, "UseOffhandAttackSpeed");
-    if use_off_hand && !skill.flags.contains("forceMainHand") {
+    if use_off_hand && !skill.flags.contains(SkillFlag::ForceMainHand) {
         let (s, t) = (hand(env, 1, "Speed"), hand(env, 1, "Time"));
         if let Some(s) = s {
             env.player.set("Speed", s);
@@ -1462,7 +1462,7 @@ fn combine_stat(env: &mut Env<'_>, skill: &ActiveSkill<'_>, stat: &str, mode: Co
         };
         (get(0, chance) * get(0, "HitChance"), get(1, chance) * get(1, "HitChance"))
     };
-    let value = if mode == Combine::Or || !skill.flags.contains("bothWeaponAttack") {
+    let value = if mode == Combine::Or || !skill.flags.contains(SkillFlag::BothWeaponAttack) {
         main.or(off)
     } else {
         match mode {
@@ -2156,7 +2156,7 @@ fn repeats(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>) {
                 new.push(copy(&row, "Damage", ModType::More, v));
             }
         }
-        if skill.flags.contains("trap") || skill.flags.contains("mine") {
+        if skill.flags.contains(SkillFlag::Trap) || skill.flags.contains(SkillFlag::Mine) {
             new.push(
                 Mod::new(ModName::new("DPS"), ModType::More, (repeats - 1.0) * 100.0)
                     .with_source("Repeat Count"),
@@ -2373,7 +2373,7 @@ fn random_physical(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>) {
         }
     }
     if random {
-        skill.flags.insert("randomPhys".into());
+        skill.flags.insert(SkillFlag::RandomPhys);
     }
     skill.mods.add_list(new);
 }
@@ -2421,7 +2421,7 @@ fn skill_type_stats(
 ) {
     let mut out: Vec<(String, f64)> = Vec::new();
     let mut new: Vec<Mod> = Vec::new();
-    let mut set_flags: Vec<&str> = Vec::new();
+    let mut set_flags: Vec<SkillFlag> = Vec::new();
     let mut data: Vec<(&str, DataValue)> = Vec::new();
     // Outputs PoB sets to text ("Cannot fork"); the sidebar shows them.
     let mut strings: Vec<(&str, &str)> = Vec::new();
@@ -2429,7 +2429,7 @@ fn skill_type_stats(
     {
         let q = SkillQ::new(env, &skill.mods);
         let cfg = Some(&skill.cfg);
-        let f = |n: &str| skill.flags.contains(n);
+        let f = |n: SkillFlag| skill.flags.contains(n);
         let t = |n: SkillType| skill.skill_types.contains(n);
         let sum = |list: &[&str]| q.sum(ModType::Base, cfg, list);
         let enemy = Q::enemy(env);
@@ -2451,8 +2451,10 @@ fn skill_type_stats(
                 if per_cast == 0.0 { 1.0 } else { per_cast },
             ));
         }
-        if f("chaining") && !(q.flag(cfg, "CannotChain") || q.flag(cfg, "NoAdditionalChains")) {
-            let mut max = if f("projectile") {
+        if f(SkillFlag::Chaining)
+            && !(q.flag(cfg, "CannotChain") || q.flag(cfg, "NoAdditionalChains"))
+        {
+            let mut max = if f(SkillFlag::Projectile) {
                 sum(&["ChainCountMax"])
             } else {
                 sum(&["ChainCountMax", "BeamChainCountMax"])
@@ -2476,7 +2478,7 @@ fn skill_type_stats(
                 ("ChainRemaining".into(), (max - chain).max(0.0)),
             ]);
         }
-        if f("projectile") {
+        if f(SkillFlag::Projectile) {
             if q.flag(None, "PointBlank") {
                 new.push(distance_ramp_mod(
                     30.0,
@@ -2538,7 +2540,7 @@ fn skill_type_stats(
             if q.flag(cfg, "CannotFork") {
                 strings.push(("ForkCountString", "Cannot fork"));
             } else if q.flag(cfg, "ForkOnce") {
-                set_flags.push("forking");
+                set_flags.push(SkillFlag::Forking);
                 let cap = if q.flag(cfg, "ForkTwice") { 2.0 } else { 1.0 };
                 let max = sum(&["ForkCountMax"]).min(cap);
                 let forked = max.min(sum(&["ForkedCount"]));
@@ -2563,14 +2565,14 @@ fn skill_type_stats(
                     out.push(("PierceCountString".into(), pierce));
                 }
                 if pierce > 0.0 {
-                    set_flags.push("piercing");
+                    set_flags.push(SkillFlag::Piercing);
                 }
                 out.push(("PierceCount".into(), pierce));
                 out.push(("PiercedCount".into(), pierce.min(sum(&["PiercedCount"]))));
             }
             out.push(("ProjectileSpeedMod".into(), q.modv(cfg, &["ProjectileSpeed"])));
         }
-        if f("melee") {
+        if f(SkillFlag::Melee) {
             let unarmed_range = 6.0 + sum(&["UnarmedRange"]) + 10.0 * sum(&["UnarmedRangeMetre"]);
             let weapon_range = |w: &crate::active_skill::WeaponData, main_hand: bool| match w
                 .values
@@ -2583,10 +2585,10 @@ fn skill_type_stats(
                 }
                 None => unarmed_range,
             };
-            if f("weapon1Attack") {
+            if f(SkillFlag::Weapon1Attack) {
                 weapon_ranges.0 = Some(weapon_range(&env.weapons.weapon_data1, true));
             }
-            if f("weapon2Attack") {
+            if f(SkillFlag::Weapon2Attack) {
                 weapon_ranges.1 = Some(weapon_range(&env.weapons.weapon_data2, false));
             }
             if t(SkillType::MeleeSingleTarget) {
@@ -2604,14 +2606,17 @@ fn skill_type_stats(
                 ]);
             }
         }
-        if f("totem") {
+        if f(SkillFlag::Totem) {
             out.push((
                 "ActiveTotemLimit".into(),
                 sum(&["ActiveTotemLimit", "ActiveBallistaLimit"]),
             ));
         }
         let data_ref = &skill.skill_data;
-        if f("area") || data_ref.contains_key("radius") || (f("mine") && t(SkillType::Aura)) {
+        if f(SkillFlag::Area)
+            || data_ref.contains_key("radius")
+            || (f(SkillFlag::Mine) && t(SkillType::Aura))
+        {
             area_of_effect(&q, skill, weapon_ranges, &mut out, &mut set_flags, &mut data);
         }
         if t(SkillType::Aura) {
@@ -2667,14 +2672,14 @@ fn skill_type_stats(
         }
         let has_cooldown =
             data_ref.contains_key("trapCooldown") || data_ref.contains_key("cooldown");
-        if (f("trap") || f("mine")) && !has_cooldown {
-            set_flags.push("notAverage");
+        if (f(SkillFlag::Trap) || f(SkillFlag::Mine)) && !has_cooldown {
+            set_flags.push(SkillFlag::NotAverage);
             data.push(("showAverage", DataValue::Bool(false)));
         }
         let tick = misc(tables, "ServerTickRate");
         let action_speed = env.player.out("ActionSpeedMod");
         let mut trap_throw_count = None;
-        if f("trap") {
+        if f(SkillFlag::Trap) {
             let mut base_speed = 1.0 / sum(&["TrapThrowingTime"]);
             let time_mod = q.modv(cfg, &["SkillTrapThrowingTime"]);
             if time_mod > 0.0 {
@@ -2725,7 +2730,7 @@ fn skill_type_stats(
                 uses + sum(&["AdditionalCooldownUses", "AdditionalUses"]),
             ));
         }
-        if f("mine") {
+        if f(SkillFlag::Mine) {
             let mut base_speed = 1.0 / sum(&["MineLayingTime"]);
             let time_mod = q.modv(cfg, &["SkillMineThrowingTime"]);
             if time_mod > 0.0 {
@@ -2769,8 +2774,8 @@ fn skill_type_stats(
                 out.push(("MineAuraRadiusMetre".into(), aura_radius / 10.0));
             }
         }
-        if f("totem") {
-            let placement = if f("ballista") {
+        if f(SkillFlag::Totem) {
+            let placement = if f(SkillFlag::Ballista) {
                 sum(&["BallistaPlacementTime"])
             } else {
                 sum(&["TotemPlacementTime"])
@@ -2802,7 +2807,7 @@ fn skill_type_stats(
                 out.push(("AttachedBrandCount".into(), count));
             }
         }
-        if f("warcry") {
+        if f(SkillFlag::Warcry) {
             let base_speed = 1.0 / sum(&["WarcryCastTime"]);
             let mut speed = base_speed * q.modv(cfg, &["WarcrySpeed"]) * action_speed;
             speed = speed.min(tick);
@@ -2812,7 +2817,7 @@ fn skill_type_stats(
             }
             out.push(("WarcryCastTime".into(), time));
         }
-        if f("corpse") {
+        if f(SkillFlag::Corpse) {
             let level = sum(&["CorpseLevel"]);
             let misc_tables = &tables["misc.json"];
             let life_table = misc_tables["monsterLifeTable"]
@@ -2843,11 +2848,9 @@ fn skill_type_stats(
     env.weapons.weapon_range1 = weapon_ranges.0;
     env.weapons.weapon_range2 = weapon_ranges.1;
     for flag in set_flags {
-        if flag == "notAverage" {
-            skill.flags.insert("notAverage".into());
-            skill.flags.remove("showAverage");
-        } else {
-            skill.flags.insert(flag.into());
+        skill.flags.insert(flag);
+        if flag == SkillFlag::NotAverage {
+            skill.flags.remove(SkillFlag::ShowAverage);
         }
     }
     for (key, value) in data {
@@ -2880,7 +2883,7 @@ fn area_of_effect(
     skill: &ActiveSkill<'_>,
     weapon_ranges: (Option<f64>, Option<f64>),
     out: &mut Vec<(String, f64)>,
-    set_flags: &mut Vec<&str>,
+    set_flags: &mut Vec<SkillFlag>,
     data: &mut Vec<(&str, DataValue)>,
 ) {
     let cfg = Some(&skill.cfg);
@@ -2893,17 +2896,17 @@ fn area_of_effect(
     let mut base_radius = data_num(skill_data, "radius");
     if data_true(skill_data, "radiusIsWeaponRange") {
         let mut range: f64 = 0.0;
-        if skill.flags.contains("weapon1Attack") {
+        if skill.flags.contains(SkillFlag::Weapon1Attack) {
             range = range.max(weapon_ranges.0.unwrap_or(0.0));
         }
-        if skill.flags.contains("weapon2Attack") {
+        if skill.flags.contains(SkillFlag::Weapon2Attack) {
             range = range.max(weapon_ranges.1.unwrap_or(0.0));
         }
         base_radius = Some(range + 2.0);
         data.push(("radius", DataValue::Number(range + 2.0)));
     }
     let Some(base) = base_radius else { return };
-    set_flags.push("area");
+    set_flags.push(SkillFlag::Area);
     let extra = data_num(skill_data, "radiusExtra").unwrap_or(0.0);
     let primary =
         radius(base + extra + q.sum(ModType::Base, cfg, &["AreaOfEffect"]), area, radius_mod);

@@ -10,6 +10,7 @@ mod assets;
 mod codegen;
 mod datasets;
 mod normalize;
+mod skill_names;
 mod timeless;
 mod transpile;
 
@@ -114,6 +115,9 @@ fn main() -> Result<()> {
         Command::Codegen { check } => {
             let flags = codegen::render_flags(&global_enums(&vm)?, &pin.tag, &pin.commit)?;
             let path = codegen::write_or_check(codegen::FLAGS_PATH, &flags, check)?;
+            eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
+            let names = skill_names::render(&vm, &pin.tag, &pin.commit)?;
+            let path = codegen::write_or_check(skill_names::PATH, &names, check)?;
             eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
             let data: Table = vm.lua().globals().get("data").context("global table `data`")?;
             let table: Table = data.get("highPrecisionMods").context("data.highPrecisionMods")?;

@@ -9,13 +9,15 @@
 //! - its own mod list: gem level and quality, the stat mods of the skill and its supports,
 //! - skill data (critical strike chance, cooldown, ...), buffs it grants, and its minion.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use pob_data::raw::{RawSkill, RawStatMapEntry};
 use pob_mods::{
     DataValue, ListValue, Mod, ModCfg, ModDb, ModList, ModQuery, ModStorage, ModValue, Tag,
 };
-use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillType, SkillTypes};
+use pob_types::{
+    KeywordFlags, ModFlags, ModName, ModType, SkillFlag, SkillFlags, SkillType, SkillTypes,
+};
 use serde_json::Value;
 
 use crate::env::CalcActor;
@@ -300,7 +302,7 @@ pub struct ActiveSkill<'a> {
     pub skill_types: SkillTypes,
     pub minion_types: Option<SkillTypes>,
     /// Skill flags that are set (PoB keeps only true ones).
-    pub flags: BTreeSet<String>,
+    pub flags: SkillFlags,
     pub weapon1_flags: Option<ModFlags>,
     pub weapon2_flags: Option<ModFlags>,
     pub skill_part: Option<usize>,
@@ -458,6 +460,11 @@ fn minion_item_set(
     Some(out)
 }
 
+/// The flags a table in the skill data turns on (`baseFlags`, `addFlags`).
+fn flags_on(table: &BTreeMap<String, bool>) -> impl Iterator<Item = SkillFlag> + '_ {
+    table.iter().filter(|(_, on)| **on).filter_map(|(name, _)| SkillFlag::from_name(name))
+}
+
 fn create_skill<'a>(
     active: SkillEffect<'a>,
     supports: &[SkillEffect<'a>],
@@ -468,11 +475,10 @@ fn create_skill<'a>(
     let skill = active.skill;
     let skill_types = pob_skills::rules::skill_types(skill);
     let minion_types = pob_skills::rules::minion_types(skill);
-    let mut flags: BTreeSet<String> =
-        skill.base_flags.iter().filter(|(_, on)| **on).map(|(k, _)| k.clone()).collect();
+    let mut flags = SkillFlags::from_iter(flags_on(&skill.base_flags));
     let hits = [SkillType::Attack, SkillType::Damage, SkillType::Projectile];
     if hits.into_iter().any(|t| skill_types.contains(t)) {
-        flags.insert("hit".into());
+        flags.insert(SkillFlag::Hit);
     }
     let mut out = ActiveSkill {
         effects: vec![active],
@@ -570,9 +576,7 @@ fn create_skill<'a>(
         if can(&out, s) {
             // A support's flags (Remote Mine's `mine`) don't go to a minion's skill.
             if out.summon_skill_name.is_none() {
-                out.flags.extend(
-                    s.skill.add_flags.iter().filter(|(_, on)| **on).map(|(k, _)| k.clone()),
-                );
+                out.flags.extend(flags_on(&s.skill.add_flags));
             }
             out.effects.push(s.clone());
         }
@@ -657,11 +661,13 @@ pub fn build_active_skill_mod_list(
     let active = skill.effects[0].clone();
     let granted = active.skill;
     let flags = &mut skill.flags;
-    for (on, name) in
-        [(ctx.mode_buffs, "buffs"), (ctx.mode_combat, "combat"), (ctx.mode_effective, "effective")]
-    {
+    for (on, flag) in [
+        (ctx.mode_buffs, SkillFlag::Buffs),
+        (ctx.mode_combat, SkillFlag::Combat),
+        (ctx.mode_effective, SkillFlag::Effective),
+    ] {
         if on {
-            flags.insert(name.into());
+            flags.insert(flag);
         }
     }
     // Skill parts.
@@ -670,36 +676,30 @@ pub fn build_active_skill_mod_list(
         skill.skill_part = Some(part);
         if let Some(Value::Object(p)) = granted.parts.get(part - 1) {
             for (k, v) in p {
-                match v {
-                    Value::Bool(true) => {
-                        flags.insert(k.clone());
-                    }
-                    Value::Bool(false) => {
-                        flags.remove(k);
-                    }
-                    _ => {}
+                if let (Value::Bool(on), Some(flag)) = (v, SkillFlag::from_name(k)) {
+                    flags.set(flag, *on);
                 }
             }
             skill.skill_part_name = p.get("name").and_then(Value::as_str).map(String::from);
         }
-        flags.insert("multiPart".into());
+        flags.insert(SkillFlag::MultiPart);
     }
     let has = |t: SkillType| skill.skill_types.contains(t);
     // A minion's skill doesn't check the weapons it needs.
     let summon = skill.summon_skill_name.is_some();
-    if (has(SkillType::RequiresShield) || flags.contains("shieldAttack"))
+    if (has(SkillType::RequiresShield) || flags.contains(SkillFlag::ShieldAttack))
         && !summon
         && actor.weapon2_type.as_deref() != Some("Shield")
     {
-        flags.insert("disable".into());
+        flags.insert(SkillFlag::Disable);
         skill.disable_reason = Some("This skill requires a Shield".into());
     }
     if has(SkillType::RequiresStaff) && !summon && actor.weapon1_type.as_deref() != Some("Staff") {
-        flags.insert("disable".into());
+        flags.insert(SkillFlag::Disable);
         skill.disable_reason = Some("This skill requires a Staff".into());
     }
-    if flags.contains("shieldAttack") {
-        flags.insert("weapon2Attack".into());
+    if flags.contains(SkillFlag::ShieldAttack) {
+        flags.insert(SkillFlag::Weapon2Attack);
         skill.weapon2_flags = Some(ModFlags::empty());
     } else {
         // PoB's `{ activeGrantedEffect.weaponTypes }` plus each support's: a skill without
@@ -713,8 +713,8 @@ pub fn build_active_skill_mod_list(
                 weapon_types.push(&e.skill.weapon_types);
             }
         }
-        let attack = flags.contains("attack") || flags.contains("dotFromAttack");
-        let (mut w1, mut w1_info) = if flags.contains("forceOffHand") {
+        let attack = flags.contains(SkillFlag::Attack) || flags.contains(SkillFlag::DotFromAttack);
+        let (mut w1, mut w1_info) = if flags.contains(SkillFlag::ForceOffHand) {
             (None, None)
         } else {
             weapon_flags(&actor.weapon_data1, &weapon_types)
@@ -727,23 +727,23 @@ pub fn build_active_skill_mod_list(
         if let Some(w) = w1 {
             if attack {
                 skill.weapon1_flags = Some(w);
-                flags.insert("weapon1Attack".into());
+                flags.insert(SkillFlag::Weapon1Attack);
                 let melee = w1_info.is_some_and(|(_, m)| m);
-                if melee && flags.contains("melee") {
-                    flags.remove("projectile");
-                } else if !melee && flags.contains("projectile") {
-                    flags.remove("melee");
+                if melee && flags.contains(SkillFlag::Melee) {
+                    flags.remove(SkillFlag::Projectile);
+                } else if !melee && flags.contains(SkillFlag::Projectile) {
+                    flags.remove(SkillFlag::Melee);
                 }
             }
         } else if (has(SkillType::DualWieldOnly)
-            || flags.contains("forceMainHand")
+            || flags.contains(SkillFlag::ForceMainHand)
             || w1_info.is_some())
             && !summon
         {
-            flags.insert("disable".into());
+            flags.insert(SkillFlag::Disable);
             skill.disable_reason = Some("Main Hand weapon is not usable with this skill".into());
         }
-        if !flags.contains("forceMainHand") {
+        if !flags.contains(SkillFlag::ForceMainHand) {
             let (mut w2, mut w2_info) = weapon_flags(&actor.weapon_data2, &weapon_types);
             // With Hide of the Vendigo the main hand alone decides which skills can be used: an
             // unarmed off hand (Hollow Palm Technique) attacks with any skill the main hand can.
@@ -761,28 +761,28 @@ pub fn build_active_skill_mod_list(
                     && same_type
                     && !(actor.weapon_data1.counts_as_all_1h || actor.weapon_data2.counts_as_all_1h)
                 {
-                    flags.insert("disable".into());
+                    flags.insert(SkillFlag::Disable);
                     skill
                         .disable_reason
                         .get_or_insert_with(|| "Weapon Types Need to be Different".into());
                 } else if attack {
                     skill.weapon2_flags = Some(w);
-                    flags.insert("weapon2Attack".into());
+                    flags.insert(SkillFlag::Weapon2Attack);
                 }
             } else if (has(SkillType::DualWieldOnly) || w2_info.is_some()) && !summon {
-                flags.insert("disable".into());
+                flags.insert(SkillFlag::Disable);
                 skill
                     .disable_reason
                     .get_or_insert_with(|| "Off Hand weapon is not usable with this skill".into());
-            } else if flags.contains("disable") {
+            } else if flags.contains(SkillFlag::Disable) {
                 skill.disable_reason = Some("No usable weapon equipped".into());
             }
         }
-        if flags.contains("attack")
-            && flags.contains("weapon1Attack")
-            && flags.contains("weapon2Attack")
+        if flags.contains(SkillFlag::Attack)
+            && flags.contains(SkillFlag::Weapon1Attack)
+            && flags.contains(SkillFlag::Weapon2Attack)
         {
-            flags.insert("bothWeaponAttack".into());
+            flags.insert(SkillFlag::BothWeaponAttack);
         }
     }
     // Skill flags from stats (`skillFlag` in the stat map).
@@ -797,36 +797,37 @@ pub fn build_active_skill_mod_list(
     for (stat, value) in crate::skill_stats::instance_stats(&inst, ctx.game_constants) {
         let entry = granted.stat_map.get(&stat).or_else(|| ctx.shared_stat_map.get(&stat));
         if value != 0.0
-            && let Some(f) = entry.and_then(|e| e.skill_flag.as_ref())
+            && let Some(name) = entry.and_then(|e| e.skill_flag.as_ref())
+            && let Some(flag) = SkillFlag::from_name(name)
         {
-            flags.insert(f.clone());
+            flags.insert(flag);
         }
     }
     // Mod flags.
     let mut mod_flags = ModFlags::empty();
-    if flags.contains("hit") {
+    if flags.contains(SkillFlag::Hit) {
         mod_flags |= ModFlags::Hit;
     }
-    if flags.contains("attack") {
+    if flags.contains(SkillFlag::Attack) {
         mod_flags |= ModFlags::Attack;
     } else {
         mod_flags |= ModFlags::Cast;
-        if flags.contains("spell") {
+        if flags.contains(SkillFlag::Spell) {
             mod_flags |= ModFlags::Spell;
         }
     }
-    if flags.contains("melee") {
+    if flags.contains(SkillFlag::Melee) {
         mod_flags |= ModFlags::Melee;
-    } else if flags.contains("projectile") {
+    } else if flags.contains(SkillFlag::Projectile) {
         mod_flags |= ModFlags::Projectile;
-        flags.insert("chaining".into());
+        flags.insert(SkillFlag::Chaining);
     }
-    if flags.contains("area") {
+    if flags.contains(SkillFlag::Area) {
         mod_flags |= ModFlags::Area;
     }
     // Keyword flags.
     let mut kw = KeywordFlags::empty();
-    if flags.contains("hit") {
+    if flags.contains(SkillFlag::Hit) {
         kw |= KeywordFlags::Hit;
     }
     for (t, k) in [
@@ -845,33 +846,34 @@ pub fn build_active_skill_mod_list(
             kw |= k;
         }
     }
-    if flags.contains("weapon1Attack")
+    if flags.contains(SkillFlag::Weapon1Attack)
         && skill.weapon1_flags.is_some_and(|w| w.contains(ModFlags::Bow))
     {
         kw |= KeywordFlags::Bow;
     }
-    if flags.contains("brand") {
+    if flags.contains(SkillFlag::Brand) {
         kw |= KeywordFlags::Brand;
     }
-    if flags.contains("arrow") {
+    if flags.contains(SkillFlag::Arrow) {
         kw |= KeywordFlags::Arrow;
     }
-    if flags.contains("totem") {
+    if flags.contains(SkillFlag::Totem) {
         kw |= KeywordFlags::Totem;
-    } else if flags.contains("trap") {
+    } else if flags.contains(SkillFlag::Trap) {
         kw |= KeywordFlags::Trap;
-    } else if flags.contains("mine") {
+    } else if flags.contains(SkillFlag::Mine) {
         kw |= KeywordFlags::Mine;
     } else if !skill.skill_types.contains(SkillType::Triggered) {
-        flags.insert("selfCast".into());
+        flags.insert(SkillFlag::SelfCast);
     }
     if skill.skill_types.contains(SkillType::Attack) {
         kw |= KeywordFlags::Attack;
     }
-    if skill.skill_types.contains(SkillType::Spell) && !flags.contains("cast") {
+    if skill.skill_types.contains(SkillType::Spell) && !flags.contains(SkillFlag::Cast) {
         kw |= KeywordFlags::Spell;
     }
-    let range = if flags.contains("melee") { ctx.melee_distance } else { ctx.projectile_distance };
+    let range =
+        if flags.contains(SkillFlag::Melee) { ctx.melee_distance } else { ctx.projectile_distance };
     let weapon = skill.weapon1_flags.or(skill.weapon2_flags).unwrap_or(ModFlags::empty());
     skill.cfg = ModCfg {
         flags: mod_flags | weapon,
@@ -895,18 +897,20 @@ pub fn build_active_skill_mod_list(
     // Curses an item triggers stay enabled under Gruthkul's Pelt's "Your spells are disabled"
     // (PoB's `curseApplicationSkill`).
     let src = &skill.effects[0];
-    let curse_application =
-        src.src_from_item && flags.contains("curse") && src.src_no_supports && src.src_triggered;
+    let curse_application = src.src_from_item
+        && flags.contains(SkillFlag::Curse)
+        && src.src_no_supports
+        && src.src_triggered;
     if query_flag(&skill.mods, "DisableSkill", Some(&skill.cfg))
         && !(query_flag(&skill.mods, "EnableSkill", Some(&skill.cfg))
             || (curse_application && query_flag(&skill.mods, "ForceEnableCurseApplication", None)))
     {
-        flags.insert("disable".into());
+        flags.insert(SkillFlag::Disable);
         skill.disable_reason = Some("Skills of this type are disabled".into());
     }
-    if flags.contains("disable") {
-        flags.clear();
-        flags.insert("disable".into());
+    if flags.contains(SkillFlag::Disable) {
+        *flags = SkillFlags::EMPTY;
+        flags.insert(SkillFlag::Disable);
         return;
     }
     // A minion's damage correction for attacks (PoB's `damageFixup`).
@@ -963,11 +967,11 @@ pub fn build_active_skill_mod_list(
         .map(|(i, _)| i)
         .collect();
     for i in triggers {
-        if flags.contains("disable") {
+        if flags.contains(SkillFlag::Disable) {
             break;
         }
         if skill.triggered_by.is_some() {
-            flags.insert("disable".into());
+            flags.insert(SkillFlag::Disable);
             skill.disable_reason = Some("This skill is supported by more than one trigger".into());
         } else {
             skill.triggered_by = Some(i);
@@ -1058,7 +1062,7 @@ pub fn build_active_skill_mod_list(
         if let Some(p) = l.pvp_damage_multiplier {
             skill.mods.add_mod(new_mod("PvpDamageMultiplier", ModType::More, p, &source));
         }
-        if flags.contains("totem")
+        if flags.contains(SkillFlag::Totem)
             && let Some(r) = l.level_requirement
         {
             skill.skill_data.insert("totemLevel".into(), DataValue::Number(f64::from(r)));
@@ -1080,7 +1084,7 @@ pub fn build_active_skill_mod_list(
     skill.mods.add_list(extra_mods);
     // Active mines: the count chosen for the gem (the enemy's `ActiveMineCount` multiplier is
     // set by setup, which owns the enemy).
-    if flags.contains("mine") {
+    if flags.contains(SkillFlag::Mine) {
         skill.active_mine_count = active.mine_count;
         if let Some(n) = active.mine_count.filter(|n| *n > 0.0) {
             skill.mods.add_mod(new_mod("Multiplier:ActiveMineCount", ModType::Base, n, "Base"));
@@ -1094,7 +1098,7 @@ pub fn build_active_skill_mod_list(
     let limit = sum(&skill.mods, &skill.cfg, &format!("Multiplier:{base}MaxStages"));
     if limit > 0.0 {
         skill.skill_data.insert("stagesMax".into(), DataValue::Number(limit));
-        flags.insert("multiStage".into());
+        flags.insert(SkillFlag::MultiStage);
         let min_stage =
             1.0 + sum(&skill.mods, &skill.cfg, &format!("Multiplier:{base}MinimumStage"));
         // The stage count chosen for the gem, else the maximum.
@@ -1166,7 +1170,7 @@ pub fn build_active_skill_mod_list(
             .cloned()
             .unwrap_or_else(|| minion_list[0].clone());
         if ctx.minions.contains_key(&ty) {
-            flags.insert("haveMinion".into());
+            flags.insert(SkillFlag::HaveMinion);
             let num = |k: &str| match skill.skill_data.get(k) {
                 Some(DataValue::Number(n)) => Some(*n),
                 Some(DataValue::Bool(true)) => Some(1.0),

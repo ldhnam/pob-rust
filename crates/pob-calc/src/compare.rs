@@ -14,11 +14,11 @@
 //! start with what it does on this character (`flask_stats.rs`).
 
 use std::cmp::Ordering;
-use std::collections::BTreeSet;
 
 use pob_build::model::{Build, ConfigValue, Gem, LoadContext};
 use pob_items::ParsedItem;
 use pob_tree::NodeKind;
+use pob_types::SkillFlags;
 
 use crate::env::{CalcOverride, Env, GemOverride};
 use crate::items::Slot;
@@ -176,7 +176,7 @@ fn compare_stat_list(
     out: &mut Vec<String>,
     stats: &[DisplayStat],
     minion: bool,
-    flags: &BTreeSet<String>,
+    flags: SkillFlags,
     base: &Ctx<'_>,
     new: &Ctx<'_>,
     header: &str,
@@ -239,13 +239,12 @@ pub fn compare_outputs(
     nf: &NumberFormat,
 ) -> Vec<String> {
     let mut out = Vec::new();
-    let no_flags = BTreeSet::new();
     let dot_cap = dot_dps_cap(&ctx.game.tables);
     let sources = &base.requirement_sources;
     let side = |actor| Ctx { actor, requirement_sources: sources, dot_cap };
     let mut header = header.to_string();
     if let (Some(a), Some(b)) = (&base.minion, &new.minion) {
-        let flags = a.main_skill.as_ref().map_or(&no_flags, |s| &s.flags);
+        let flags = a.main_skill.as_ref().map(|s| s.flags).unwrap_or_default();
         let minion_header = format!("{header}\n^7Minion:");
         let count = compare_stat_list(
             &mut out,
@@ -260,7 +259,7 @@ pub fn compare_outputs(
         );
         header = if count > 0 { "^7Player:".into() } else { format!("{header}\n^7Player:") };
     }
-    let flags = base.main_skill.as_ref().map_or(&no_flags, |s| &s.flags);
+    let flags = base.main_skill.as_ref().map(|s| s.flags).unwrap_or_default();
     compare_stat_list(
         &mut out,
         &display_stats(),

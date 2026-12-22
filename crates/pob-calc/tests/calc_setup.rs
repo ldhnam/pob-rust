@@ -24,6 +24,7 @@ use pob_calc::init_env;
 use pob_modparser::conformance::same_mods;
 use pob_modparser::mods_from_json;
 use pob_mods::{Mod, ModDb};
+use pob_types::SkillFlag;
 use serde_json::Value;
 
 fn root() -> PathBuf {
@@ -220,10 +221,12 @@ fn compare_skills(env: &pob_calc::Env<'_>, pob: &Value, failures: &mut Vec<Strin
         if types != strings(&p["skillTypes"]) {
             f.push(format!("types ours {:?} pob {}", skill.skill_types, p["skillTypes"]));
         }
-        if skill.flags != strings(&p["skillFlags"]) {
+        let flags: std::collections::BTreeSet<String> =
+            skill.flags.iter().map(|f| f.name().to_string()).collect();
+        if flags != strings(&p["skillFlags"]) {
             f.push(format!("flags ours {:?} pob {}", skill.flags, p["skillFlags"]));
         }
-        if !skill.flags.contains("disable") {
+        if !skill.flags.contains(SkillFlag::Disable) {
             if Some(skill.cfg.flags.bits()) != p["cfgFlags"].as_u64() {
                 f.push(format!("cfg flags ours {} pob {}", skill.cfg.flags.bits(), p["cfgFlags"]));
             }

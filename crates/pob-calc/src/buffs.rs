@@ -34,7 +34,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pob_mods::{DataValue, ListValue, Mod, ModCfg, ModQuery, ModStorage, ModValue, Tag};
-use pob_types::{ModName, ModType, SkillType, Var};
+use pob_types::{ModName, ModType, SkillFlag, SkillType, Var};
 use serde_json::Value;
 
 use crate::active_skill::{ActiveSkill, SkillBuff};
@@ -393,7 +393,8 @@ fn spectre_buffs(env: &mut Env<'_>, state: &mut BuffState) {
         .active_skills
         .iter()
         .filter(|s| {
-            !s.flags.contains("disable") && s.effects[0].skill_id.starts_with("RaiseSpectre")
+            !s.flags.contains(SkillFlag::Disable)
+                && s.effects[0].skill_id.starts_with("RaiseSpectre")
         })
         .collect();
     let Some(first) = raisers.first() else { return };
@@ -491,7 +492,7 @@ fn minion_skill_buffs(
     // Spectres' buffs are named after the spectre.
     let spectre_name = summon
         .flags
-        .contains("spectre")
+        .contains(SkillFlag::Spectre)
         .then(|| env.monsters.and_then(|m| m.get(&spec.ty)).map(|d| d.name.clone()))
         .flatten();
     let spectre_source = |mods: &mut Vec<Mod>, buff: Option<&str>| {
@@ -622,7 +623,7 @@ fn minion_skill_buffs(
                     }
                     // On a totem main skill: its defences.
                     let main = env.main_skill_index.and_then(|m| env.active_skills.get(m));
-                    if let Some(main) = main.filter(|m| m.flags.contains("totem")) {
+                    if let Some(main) = main.filter(|m| m.flags.contains(SkillFlag::Totem)) {
                         let cond = affected_by(&buff.name);
                         let main_cfg_set =
                             main.mods.conditions.get(&Var::new(&cond)).copied().unwrap_or(false);
@@ -769,7 +770,7 @@ fn self_buff(
     conditions: &mut Vec<String>,
     state: &mut BuffState,
 ) {
-    if !env.mode_buffs || (skill.flags.contains("totem") && !buff.allow_totem_buff) {
+    if !env.mode_buffs || (skill.flags.contains(SkillFlag::Totem) && !buff.allow_totem_buff) {
         return;
     }
     let (store, cfg) = effect_store(env, skill, buff);
@@ -846,7 +847,7 @@ fn link_buff(env: &Env<'_>, skill: &ActiveSkill<'_>, buff: &SkillBuff, state: &m
 
 /// A `Guard` buff: collected apart; [`apply_buffs`] picks which guards apply.
 fn guard_buff(env: &Env<'_>, skill: &ActiveSkill<'_>, buff: &SkillBuff, state: &mut BuffState) {
-    if !env.mode_buffs || (skill.flags.contains("totem") && !buff.allow_totem_buff) {
+    if !env.mode_buffs || (skill.flags.contains(SkillFlag::Totem) && !buff.allow_totem_buff) {
         return;
     }
     if buff.apply_not_player {
@@ -1077,7 +1078,7 @@ fn aura_buff(
             merge_buff(&src, &mut state.debuffs, &buff.name);
         }
     }
-    let main_is_totem = env.main_skill.as_ref().is_some_and(|m| m.flags.contains("totem"));
+    let main_is_totem = env.main_skill.as_ref().is_some_and(|m| m.flags.contains(SkillFlag::Totem));
     if main_is_totem
         && !(pflag("SelfAurasCannotAffectAllies") || pflag("SelfAuraSkillsCannotAffectAllies"))
     {
@@ -1692,7 +1693,7 @@ pub(crate) fn extra_auras(env: &mut Env<'_>) {
     let pflag = |n: &str| player.flag(None, &names(&[n]));
     let allies_cannot_affect = pflag("AlliesAurasCannotAffectSelf");
     let self_cannot_affect_allies = pflag("SelfAurasCannotAffectAllies");
-    let main_is_totem = env.main_skill.as_ref().is_some_and(|m| m.flags.contains("totem"));
+    let main_is_totem = env.main_skill.as_ref().is_some_and(|m| m.flags.contains(SkillFlag::Totem));
     let auras: Vec<pob_mods::ModPayload> = player
         .list(None, &names(&["ExtraAura"]))
         .into_iter()

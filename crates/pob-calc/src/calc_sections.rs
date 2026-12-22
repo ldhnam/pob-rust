@@ -140,9 +140,8 @@ fn output<'e>(env: &'e Env<'_>, name: &str) -> Option<&'e OutputValue> {
 
 /// Whether the main skill and the outputs let something show (PoB's `CalcsTab:CheckFlag`).
 pub fn check_flag(shown: &Shown, env: &Env<'_>) -> bool {
-    let no_flags = std::collections::BTreeSet::new();
-    let flags = env.main_skill.as_ref().map_or(&no_flags, |s| &s.flags);
-    let has = |f: &String| flags.contains(f);
+    let flags = env.main_skill.as_ref().map(|s| s.flags).unwrap_or_default();
+    let has = |f: &String| flags.contains_name(f);
     if shown.flag.as_ref().is_some_and(|f| !has(f))
         || shown.flag_list.as_ref().is_some_and(|l| !l.iter().all(has))
         // PoB checks the player's main skill here, which is the main skill for the player.
