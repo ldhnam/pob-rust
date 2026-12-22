@@ -20,8 +20,9 @@ Progress lives in `TASKS.md`:
   jewels), the whole output table (defences, effective health, offence up to the
   combined DPS and the full DPS, and the minion's) matches PoB, and so does every support gem's effect on a
   skill. The GUI shows it: the sidebar, the Configuration tab and the Calcs tab match PoB's text
-  for those builds. `pob calc` and `parity compare` show it per build. Next: M7 (the misc
-  calculator, node power). Formulas: `docs/11-calc-formulas.md`.
+  for those builds. `pob calc` and `parity compare` show it per build. The misc
+  calculator, node power, its report and the gem sort match too. Next: the rest of M7 (item
+  comparisons, the long tail). Formulas: `docs/11-calc-formulas.md`.
 
 ## Commands
 
@@ -36,7 +37,7 @@ cargo run -q --release -p pob-export -- codegen --check   # generated code is up
 ```
 
 `cargo nextest` (install: `cargo install --locked cargo-nextest`) runs every test binary at once,
-so the suite takes about 5 s instead of 13 s with `cargo test --workspace` (which still works).
+so the suite takes about 8 s, less than with `cargo test --workspace` (which still works).
 Our crates build with `opt-level = 1` in the dev profile (see `Cargo.toml`), which keeps the
 fixture tests fast.
 It doesn't run doc tests. The workspace has none; if you add one, also run `cargo test --doc`.
@@ -148,7 +149,8 @@ reruns. So sort anything that comes from a hash order.
   `pob` binary: decode, encode, inspect, calc, export-data). `pob-calc` (the calc engine: setup,
   skills, buffs, perform, defence, damage estimates, offence, and `build_output`; `calculate`
   runs it all, the main skill's minion, triggers, mirages, full DPS and the party tab's
-  members included; no misc calculator or timeless jewels so far).
+  members included; `MiscCalculator` recalculates with overrides, for `power` (node power and
+  its report) and `gem_sort`; no timeless jewels so far).
 
 ### Parity rules
 

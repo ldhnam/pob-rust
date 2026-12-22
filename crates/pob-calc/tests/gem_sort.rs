@@ -28,11 +28,7 @@ fn strings(v: &Value) -> Vec<String> {
 #[test]
 fn gem_sort_matches_pob() {
     let path = root().join("crates/pob-calc/tests/fixtures/gem_sort.json.gz");
-    let Ok(file) = std::fs::File::open(&path) else {
-        // The fixture comes from PoB; until it is exported there is nothing to check.
-        eprintln!("no gem sort fixture: run `cargo run -p pob-export -- export --only gem_sort`");
-        return;
-    };
+    let file = std::fs::File::open(&path).unwrap();
     let mut text = String::new();
     flate2::read::GzDecoder::new(file).read_to_string(&mut text).unwrap();
     let fixture: Value = serde_json::from_str(&text).unwrap();
@@ -84,6 +80,9 @@ fn gem_sort_matches_pob() {
         for id in ours.colours.keys().filter(|id| !calculated.contains(*id)) {
             failures.push(format!("{what}: {id} calculated here, not in PoB"));
         }
+        // PoB notices General's Cry's global effect late (docs/upstream-quirks.md, Q70); the
+        // export makes sure it has.
+        assert!(calculated.contains("Metadata/Items/Gems/SkillGemGeneralsCry"), "{what}");
         // The picker's list, sorted again from PoB's order of names.
         let pob_list = strings(&case["list"]);
         let mut list = pob_list.clone();

@@ -3936,6 +3936,13 @@ local wanted = {
     { "44-cast-on-crit-duelist.xml", 1, 5, "TotalDPS" },
 }
 local function plainId(key) return (key:gsub("^Default:", "")) end
+-- PoB marks a skill as having a global effect only once it has read such a stat for it, so the
+-- gems it calculates depend on what ran before. Reading every gem's stats first settles that.
+for _, gem in pairs(data.gems) do
+    local skill = gem.grantedEffect
+    for _, stat in ipairs(skill.stats or {}) do local _ = skill.statMap[stat] end
+    for _, stat in ipairs(skill.constantStats or {}) do local _ = skill.statMap[stat[1]] end
+end
 local cases = {}
 for _, case in ipairs(wanted) do
     for _, file in ipairs(BUILD_FILES) do
@@ -3948,6 +3955,8 @@ for _, case in ipairs(wanted) do
             local ctrl = tab.gemSlots[case[3]].nameSpec
             ctrl.sortCache = nil
             ctrl:UpdateSortCache()
+            -- PoB lists the gems before it calculates them; `DPSBuilder` sorts that list again.
+            ctrl:BuildList("")
             -- `DPSBuilder` yields now and then, so it runs in a coroutine to the end.
             local co = coroutine.create(function() ctrl:DPSBuilder() end)
             while coroutine.status(co) ~= "dead" do
@@ -4036,13 +4045,34 @@ for _, file in ipairs(BUILD_FILES) do
                 table.sort(clusters, function(a, b) return a.name < b.name end)
             end
             local max = build.calcsTab.powerMax
-            runs[#runs + 1] = { file = file.name, stat = stat.name, nodes = nodes, clusters = clusters,
+            -- The power report, for a stat, by node id (PoB's order of equal powers varies).
+            local report
+            if stat.stat then
+                report = {}
+                for i, e in ipairs(build.treeTab:BuildPowerReportList(stat.stat)) do
+                    report[i] = { id = e.id, name = e.name, type = e.type, power = e.power, powerStr = e.powerStr,
+                        pathPower = e.pathPower, pathPowerStr = e.pathPowerStr, pathDist = e.pathDist,
+                        allocated = e.allocated and true or false }
+                end
+                table.sort(report, function(a, b)
+                    if a.id ~= b.id then return a.id < b.id end
+                    return a.name < b.name
+                end)
+            end
+            runs[#runs + 1] = { file = file.name, stat = stat.name, nodes = nodes, clusters = clusters, report = report,
                 max = { singleStat = max.singleStat, offence = max.offence, defence = max.defence,
                     offencePerPoint = max.offencePerPoint, defencePerPoint = max.defencePerPoint } }
         end
     end
 end
-return { runs = runs }
+-- The stats the heat map offers, in order.
+local stats = {}
+for _, s in ipairs(data.powerStatList) do
+    if not s.ignoreForNodes then
+        stats[#stats + 1] = { stat = s.stat, label = s.label, negate = s.transform ~= nil }
+    end
+end
+return { runs = runs, stats = stats }
 "##;
 
 const CALC_CALCULATOR_LUA: &str = r##"

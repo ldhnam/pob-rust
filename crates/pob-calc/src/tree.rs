@@ -195,9 +195,16 @@ impl<'t> TreeView<'t> {
     }
 
     /// PoB's `node.modKey`: the node's mods written out, which tells nodes with the same mods
-    /// apart from others; `None` (PoB's `""`) for a node without mods.
+    /// apart from others; `None` (PoB's `""`) for a node without mods. PoB makes a keystone's
+    /// from its stat lines, so a keystone whose lines give no mods (Pitfighter) has none.
     pub fn mod_key(&self, id: u32) -> Option<String> {
-        let (mods, _, _) = self.base_mods(id)?;
+        let (mods, kind, tattooed) = self.base_mods(id)?;
+        if kind == "Keystone" && !tattooed {
+            let stats = self.subgraph_stats.get(&id).or_else(|| self.tree.node_stats().get(&id));
+            if stats.is_none_or(|s| s.mods.is_empty()) {
+                return None;
+            }
+        }
         (!mods.is_empty()).then(|| mods_key(&mods))
     }
 

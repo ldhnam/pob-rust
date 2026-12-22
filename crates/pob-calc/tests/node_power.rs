@@ -6,11 +6,12 @@
 //! with `cargo run -p pob-export -- export --only
 //! node_power`.
 
+use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::PathBuf;
 
 use pob_build::model::{LoadContext, load_build};
-use pob_calc::power::{NodePower, POWER_STATS, node_power, node_power_with_report};
+use pob_calc::power::{NodePower, ReportEntry, node_power_with_report, power_stats};
 use pob_calc::sidebar::NumberFormat;
 use serde_json::Value;
 
@@ -69,7 +70,7 @@ fn node_power_matches_pob() {
     let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
     let ctx = LoadContext::new(&game);
     let mut failures = Vec::new();
-    let mut nodes = 0;
+    let (mut nodes, mut rows) = (0, 0);
     // Which known differences still occur: one that doesn't is stale.
     let mut used = vec![false; KNOWN_ORDER.len()];
     for run in fixture["runs"].as_array().unwrap() {
@@ -78,9 +79,16 @@ fn node_power_matches_pob() {
         let build = load_build(&xml, &ctx).unwrap();
         let st = match run["stat"].as_str().unwrap() {
             "offDef" => None,
-            name => POWER_STATS.iter().find(|s| s.stat == Some(name)),
+            name => power_stats().iter().find(|s| s.stat == Some(name)),
         };
-        let (powers, _max) = node_power(&build, &ctx, st, Some(2.0));
+        let result = node_power_with_report(&build, &ctx, st, Some(2.0), &NumberFormat::default());
+        let powers = result.powers;
+        // A report only comes with a stat, as in PoB.
+        assert_eq!(result.report.is_some(), st.is_some());
+        if let Some(report) = result.report {
+            rows += report.len();
+            compare_report(file, report, &run["report"], &mut failures);
+        }
         for node in run["nodes"].as_array().unwrap() {
             let id = node["id"].as_u64().unwrap() as u32;
             let what = format!("{file} {} node {id}", run["stat"]);
@@ -113,8 +121,7 @@ fn node_power_matches_pob() {
             }
             nodes += 1;
         }
-        // The cluster jewel notables, by name (fixtures exported before they were added have
-        // none: rerun the export to check them).
+        // The cluster jewel notables, by name (with a stat only).
         if let Some(clusters) = run["clusters"].as_array() {
             let spec = &build.tree.specs[build.tree.active_spec.saturating_sub(1)];
             let tree = ctx.tree(&spec.tree_version).unwrap();
@@ -133,7 +140,7 @@ fn node_power_matches_pob() {
                 nodes += 1;
             }
         } else if run["stat"] != "offDef" {
-            eprintln!("{file}: no cluster notables in the fixture; rerun the export");
+            failures.push(format!("{file}: no cluster notables in the fixture"));
         }
     }
     for (k, hit) in KNOWN_ORDER.iter().zip(&used) {
@@ -141,77 +148,56 @@ fn node_power_matches_pob() {
             failures.push(format!("known difference {k:?} no longer occurs"));
         }
     }
-    eprintln!("{nodes} nodes checked; {} differences", failures.len());
+    eprintln!("{nodes} nodes, {rows} report rows checked; {} differences", failures.len());
     for f in failures.iter().take(40) {
         eprintln!("{f}");
     }
     assert!(failures.is_empty(), "{} differences", failures.len());
 }
 
-/// The power report (PoB's `BuildPowerReportList`) writes PoB's node power from the fixture
-/// the way PoB does: each row's change, its change per point and its points, coloured by sign
-/// in the stat's format, the most powerful first.
-#[test]
-fn power_report_writes_node_power() {
-    let fixture = fixture();
-    let file = "07-passives-duelist.xml";
-    let run = fixture["runs"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|r| r["file"].as_str().unwrap().ends_with(file) && r["stat"] == "Life")
-        .unwrap();
-    let theirs: std::collections::BTreeMap<u32, &Value> = run["nodes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|n| (n["id"].as_u64().unwrap() as u32, n))
-        .collect();
-    let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
-    let ctx = LoadContext::new(&game);
-    let xml = std::fs::read_to_string(root().join(run["file"].as_str().unwrap())).unwrap();
-    let build = load_build(&xml, &ctx).unwrap();
-    let st = POWER_STATS.iter().find(|s| s.stat == Some("Life"));
-    let result = node_power_with_report(&build, &ctx, st, Some(2.0), &NumberFormat::default());
-    let report = result.report.expect("a stat was chosen");
+/// Compares the power report with PoB's (`BuildPowerReportList`), row by row: name, type,
+/// powers as numbers and as written, points and whether it is allocated.
+fn compare_report(file: &str, report: Vec<ReportEntry>, theirs: &Value, out: &mut Vec<String>) {
     assert!(report.windows(2).all(|w| w[0].power >= w[1].power), "most powerful first");
-    assert!(report.iter().any(|r| r.allocated), "allocated nodes are listed");
-    assert!(report.iter().any(|r| !r.allocated && r.power > 0.0), "some node adds life");
-    let close = |a: f64, b: f64| a == b || format!("{a:.13e}") == format!("{b:.13e}");
-    let num = |v: &Value| v.as_f64().unwrap_or(0.0);
-    let mut checked = 0;
-    assert!(report.iter().any(|r| r.cluster), "cluster notables are listed");
-    for row in &report {
-        // Cluster notables: no points and no path power ("Cluster" and "--" in PoB's list);
-        // their power is checked by `node_power_matches_pob`.
-        if row.cluster {
-            assert!(row.points == 0 && row.path_power_str == "--" && !row.allocated, "{row:?}");
+    let mut ours: BTreeMap<(u32, String), ReportEntry> =
+        report.into_iter().map(|r| ((r.id, r.name.clone()), r)).collect();
+    for row in theirs.as_array().unwrap() {
+        let id = row["id"].as_u64().unwrap() as u32;
+        let name = row["name"].as_str().unwrap();
+        let Some(o) = ours.remove(&(id, name.to_string())) else {
+            out.push(format!("{file} report {id} {name}: missing"));
             continue;
-        }
-        assert!(row.points >= 1, "{row:?}");
-        // Masteries have a row per effect; nodes with known differences are left out.
-        let known = KNOWN_ORDER.iter().any(|k| k.0 == file && k.2 == row.id);
-        if row.kind == "Mastery" || known {
-            continue;
-        }
-        let node = theirs[&row.id];
-        assert!(close(row.power, num(&node["singleStat"])), "{row:?} pob {node}");
-        let per_point = num(&node["pathPower"]) / f64::from(row.points);
-        assert!(close(row.path_power, per_point), "{row:?} pob {node}");
-        if !row.allocated && let Some(d) = node["distance"].as_f64() {
-            assert_eq!(f64::from(row.points), d, "{row:?}");
-        }
-        // Life is written as a whole number ("d"), green when it grows, red when it shrinks.
-        let colour = match row.power {
-            p if p > 0.0 => "^x33FF77",
-            p if p < 0.0 => "^xDD0022",
-            _ => "",
         };
-        let digits: String = row.power_str[colour.len()..].chars().filter(|c| *c != ',').collect();
-        assert!(row.power_str.starts_with(colour), "{row:?}");
-        assert_eq!(digits, (row.power.trunc() as i64).to_string(), "{row:?}");
-        checked += 1;
+        let known = |field: &str| {
+            KNOWN_ORDER.iter().any(|k| file.ends_with(k.0) && k.2 == id && k.3 == field)
+        };
+        let points = match row["pathDist"].as_f64() {
+            Some(d) => !o.cluster && f64::from(o.points) == d,
+            None => o.cluster && row["pathDist"] == "Cluster",
+        };
+        let power = same(Some(o.power), &row["power"]) && row["powerStr"] == *o.power_str;
+        let path_power =
+            same(Some(o.path_power), &row["pathPower"]) && row["pathPowerStr"] == *o.path_power_str;
+        if row["type"] != o.kind
+            || row["allocated"] != o.allocated
+            || !points
+            || !(power || known("singleStat"))
+            || !(path_power || known("pathPower"))
+        {
+            out.push(format!("{file} report ours {o:?} pob {row}"));
+        }
     }
-    assert!(checked > 0);
-    eprintln!("{} rows, {checked} checked", report.len());
+    out.extend(ours.keys().map(|k| format!("{file} report {k:?}: not in PoB")));
+}
+
+/// The heat map offers PoB's stats (`data.powerStatList`), the minion's included.
+#[test]
+fn power_stats_match_pob() {
+    let fixture = fixture();
+    let theirs = fixture["stats"].as_array().unwrap();
+    assert_eq!(power_stats().len(), theirs.len());
+    for (o, t) in power_stats().iter().zip(theirs) {
+        assert_eq!((o.stat, Some(o.label)), (t["stat"].as_str(), t["label"].as_str()));
+        assert_eq!(t["negate"], o.negate, "{}", o.label);
+    }
 }

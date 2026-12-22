@@ -49,7 +49,7 @@ pub struct TreeView {
     convert_to: Option<String>,
     /// "Show Node Power" check box: the heat map.
     pub node_power: bool,
-    /// The heat map's stat (index into `pob_calc::power::POWER_STATS`) and depth limit choice
+    /// The heat map's stat (index into `pob_calc::power::power_stats()`) and depth limit choice
     /// (index into the depth drop-down: All, 5, 10, 15).
     pub heat_stat: usize,
     pub heat_depth: usize,
@@ -157,7 +157,7 @@ impl TreeView {
         // Debug hook (see debug.rs): start with the heat map on, for a stat's label.
         if let Ok(label) = std::env::var("POB_GUI_NODE_POWER") {
             view.node_power = true;
-            let stats = pob_calc::power::POWER_STATS;
+            let stats = pob_calc::power::power_stats();
             view.heat_stat = stats.iter().position(|s| s.label == label).unwrap_or(0);
             // Debug hook (see debug.rs): with the heat map, also open the power report.
             view.report.shown = std::env::var_os("POB_GUI_POWER_REPORT").is_some();
@@ -328,7 +328,7 @@ impl TreeView {
         // PoB's stat choice for the heat map (`treeHeatMapStatSelect`).
         let stat_rect =
             Rect::from_min_size(pos2(depth.right() + 8.0, heat_rect.top()), vec2(180.0, 20.0));
-        let labels: Vec<&str> = pob_calc::power::POWER_STATS.iter().map(|s| s.label).collect();
+        let labels: Vec<&str> = pob_calc::power::power_stats().iter().map(|s| s.label).collect();
         if let Some(i) = w::dropdown(
             ui,
             stat_rect,
@@ -371,7 +371,7 @@ impl TreeView {
             return None;
         }
         let list = Rect::from_min_size(pos2(full.left() + 4.0, full.bottom() - 172.0), REPORT_SIZE);
-        let stat = pob_calc::power::POWER_STATS.get(self.heat_stat);
+        let stat = pob_calc::power::power_stats().get(self.heat_stat);
         let stat_label = stat.map_or("", |s| s.label);
         // The report for the current stat and depth, once worked out.
         let ready = heat.filter(|h| h.choice == (self.heat_stat, self.heat_depth));

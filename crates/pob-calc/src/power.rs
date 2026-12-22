@@ -41,8 +41,33 @@ const fn stat(stat: &'static str, label: &'static str) -> PowerStat {
     PowerStat { stat: Some(stat), label, negate: false }
 }
 
-/// PoB's `data.powerStatList` (without the "Name" entry, which is for items only).
-pub const POWER_STATS: &[PowerStat] = &[
+/// PoB's `data.powerStatList` (without the "Name" entry, which is for items only): the stats
+/// below, then the minion's own for the ones minions have.
+pub fn power_stats() -> &'static [PowerStat] {
+    static STATS: std::sync::OnceLock<Vec<PowerStat>> = std::sync::OnceLock::new();
+    STATS.get_or_init(|| {
+        // Stats a minion doesn't have, or not apart from the player's (PoB's
+        // `minionNonApplicableStats`); damage stats already count the minion's.
+        const NOT_MINION: &[&str] =
+            &["AverageDamage", "TotalDot", "Str", "Dex", "Int", "LightRadiusMod"];
+        let minion = BASE_STATS.iter().filter_map(|s| {
+            let stat = s.stat?;
+            if stat.contains("DPS") || NOT_MINION.contains(&stat) {
+                return None;
+            }
+            // Made once and kept for the whole program, so the names can live that long too
+            // (`leak` gives a `&'static str`).
+            Some(PowerStat {
+                stat: Some(format!("Minion{stat}").leak()),
+                label: format!("Minion {}", s.label).leak(),
+                negate: s.negate,
+            })
+        });
+        BASE_STATS.iter().copied().chain(minion).collect()
+    })
+}
+
+const BASE_STATS: &[PowerStat] = &[
     PowerStat { stat: None, label: "Offence/Defence", negate: false },
     stat("FullDPS", "Full DPS"),
     stat("CombinedDPS", "Combined DPS"),
@@ -216,9 +241,8 @@ pub fn node_power_with_report(
     nf: &NumberFormat,
 ) -> PowerResult {
     let (powers, max, granted) = powers_and_granted(build, ctx, st, max_depth);
-    let report = st
-        .filter(|s| s.stat.is_some())
-        .map(|s| power_report(build, ctx, s, &powers, &granted, nf));
+    let report =
+        st.filter(|s| s.stat.is_some()).map(|s| power_report(build, ctx, s, &powers, &granted, nf));
     PowerResult { powers, max, report }
 }
 
@@ -539,7 +563,7 @@ pub struct ReportEntry {
 /// allocated.
 ///
 /// PoB walks its nodes in hash order and sorts with Lua's unstable sort; rows of equal power
-/// here stay in node id order. Not ported yet: a tattooed node's own name.
+/// here stay in node id order.
 pub fn power_report(
     build: &Build,
     ctx: &LoadContext<'_>,
@@ -588,9 +612,9 @@ pub fn power_report(
         let points = if allocated {
             depends(&spec.spec, graph, id).len() as f64
         } else {
-            power.distance.unwrap_or_else(|| {
-                paths.path.get(&id).map_or(1.0, |p| p.len().max(1) as f64)
-            })
+            power
+                .distance
+                .unwrap_or_else(|| paths.path.get(&id).map_or(1.0, |p| p.len().max(1) as f64))
         };
         let lines = view.node_lines(id);
         let mut push = |name: String, node_power: f64, path_power: f64, lines: Vec<String>| {
@@ -611,7 +635,9 @@ pub fn power_report(
         if node.kind != NodeKind::Mastery {
             let node_power = power.single_stat.unwrap_or(0.0) * multiplier;
             let path_power = power.path_power.unwrap_or(0.0) / points * multiplier;
-            push(node.name.clone(), node_power, path_power, lines);
+            // A tattooed node goes by the tattoo's name.
+            let name = spec.overrides.get(&id).unwrap_or(&node.name);
+            push(name.clone(), node_power, path_power, lines);
             continue;
         }
         // A mastery: a row per effect it has power for, in the tree's order. An allocated

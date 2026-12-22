@@ -551,7 +551,7 @@ impl App {
         if calc.power.as_ref().is_some_and(|(k, _)| *k == key) {
             return;
         }
-        let st = pob_calc::power::POWER_STATS.get(key.0).filter(|s| s.stat.is_some());
+        let st = pob_calc::power::power_stats().get(key.0).filter(|s| s.stat.is_some());
         let depth = [None, Some(5.0), Some(10.0), Some(15.0)].get(key.1).copied().flatten();
         let work = move |xml: &str| -> PowerResult {
             let started = Instant::now();
