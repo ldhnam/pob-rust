@@ -635,9 +635,9 @@ pub fn power_report(
         if node.kind != NodeKind::Mastery {
             let node_power = power.single_stat.unwrap_or(0.0) * multiplier;
             let path_power = power.path_power.unwrap_or(0.0) / points * multiplier;
-            // A tattooed node goes by the tattoo's name.
-            let name = spec.overrides.get(&id).unwrap_or(&node.name);
-            push(name.clone(), node_power, path_power, lines);
+            // Tattoos and timeless jewels give a node another name.
+            let name = view.node_name(id).unwrap_or(&node.name);
+            push(name.to_string(), node_power, path_power, lines);
             continue;
         }
         // A mastery: a row per effect it has power for, in the tree's order. An allocated

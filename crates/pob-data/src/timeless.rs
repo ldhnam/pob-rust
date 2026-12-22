@@ -76,6 +76,9 @@ pub struct LegionPassive {
     /// `Normal`, `Notable`, `Keystone` or `Mastery`; extra stats have none.
     #[serde(default)]
     pub kind: Option<String>,
+    /// The passive's picture; extra stats have none.
+    #[serde(default)]
+    pub icon: Option<String>,
     /// Its stat lines, with ranges like `(7-12)` where the seed rolls a value.
     pub sd: Vec<String>,
     /// The stats' keys in the game's order.

@@ -17,6 +17,10 @@ use crate::{DataError, parse_json};
 /// Tree versions exported to `data/poe1/tree/`.
 pub const TREE_VERSIONS: &[&str] = &["3_28", "3_29", "3_30"];
 
+/// The folder with the pictures of passives that timeless jewels change, next to the tree
+/// versions' folders and laid out like them (`data/poe1/tree/`, `assets/tree/`).
+pub const LEGION_ART: &str = "legion";
+
 /// Pictures the tree view uses for jewels, the same in every tree version (`assets/tree/jewels/`,
 /// each a `.png` with PoB's name): the thin and the shaded rings, the timeless jewels' circles, and
 /// the jewels in their sockets.

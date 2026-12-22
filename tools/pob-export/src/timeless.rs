@@ -37,6 +37,7 @@ for i, a in ipairs(legion.additions) do out.additions[i] = passive(a) end
 for i, n in ipairs(legion.nodes) do
     local p = passive(n)
     p.name = n.dn
+    p.icon = n.icon
     p.kind = n.m and "Mastery" or n.ks and "Keystone" or n["not"] and "Notable" or "Normal"
     out.nodes[i] = p
 end
@@ -176,8 +177,30 @@ for name, t in pairs(build.spec.tree.tattoo.nodes) do
 end
 table.sort(tattoos)
 
+-- What the tree's tooltip says a passive does: its name, then a line per stat with its colour.
+local function tooltipOf(node)
+    local lines = {}
+    local tooltip = {
+        AddLine = function(_, _, text) lines[#lines + 1] = text end,
+        AddSeparator = function() end,
+        SetRecipe = function() end,
+    }
+    build.treeTab.viewer:AddNodeTooltip(tooltip, node, build, true)
+    return lines
+end
+
+-- PoB wipes the reminder text of a passive it replaces from the tree itself, for good. Put it
+-- back before each case, so that no case depends on the ones before it.
+local reminders = {}
+for id, node in pairs(build.spec.tree.nodes) do
+    if node.reminderText then reminders[node.reminderText] = copyTable(node.reminderText) end
+end
+
 for jewelType, l in ipairs(lines) do
     for i, seed in ipairs(l[3]) do
+        for text, original in pairs(reminders) do
+            for j, line in ipairs(original) do text[j] = line end
+        end
         newBuild()
         local spec = build.spec
         local class = (jewelType + i) % 7
@@ -217,13 +240,17 @@ for jewelType, l in ipairs(lines) do
                 local mods = {}
                 for j, mod in ipairs(node.modList) do mods[j] = mod end
                 nodes[tostring(id)] = { name = node.dn, sd = node.sd, mods = mods,
-                    keystone = node.keystoneMod, tattoo = node.isTattoo or false }
+                    keystone = node.keystoneMod, tattoo = node.isTattoo or false,
+                    icon = node.icon, effect = node.activeEffectImage, tooltip = tooltipOf(node),
+                    -- It gets the abyss frame.
+                    abyss = node.conqueredBy.conqueror.type:match("^abyss_") and true or false }
                 -- Two abyss passives have two stats with the same range. PoB rolls both from
                 -- the one it comes to first, which differs between runs, so leave the numbers out.
                 if jewelType >= 7 and node.dn == "Minion Attack and Cast Speed" then
                     local sd = {}
                     for j, line in ipairs(node.sd) do sd[j] = line:gsub("%d+", "#") end
-                    nodes[tostring(id)] = { name = node.dn, sd = sd, random = true, tattoo = false }
+                    nodes[tostring(id)] = { name = node.dn, sd = sd, random = true, tattoo = false,
+                        icon = node.icon, abyss = true }
                 end
             end
         end

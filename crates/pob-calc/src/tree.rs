@@ -22,7 +22,7 @@ use pob_modparser::{JewelFunc, JewelNode};
 use pob_mods::{ListValue, Mod, ModList, ModQuery, ModStorage, ModValue};
 use pob_tree::spec::TreeGraph;
 use pob_tree::stats::{NodeStats, process_stats, process_stats_named};
-use pob_tree::timeless::{NodeState, TimelessJewel, jewel_type};
+use pob_tree::timeless::{NodeState, PassiveLook, TimelessJewel, jewel_type};
 use pob_tree::{NodeKind, Subgraph};
 use pob_types::ModType;
 use serde_json::Value;
@@ -46,14 +46,6 @@ pub struct TreeMods {
     pub granted_skills: Vec<crate::skills::GrantedSkill>,
     /// Nodes whose kills can explode (part of PoB's `env.explodeSources`).
     pub explode_nodes: Vec<u32>,
-}
-
-/// A tattoo on a node (PoB's `hashOverrides` entry): its mods replace the node's.
-#[derive(Debug, Clone)]
-struct Tattoo {
-    name: String,
-    stats: NodeStats,
-    override_type: Option<String>,
 }
 
 /// The function a radius jewel runs.
@@ -97,7 +89,8 @@ pub struct TreeView<'t> {
     pub graph: std::borrow::Cow<'t, TreeGraph>,
     /// The cluster jewel nodes' stats, by node id.
     subgraph_stats: BTreeMap<u32, NodeStats>,
-    tattoos: BTreeMap<u32, Tattoo>,
+    /// Tattooed nodes (PoB's `hashOverrides`): the tattoo's name and mods replace the node's.
+    tattoos: BTreeMap<u32, NodeState>,
     /// The nodes timeless jewels conquered, tattooed ones included.
     conquered: Arc<Conquered>,
     /// The allocated nodes: the spec's, with the calculation's override applied (PoB's
@@ -126,7 +119,7 @@ impl<'t> TreeView<'t> {
             .flat_map(|sg| sg.nodes.iter().map(|n| (n.id, n.mods.clone())))
             .collect();
         let tattoo_data = ctx.game.tables.get("tattoo_passives.json");
-        let tattoos: BTreeMap<u32, Tattoo> = spec
+        let tattoos: BTreeMap<u32, NodeState> = spec
             .overrides
             .iter()
             .filter_map(|(node, name)| {
@@ -142,9 +135,23 @@ impl<'t> TreeView<'t> {
                 let keystone = t.get("ks").and_then(Value::as_bool) == Some(true);
                 let dn = t.get("dn").and_then(Value::as_str);
                 let stats = process_stats_named(id, &lines, if keystone { dn } else { None });
-                let override_type =
-                    t.get("overrideType").and_then(Value::as_str).map(str::to_string);
-                Some((*node, Tattoo { name: dn.unwrap_or(name).to_string(), stats, override_type }))
+                let text = |key: &str| t.get(key).and_then(Value::as_str).map(str::to_string);
+                let reminder = t.get("reminderText").and_then(Value::as_array);
+                let reminder = reminder.into_iter().flatten().filter_map(Value::as_str);
+                let look = PassiveLook {
+                    icon: text("icon").unwrap_or_default(),
+                    effect: text("activeEffectImage"),
+                    reminder_text: reminder.map(str::to_string).collect(),
+                };
+                let state = NodeState {
+                    name: dn.unwrap_or(name).to_string(),
+                    stats,
+                    is_tattoo: true,
+                    override_type: text("overrideType"),
+                    look: Some(look),
+                    abyss: false,
+                };
+                Some((*node, state))
             })
             .collect();
         let jewels = match &calc_override.spec {
@@ -232,6 +239,13 @@ impl<'t> TreeView<'t> {
         stats.map(|s| s.lines.clone()).unwrap_or_default()
     }
 
+    /// A node's name (PoB's `node.dn`): a tattoo's, or what a timeless jewel calls it.
+    pub fn node_name(&self, id: u32) -> Option<&str> {
+        let changed = self.conquered.get(&id).or_else(|| self.tattoos.get(&id));
+        let name = changed.map(|state| &state.name);
+        name.or_else(|| self.graph.nodes.get(&id).map(|n| &n.name)).map(String::as_str)
+    }
+
     /// A node's own mods (PoB's `node.modList`, or `keystoneMod` for a keystone), its type as
     /// PoB names it, and whether it is tattooed.
     fn base_mods(&self, id: u32) -> Option<(Vec<Mod>, &'static str, bool)> {
@@ -270,6 +284,23 @@ impl<'t> TreeView<'t> {
         };
         Some((mods, kind, false))
     }
+}
+
+/// The passives that aren't the tree's own any more, by node id: those with a tattoo, and those a
+/// timeless jewel changed. The Tree tab shows them.
+pub fn changed_passives(build: &Build, ctx: &LoadContext<'_>) -> BTreeMap<u32, NodeState> {
+    let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
+    let Some(spec) = spec else { return BTreeMap::new() };
+    let Some(tree) = ctx.tree(&spec.tree_version) else { return BTreeMap::new() };
+    if spec.overrides.is_empty()
+        && timeless_jewels(spec, |_, id| build.items.items.get(&id)).is_empty()
+    {
+        return BTreeMap::new();
+    }
+    let view = TreeView::new(build, ctx, spec, &tree, &crate::env::CalcOverride::default());
+    let mut out = view.tattoos;
+    out.extend(view.conquered.iter().map(|(id, state)| (*id, state.clone())));
+    out
 }
 
 /// The tree's graph with the nodes of the build's cluster jewels, and those jewels' subgraphs.
@@ -367,7 +398,7 @@ fn conquered(
     spec: &Spec,
     tree: &TreeData,
     graph: &TreeGraph,
-    tattoos: &BTreeMap<u32, Tattoo>,
+    tattoos: &BTreeMap<u32, NodeState>,
 ) -> Arc<Conquered> {
     if jewels.is_empty() {
         return Arc::default();
@@ -387,12 +418,7 @@ fn conquered(
     let key = format!("{inputs:?} {:?}", spec.overrides);
     tree.conquered(key, || {
         let base = |id: u32| match tattoos.get(&id) {
-            Some(t) => NodeState {
-                name: t.name.clone(),
-                stats: t.stats.clone(),
-                is_tattoo: true,
-                override_type: t.override_type.clone(),
-            },
+            Some(t) => t.clone(),
             None => NodeState {
                 name: graph.nodes.get(&id).map(|n| n.name.clone()).unwrap_or_default(),
                 stats: tree.node_stats().get(&id).cloned().unwrap_or_default(),

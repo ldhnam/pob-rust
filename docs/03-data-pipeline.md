@@ -75,7 +75,8 @@ outputs that tests read. Fixtures go to `crates/<crate>/tests/fixtures/`, not `d
 
 `assets` copies the sprite sheets named in `tree/<version>/sprites.json` into
 `assets/tree/<version>/`, and the pictures for jewels in sockets
-(`raw::JEWEL_PICTURES`) into `assets/tree/jewels/`.
+(`raw::JEWEL_PICTURES`) into `assets/tree/jewels/`. The pictures of the passives that timeless
+jewels change are laid out like a tree version's, in the folders named `legion`.
 
 ## 4. Datasets
 

@@ -46,6 +46,19 @@ pub struct NodeState {
     pub is_tattoo: bool,
     /// The tattoo's type, which some mods count.
     pub override_type: Option<String>,
+    /// Its pictures, when it has replaced the tree's passive.
+    pub look: Option<PassiveLook>,
+    /// An abyss jewel changed it, which gives it another frame.
+    pub abyss: bool,
+}
+
+/// The pictures of a passive that stands in for one of the tree's, and the notes under its stats.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PassiveLook {
+    pub icon: String,
+    /// The picture behind a tattoo.
+    pub effect: Option<String>,
+    pub reminder_text: Vec<String>,
 }
 
 /// PoB's `timelessJewelTypeByConqueror`: the jewel type of a conqueror's kind.
@@ -127,6 +140,7 @@ pub fn conquer(
         let mut state = base(id);
         Conquering { data, tables, id, state: &mut state }.apply(kind, &conquest);
         reconnect(graph, id, kind, &mut state);
+        state.abyss = jewel_type(&conquest.by.conqueror.kind).is_some_and(|t| t >= ABYSS_FIRST);
         out.insert(id, state);
     }
     out
@@ -246,7 +260,9 @@ impl Conquering<'_> {
         let name = node.name.clone().unwrap_or_default();
         let keystone = (node.kind.as_deref() == Some("Keystone")).then_some(name.as_str());
         let stats = process_stats_named(&node.id, &node.sd, keystone);
-        *self.state = NodeState { name, stats, ..NodeState::default() };
+        let icon = node.icon.clone().unwrap_or_default();
+        let look = Some(PassiveLook { icon, ..PassiveLook::default() });
+        *self.state = NodeState { name, stats, look, ..NodeState::default() };
     }
 
     fn replace_by_id(&mut self, id: &str) {
@@ -263,9 +279,11 @@ impl Conquering<'_> {
         let stats = &mut self.state.stats;
         if replace {
             stats.lines = added.lines;
+            stats.supported = added.supported;
             stats.mods = added.mods;
         } else {
             stats.lines.extend(added.lines);
+            stats.supported.extend(added.supported);
             added.mods.append(&mut stats.mods);
             stats.mods = added.mods;
         }

@@ -16,7 +16,7 @@ use pob_modparser::conformance::same_mods;
 use pob_modparser::mods_from_json;
 use pob_mods::Mod;
 use pob_tree::stats::{process_stats_named, tree_node_stats};
-use pob_tree::timeless::{NodeState, TimelessJewel, conquer};
+use pob_tree::timeless::{NodeState, PassiveLook, TimelessJewel, conquer};
 use pob_tree::{PassiveSpec, TreeGraph};
 use serde_json::Value;
 
@@ -78,11 +78,19 @@ fn conquered_passives_match_pob() {
             if let Some(name) = tattoos.get(id.to_string()).and_then(Value::as_str) {
                 let tattoo = &data.tables["tattoo_passives.json"][name];
                 let lines: Vec<String> = serde_json::from_value(tattoo["sd"].clone()).unwrap();
+                let text = |key: &str| tattoo[key].as_str().map(str::to_string);
+                let icon = text("icon").unwrap();
+                let look = PassiveLook {
+                    icon,
+                    effect: text("activeEffectImage"),
+                    ..PassiveLook::default()
+                };
                 return NodeState {
                     name: name.to_string(),
                     stats: process_stats_named(tattoo["id"].as_str().unwrap(), &lines, None),
                     is_tattoo: true,
-                    override_type: None,
+                    look: Some(look),
+                    ..NodeState::default()
                 };
             }
             NodeState {
@@ -105,6 +113,20 @@ fn conquered_passives_match_pob() {
                 wrong.push(format!("{label}: {id} not conquered"));
                 continue;
             };
+            // The pictures. PoB keeps the effect of a tattoo that the jewel replaced, but draws it
+            // for tattoos only.
+            let look = node.look.as_ref();
+            let icon = look.map(|l| &l.icon).or(raw.nodes[id].icon.as_ref());
+            let effect = look.and_then(|l| l.effect.as_deref());
+            if icon.map(String::as_str) != theirs["icon"].as_str()
+                || (node.is_tattoo && effect != theirs["effect"].as_str())
+                || node.abyss != theirs["abyss"].as_bool().unwrap()
+            {
+                wrong.push(format!(
+                    "{label}: {id} looks like {look:?}, {}\n  PoB  {theirs}",
+                    node.abyss
+                ));
+            }
             let mut lines = node.stats.lines.clone();
             let mut their_lines: Vec<String> = match &theirs["sd"] {
                 Value::Array(a) => a.iter().map(|l| l.as_str().unwrap().to_string()).collect(),
@@ -132,6 +154,26 @@ fn conquered_passives_match_pob() {
                 their_lines.sort();
             }
             let keystone: Value = theirs.get("keystone").cloned().into_iter().collect();
+            // The tooltip: the name, an empty line, the stats and the reminder text.
+            let mut tooltip = node.stats.tooltip_lines();
+            let mut their_tooltip: Vec<String> =
+                serde_json::from_value(theirs["tooltip"].clone()).unwrap();
+            assert!(their_tooltip.remove(0).ends_with(&node.name), "{label}: {id} {theirs}");
+            if !tooltip.is_empty() {
+                assert_eq!(their_tooltip.remove(0), "");
+            }
+            let reminder = if look.is_none() { &raw.nodes[id].reminder_text } else { &Vec::new() };
+            tooltip.extend(reminder.iter().map(|line| format!("^xA0A080{line}")));
+            // A new keystone keeps the old one's flavour text (see docs/upstream-quirks.md, Q85).
+            let flavour = &raw.nodes[id].flavour_text;
+            tooltip.extend(flavour.iter().map(|line| format!("^xAF6025{line}")));
+            if sort {
+                tooltip.sort();
+                their_tooltip.sort();
+            }
+            if tooltip != their_tooltip {
+                wrong.push(format!("{label}: {id}\n  ours {tooltip:?}\n  PoB  {their_tooltip:?}"));
+            }
             if node.name != theirs["name"].as_str().unwrap()
                 || node.is_tattoo != theirs["tattoo"].as_bool().unwrap()
                 || lines != their_lines

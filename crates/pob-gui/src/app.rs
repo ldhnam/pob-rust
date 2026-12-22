@@ -542,14 +542,18 @@ impl App {
             let relevant =
                 entries.iter().map(|e| is_relevant(e, &env, &used, &env.config_input)).collect();
             let attributes = ["Str", "Dex", "Int"].map(|a| env.player.out(a));
+            let passives = pob_calc::tree::changed_passives(&build, ctx);
+            let sidebar = (sidebar, passives);
             Ok::<_, String>((sidebar, relevant, env.config_placeholder.clone(), attributes))
         }));
         let failed = |message: String| pob_calc::sidebar::Sidebar {
             lines: Vec::new(),
             warnings: vec![message],
         };
-        let nothing = |message: String| (failed(message), Vec::new(), BTreeMap::new(), [0.0; 3]);
-        let (sidebar, relevant, placeholders, attributes) = match result {
+        let nothing = |message: String| {
+            ((failed(message), BTreeMap::new()), Vec::new(), BTreeMap::new(), [0.0; 3])
+        };
+        let ((sidebar, passives), relevant, placeholders, attributes) = match result {
             Ok(Ok(done)) => done,
             Ok(Err(e)) => nothing(format!("The build couldn't be calculated: {e}")),
             Err(_) => nothing("The calculation failed (a bug in pob-rust).".into()),
@@ -557,6 +561,7 @@ impl App {
         if std::env::var_os("POB_GUI_SCREENSHOT").is_some() {
             println!("calculated in {} ms", started.elapsed().as_millis());
         }
+        self.tree_view.set_passives(passives);
         self.calculated = Some(Calculated {
             xml,
             sidebar,

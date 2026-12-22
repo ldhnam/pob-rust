@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
+use pob_data::raw::LEGION_ART;
 
 /// Sheets the sprite metadata names but PoB doesn't ship, as `(tree version, file name)`.
 ///
@@ -26,7 +27,7 @@ pub fn copy_tree_assets(check: bool) -> Result<()> {
     };
     copy_jewel_pictures(&tree_data, &root, check)?;
     let mut missing = Vec::new();
-    for ver in pob_data::raw::TREE_VERSIONS {
+    for ver in pob_data::raw::TREE_VERSIONS.iter().chain(&[LEGION_ART]) {
         let sprites = pob_data::raw::load_tree_sprites(&root.join("data/poe1"), ver)?;
         let mut files = BTreeSet::new();
         collect_filenames(&sprites, &mut files);
@@ -135,7 +136,7 @@ mod tests {
             let file = root.join(format!("assets/tree/jewels/{name}.png"));
             assert!(file.is_file(), "{} is missing", file.display());
         }
-        for ver in pob_data::raw::TREE_VERSIONS {
+        for ver in pob_data::raw::TREE_VERSIONS.iter().chain(&[LEGION_ART]) {
             let sprites = pob_data::raw::load_tree_sprites(&root.join("data/poe1"), ver).unwrap();
             let mut files = BTreeSet::new();
             collect_filenames(&sprites, &mut files);

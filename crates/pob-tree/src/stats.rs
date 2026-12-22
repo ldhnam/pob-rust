@@ -23,6 +23,9 @@ use crate::layout::{is_legacy_alternate, node_kind};
 pub struct NodeStats {
     /// The stat lines, with any line that holds a newline split in two (PoB's `node.sd`).
     pub lines: Vec<String>,
+    /// Per line, whether the parser read all of it (PoB's `node.mods[i]` has a list and nothing
+    /// left over). The tooltip marks the others as not supported.
+    pub supported: Vec<bool>,
     /// The mods from every line that parsed fully, in line order (PoB's `node.modList`).
     pub mods: Vec<Mod>,
     /// Some line didn't parse at all (PoB's `node.unknown`).
@@ -32,6 +35,21 @@ pub struct NodeStats {
     /// For a keystone: `Keystone = <name>`, which the calc uses to apply the keystone once
     /// (PoB's `node.keystoneMod`).
     pub keystone: Option<Mod>,
+}
+
+impl NodeStats {
+    /// The stat lines as PoB's tooltip shows them, with its colour codes: blue, or red with a note
+    /// for those the parser couldn't read.
+    pub fn tooltip_lines(&self) -> Vec<String> {
+        let line = |(i, line): (usize, &String)| {
+            if line == " " || self.supported.get(i) == Some(&true) {
+                format!("^x8888FF{line}")
+            } else {
+                format!("^xF05050{line} ^8(Not supported in PoB yet)")
+            }
+        };
+        self.lines.iter().enumerate().map(line).collect()
+    }
 }
 
 /// One line's parse result: the mods (if the parser recognised the line) and leftover text.
@@ -114,8 +132,10 @@ fn process_stats_with(
             i += 1;
         }
     }
-    for (list, extra) in results.into_values() {
+    out.supported = vec![false; out.lines.len()];
+    for (line, (list, extra)) in results {
         if let (Some(list), None) = (list, extra) {
+            out.supported[line] = true;
             for mut m in list {
                 m.set_source(source.clone());
                 out.mods.push(m);

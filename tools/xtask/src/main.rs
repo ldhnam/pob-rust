@@ -16,6 +16,7 @@ use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
 use changed::{Fixtures, Plan, changed_files, known_fixtures};
+use pob_data::raw::LEGION_ART;
 use sha2::{Digest, Sha256};
 
 fn main() -> Result<()> {
@@ -483,12 +484,12 @@ fn build_web() -> Result<()> {
     }
 
     println!("copying tree sprites and art");
-    for ver in pob_data::raw::TREE_VERSIONS {
+    for ver in pob_data::raw::TREE_VERSIONS.iter().chain(&[LEGION_ART]) {
         let rel = format!("data/poe1/tree/{ver}/sprites.json");
         std::fs::create_dir_all(out.join(&rel).parent().expect("has parent"))?;
         std::fs::copy(root.join(&rel), out.join(&rel))?;
     }
-    for dir in pob_data::raw::TREE_VERSIONS.iter().chain(&["jewels"]) {
+    for dir in pob_data::raw::TREE_VERSIONS.iter().chain(&[LEGION_ART, "jewels"]) {
         let src = root.join("assets/tree").join(dir);
         let dst = out.join("assets/tree").join(dir);
         std::fs::create_dir_all(&dst)?;

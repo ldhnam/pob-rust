@@ -24,7 +24,13 @@ use super::tree_art::{Sprite, TreeArt};
 use super::tree_jewels::{
     SocketJewel, SocketJewels, draw_jewel, draw_ring, draw_sizes, outer_frame, radius_tint,
 };
+use pob_tree::timeless::NodeState as Passive;
+
 use crate::compare::{CompareRequest, Comparisons};
+
+/// The passives that tattoos and timeless jewels changed, by node id
+/// (`pob_calc::tree::changed_passives`).
+pub type Passives = BTreeMap<u32, Passive>;
 
 /// PoB draws a sprite `w` pixels wide across `2 * 1.33 * w` tree units; we match it.
 const ART_SCALE: f32 = 1.33;
@@ -48,6 +54,9 @@ pub struct TreeView {
     art: BTreeMap<String, TreeArt>,
     /// The pictures for jewels in sockets, the same for every version.
     pictures: TreeArt,
+    /// The pictures of the passives timeless jewels change, loaded for the first build with some.
+    legion_art: Option<TreeArt>,
+    passives: Passives,
     /// The jewel radius sizes of each tree version.
     radii: BTreeMap<String, &'static [JewelRadius]>,
     /// The tree version currently shown.
@@ -170,6 +179,8 @@ impl TreeView {
             cluster_layout: None,
             art,
             pictures: TreeArt::load_jewels(),
+            legion_art: None,
+            passives: Passives::new(),
             radii: data.trees.iter().map(|(v, t)| (v.clone(), pob_tree::radii_of(t))).collect(),
             version: version.to_string(),
             zoom: 0.05,
@@ -222,6 +233,15 @@ impl TreeView {
         let layout = self.layouts.get(version).filter(|_| !rings.is_empty());
         self.cluster_layout = layout.map(|l| (version.to_string(), l.with_subgraphs(tree, rings)));
         self.paths_cache = None;
+    }
+
+    /// Sets the passives that tattoos and timeless jewels changed, and starts loading the pictures
+    /// for the jewels' when the first one comes up.
+    pub fn set_passives(&mut self, passives: Passives) {
+        if self.legion_art.is_none() && passives.values().any(|p| !p.is_tattoo) {
+            self.legion_art = Some(TreeArt::load(pob_data::raw::LEGION_ART));
+        }
+        self.passives = passives;
     }
 
     /// Shows a note over the tree.
@@ -776,14 +796,20 @@ impl TreeView {
         let art = self.art.get(&self.version).filter(|a| a.ready());
         let query = self.search.trim().to_lowercase();
         let matches = |n: &TreeNode| {
+            let (name, stats) = match self.passives.get(&n.id) {
+                Some(p) => (&p.name, &p.stats.lines),
+                None => (&n.name, &n.stats),
+            };
             !query.is_empty()
-                && (n.name.to_lowercase().contains(&query)
-                    || n.stats.iter().any(|s| s.to_lowercase().contains(&query)))
+                && (name.to_lowercase().contains(&query)
+                    || stats.iter().any(|s| s.to_lowercase().contains(&query)))
         };
         let scene = Scene {
             layout,
             art,
             pictures: &self.pictures,
+            legion_art: self.legion_art.as_ref(),
+            passives: &self.passives,
             graph,
             spec,
             jewels,
@@ -832,7 +858,7 @@ impl TreeView {
             held.ctrl || (held.shift && n.kind == NodeKind::JewelSocket)
         };
         if let Some(n) = hovered.map(|i| &layout.nodes[i]).filter(|n| !hidden(n)) {
-            let mut text = tooltip(n);
+            let mut text = tooltip(n, self.passives.get(&n.id));
             if n.kind == NodeKind::JewelSocket {
                 let distance = spec.distance_to_class_start(graph, n.id);
                 let jewel = jewels.get(&n.id).filter(|_| spec.alloc.contains(&n.id));
@@ -901,6 +927,9 @@ impl TreeView {
     /// Takes in pictures that finished loading, and keeps redrawing until all have.
     fn poll_art(&mut self, ctx: &egui::Context) {
         let mut loading = self.pictures.poll(ctx);
+        if let Some(art) = &mut self.legion_art {
+            loading |= art.poll(ctx);
+        }
         if let Some(art) = self.art.get_mut(&self.version) {
             loading |= art.poll(ctx);
         }
@@ -943,6 +972,8 @@ impl SocketInput<'_> {
             layout,
             art: self.view.art.get(self.version).filter(|a| a.ready()),
             pictures: &self.view.pictures,
+            legion_art: self.view.legion_art.as_ref(),
+            passives: &self.view.passives,
             graph: self.graph,
             spec: self.spec,
             jewels: self.jewels,
@@ -984,6 +1015,10 @@ struct Scene<'a> {
     /// `None` until the main sheets are loaded: nodes are then drawn as plain dots.
     art: Option<&'a TreeArt>,
     pictures: &'a TreeArt,
+    /// The pictures of the passives timeless jewels change, once a build has some.
+    legion_art: Option<&'a TreeArt>,
+    /// The passives that tattoos and timeless jewels changed.
+    passives: &'a Passives,
     graph: &'a TreeGraph,
     spec: &'a PassiveSpec,
     jewels: &'a SocketJewels,
@@ -1012,7 +1047,17 @@ impl Scene<'_> {
         painter.rect_filled(view.rect, 0.0, Color32::from_rgb(0x0b, 0x0a, 0x09));
         let ascendancy = self.spec.ascendancy_id(graph).map(String::as_str);
         draw_groups(painter, view, layout, self.art, ascendancy);
-        draw_connectors(painter, view, layout, &|id| self.state(id));
+        // The pictures behind tattoos go under everything but the group backgrounds.
+        for (id, passive) in self.passives {
+            let effect = passive.look.as_ref().and_then(|l| l.effect.as_ref());
+            let sprite = effect.and_then(|name| self.art?.sprite("tattooActiveEffect", name));
+            let node = layout.node(*id).filter(|n| n.kind != NodeKind::Mastery);
+            if let (Some(s), Some(n)) = (sprite, node) {
+                view.draw_sprite(painter, s, n.x, n.y, Color32::WHITE);
+            }
+        }
+        let abyss = |id: u32| self.passives.get(&id).is_some_and(|p| p.abyss);
+        draw_connectors(painter, view, layout, &|id| self.state(id), &abyss);
         // With the pointer on a socket, the other passives take the colour of the radius they're in.
         let socket = self.hovered.filter(|n| n.kind == NodeKind::JewelSocket);
         for n in &layout.nodes {
@@ -1031,6 +1076,8 @@ impl Scene<'_> {
                 .and_then(|s| radius_tint(graph, self.radii, s.id, self.jewels.get(&s.id), n.id));
             let look = NodeLook {
                 state,
+                passive: self.passives.get(&n.id),
+                legion_art: self.legion_art,
                 tint: heat.and_then(|h| h.colour(n.id)),
                 frame_tint: frame_tint.unwrap_or(Color32::WHITE),
                 jewel: self.jewels.get(&n.id).filter(|_| state == NodeState::Allocated),
@@ -1066,6 +1113,9 @@ impl Scene<'_> {
 #[derive(Clone, Copy)]
 struct NodeLook<'a> {
     state: NodeState,
+    /// What the passive has become, if a tattoo or a timeless jewel changed it.
+    passive: Option<&'a Passive>,
+    legion_art: Option<&'a TreeArt>,
     tint: Option<Color32>,
     frame_tint: Color32,
     jewel: Option<&'a SocketJewel>,
@@ -1229,24 +1279,26 @@ fn draw_groups(
 /// Draws the connections between nodes: straight lines, or arcs along an orbit, as in PoB.
 ///
 /// Colours: gold between allocated nodes, dim when either end is unallocated, blue on the
-/// hover preview path. `state` is a trait object (`&dyn Fn`), so any closure that maps a node
+/// hover preview path; green between two passives an abyss jewel changed. `state` is a trait object (`&dyn Fn`), so any closure that maps a node
 /// id to its state can be passed in.
 fn draw_connectors(
     painter: &egui::Painter,
     view: &View,
     layout: &TreeLayout,
     state: &dyn Fn(u32) -> NodeState,
+    abyss: &dyn Fn(u32) -> bool,
 ) {
     let width = (14.0 * view.zoom).max(1.0);
     for &(a, b) in &layout.edges {
         let (na, nb) = (&layout.nodes[a], &layout.nodes[b]);
+        let (bright, dim) = if abyss(na.id) && abyss(nb.id) {
+            (Color32::from_rgb(0x84, 0xb8, 0x20), Color32::from_rgb(0x38, 0x42, 0x1c))
+        } else {
+            (Color32::from_rgb(0xd8, 0xb8, 0x6a), Color32::from_rgb(0x5c, 0x50, 0x3c))
+        };
         let stroke = match (state(na.id), state(nb.id)) {
-            (NodeState::Allocated, NodeState::Allocated) => {
-                Stroke::new(width * 1.3, Color32::from_rgb(0xd8, 0xb8, 0x6a))
-            }
-            (NodeState::Unallocated, _) | (_, NodeState::Unallocated) => {
-                Stroke::new(width, Color32::from_rgb(0x5c, 0x50, 0x3c))
-            }
+            (NodeState::Allocated, NodeState::Allocated) => Stroke::new(width * 1.3, bright),
+            (NodeState::Unallocated, _) | (_, NodeState::Unallocated) => Stroke::new(width, dim),
             _ => Stroke::new(width * 1.3, Color32::from_rgb(0x80, 0xc0, 0xff)),
         };
         let (pa, pb) = (view.to_screen(na.x, na.y), view.to_screen(nb.x, nb.y));
@@ -1294,7 +1346,14 @@ fn draw_node(
         painter.circle_filled(p, (hit_radius(n.kind) * 0.5 * view.zoom).max(1.5), color);
         return;
     };
-    let icon = n.icon.as_deref().unwrap_or_default();
+    // A tattoo or a timeless jewel may have put another passive here, with its own picture.
+    let own_look = look.passive.and_then(|p| p.look.as_ref());
+    let icon = own_look.map(|l| l.icon.as_str()).or(n.icon.as_deref()).unwrap_or_default();
+    // The jewels' pictures are in sheets of their own.
+    let picture = |category: &str| {
+        let legion = look.legion_art.filter(|_| own_look.is_some());
+        legion.and_then(|a| a.sprite(category, icon)).or_else(|| art.sprite(category, icon))
+    };
     let asc = n.ascendancy.is_some();
     // Bloodline nodes use the frames from their bloodline's own sheet, as in PoB.
     let asc_cat = n
@@ -1313,7 +1372,7 @@ fn draw_node(
     };
     let (base, frame): (Option<Sprite>, Option<Sprite>) = match n.kind {
         NodeKind::Normal => (
-            art.sprite(if active { "normalActive" } else { "normalInactive" }, icon),
+            picture(if active { "normalActive" } else { "normalInactive" }),
             if asc {
                 art.sprite(
                     asc_cat,
@@ -1331,7 +1390,7 @@ fn draw_node(
             },
         ),
         NodeKind::Notable => (
-            art.sprite(if active { "notableActive" } else { "notableInactive" }, icon),
+            picture(if active { "notableActive" } else { "notableInactive" }),
             if asc {
                 art.sprite(
                     asc_cat,
@@ -1362,7 +1421,7 @@ fn draw_node(
             },
         ),
         NodeKind::Keystone => (
-            art.sprite(if active { "keystoneActive" } else { "keystoneInactive" }, icon),
+            picture(if active { "keystoneActive" } else { "keystoneInactive" }),
             art.sprite(
                 "frame",
                 pick(
@@ -1396,6 +1455,27 @@ fn draw_node(
         NodeKind::ClassStart => (art.sprite("startNode", "PSStartNodeBackgroundInactive"), None),
         NodeKind::AscendancyStart => (None, art.sprite(asc_cat, "AscendancyMiddle")),
     };
+    // The abyss jewels have their own frames for notables and keystones.
+    let abyss = look.passive.is_some_and(|p| p.abyss);
+    let abyss_frame = match n.kind {
+        NodeKind::Notable | NodeKind::Keystone if abyss && asc => Some(pick(
+            "AbyssAscendancyFrameAllocated",
+            "AbyssAscendancyFrameCanAllocate",
+            "AbyssAscendancyFrameUnallocated",
+        )),
+        NodeKind::Notable if abyss => Some(pick(
+            "AbyssNotableFrameAllocated",
+            "AbyssNotableFrameCanAllocate",
+            "AbyssNotableFrameUnallocated",
+        )),
+        NodeKind::Keystone if abyss => Some(pick(
+            "AbyssKeystoneFrameAllocated",
+            "AbyssKeystoneFrameCanAllocate",
+            "AbyssKeystoneFrameUnallocated",
+        )),
+        _ => None,
+    };
+    let frame = abyss_frame.and_then(|name| look.legion_art?.sprite("frame", name)).or(frame);
     // Unallocated masteries are dimmed, allocated ones shown at full brightness.
     let tint = if let Some(t) = look.tint {
         // PoB sets the heat map colour as the draw colour of the node's base art.
@@ -1473,14 +1553,27 @@ fn node_at(layout: &TreeLayout, x: f64, y: f64) -> Option<usize> {
         .map(|(i, _, _)| i)
 }
 
-/// Tooltip text with PoB colour codes.
-fn tooltip(node: &TreeNode) -> String {
-    let mut s = format!("^xFFD27F{}", node.name);
-    for stat in &node.stats {
-        s.push_str(&format!("\n^x8888FF{stat}"));
+/// Tooltip text with PoB colour codes; `passive` is what the node has become, if it changed.
+fn tooltip(node: &TreeNode, passive: Option<&Passive>) -> String {
+    let name = passive.map_or(&node.name, |p| &p.name);
+    let mut s = format!("^xFFD27F{name}");
+    // For the tree's own passives the lines are parsed here, which takes no time for a few.
+    let stats = match passive {
+        Some(p) => p.stats.tooltip_lines(),
+        None => pob_tree::stats::process_stats(node.id, &node.stats, None).tooltip_lines(),
+    };
+    let look = passive.and_then(|p| p.look.as_ref());
+    let reminder = look.map_or(&node.reminder_text, |l| &l.reminder_text);
+    for line in stats {
+        s.push_str(&format!("\n{line}"));
     }
-    for r in &node.reminder_text {
-        s.push_str(&format!("\n^9{r}"));
+    for line in reminder {
+        s.push_str(&format!("\n^xA0A080{line}"));
+    }
+    // PoB keeps the tree's flavour text on a keystone that was replaced
+    // (see docs/upstream-quirks.md, Q85).
+    for line in &node.flavour_text {
+        s.push_str(&format!("\n^xAF6025{line}"));
     }
     s
 }

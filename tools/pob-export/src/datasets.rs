@@ -15,6 +15,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 use mlua::Table;
+use pob_data::raw::LEGION_ART;
 use pob_lua_host::{UpstreamVm, json};
 use serde_json::Value as Json;
 
@@ -968,6 +969,24 @@ fn shape_descriptor(d: Json) -> Result<Json> {
     Ok(d)
 }
 
+/// The sheets with the pictures of the passives timeless jewels put on the tree, in the layout of a
+/// tree version's `sprites.json`. PoB's frames (for the abyss jewels) become the "frame" sheet;
+/// the pictures of connections are left out, since we draw those as plain lines.
+const LEGION_SPRITES_LUA: &str = r#"
+local out = { sprites = {} }
+for kind, sheets in pairs(require("TreeData.legion.tree-legion")) do
+    local sheet = sheets[#sheets]
+    if kind == "treeAssets" then
+        kind, sheet = "frame", nil
+        for _, s in ipairs(sheets) do
+            if s.filename == "legion-art.png" then sheet = s end
+        end
+    end
+    out.sprites[kind] = { filename = sheet.filename, coords = sheet.coords }
+end
+return out
+"#;
+
 /// `TreeData/<version>/tree.lua` and `sprites.lua` → `tree/<version>/{tree,sprites}.json`.
 fn export_trees(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let mut files = Vec::new();
@@ -986,6 +1005,8 @@ fn export_trees(vm: &UpstreamVm) -> Result<ExportedFiles> {
         )?;
         files.push((format!("tree/{ver}/sprites.json"), json::table_to_json(&sprites)?));
     }
+    let legion: Table = vm.eval("load the timeless jewels' sprites", LEGION_SPRITES_LUA)?;
+    files.push((format!("tree/{LEGION_ART}/sprites.json"), json::table_to_json(&legion)?));
     Ok(files)
 }
 

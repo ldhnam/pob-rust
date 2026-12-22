@@ -29,6 +29,7 @@ const CATEGORIES: &[&str] = &[
     "normalActive",
     "notableActive",
     "keystoneActive",
+    "tattooActiveEffect",
 ];
 
 /// One sprite: which texture, the region of it to draw, and its size in pixels.
@@ -46,9 +47,9 @@ pub struct Sprite {
 struct Category {
     /// The image file name.
     file: String,
-    /// The sheet's size in pixels.
-    sheet_w: f32,
-    sheet_h: f32,
+    /// The sheet's size in pixels, if the metadata has it (else it's the image's).
+    sheet_w: Option<f32>,
+    sheet_h: Option<f32>,
     /// Sprite name → (x, y, w, h) in sheet pixels.
     coords: HashMap<String, [f32; 4]>,
 }
@@ -75,7 +76,8 @@ enum Loaded {
 }
 
 impl TreeArt {
-    /// Starts loading the sprite metadata and sheets for a tree version in the background
+    /// Starts loading the sprite metadata and sheets for a tree version (or the timeless jewels',
+    /// `pob_data::raw::LEGION_ART`) in the background
     /// (a thread natively, an async task in the browser).
     pub fn load(version: &str) -> TreeArt {
         // `tx` (sender) goes to the loader and `rx` (receiver) stays in `TreeArt`. The loader
@@ -206,11 +208,15 @@ impl TreeArt {
         let cat = self.categories.get(category)?;
         let [x, y, w, h] = *cat.coords.get(name)?;
         let tex = self.textures.get(&cat.file)?;
+        // The timeless jewels' metadata leaves out how big its sheets are.
+        let [tex_w, tex_h] = tex.size().map(|s| s as f32);
+        let sheet_w = cat.sheet_w.unwrap_or(tex_w);
+        let sheet_h = cat.sheet_h.unwrap_or(tex_h);
         Some(Sprite {
             texture: tex.id(),
             uv: Rect::from_min_max(
-                pos2(x / cat.sheet_w, y / cat.sheet_h),
-                pos2((x + w) / cat.sheet_w, (y + h) / cat.sheet_h),
+                pos2(x / sheet_w, y / sheet_h),
+                pos2((x + w) / sheet_w, (y + h) / sheet_h),
             ),
             width: w,
             height: h,
@@ -261,7 +267,11 @@ fn parse_categories(json: &[u8]) -> HashMap<String, Category> {
             .map(|m| {
                 m.iter()
                     .map(|(k, c)| {
-                        let f = |key: &str| c[key].as_f64().unwrap_or(0.0) as f32;
+                        // A picture that is in the sheet twice has lists here; PoB takes the last one.
+                        let f = |key: &str| {
+                            let value = c[key].as_array().and_then(|l| l.last()).unwrap_or(&c[key]);
+                            value.as_f64().unwrap_or(0.0) as f32
+                        };
                         (k.clone(), [f("x"), f("y"), f("w"), f("h")])
                     })
                     .collect()
@@ -271,8 +281,8 @@ fn parse_categories(json: &[u8]) -> HashMap<String, Category> {
             name.to_string(),
             Category {
                 file,
-                sheet_w: entry["w"].as_f64().unwrap_or(1.0) as f32,
-                sheet_h: entry["h"].as_f64().unwrap_or(1.0) as f32,
+                sheet_w: entry["w"].as_f64().map(|w| w as f32),
+                sheet_h: entry["h"].as_f64().map(|h| h as f32),
                 coords,
             },
         );

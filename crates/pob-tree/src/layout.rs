@@ -42,6 +42,7 @@ pub struct TreeNode {
     pub orbit: u32,
     pub stats: Vec<String>,
     pub reminder_text: Vec<String>,
+    pub flavour_text: Vec<String>,
     pub ascendancy: Option<String>,
     /// Sprite key for the node icon.
     pub icon: Option<String>,
@@ -143,6 +144,7 @@ impl TreeLayout {
                 orbit: orbit as u32,
                 stats: raw.stats.clone(),
                 reminder_text: raw.reminder_text.clone(),
+                flavour_text: raw.flavour_text.clone(),
                 ascendancy: raw.ascendancy_name.clone(),
                 icon: raw.icon.clone(),
                 inactive_icon: raw.inactive_icon.clone(),
@@ -244,6 +246,7 @@ impl TreeLayout {
                     orbit: n.orbit,
                     stats: n.stats.clone(),
                     reminder_text: Vec::new(),
+                    flavour_text: Vec::new(),
                     ascendancy: None,
                     icon: n.icon.clone(),
                     inactive_icon: None,

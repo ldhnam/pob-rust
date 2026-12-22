@@ -5193,6 +5193,7 @@
   ],
   "nodes": [
     {
+      "icon": "Art/2DArt/SkillIcons/passives/DivineFlesh.dds",
       "id": "vaal_keystone_1",
       "kind": "Keystone",
       "name": "Divine Flesh",
@@ -5205,6 +5206,7 @@
       "stats": {"keystone_divine_flesh":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalYouth.dds",
       "id": "vaal_keystone_2",
       "kind": "Keystone",
       "name": "Eternal Youth",
@@ -5217,6 +5219,7 @@
       "stats": {"keystone_eternal_youth":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/SoulTetherKeystone.dds",
       "id": "vaal_keystone_2_v2",
       "kind": "Keystone",
       "name": "Immortal Ambition",
@@ -5231,6 +5234,7 @@
       "stats": {"keystone_soul_tether":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/CorruptedDefences.dds",
       "id": "vaal_keystone_3",
       "kind": "Keystone",
       "name": "Corrupted Soul",
@@ -5239,6 +5243,7 @@
       "stats": {"keystone_corrupted_defences":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_fire_damage",
       "kind": "Normal",
       "name": "Fire Damage",
@@ -5247,6 +5252,7 @@
       "stats": {"fire_damage_+%":{"fmt":"d","index":1,"max":12,"min":7}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_cold_damage",
       "kind": "Normal",
       "name": "Cold Damage",
@@ -5255,6 +5261,7 @@
       "stats": {"cold_damage_+%":{"fmt":"d","index":1,"max":12,"min":7}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_lightning_damage",
       "kind": "Normal",
       "name": "Lightning Damage",
@@ -5263,6 +5270,7 @@
       "stats": {"lightning_damage_+%":{"fmt":"d","index":1,"max":12,"min":7}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_physical_damage",
       "kind": "Normal",
       "name": "Physical Damage",
@@ -5271,6 +5279,7 @@
       "stats": {"physical_damage_+%":{"fmt":"d","index":1,"max":12,"min":7}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_chaos_damage",
       "kind": "Normal",
       "name": "Chaos Damage",
@@ -5279,6 +5288,7 @@
       "stats": {"chaos_damage_+%":{"fmt":"d","index":1,"max":12,"min":7}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_minion_damage",
       "kind": "Normal",
       "name": "Minion Damage",
@@ -5287,6 +5297,7 @@
       "stats": {"minion_damage_+%":{"fmt":"d","index":1,"max":13,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_attack_damage",
       "kind": "Normal",
       "name": "Attack Damage",
@@ -5295,6 +5306,7 @@
       "stats": {"attack_damage_+%":{"fmt":"d","index":1,"max":12,"min":7}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_spell_damage",
       "kind": "Normal",
       "name": "Spell Damage",
@@ -5303,6 +5315,7 @@
       "stats": {"spell_damage_+%":{"fmt":"d","index":1,"max":12,"min":7}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_area_damage",
       "kind": "Normal",
       "name": "Area Damage",
@@ -5311,6 +5324,7 @@
       "stats": {"area_damage_+%":{"fmt":"d","index":1,"max":12,"min":7}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_projectile_damage",
       "kind": "Normal",
       "name": "Projectile Damage",
@@ -5319,6 +5333,7 @@
       "stats": {"projectile_damage_+%":{"fmt":"d","index":1,"max":12,"min":7}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_damage_over_time",
       "kind": "Normal",
       "name": "Damage Over Time",
@@ -5327,6 +5342,7 @@
       "stats": {"damage_over_time_+%":{"fmt":"d","index":1,"max":12,"min":7}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_area_of_effect",
       "kind": "Normal",
       "name": "Area of Effect",
@@ -5335,6 +5351,7 @@
       "stats": {"base_skill_area_of_effect_+%":{"fmt":"d","index":1,"max":7,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_projectile_speed",
       "kind": "Normal",
       "name": "Projectile Speed",
@@ -5343,6 +5360,7 @@
       "stats": {"base_projectile_speed_+%":{"fmt":"d","index":1,"max":12,"min":7}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_critical_strike_chance",
       "kind": "Normal",
       "name": "Critical Strike Chance",
@@ -5351,6 +5369,7 @@
       "stats": {"critical_strike_chance_+%":{"fmt":"d","index":1,"max":14,"min":7}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_critical_strike_multiplier",
       "kind": "Normal",
       "name": "Critical Strike Multiplier",
@@ -5359,6 +5378,7 @@
       "stats": {"base_critical_strike_multiplier_+":{"fmt":"d","index":1,"max":10,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_attack_speed",
       "kind": "Normal",
       "name": "Attack Speed",
@@ -5367,6 +5387,7 @@
       "stats": {"attack_speed_+%":{"fmt":"d","index":1,"max":4,"min":3}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_cast_speed",
       "kind": "Normal",
       "name": "Cast Speed",
@@ -5375,6 +5396,7 @@
       "stats": {"base_cast_speed_+%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_movement_speed",
       "kind": "Normal",
       "name": "Movement Speed",
@@ -5383,6 +5405,7 @@
       "stats": {"base_movement_velocity_+%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_chance_to_ignite",
       "kind": "Normal",
       "name": "Ignite Chance",
@@ -5391,6 +5414,7 @@
       "stats": {"base_chance_to_ignite_%":{"fmt":"d","index":1,"max":6,"min":3}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_chance_to_freeze",
       "kind": "Normal",
       "name": "Freeze Chance",
@@ -5399,6 +5423,7 @@
       "stats": {"base_chance_to_freeze_%":{"fmt":"d","index":1,"max":6,"min":3}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_chance_to_shock",
       "kind": "Normal",
       "name": "Shock Chance",
@@ -5407,6 +5432,7 @@
       "stats": {"base_chance_to_shock_%":{"fmt":"d","index":1,"max":6,"min":3}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalOffensive.dds",
       "id": "vaal_small_duration",
       "kind": "Normal",
       "name": "Skill Duration",
@@ -5415,6 +5441,7 @@
       "stats": {"skill_effect_duration_+%":{"fmt":"d","index":1,"max":7,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalDefensive.dds",
       "id": "vaal_small_life",
       "kind": "Normal",
       "name": "Life",
@@ -5423,6 +5450,7 @@
       "stats": {"maximum_life_+%":{"fmt":"d","index":1,"max":4,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalDefensive.dds",
       "id": "vaal_small_mana",
       "kind": "Normal",
       "name": "Mana",
@@ -5431,6 +5459,7 @@
       "stats": {"maximum_mana_+%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalDefensive.dds",
       "id": "vaal_small_mana_regeneration",
       "kind": "Normal",
       "name": "Mana Regeneration",
@@ -5439,6 +5468,7 @@
       "stats": {"mana_regeneration_rate_+%":{"fmt":"d","index":1,"max":17,"min":12}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalDefensive.dds",
       "id": "vaal_small_armour",
       "kind": "Normal",
       "name": "Armour",
@@ -5447,6 +5477,7 @@
       "stats": {"physical_damage_reduction_rating_+%":{"fmt":"d","index":1,"max":12,"min":7}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalDefensive.dds",
       "id": "vaal_small_evasion",
       "kind": "Normal",
       "name": "Evasion",
@@ -5455,6 +5486,7 @@
       "stats": {"evasion_rating_+%":{"fmt":"d","index":1,"max":12,"min":7}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalDefensive.dds",
       "id": "vaal_small_energy_shield",
       "kind": "Normal",
       "name": "Energy Shield",
@@ -5463,6 +5495,7 @@
       "stats": {"maximum_energy_shield_+%":{"fmt":"d","index":1,"max":5,"min":3}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalDefensive.dds",
       "id": "vaal_small_attack_block",
       "kind": "Normal",
       "name": "Block",
@@ -5471,6 +5504,7 @@
       "stats": {"additional_block_%":{"fmt":"d","index":1,"max":2,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalDefensive.dds",
       "id": "vaal_small_spell_block",
       "kind": "Normal",
       "name": "Spell Block",
@@ -5479,6 +5513,7 @@
       "stats": {"base_spell_block_%":{"fmt":"d","index":1,"max":2,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalDefensive.dds",
       "id": "vaal_small_attack_dodge",
       "kind": "Normal",
       "name": "Avoid Elemental Ailments",
@@ -5487,6 +5522,7 @@
       "stats": {"avoid_all_elemental_status_%":{"fmt":"d","index":1,"max":3,"min":3}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalDefensive.dds",
       "id": "vaal_small_spell_dodge",
       "kind": "Normal",
       "name": "Spell Suppression",
@@ -5495,6 +5531,7 @@
       "stats": {"base_spell_suppression_chance_%":{"fmt":"d","index":1,"max":4,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalDefensive.dds",
       "id": "vaal_small_aura_effect",
       "kind": "Normal",
       "name": "Aura Effect",
@@ -5503,6 +5540,7 @@
       "stats": {"non_curse_aura_effect_+%":{"fmt":"d","index":1,"max":4,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalDefensive.dds",
       "id": "vaal_small_curse_effect",
       "kind": "Normal",
       "name": "Curse Effect",
@@ -5511,6 +5549,7 @@
       "stats": {"curse_effect_+%":{"fmt":"d","index":1,"max":2,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalDefensive.dds",
       "id": "vaal_small_fire_resistance",
       "kind": "Normal",
       "name": "Fire Resistance",
@@ -5519,6 +5558,7 @@
       "stats": {"base_fire_damage_resistance_%":{"fmt":"d","index":1,"max":14,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalDefensive.dds",
       "id": "vaal_small_cold_resistance",
       "kind": "Normal",
       "name": "Cold Resistance",
@@ -5527,6 +5567,7 @@
       "stats": {"base_cold_damage_resistance_%":{"fmt":"d","index":1,"max":14,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalDefensive.dds",
       "id": "vaal_small_lightning_resistance",
       "kind": "Normal",
       "name": "Lightning Resistance",
@@ -5535,6 +5576,7 @@
       "stats": {"base_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":14,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalDefensive.dds",
       "id": "vaal_small_chaos_resistance",
       "kind": "Normal",
       "name": "Chaos Resistance",
@@ -5543,6 +5585,7 @@
       "stats": {"base_chaos_damage_resistance_%":{"fmt":"d","index":1,"max":10,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
       "id": "vaal_notable_fire_damage_1",
       "kind": "Notable",
       "name": "Ritual of Immolation",
@@ -5554,6 +5597,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
       "id": "vaal_notable_fire_damage_2",
       "kind": "Notable",
       "name": "Revitalising Flames",
@@ -5565,6 +5609,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
       "id": "vaal_notable_fire_damage_3",
       "kind": "Notable",
       "name": "Flesh to Flames",
@@ -5576,6 +5621,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
       "id": "vaal_notable_cold_damage_1",
       "kind": "Notable",
       "name": "Ritual of Stillness",
@@ -5587,6 +5633,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
       "id": "vaal_notable_cold_damage_2",
       "kind": "Notable",
       "name": "Revitalising Frost",
@@ -5598,6 +5645,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
       "id": "vaal_notable_cold_damage_3",
       "kind": "Notable",
       "name": "Flesh to Frost",
@@ -5609,6 +5657,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
       "id": "vaal_notable_lightning_damage_1",
       "kind": "Notable",
       "name": "Ritual of Thunder",
@@ -5620,6 +5669,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
       "id": "vaal_notable_lightning_damage_2",
       "kind": "Notable",
       "name": "Revitalising Lightning",
@@ -5631,6 +5681,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
       "id": "vaal_notable_lightning_damage_3",
       "kind": "Notable",
       "name": "Flesh to Lightning",
@@ -5642,6 +5693,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
       "id": "vaal_notable_physical_damage_1",
       "kind": "Notable",
       "name": "Ritual of Might",
@@ -5653,6 +5705,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
       "id": "vaal_notable_physical_damage_2",
       "kind": "Notable",
       "name": "Revitalising Winds",
@@ -5664,6 +5717,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
       "id": "vaal_notable_physical_damage_3",
       "kind": "Notable",
       "name": "Bloody Savagery",
@@ -5675,6 +5729,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
       "id": "vaal_notable_chaos_damage_1",
       "kind": "Notable",
       "name": "Ritual of Shadows",
@@ -5686,6 +5741,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
       "id": "vaal_notable_chaos_damage_2",
       "kind": "Notable",
       "name": "Revitalising Darkness",
@@ -5697,6 +5753,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
       "id": "vaal_notable_spell_damage_1",
       "kind": "Notable",
       "name": "Thaumaturgical Aptitude",
@@ -5708,6 +5765,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
       "id": "vaal_notable_minion_damage_1",
       "kind": "Notable",
       "name": "Hierarchy",
@@ -5719,6 +5777,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
       "id": "vaal_notable_damage_over_time_1",
       "kind": "Notable",
       "name": "Exquisite Pain",
@@ -5730,6 +5789,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_life_1",
       "kind": "Notable",
       "name": "Ritual of Flesh",
@@ -5741,6 +5801,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_life_2",
       "kind": "Notable",
       "name": "Flesh Worship",
@@ -5752,6 +5813,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_mana_1",
       "kind": "Notable",
       "name": "Ritual of Memory",
@@ -5763,6 +5825,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_armour_1",
       "kind": "Notable",
       "name": "Automaton Studies",
@@ -5774,6 +5837,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_evasion_1",
       "kind": "Notable",
       "name": "Construct Studies",
@@ -5785,6 +5849,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_energy_shield_1",
       "kind": "Notable",
       "name": "Energy Flow Studies",
@@ -5796,6 +5861,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_energy_shield_2",
       "kind": "Notable",
       "name": "Soul Worship",
@@ -5807,6 +5873,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_block_1",
       "kind": "Notable",
       "name": "Blood-Quenched Bulwark",
@@ -5818,6 +5885,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_block_2",
       "kind": "Notable",
       "name": "Thaumaturgical Protection",
@@ -5829,6 +5897,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_dodge_1",
       "kind": "Notable",
       "name": "Jungle Paths",
@@ -5840,6 +5909,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_dodge_2",
       "kind": "Notable",
       "name": "Temple Paths",
@@ -5851,6 +5921,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_aura_1",
       "kind": "Notable",
       "name": "Commanding Presence",
@@ -5862,6 +5933,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_curse_1",
       "kind": "Notable",
       "name": "Ancient Hex",
@@ -5873,6 +5945,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_fire_resistance_1",
       "kind": "Notable",
       "name": "Cult of Fire",
@@ -5884,6 +5957,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_cold_resistance_1",
       "kind": "Notable",
       "name": "Cult of Ice",
@@ -5895,6 +5969,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_lightning_resistance_1",
       "kind": "Notable",
       "name": "Cult of Lightning",
@@ -5906,6 +5981,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_chaos_resistance_1",
       "kind": "Notable",
       "name": "Cult of Chaos",
@@ -5916,8 +5992,17 @@
         "base_maximum_chaos_damage_resistance_%": {"fmt":"d","index":2,"max":1,"min":1}
       }
     },
-    {"id":"vaal_notable_random_offense","kind":"Notable","name":"Might of the Vaal","sd":[],"sortedStats":[],"stats":{}},
     {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableOffensive.dds",
+      "id": "vaal_notable_random_offense",
+      "kind": "Notable",
+      "name": "Might of the Vaal",
+      "sd": [],
+      "sortedStats": [],
+      "stats": {}
+    },
+    {
+      "icon": "Art/2DArt/SkillIcons/passives/VaalNotableDefensive.dds",
       "id": "vaal_notable_random_defence",
       "kind": "Notable",
       "name": "Legacy of the Vaal",
@@ -5926,6 +6011,7 @@
       "stats": {}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/StrengthOfBlood.dds",
       "id": "karui_keystone_1",
       "kind": "Keystone",
       "name": "Strength of Blood",
@@ -5937,6 +6023,7 @@
       "stats": {"keystone_strength_of_blood":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/TemperedByWar.dds",
       "id": "karui_keystone_2",
       "kind": "Keystone",
       "name": "Tempered by War",
@@ -5949,6 +6036,7 @@
       "stats": {"keystone_tempered_by_war":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/GlancingBlows.dds",
       "id": "karui_keystone_3",
       "kind": "Keystone",
       "name": "Glancing Blows",
@@ -5961,6 +6049,7 @@
       "stats": {"keystone_glancing_blows":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/FocusedRage.dds",
       "id": "karui_keystone_3_v2",
       "kind": "Keystone",
       "name": "Chainbreaker",
@@ -5974,6 +6063,7 @@
       "stats": {"keystone_focused_rage":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/WindDancer.dds",
       "id": "maraketh_keystone_1",
       "kind": "Keystone",
       "name": "Wind Dancer",
@@ -5986,6 +6076,7 @@
       "stats": {"keystone_wind_dancer":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/OasisKeystone.dds",
       "id": "maraketh_keystone_1_v2",
       "kind": "Keystone",
       "name": "The Traitor",
@@ -5994,6 +6085,7 @@
       "stats": {"keystone_oasis":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/SharpandBrittle.dds",
       "id": "maraketh_keystone_2",
       "kind": "Keystone",
       "name": "Dance with Death",
@@ -6007,6 +6099,7 @@
       "stats": {"keystone_sharp_and_brittle":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/TheBlindMonk.dds",
       "id": "maraketh_keystone_3",
       "kind": "Keystone",
       "name": "Second Sight",
@@ -6015,6 +6108,7 @@
       "stats": {"keystone_blind_monk":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/MiracleMaker.dds",
       "id": "templar_keystone_1",
       "kind": "Keystone",
       "name": "The Agnostic",
@@ -6023,6 +6117,7 @@
       "stats": {"keystone_miracle_of_thaumaturgy":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/TranscendenceKeystone.dds",
       "id": "templar_keystone_1_v2",
       "kind": "Keystone",
       "name": "Transcendence",
@@ -6034,6 +6129,7 @@
       "stats": {"keystone_prismatic_bulwark":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/InnerConviction.dds",
       "id": "templar_keystone_2",
       "kind": "Keystone",
       "name": "Inner Conviction",
@@ -6042,6 +6138,7 @@
       "stats": {"keystone_quiet_might":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/PowerOfPurpose.dds",
       "id": "templar_keystone_3",
       "kind": "Keystone",
       "name": "Power of Purpose",
@@ -6050,6 +6147,7 @@
       "stats": {"keystone_mental_conditioning":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/DevotionNode.dds",
       "id": "templar_devotion_node",
       "kind": "Normal",
       "name": "Devotion",
@@ -6058,6 +6156,7 @@
       "stats": {"base_devotion":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/DevotionNotable.dds",
       "id": "templar_notable_fire_conversion",
       "kind": "Notable",
       "name": "Heated Devotion",
@@ -6066,6 +6165,7 @@
       "stats": {"physical_damage_%_to_convert_to_fire_at_devotion_threshold":{"fmt":"d","index":1,"max":15,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/DevotionNotable.dds",
       "id": "templar_notable_cold_conversion",
       "kind": "Notable",
       "name": "Calming Devotion",
@@ -6074,6 +6174,7 @@
       "stats": {"physical_damage_%_to_convert_to_cold_at_devotion_threshold":{"fmt":"d","index":1,"max":15,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/DevotionNotable.dds",
       "id": "templar_notable_lightning_conversion",
       "kind": "Notable",
       "name": "Thundrous Devotion",
@@ -6082,6 +6183,7 @@
       "stats": {"physical_damage_%_to_convert_to_lightning_at_devotion_threshold":{"fmt":"d","index":1,"max":15,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/DevotionNotable.dds",
       "id": "templar_notable_mana_added_as_energy_shield",
       "kind": "Notable",
       "name": "Thoughts and Prayers",
@@ -6090,6 +6192,7 @@
       "stats": {"mana_%_to_add_as_energy_shield_at_devotion_threshold":{"fmt":"d","index":1,"max":5,"min":5}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/DevotionNotable.dds",
       "id": "templar_notable_arcane_surge",
       "kind": "Notable",
       "name": "Zealot",
@@ -6098,6 +6201,7 @@
       "stats": {"gain_arcane_surge_on_hit_at_devotion_threshold":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/DevotionNotable.dds",
       "id": "templar_notable_minimum_endurance_charge",
       "kind": "Notable",
       "name": "Enduring Faith",
@@ -6106,6 +6210,7 @@
       "stats": {"minimum_endurance_charges_at_devotion_threshold":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/DevotionNotable.dds",
       "id": "templar_notable_minimum_power_charge",
       "kind": "Notable",
       "name": "Powerful Faith",
@@ -6114,6 +6219,7 @@
       "stats": {"minimum_power_charges_at_devotion_threshold":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/DevotionNotable.dds",
       "id": "templar_notable_minimum_frenzy_charge",
       "kind": "Notable",
       "name": "Frenzied Faith",
@@ -6122,6 +6228,7 @@
       "stats": {"minimum_frenzy_charges_at_devotion_threshold":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/DevotionNotable.dds",
       "id": "templar_notable_consecrated_ground_ailments",
       "kind": "Notable",
       "name": "Cloistered",
@@ -6132,6 +6239,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/DevotionNotable.dds",
       "id": "templar_notable_additional_physical_reduction",
       "kind": "Notable",
       "name": "Martyr's Might",
@@ -6140,6 +6248,7 @@
       "stats": {"physical_damage_reduction_%_at_devotion_threshold":{"fmt":"d","index":1,"max":5,"min":5}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/DevotionNotable.dds",
       "id": "templar_notable_max_resistances",
       "kind": "Notable",
       "name": "Intolerance of Sin",
@@ -6148,6 +6257,7 @@
       "stats": {"additional_maximum_all_resistances_%_at_devotion_threshold":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/DevotionNotable.dds",
       "id": "templar_notable_fire_exposure",
       "kind": "Notable",
       "name": "Smite the Wicked",
@@ -6156,6 +6266,7 @@
       "stats": {"inflict_fire_exposure_on_hit_%_chance_at_devotion_threshold":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/DevotionNotable.dds",
       "id": "templar_notable_cold_exposure",
       "kind": "Notable",
       "name": "Smite the Ignorant",
@@ -6164,6 +6275,7 @@
       "stats": {"inflict_cold_exposure_on_hit_%_chance_at_devotion_threshold":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/DevotionNotable.dds",
       "id": "templar_notable_lightning_exposure",
       "kind": "Notable",
       "name": "Smite the Heretical",
@@ -6172,6 +6284,7 @@
       "stats": {"inflict_lightning_exposure_on_hit_%_chance_at_devotion_threshold":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/SupremeDecadence.dds",
       "id": "eternal_keystone_1",
       "kind": "Keystone",
       "name": "Supreme Decadence",
@@ -6180,6 +6293,7 @@
       "stats": {"keystone_emperors_heart":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/SupremeGrandstand.dds",
       "id": "eternal_keystone_2",
       "kind": "Keystone",
       "name": "Supreme Grandstanding",
@@ -6192,6 +6306,7 @@
       "stats": {"keystone_magnetic_charge":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/SupremeEgo.dds",
       "id": "eternal_keystone_3",
       "kind": "Keystone",
       "name": "Supreme Ego",
@@ -6204,6 +6319,7 @@
       "stats": {"keystone_supreme_ego":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/SupremeProdigy.dds",
       "id": "eternal_keystone_3_v2",
       "kind": "Keystone",
       "name": "Supreme Ostentation",
@@ -6211,8 +6327,17 @@
       "sortedStats": ["keystone_supreme_prodigy"],
       "stats": {"keystone_supreme_prodigy":{"fmt":"d","index":1,"max":1,"min":1}}
     },
-    {"id":"eternal_small_blank","kind":"Normal","name":"Price of Glory","sd":[],"sortedStats":[],"stats":{}},
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireBlank.dds",
+      "id": "eternal_small_blank",
+      "kind": "Normal",
+      "name": "Price of Glory",
+      "sd": [],
+      "sortedStats": [],
+      "stats": {}
+    },
+    {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_crit_1",
       "kind": "Notable",
       "name": "Flawless Execution",
@@ -6221,6 +6346,7 @@
       "stats": {"critical_strike_chance_+%":{"fmt":"d","index":1,"max":80,"min":80}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_crit_2",
       "kind": "Notable",
       "name": "Brutal Execution",
@@ -6229,6 +6355,7 @@
       "stats": {"base_critical_strike_multiplier_+":{"fmt":"d","index":1,"max":40,"min":40}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_endurance_1",
       "kind": "Notable",
       "name": "Eternal Resilience",
@@ -6237,6 +6364,7 @@
       "stats": {"gain_endurance_charge_per_second_if_have_been_hit_recently":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_endurance_2",
       "kind": "Notable",
       "name": "Eternal Fortitude",
@@ -6245,6 +6373,7 @@
       "stats": {"physical_damage_reduction_rating_+%_per_endurance_charge":{"fmt":"d","index":1,"max":8,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_endurance_3",
       "kind": "Notable",
       "name": "Eternal Dominance",
@@ -6253,6 +6382,7 @@
       "stats": {"damage_+%_per_endurance_charge":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_frenzy_1",
       "kind": "Notable",
       "name": "Eternal Fervour",
@@ -6261,6 +6391,7 @@
       "stats": {"add_frenzy_charge_on_skill_hit_%":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_frenzy_2",
       "kind": "Notable",
       "name": "Eternal Adaptiveness",
@@ -6269,6 +6400,7 @@
       "stats": {"evasion_rating_+%_per_frenzy_charge":{"fmt":"d","index":1,"max":8,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_frenzy_3",
       "kind": "Notable",
       "name": "Eternal Bloodlust",
@@ -6277,6 +6409,7 @@
       "stats": {"damage_+%_per_frenzy_charge":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_power_1",
       "kind": "Notable",
       "name": "Eternal Subjugation",
@@ -6285,6 +6418,7 @@
       "stats": {"add_power_charge_on_critical_strike_%":{"fmt":"d","index":1,"max":15,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_power_2",
       "kind": "Notable",
       "name": "Eternal Separation",
@@ -6293,6 +6427,7 @@
       "stats": {"energy_shield_+%_per_power_charge":{"fmt":"d","index":1,"max":4,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_power_3",
       "kind": "Notable",
       "name": "Eternal Exploitation",
@@ -6301,6 +6436,7 @@
       "stats": {"damage_+%_per_power_charge":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_chill_1",
       "kind": "Notable",
       "name": "Rites of Lunaris",
@@ -6309,6 +6445,7 @@
       "stats": {"chill_effect_+%":{"fmt":"d","index":1,"max":30,"min":30}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_chill_2",
       "kind": "Notable",
       "name": "Rites of Solaris",
@@ -6317,6 +6454,7 @@
       "stats": {"base_avoid_chill_%":{"fmt":"d","index":1,"max":80,"min":80}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_shock_1",
       "kind": "Notable",
       "name": "Virtue Gem Surgery",
@@ -6325,6 +6463,7 @@
       "stats": {"shock_effect_+%":{"fmt":"d","index":1,"max":30,"min":30}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_shock_2",
       "kind": "Notable",
       "name": "Rural Life",
@@ -6333,6 +6472,7 @@
       "stats": {"base_avoid_shock_%":{"fmt":"d","index":1,"max":80,"min":80}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_block_1",
       "kind": "Notable",
       "name": "City Walls",
@@ -6341,6 +6481,7 @@
       "stats": {"additional_block_%":{"fmt":"d","index":1,"max":12,"min":12}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_block_2",
       "kind": "Notable",
       "name": "Sceptre Pinnacle",
@@ -6349,6 +6490,7 @@
       "stats": {"base_spell_block_%":{"fmt":"d","index":1,"max":12,"min":12}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_dodge_1",
       "kind": "Notable",
       "name": "Secret Tunnels",
@@ -6357,6 +6499,7 @@
       "stats": {"avoid_all_elemental_status_%":{"fmt":"d","index":1,"max":20,"min":20}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_dodge_2",
       "kind": "Notable",
       "name": "Purity Rebel",
@@ -6365,6 +6508,7 @@
       "stats": {"base_spell_suppression_chance_%":{"fmt":"d","index":1,"max":12,"min":12}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_aura_1",
       "kind": "Notable",
       "name": "Superiority",
@@ -6373,6 +6517,7 @@
       "stats": {"non_curse_aura_effect_+%":{"fmt":"d","index":1,"max":12,"min":12}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_minion_1",
       "kind": "Notable",
       "name": "Slum Lord",
@@ -6381,6 +6526,7 @@
       "stats": {"minion_damage_+%":{"fmt":"d","index":1,"max":80,"min":80}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_minion_2",
       "kind": "Notable",
       "name": "Axiom Warden",
@@ -6389,6 +6535,7 @@
       "stats": {"minion_maximum_life_+%":{"fmt":"d","index":1,"max":80,"min":80}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_spell_1",
       "kind": "Notable",
       "name": "Gemling Inquisition",
@@ -6397,6 +6544,7 @@
       "stats": {"spell_damage_+%":{"fmt":"d","index":1,"max":80,"min":80}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_spell_2",
       "kind": "Notable",
       "name": "Gemling Ambush",
@@ -6405,6 +6553,7 @@
       "stats": {"spell_critical_strike_chance_+%":{"fmt":"d","index":1,"max":80,"min":80}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_fire_attack_1",
       "kind": "Notable",
       "name": "Night of a Thousand Ribbons",
@@ -6413,6 +6562,7 @@
       "stats": {"fire_damage_with_attack_skills_+%":{"fmt":"d","index":1,"max":80,"min":80}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_cold_attack_1",
       "kind": "Notable",
       "name": "Bloody Flowers' Rebellion",
@@ -6421,6 +6571,7 @@
       "stats": {"cold_damage_with_attack_skills_+%":{"fmt":"d","index":1,"max":80,"min":80}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_lightning_attack_1",
       "kind": "Notable",
       "name": "Chitus' Heart",
@@ -6429,6 +6580,7 @@
       "stats": {"lightning_damage_with_attack_skills_+%":{"fmt":"d","index":1,"max":80,"min":80}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_physical_damage_1",
       "kind": "Notable",
       "name": "Gemling Training",
@@ -6437,6 +6589,7 @@
       "stats": {"physical_damage_+%":{"fmt":"d","index":1,"max":80,"min":80}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_physical_damage_2",
       "kind": "Notable",
       "name": "Rigwald's Might",
@@ -6445,6 +6598,7 @@
       "stats": {"melee_physical_damage_+%":{"fmt":"d","index":1,"max":80,"min":80}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_bleed_damage_1",
       "kind": "Notable",
       "name": "Geofri's End",
@@ -6456,6 +6610,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_projectile_attack_damage_1",
       "kind": "Notable",
       "name": "Lioneye's Focus",
@@ -6464,6 +6619,7 @@
       "stats": {"projectile_attack_damage_+%":{"fmt":"d","index":1,"max":80,"min":80}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_attack_speed_1",
       "kind": "Notable",
       "name": "Voll's Coup",
@@ -6472,6 +6628,7 @@
       "stats": {"attack_speed_+%":{"fmt":"d","index":1,"max":15,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_cast_speed_1",
       "kind": "Notable",
       "name": "Dialla's Wit",
@@ -6480,6 +6637,7 @@
       "stats": {"base_cast_speed_+%":{"fmt":"d","index":1,"max":15,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_rarity_1",
       "kind": "Notable",
       "name": "Discerning Taste",
@@ -6488,6 +6646,7 @@
       "stats": {"base_mana_reservation_efficiency_+%":{"fmt":"d","index":1,"max":12,"min":12}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_armour_1",
       "kind": "Notable",
       "name": "Gleaming Legion",
@@ -6496,6 +6655,7 @@
       "stats": {"physical_damage_reduction_rating_+%":{"fmt":"d","index":1,"max":80,"min":80}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_evasion_1",
       "kind": "Notable",
       "name": "Shadowy Streets",
@@ -6504,6 +6664,7 @@
       "stats": {"evasion_rating_+%":{"fmt":"d","index":1,"max":80,"min":80}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_fire_resistance_1",
       "kind": "Notable",
       "name": "Crematorium Worker",
@@ -6512,6 +6673,7 @@
       "stats": {"base_fire_damage_resistance_%":{"fmt":"d","index":1,"max":50,"min":50}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_cold_resistance_1",
       "kind": "Notable",
       "name": "Street Urchin",
@@ -6520,6 +6682,7 @@
       "stats": {"base_cold_damage_resistance_%":{"fmt":"d","index":1,"max":50,"min":50}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_lightning_resistance_1",
       "kind": "Notable",
       "name": "Baleful Augmentation",
@@ -6528,6 +6691,7 @@
       "stats": {"base_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":50,"min":50}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_chaos_resistance_1",
       "kind": "Notable",
       "name": "With Eyes Open",
@@ -6536,6 +6700,7 @@
       "stats": {"base_chaos_damage_resistance_%":{"fmt":"d","index":1,"max":37,"min":37}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_life_1",
       "kind": "Notable",
       "name": "Robust Diet",
@@ -6544,6 +6709,7 @@
       "stats": {"maximum_life_+%":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_mana_1",
       "kind": "Notable",
       "name": "Pooled Resources",
@@ -6552,6 +6718,7 @@
       "stats": {"maximum_mana_+%":{"fmt":"d","index":1,"max":30,"min":30}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_mana_regen_1",
       "kind": "Notable",
       "name": "Laureate",
@@ -6560,6 +6727,7 @@
       "stats": {"mana_regeneration_rate_+%":{"fmt":"d","index":1,"max":50,"min":50}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireOffensiveNotable.dds",
       "id": "eternal_notable_accuracy_1",
       "kind": "Notable",
       "name": "War Games",
@@ -6568,6 +6736,7 @@
       "stats": {"accuracy_rating_+%":{"fmt":"d","index":1,"max":25,"min":25}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/EternalEmpireDefensiveNotable.dds",
       "id": "eternal_notable_flask_duration_1",
       "kind": "Notable",
       "name": "Freshly Brewed",
@@ -6576,6 +6745,7 @@
       "stats": {"flask_duration_+%":{"fmt":"d","index":1,"max":20,"min":20}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranDexNotable.dds",
       "id": "kalguur_notable_1",
       "kind": "Notable",
       "name": "Warding Flasks",
@@ -6587,6 +6757,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranDexNotable.dds",
       "id": "kalguur_notable_2",
       "kind": "Notable",
       "name": "Starlight Swig",
@@ -6598,6 +6769,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranStrNotable.dds",
       "id": "kalguur_notable_3",
       "kind": "Notable",
       "name": "Enduring Sigil",
@@ -6609,6 +6781,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranIntNotable.dds",
       "id": "kalguur_notable_4",
       "kind": "Notable",
       "name": "Powering Sigil",
@@ -6620,6 +6793,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranDexNotable.dds",
       "id": "kalguur_notable_5",
       "kind": "Notable",
       "name": "Frenzying Sigil",
@@ -6631,6 +6805,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranStrNotable.dds",
       "id": "kalguur_notable_6",
       "kind": "Notable",
       "name": "Fortified Ward",
@@ -6642,6 +6817,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranDexNotable.dds",
       "id": "kalguur_notable_7",
       "kind": "Notable",
       "name": "Elusive Ward",
@@ -6653,6 +6829,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranStrNotable.dds",
       "id": "kalguur_notable_9",
       "kind": "Notable",
       "name": "Crown of Kalguur",
@@ -6661,6 +6838,7 @@
       "stats": {"gain_x_ward_per_10_armour_on_helmet":{"fmt":"d","index":1,"max":2,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranDexNotable.dds",
       "id": "kalguur_notable_10",
       "kind": "Notable",
       "name": "Grip of Kalguur",
@@ -6669,6 +6847,7 @@
       "stats": {"gain_x_ward_per_10_evasion_on_gloves":{"fmt":"d","index":1,"max":4,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranIntNotable.dds",
       "id": "kalguur_notable_11",
       "kind": "Notable",
       "name": "Stride of Kalguur",
@@ -6677,6 +6856,7 @@
       "stats": {"gain_x_ward_per_10_energy_shield_on_boots":{"fmt":"d","index":1,"max":8,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranStrNotable.dds",
       "id": "kalguur_notable_12",
       "kind": "Notable",
       "name": "Persisting Drive",
@@ -6688,6 +6868,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranIntNotable.dds",
       "id": "kalguur_notable_13",
       "kind": "Notable",
       "name": "Shattered Piercing ",
@@ -6699,6 +6880,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranIntNotable.dds",
       "id": "kalguur_notable_14",
       "kind": "Notable",
       "name": "Vengeful Runes",
@@ -6713,6 +6895,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranIntNotable.dds",
       "id": "kalguur_notable_15",
       "kind": "Notable",
       "name": "Mage's Ward",
@@ -6724,6 +6907,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranStrNotable.dds",
       "id": "kalguur_notable_16",
       "kind": "Notable",
       "name": "Warrior's Ward",
@@ -6735,6 +6919,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranIntNotable.dds",
       "id": "kalguur_notable_17",
       "kind": "Notable",
       "name": "Starborn Birth",
@@ -6743,6 +6928,7 @@
       "stats": {"ward_+%":{"fmt":"d","index":1,"max":25,"min":25}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranIntNotable.dds",
       "id": "kalguur_notable_18",
       "kind": "Notable",
       "name": "Pure Faith",
@@ -6754,6 +6940,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranIntNotable.dds",
       "id": "kalguur_notable_19",
       "kind": "Notable",
       "name": "Magic Faith",
@@ -6765,6 +6952,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranDexNotable.dds",
       "id": "kalguur_notable_20",
       "kind": "Notable",
       "name": "Guile Faith",
@@ -6773,6 +6961,7 @@
       "stats": {"evasion_rating_+%":{"fmt":"d","index":2,"max":16,"min":16},"ward_+%":{"fmt":"d","index":1,"max":12,"min":12}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranStrNotable.dds",
       "id": "kalguur_notable_21",
       "kind": "Notable",
       "name": "Resolute Faith",
@@ -6784,6 +6973,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranIntNotable.dds",
       "id": "kalguur_notable_22",
       "kind": "Notable",
       "name": "Starsoaked Time",
@@ -6795,6 +6985,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranStrNotable.dds",
       "id": "kalguur_notable_23",
       "kind": "Notable",
       "name": "Etched Runes",
@@ -6806,6 +6997,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranStrNotable.dds",
       "id": "kalguur_notable_24",
       "kind": "Notable",
       "name": "Cleansing Runes",
@@ -6817,6 +7009,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranDexNotable.dds",
       "id": "kalguur_notable_25",
       "kind": "Notable",
       "name": "Regenerative Runes",
@@ -6828,6 +7021,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranDexKeystone.dds",
       "id": "kalguur_keystone_1",
       "kind": "Keystone",
       "name": "Black Scythe Training",
@@ -6840,6 +7034,7 @@
       "stats": {"keystone_voranas_adaption":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranIntKeystone.dds",
       "id": "kalguur_keystone_2",
       "kind": "Keystone",
       "name": "Celestial Mathematics",
@@ -6850,6 +7045,7 @@
       "stats": {"keystone_uhtreds_fury":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/KalguuranStrKeystone.dds",
       "id": "kalguur_keystone_3",
       "kind": "Keystone",
       "name": "The Unbreaking Circle",
@@ -6858,6 +7054,7 @@
       "stats": {"keystone_medveds_exchange":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/GlintingDespairMurderous1.dds",
       "id": "abyss_murderous_keystone",
       "kind": "Keystone",
       "name": "Overwhelming Hate",
@@ -6866,6 +7063,7 @@
       "stats": {"keystone_abyss_murderous":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/GlintingDespairSearching1.dds",
       "id": "abyss_searching_keystone",
       "kind": "Keystone",
       "name": "Weighted Exchange",
@@ -6874,6 +7072,7 @@
       "stats": {"keystone_abyss_searching":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/GlintingDespairHypnotic1.dds",
       "id": "abyss_hypnotic_keystone",
       "kind": "Keystone",
       "name": "Reconstructed Essence",
@@ -6882,6 +7081,7 @@
       "stats": {"keystone_abyss_hypnotic":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/GlintingDespairGhastly1.dds",
       "id": "abyss_ghastly_keystone",
       "kind": "Keystone",
       "name": "The Loyal Few",
@@ -6895,6 +7095,7 @@
       "stats": {"keystone_abyss_ghastly":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/GlintingDespairMurderous2.dds",
       "id": "abyss_special_ascendancy_notable_1",
       "kind": "Normal",
       "name": "Sanguine Bargain",
@@ -6906,6 +7107,7 @@
       "stats": {"reclaimed_malevolence_notable_abyss_murderous":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/GlintingDespairSearching2.dds",
       "id": "abyss_special_ascendancy_notable_2",
       "kind": "Normal",
       "name": "Ephemeral Bolts",
@@ -6914,6 +7116,7 @@
       "stats": {"reclaimed_malevolence_notable_abyss_searching":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/GlintingDespairHypnotic2.dds",
       "id": "abyss_special_ascendancy_notable_3",
       "kind": "Normal",
       "name": "From Below",
@@ -6922,6 +7125,7 @@
       "stats": {"reclaimed_malevolence_notable_abyss_hypnotic":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/GlintingDespairGhastly2.dds",
       "id": "abyss_special_ascendancy_notable_4",
       "kind": "Normal",
       "name": "Spiteful Allies",
@@ -6930,6 +7134,7 @@
       "stats": {"reclaimed_malevolence_notable_abyss_ghastly":{"fmt":"d","index":1,"max":1,"min":1}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute1",
       "kind": "Normal",
       "name": "Life",
@@ -6938,6 +7143,7 @@
       "stats": {"base_maximum_life":{"fmt":"d","index":1,"max":12,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute2",
       "kind": "Normal",
       "name": "Mana ",
@@ -6946,6 +7152,7 @@
       "stats": {"base_maximum_mana":{"fmt":"d","index":1,"max":11,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute3",
       "kind": "Normal",
       "name": "Energy Shield Regeneration",
@@ -6954,6 +7161,7 @@
       "stats": {"energy_shield_regeneration_rate_per_second":{"fmt":"d","index":1,"max":12,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute4",
       "kind": "Normal",
       "name": "Life Regeneration",
@@ -6962,6 +7170,7 @@
       "stats": {"base_life_regeneration_rate_per_minute":{"fmt":"g","index":1,"max":6,"min":4.5}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute5",
       "kind": "Normal",
       "name": "Mana Regeneration",
@@ -6970,6 +7179,7 @@
       "stats": {"base_mana_regeneration_rate_per_minute":{"fmt":"g","index":1,"max":1,"min":0.6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute6",
       "kind": "Normal",
       "name": "Armour",
@@ -6978,6 +7188,7 @@
       "stats": {"base_physical_damage_reduction_rating":{"fmt":"d","index":1,"max":60,"min":36}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute7",
       "kind": "Normal",
       "name": "Evasion Rating",
@@ -6986,6 +7197,7 @@
       "stats": {"base_evasion_rating":{"fmt":"d","index":1,"max":60,"min":36}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute8",
       "kind": "Normal",
       "name": "Energy Shield",
@@ -6994,6 +7206,7 @@
       "stats": {"base_maximum_energy_shield":{"fmt":"d","index":1,"max":12,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute9",
       "kind": "Normal",
       "name": "Impale Effect",
@@ -7002,6 +7215,7 @@
       "stats": {"impale_debuff_effect_+%":{"fmt":"d","index":1,"max":4,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute10",
       "kind": "Normal",
       "name": "Mana Recoup",
@@ -7010,6 +7224,7 @@
       "stats": {"damage_taken_goes_to_mana_%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute11",
       "kind": "Normal",
       "name": "Cold Ailment Effect",
@@ -7018,6 +7233,7 @@
       "stats": {"cold_ailment_effect_+%":{"fmt":"d","index":1,"max":20,"min":10}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute12",
       "kind": "Normal",
       "name": "Lightning Ailment Effect",
@@ -7026,6 +7242,7 @@
       "stats": {"lightning_ailment_effect_+%":{"fmt":"d","index":1,"max":20,"min":10}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute13",
       "kind": "Normal",
       "name": "Strength",
@@ -7034,6 +7251,7 @@
       "stats": {"additional_strength":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute14",
       "kind": "Normal",
       "name": "Dexterity",
@@ -7042,6 +7260,7 @@
       "stats": {"additional_dexterity":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute15",
       "kind": "Normal",
       "name": "Intelligence",
@@ -7050,6 +7269,7 @@
       "stats": {"additional_intelligence":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute16",
       "kind": "Normal",
       "name": "Strength and Dexterity",
@@ -7058,6 +7278,7 @@
       "stats": {"additional_strength_and_dexterity":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute17",
       "kind": "Normal",
       "name": "Strength and Intelligence",
@@ -7066,6 +7287,7 @@
       "stats": {"additional_strength_and_intelligence":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute18",
       "kind": "Normal",
       "name": "Dexterity and Intelligence",
@@ -7074,6 +7296,7 @@
       "stats": {"additional_dexterity_and_intelligence":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute19",
       "kind": "Normal",
       "name": "Attributes",
@@ -7082,6 +7305,7 @@
       "stats": {"additional_all_attributes":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute20",
       "kind": "Normal",
       "name": "Fire Resistance",
@@ -7090,6 +7314,7 @@
       "stats": {"base_fire_damage_resistance_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute21",
       "kind": "Normal",
       "name": "Cold Resistance",
@@ -7098,6 +7323,7 @@
       "stats": {"base_cold_damage_resistance_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute22",
       "kind": "Normal",
       "name": "Lightning Resistance",
@@ -7106,6 +7332,7 @@
       "stats": {"base_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute23",
       "kind": "Normal",
       "name": "Fire and Cold Resistance",
@@ -7114,6 +7341,7 @@
       "stats": {"fire_and_cold_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute24",
       "kind": "Normal",
       "name": "Fire and Lightning Resistance",
@@ -7122,6 +7350,7 @@
       "stats": {"fire_and_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute25",
       "kind": "Normal",
       "name": "Cold and Lightning Resistance",
@@ -7130,6 +7359,7 @@
       "stats": {"cold_and_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute26",
       "kind": "Normal",
       "name": "Elemental Resistance",
@@ -7138,6 +7368,7 @@
       "stats": {"base_resist_all_elements_%":{"fmt":"d","index":1,"max":5,"min":3}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute27",
       "kind": "Normal",
       "name": "Chaos Resistance",
@@ -7146,6 +7377,7 @@
       "stats": {"base_chaos_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute28",
       "kind": "Normal",
       "name": "Attack Speed",
@@ -7154,6 +7386,7 @@
       "stats": {"attack_speed_+%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute29",
       "kind": "Normal",
       "name": "Critical Strike Chance",
@@ -7162,6 +7395,7 @@
       "stats": {"critical_strike_chance_+%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute30",
       "kind": "Normal",
       "name": "Critical Strike Multiplier",
@@ -7170,6 +7404,7 @@
       "stats": {"base_critical_strike_multiplier_+":{"fmt":"d","index":1,"max":9,"min":7}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute31",
       "kind": "Normal",
       "name": "Blind Chance",
@@ -7178,6 +7413,7 @@
       "stats": {"attacks_chance_to_blind_on_hit_%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute32",
       "kind": "Normal",
       "name": "Taunt Chance",
@@ -7186,6 +7422,7 @@
       "stats": {"attacks_chance_to_taunt_on_hit_%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute33",
       "kind": "Normal",
       "name": "Ignite Avoidance",
@@ -7194,6 +7431,7 @@
       "stats": {"base_avoid_ignite_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute34",
       "kind": "Normal",
       "name": "Freeze Avoidance",
@@ -7202,6 +7440,7 @@
       "stats": {"base_avoid_freeze_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute35",
       "kind": "Normal",
       "name": "Shock Avoidance",
@@ -7210,6 +7449,7 @@
       "stats": {"base_avoid_shock_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute36",
       "kind": "Normal",
       "name": "Poison Avoidance",
@@ -7218,6 +7458,7 @@
       "stats": {"base_avoid_poison_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute37",
       "kind": "Normal",
       "name": "Bleed Avoidance",
@@ -7226,6 +7467,7 @@
       "stats": {"base_avoid_bleed_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute38",
       "kind": "Normal",
       "name": "Stun Avoidance",
@@ -7234,6 +7476,7 @@
       "stats": {"base_avoid_stun_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode2.dds",
       "id": "abyss_murderous_small_attribute39",
       "kind": "Normal",
       "name": "Accuracy",
@@ -7242,6 +7485,7 @@
       "stats": {"accuracy_rating":{"fmt":"d","index":1,"max":60,"min":31}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute1",
       "kind": "Normal",
       "name": "Life",
@@ -7250,6 +7494,7 @@
       "stats": {"base_maximum_life":{"fmt":"d","index":1,"max":12,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute2",
       "kind": "Normal",
       "name": "Mana ",
@@ -7258,6 +7503,7 @@
       "stats": {"base_maximum_mana":{"fmt":"d","index":1,"max":11,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute3",
       "kind": "Normal",
       "name": "Energy Shield Regeneration",
@@ -7266,6 +7512,7 @@
       "stats": {"energy_shield_regeneration_rate_per_second":{"fmt":"d","index":1,"max":12,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute4",
       "kind": "Normal",
       "name": "Life Regeneration",
@@ -7274,6 +7521,7 @@
       "stats": {"base_life_regeneration_rate_per_minute":{"fmt":"g","index":1,"max":6,"min":4.5}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute5",
       "kind": "Normal",
       "name": "Mana Regeneration",
@@ -7282,6 +7530,7 @@
       "stats": {"base_mana_regeneration_rate_per_minute":{"fmt":"g","index":1,"max":1,"min":0.6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute6",
       "kind": "Normal",
       "name": "Armour",
@@ -7290,6 +7539,7 @@
       "stats": {"base_physical_damage_reduction_rating":{"fmt":"d","index":1,"max":60,"min":36}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute7",
       "kind": "Normal",
       "name": "Evasion Rating",
@@ -7298,6 +7548,7 @@
       "stats": {"base_evasion_rating":{"fmt":"d","index":1,"max":60,"min":36}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute8",
       "kind": "Normal",
       "name": "Energy Shield",
@@ -7306,6 +7557,7 @@
       "stats": {"base_maximum_energy_shield":{"fmt":"d","index":1,"max":12,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute9",
       "kind": "Normal",
       "name": "Impale Effect",
@@ -7314,6 +7566,7 @@
       "stats": {"impale_debuff_effect_+%":{"fmt":"d","index":1,"max":4,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute10",
       "kind": "Normal",
       "name": "Mana Recoup",
@@ -7322,6 +7575,7 @@
       "stats": {"damage_taken_goes_to_mana_%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute11",
       "kind": "Normal",
       "name": "Cold Ailment Effect",
@@ -7330,6 +7584,7 @@
       "stats": {"cold_ailment_effect_+%":{"fmt":"d","index":1,"max":20,"min":10}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute12",
       "kind": "Normal",
       "name": "Lightning Ailment Effect",
@@ -7338,6 +7593,7 @@
       "stats": {"lightning_ailment_effect_+%":{"fmt":"d","index":1,"max":20,"min":10}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute13",
       "kind": "Normal",
       "name": "Strength",
@@ -7346,6 +7602,7 @@
       "stats": {"additional_strength":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute14",
       "kind": "Normal",
       "name": "Dexterity",
@@ -7354,6 +7611,7 @@
       "stats": {"additional_dexterity":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute15",
       "kind": "Normal",
       "name": "Intelligence",
@@ -7362,6 +7620,7 @@
       "stats": {"additional_intelligence":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute16",
       "kind": "Normal",
       "name": "Strength and Dexterity",
@@ -7370,6 +7629,7 @@
       "stats": {"additional_strength_and_dexterity":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute17",
       "kind": "Normal",
       "name": "Strength and Intelligence",
@@ -7378,6 +7638,7 @@
       "stats": {"additional_strength_and_intelligence":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute18",
       "kind": "Normal",
       "name": "Dexterity and Intelligence",
@@ -7386,6 +7647,7 @@
       "stats": {"additional_dexterity_and_intelligence":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute19",
       "kind": "Normal",
       "name": "Attributes",
@@ -7394,6 +7656,7 @@
       "stats": {"additional_all_attributes":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute20",
       "kind": "Normal",
       "name": "Fire Resistance",
@@ -7402,6 +7665,7 @@
       "stats": {"base_fire_damage_resistance_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute21",
       "kind": "Normal",
       "name": "Cold Resistance",
@@ -7410,6 +7674,7 @@
       "stats": {"base_cold_damage_resistance_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute22",
       "kind": "Normal",
       "name": "Lightning Resistance",
@@ -7418,6 +7683,7 @@
       "stats": {"base_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute23",
       "kind": "Normal",
       "name": "Fire and Cold Resistance",
@@ -7426,6 +7692,7 @@
       "stats": {"fire_and_cold_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute24",
       "kind": "Normal",
       "name": "Fire and Lightning Resistance",
@@ -7434,6 +7701,7 @@
       "stats": {"fire_and_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute25",
       "kind": "Normal",
       "name": "Cold and Lightning Resistance",
@@ -7442,6 +7710,7 @@
       "stats": {"cold_and_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute26",
       "kind": "Normal",
       "name": "Elemental Resistance",
@@ -7450,6 +7719,7 @@
       "stats": {"base_resist_all_elements_%":{"fmt":"d","index":1,"max":5,"min":3}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute27",
       "kind": "Normal",
       "name": "Chaos Resistance",
@@ -7458,6 +7728,7 @@
       "stats": {"base_chaos_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute28",
       "kind": "Normal",
       "name": "Attack Speed",
@@ -7466,6 +7737,7 @@
       "stats": {"attack_speed_+%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute29",
       "kind": "Normal",
       "name": "Critical Strike Chance",
@@ -7474,6 +7746,7 @@
       "stats": {"critical_strike_chance_+%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute30",
       "kind": "Normal",
       "name": "Critical Strike Multiplier",
@@ -7482,6 +7755,7 @@
       "stats": {"base_critical_strike_multiplier_+":{"fmt":"d","index":1,"max":9,"min":7}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute31",
       "kind": "Normal",
       "name": "Blind Chance",
@@ -7490,6 +7764,7 @@
       "stats": {"attacks_chance_to_blind_on_hit_%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute32",
       "kind": "Normal",
       "name": "Ignite Avoidance",
@@ -7498,6 +7773,7 @@
       "stats": {"base_avoid_ignite_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute33",
       "kind": "Normal",
       "name": "Freeze Avoidance",
@@ -7506,6 +7782,7 @@
       "stats": {"base_avoid_freeze_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute34",
       "kind": "Normal",
       "name": "Shock Avoidance",
@@ -7514,6 +7791,7 @@
       "stats": {"base_avoid_shock_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute35",
       "kind": "Normal",
       "name": "Poison Avoidance",
@@ -7522,6 +7800,7 @@
       "stats": {"base_avoid_poison_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute36",
       "kind": "Normal",
       "name": "Bleed Avoidance",
@@ -7530,6 +7809,7 @@
       "stats": {"base_avoid_bleed_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute37",
       "kind": "Normal",
       "name": "Stun Avoidance",
@@ -7538,6 +7818,7 @@
       "stats": {"base_avoid_stun_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode3.dds",
       "id": "abyss_searching_small_attribute38",
       "kind": "Normal",
       "name": "Accuracy",
@@ -7546,6 +7827,7 @@
       "stats": {"accuracy_rating":{"fmt":"d","index":1,"max":60,"min":31}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute1",
       "kind": "Normal",
       "name": "Life",
@@ -7554,6 +7836,7 @@
       "stats": {"base_maximum_life":{"fmt":"d","index":1,"max":12,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute2",
       "kind": "Normal",
       "name": "Mana ",
@@ -7562,6 +7845,7 @@
       "stats": {"base_maximum_mana":{"fmt":"d","index":1,"max":11,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute3",
       "kind": "Normal",
       "name": "Energy Shield Regeneration",
@@ -7570,6 +7854,7 @@
       "stats": {"energy_shield_regeneration_rate_per_second":{"fmt":"d","index":1,"max":12,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute4",
       "kind": "Normal",
       "name": "Life Regeneration",
@@ -7578,6 +7863,7 @@
       "stats": {"base_life_regeneration_rate_per_minute":{"fmt":"g","index":1,"max":6,"min":4.5}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute5",
       "kind": "Normal",
       "name": "Mana Regeneration",
@@ -7586,6 +7872,7 @@
       "stats": {"base_mana_regeneration_rate_per_minute":{"fmt":"g","index":1,"max":1,"min":0.6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute6",
       "kind": "Normal",
       "name": "Armour",
@@ -7594,6 +7881,7 @@
       "stats": {"base_physical_damage_reduction_rating":{"fmt":"d","index":1,"max":60,"min":36}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute7",
       "kind": "Normal",
       "name": "Evasion Rating",
@@ -7602,6 +7890,7 @@
       "stats": {"base_evasion_rating":{"fmt":"d","index":1,"max":60,"min":36}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute8",
       "kind": "Normal",
       "name": "Energy Shield",
@@ -7610,6 +7899,7 @@
       "stats": {"base_maximum_energy_shield":{"fmt":"d","index":1,"max":12,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute9",
       "kind": "Normal",
       "name": "Mana Recoup",
@@ -7618,6 +7908,7 @@
       "stats": {"damage_taken_goes_to_mana_%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute10",
       "kind": "Normal",
       "name": "Cold Ailment Effect",
@@ -7626,6 +7917,7 @@
       "stats": {"cold_ailment_effect_+%":{"fmt":"d","index":1,"max":20,"min":10}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute11",
       "kind": "Normal",
       "name": "Lightning Ailment Effect",
@@ -7634,6 +7926,7 @@
       "stats": {"lightning_ailment_effect_+%":{"fmt":"d","index":1,"max":20,"min":10}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute12",
       "kind": "Normal",
       "name": "Strength",
@@ -7642,6 +7935,7 @@
       "stats": {"additional_strength":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute13",
       "kind": "Normal",
       "name": "Dexterity",
@@ -7650,6 +7944,7 @@
       "stats": {"additional_dexterity":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute14",
       "kind": "Normal",
       "name": "Intelligence",
@@ -7658,6 +7953,7 @@
       "stats": {"additional_intelligence":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute15",
       "kind": "Normal",
       "name": "Strength and Dexterity",
@@ -7666,6 +7962,7 @@
       "stats": {"additional_strength_and_dexterity":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute16",
       "kind": "Normal",
       "name": "Strength and Intelligence",
@@ -7674,6 +7971,7 @@
       "stats": {"additional_strength_and_intelligence":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute17",
       "kind": "Normal",
       "name": "Dexterity and Intelligence",
@@ -7682,6 +7980,7 @@
       "stats": {"additional_dexterity_and_intelligence":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute18",
       "kind": "Normal",
       "name": "Attributes",
@@ -7690,6 +7989,7 @@
       "stats": {"additional_all_attributes":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute19",
       "kind": "Normal",
       "name": "Fire Resistance",
@@ -7698,6 +7998,7 @@
       "stats": {"base_fire_damage_resistance_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute20",
       "kind": "Normal",
       "name": "Cold Resistance",
@@ -7706,6 +8007,7 @@
       "stats": {"base_cold_damage_resistance_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute21",
       "kind": "Normal",
       "name": "Lightning Resistance",
@@ -7714,6 +8016,7 @@
       "stats": {"base_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute22",
       "kind": "Normal",
       "name": "Fire and Cold Resistance",
@@ -7722,6 +8025,7 @@
       "stats": {"fire_and_cold_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute23",
       "kind": "Normal",
       "name": "Fire and Lightning Resistance",
@@ -7730,6 +8034,7 @@
       "stats": {"fire_and_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute24",
       "kind": "Normal",
       "name": "Cold and Lightning Resistance",
@@ -7738,6 +8043,7 @@
       "stats": {"cold_and_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute25",
       "kind": "Normal",
       "name": "Elemental Resistance",
@@ -7746,6 +8052,7 @@
       "stats": {"base_resist_all_elements_%":{"fmt":"d","index":1,"max":5,"min":3}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute26",
       "kind": "Normal",
       "name": "Chaos Resistance",
@@ -7754,6 +8061,7 @@
       "stats": {"base_chaos_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute27",
       "kind": "Normal",
       "name": "Cast Speed",
@@ -7762,6 +8070,7 @@
       "stats": {"base_cast_speed_+%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute28",
       "kind": "Normal",
       "name": "Critical Strike Chance",
@@ -7770,6 +8079,7 @@
       "stats": {"critical_strike_chance_+%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute29",
       "kind": "Normal",
       "name": "Critical Strike Multiplier",
@@ -7778,6 +8088,7 @@
       "stats": {"base_critical_strike_multiplier_+":{"fmt":"d","index":1,"max":9,"min":7}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute30",
       "kind": "Normal",
       "name": "Hinder Chance",
@@ -7786,6 +8097,7 @@
       "stats": {"spells_chance_to_hinder_on_hit_%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute31",
       "kind": "Normal",
       "name": "Ignite Avoidance",
@@ -7794,6 +8106,7 @@
       "stats": {"base_avoid_ignite_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute32",
       "kind": "Normal",
       "name": "Freeze Avoidance",
@@ -7802,6 +8115,7 @@
       "stats": {"base_avoid_freeze_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute33",
       "kind": "Normal",
       "name": "Shock Avoidance",
@@ -7810,6 +8124,7 @@
       "stats": {"base_avoid_shock_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute34",
       "kind": "Normal",
       "name": "Poison Avoidance",
@@ -7818,6 +8133,7 @@
       "stats": {"base_avoid_poison_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute35",
       "kind": "Normal",
       "name": "Bleed Avoidance",
@@ -7826,6 +8142,7 @@
       "stats": {"base_avoid_bleed_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode4.dds",
       "id": "abyss_hypnotic_small_attribute36",
       "kind": "Normal",
       "name": "Stun Avoidance",
@@ -7834,6 +8151,7 @@
       "stats": {"base_avoid_stun_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute1",
       "kind": "Normal",
       "name": "Life",
@@ -7842,6 +8160,7 @@
       "stats": {"base_maximum_life":{"fmt":"d","index":1,"max":12,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute2",
       "kind": "Normal",
       "name": "Mana ",
@@ -7850,6 +8169,7 @@
       "stats": {"base_maximum_mana":{"fmt":"d","index":1,"max":11,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute3",
       "kind": "Normal",
       "name": "Energy Shield Regeneration",
@@ -7858,6 +8178,7 @@
       "stats": {"energy_shield_regeneration_rate_per_second":{"fmt":"d","index":1,"max":12,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute4",
       "kind": "Normal",
       "name": "Life Regeneration",
@@ -7866,6 +8187,7 @@
       "stats": {"base_life_regeneration_rate_per_minute":{"fmt":"g","index":1,"max":6,"min":4.5}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute5",
       "kind": "Normal",
       "name": "Mana Regeneration",
@@ -7874,6 +8196,7 @@
       "stats": {"base_mana_regeneration_rate_per_minute":{"fmt":"g","index":1,"max":1,"min":0.6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute6",
       "kind": "Normal",
       "name": "Armour",
@@ -7882,6 +8205,7 @@
       "stats": {"base_physical_damage_reduction_rating":{"fmt":"d","index":1,"max":60,"min":36}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute7",
       "kind": "Normal",
       "name": "Evasion Rating",
@@ -7890,6 +8214,7 @@
       "stats": {"base_evasion_rating":{"fmt":"d","index":1,"max":60,"min":36}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute8",
       "kind": "Normal",
       "name": "Energy Shield",
@@ -7898,6 +8223,7 @@
       "stats": {"base_maximum_energy_shield":{"fmt":"d","index":1,"max":12,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute9",
       "kind": "Normal",
       "name": "Mana Recoup",
@@ -7906,6 +8232,7 @@
       "stats": {"damage_taken_goes_to_mana_%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute10",
       "kind": "Normal",
       "name": "Strength",
@@ -7914,6 +8241,7 @@
       "stats": {"additional_strength":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute11",
       "kind": "Normal",
       "name": "Dexterity",
@@ -7922,6 +8250,7 @@
       "stats": {"additional_dexterity":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute12",
       "kind": "Normal",
       "name": "Intelligence",
@@ -7930,6 +8259,7 @@
       "stats": {"additional_intelligence":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute13",
       "kind": "Normal",
       "name": "Strength and Dexterity",
@@ -7938,6 +8268,7 @@
       "stats": {"additional_strength_and_dexterity":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute14",
       "kind": "Normal",
       "name": "Strength and Intelligence",
@@ -7946,6 +8277,7 @@
       "stats": {"additional_strength_and_intelligence":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute15",
       "kind": "Normal",
       "name": "Dexterity and Intelligence",
@@ -7954,6 +8286,7 @@
       "stats": {"additional_dexterity_and_intelligence":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute16",
       "kind": "Normal",
       "name": "Attributes",
@@ -7962,6 +8295,7 @@
       "stats": {"additional_all_attributes":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute17",
       "kind": "Normal",
       "name": "Fire Resistance",
@@ -7970,6 +8304,7 @@
       "stats": {"base_fire_damage_resistance_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute18",
       "kind": "Normal",
       "name": "Cold Resistance",
@@ -7978,6 +8313,7 @@
       "stats": {"base_cold_damage_resistance_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute19",
       "kind": "Normal",
       "name": "Lightning Resistance",
@@ -7986,6 +8322,7 @@
       "stats": {"base_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute20",
       "kind": "Normal",
       "name": "Fire and Cold Resistance",
@@ -7994,6 +8331,7 @@
       "stats": {"fire_and_cold_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute21",
       "kind": "Normal",
       "name": "Fire and Lightning Resistance",
@@ -8002,6 +8340,7 @@
       "stats": {"fire_and_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute22",
       "kind": "Normal",
       "name": "Cold and Lightning Resistance",
@@ -8010,6 +8349,7 @@
       "stats": {"cold_and_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute23",
       "kind": "Normal",
       "name": "Elemental Resistance",
@@ -8018,6 +8358,7 @@
       "stats": {"base_resist_all_elements_%":{"fmt":"d","index":1,"max":5,"min":3}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute24",
       "kind": "Normal",
       "name": "Chaos Resistance",
@@ -8026,6 +8367,7 @@
       "stats": {"base_chaos_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute25",
       "kind": "Normal",
       "name": "Cast Speed",
@@ -8034,6 +8376,7 @@
       "stats": {"base_cast_speed_+%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute26",
       "kind": "Normal",
       "name": "Minion Blind Chance",
@@ -8042,6 +8385,7 @@
       "stats": {"minion_attacks_chance_to_blind_on_hit_%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute27",
       "kind": "Normal",
       "name": "Minion Taunt Chance",
@@ -8050,6 +8394,7 @@
       "stats": {"minion_attacks_chance_to_taunt_on_hit_%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute28",
       "kind": "Normal",
       "name": "Minion Hinder Chance",
@@ -8058,6 +8403,7 @@
       "stats": {"minion_spells_chance_to_hinder_on_hit_%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute29",
       "kind": "Normal",
       "name": "Ignite Avoidance",
@@ -8066,6 +8412,7 @@
       "stats": {"base_avoid_ignite_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute30",
       "kind": "Normal",
       "name": "Freeze Avoidance",
@@ -8074,6 +8421,7 @@
       "stats": {"base_avoid_freeze_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute31",
       "kind": "Normal",
       "name": "Shock Avoidance",
@@ -8082,6 +8430,7 @@
       "stats": {"base_avoid_shock_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute32",
       "kind": "Normal",
       "name": "Poison Avoidance",
@@ -8090,6 +8439,7 @@
       "stats": {"base_avoid_poison_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute33",
       "kind": "Normal",
       "name": "Bleed Avoidance",
@@ -8098,6 +8448,7 @@
       "stats": {"base_avoid_bleed_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute34",
       "kind": "Normal",
       "name": "Stun Avoidance",
@@ -8106,6 +8457,7 @@
       "stats": {"base_avoid_stun_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLichNode1.dds",
       "id": "abyss_ghastly_small_attribute35",
       "kind": "Normal",
       "name": "Minion Attack and Cast Speed",
@@ -8117,6 +8469,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute1",
       "kind": "Normal",
       "name": "Life",
@@ -8125,6 +8478,7 @@
       "stats": {"base_maximum_life":{"fmt":"d","index":1,"max":12,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute2",
       "kind": "Normal",
       "name": "Mana ",
@@ -8133,6 +8487,7 @@
       "stats": {"base_maximum_mana":{"fmt":"d","index":1,"max":11,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute3",
       "kind": "Normal",
       "name": "Energy Shield Regeneration",
@@ -8141,6 +8496,7 @@
       "stats": {"energy_shield_regeneration_rate_per_second":{"fmt":"d","index":1,"max":12,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute4",
       "kind": "Normal",
       "name": "Life Regeneration",
@@ -8149,6 +8505,7 @@
       "stats": {"base_life_regeneration_rate_per_minute":{"fmt":"g","index":1,"max":6,"min":4.5}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute5",
       "kind": "Normal",
       "name": "Mana Regeneration",
@@ -8157,6 +8514,7 @@
       "stats": {"base_mana_regeneration_rate_per_minute":{"fmt":"g","index":1,"max":1,"min":0.6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute6",
       "kind": "Normal",
       "name": "Armour",
@@ -8165,6 +8523,7 @@
       "stats": {"base_physical_damage_reduction_rating":{"fmt":"d","index":1,"max":60,"min":36}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute7",
       "kind": "Normal",
       "name": "Evasion Rating",
@@ -8173,6 +8532,7 @@
       "stats": {"base_evasion_rating":{"fmt":"d","index":1,"max":60,"min":36}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute8",
       "kind": "Normal",
       "name": "Energy Shield",
@@ -8181,6 +8541,7 @@
       "stats": {"base_maximum_energy_shield":{"fmt":"d","index":1,"max":12,"min":9}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute9",
       "kind": "Normal",
       "name": "Mana Recoup",
@@ -8189,6 +8550,7 @@
       "stats": {"damage_taken_goes_to_mana_%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute10",
       "kind": "Normal",
       "name": "Strength",
@@ -8197,6 +8559,7 @@
       "stats": {"additional_strength":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute11",
       "kind": "Normal",
       "name": "Dexterity",
@@ -8205,6 +8568,7 @@
       "stats": {"additional_dexterity":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute12",
       "kind": "Normal",
       "name": "Intelligence",
@@ -8213,6 +8577,7 @@
       "stats": {"additional_intelligence":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute13",
       "kind": "Normal",
       "name": "Strength and Dexterity",
@@ -8221,6 +8586,7 @@
       "stats": {"additional_strength_and_dexterity":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute14",
       "kind": "Normal",
       "name": "Strength and Intelligence",
@@ -8229,6 +8595,7 @@
       "stats": {"additional_strength_and_intelligence":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute15",
       "kind": "Normal",
       "name": "Dexterity and Intelligence",
@@ -8237,6 +8604,7 @@
       "stats": {"additional_dexterity_and_intelligence":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute16",
       "kind": "Normal",
       "name": "Attributes",
@@ -8245,6 +8613,7 @@
       "stats": {"additional_all_attributes":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute17",
       "kind": "Normal",
       "name": "Fire Resistance",
@@ -8253,6 +8622,7 @@
       "stats": {"base_fire_damage_resistance_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute18",
       "kind": "Normal",
       "name": "Cold Resistance",
@@ -8261,6 +8631,7 @@
       "stats": {"base_cold_damage_resistance_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute19",
       "kind": "Normal",
       "name": "Lightning Resistance",
@@ -8269,6 +8640,7 @@
       "stats": {"base_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute20",
       "kind": "Normal",
       "name": "Fire and Cold Resistance",
@@ -8277,6 +8649,7 @@
       "stats": {"fire_and_cold_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute21",
       "kind": "Normal",
       "name": "Fire and Lightning Resistance",
@@ -8285,6 +8658,7 @@
       "stats": {"fire_and_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute22",
       "kind": "Normal",
       "name": "Cold and Lightning Resistance",
@@ -8293,6 +8667,7 @@
       "stats": {"cold_and_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute23",
       "kind": "Normal",
       "name": "Elemental Resistance",
@@ -8301,6 +8676,7 @@
       "stats": {"base_resist_all_elements_%":{"fmt":"d","index":1,"max":5,"min":3}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute24",
       "kind": "Normal",
       "name": "Chaos Resistance",
@@ -8309,6 +8685,7 @@
       "stats": {"base_chaos_damage_resistance_%":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute25",
       "kind": "Normal",
       "name": "Cast Speed",
@@ -8317,6 +8694,7 @@
       "stats": {"base_cast_speed_+%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute26",
       "kind": "Normal",
       "name": "Minion Blind Chance",
@@ -8325,6 +8703,7 @@
       "stats": {"minion_attacks_chance_to_blind_on_hit_%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute27",
       "kind": "Normal",
       "name": "Minion Taunt Chance",
@@ -8333,6 +8712,7 @@
       "stats": {"minion_attacks_chance_to_taunt_on_hit_%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute28",
       "kind": "Normal",
       "name": "Minion Hinder Chance",
@@ -8341,6 +8721,7 @@
       "stats": {"minion_spells_chance_to_hinder_on_hit_%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute29",
       "kind": "Normal",
       "name": "Ignite Avoidance",
@@ -8349,6 +8730,7 @@
       "stats": {"base_avoid_ignite_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute30",
       "kind": "Normal",
       "name": "Freeze Avoidance",
@@ -8357,6 +8739,7 @@
       "stats": {"base_avoid_freeze_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute31",
       "kind": "Normal",
       "name": "Shock Avoidance",
@@ -8365,6 +8748,7 @@
       "stats": {"base_avoid_shock_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute32",
       "kind": "Normal",
       "name": "Poison Avoidance",
@@ -8373,6 +8757,7 @@
       "stats": {"base_avoid_poison_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute33",
       "kind": "Normal",
       "name": "Bleed Avoidance",
@@ -8381,6 +8766,7 @@
       "stats": {"base_avoid_bleed_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute34",
       "kind": "Normal",
       "name": "Stun Avoidance",
@@ -8389,6 +8775,7 @@
       "stats": {"base_avoid_stun_%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute35",
       "kind": "Normal",
       "name": "Minion Attack and Cast Speed",
@@ -8400,6 +8787,7 @@
       }
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute36",
       "kind": "Normal",
       "name": "Hinder Chance",
@@ -8408,6 +8796,7 @@
       "stats": {"spells_chance_to_hinder_on_hit_%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute37",
       "kind": "Normal",
       "name": "Cold Ailment Effect",
@@ -8416,6 +8805,7 @@
       "stats": {"cold_ailment_effect_+%":{"fmt":"d","index":1,"max":20,"min":10}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute38",
       "kind": "Normal",
       "name": "Lightning Ailment Effect",
@@ -8424,6 +8814,7 @@
       "stats": {"lightning_ailment_effect_+%":{"fmt":"d","index":1,"max":20,"min":10}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute39",
       "kind": "Normal",
       "name": "Blind Chance",
@@ -8432,6 +8823,7 @@
       "stats": {"attacks_chance_to_blind_on_hit_%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute40",
       "kind": "Normal",
       "name": "Accuracy",
@@ -8440,6 +8832,7 @@
       "stats": {"accuracy_rating":{"fmt":"d","index":1,"max":60,"min":31}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute41",
       "kind": "Normal",
       "name": "Attack Speed",
@@ -8448,6 +8841,7 @@
       "stats": {"attack_speed_+%":{"fmt":"d","index":1,"max":3,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute42",
       "kind": "Normal",
       "name": "Impale Effect",
@@ -8456,6 +8850,7 @@
       "stats": {"impale_debuff_effect_+%":{"fmt":"d","index":1,"max":4,"min":2}}
     },
     {
+      "icon": "Art/2DArt/SkillIcons/passives/AbyssRevampGazeoftheLich.dds",
       "id": "abyss_special_small_attribute43",
       "kind": "Normal",
       "name": "Taunt Chance",
