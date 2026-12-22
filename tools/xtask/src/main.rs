@@ -220,9 +220,9 @@ fn build_wasm(test: bool) -> Result<()> {
 /// `item_craft` is left out, as it takes 40 s alone: check it when its script changes.
 const CALC_FIXTURES: [&str; 4] = [
     "calc_setup,item_sort,item_added",
-    "calc_output,timeless_nodes,timeless,item_db",
-    "change_compare,node_compare,item_edit,item_enchant,item_corrupt,item_crucible",
-    "item_compare,gem_sort,node_power,tree_jewels,calc_calculator",
+    "calc_output,timeless_nodes,timeless,item_db,node_compare",
+    "change_compare,item_corrupt",
+    "item_compare,gem_sort,node_power,tree_jewels,calc_calculator,item_edit,item_enchant,item_crucible",
 ];
 
 /// Runs the checks to pass before a commit, one after another. They use four cores and a low
@@ -438,6 +438,14 @@ fn copy_dir(from: &Path, to: &Path) -> Result<()> {
 
 /// Runs a command, failing if it exits with an error.
 fn run(command: &mut Command) -> Result<()> {
+    // `cargo xtask` runs with variables about the xtask package. Passed on, they make some crates
+    // (`ring`, and all that use it) build again each time after a plain `cargo` command.
+    for (name, _) in std::env::vars_os() {
+        let text = name.to_string_lossy();
+        if text.starts_with("CARGO_PKG_") || text.starts_with("CARGO_MANIFEST_") {
+            command.env_remove(&name);
+        }
+    }
     let status = command.status().with_context(|| format!("running {command:?}"))?;
     if !status.success() {
         bail!("{command:?} failed with {status}");

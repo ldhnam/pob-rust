@@ -4,3 +4,11 @@
 # as long as with four at a time, used more CPU and made the computer noisy.
 [profile.default]
 test-threads = 4
+
+# The slowest tests first. Started last, one of them runs alone while three cores wait.
+[[profile.default.overrides]]
+filter = '''
+binary(change_compare) + binary(node_compare) + binary(item_craft) + binary(item_sort)
++ binary(calc_output) + binary(item_compare) + binary(node_power) + binary(calc_setup)
+'''
+priority = 50
