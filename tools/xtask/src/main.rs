@@ -15,7 +15,7 @@ use std::process::Command;
 use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
-use changed::{Plan, changed_files};
+use changed::{Fixtures, Plan, changed_files, known_fixtures};
 use sha2::{Digest, Sha256};
 
 fn main() -> Result<()> {
@@ -24,12 +24,13 @@ fn main() -> Result<()> {
         Some("fetch-upstream") => fetch_upstream(),
         Some("web") => build_web(),
         Some("check") => match args.get(1).map(String::as_str) {
-            None => check(&Plan::full(false)),
-            Some("--fixtures") => check(&Plan::full(true)),
+            None => check(&Plan::full(Fixtures::None)),
+            Some("--fixtures") => check(&Plan::full(Fixtures::All)),
             Some("--changed") => {
-                let files = changed_files(&pob_upstream::workspace_root())?;
+                let root = pob_upstream::workspace_root();
+                let files = changed_files(&root)?;
                 println!("{} changed files", files.len());
-                check(&Plan::of(&files))
+                check(&Plan::of(&files, &known_fixtures(&root)?))
             }
             Some(other) => bail!("unknown option `{other}`\n\n{USAGE}"),
         },
@@ -243,7 +244,9 @@ fn check(plan: &Plan) -> Result<()> {
         steps.push(("tests", args));
     }
     if plan.doc_tests {
-        steps.push(("doc tests", vec!["test", "-q", "--doc", "-p", "pob-engine"]));
+        // Only `pob-engine` has one, but asking for it alone would build its crates again, as Cargo
+        // then picks other features for their dependencies.
+        steps.push(("doc tests", vec!["test", "-q", "--doc", "--workspace"]));
     }
     if plan.wasm {
         let args = vec!["check", "-q", "--target", wasm, "-p", "pob-gui", "-p", "pob-wasm"];
@@ -252,7 +255,7 @@ fn check(plan: &Plan) -> Result<()> {
     if plan.codegen {
         steps.push(("generated code", [&export[..], &["codegen", "--check"]].concat()));
     }
-    if plan.fixtures {
+    if plan.fixtures != Fixtures::None {
         // Only the build; `check_fixtures` runs it.
         steps.push(("exporter build", vec!["build", "-q", "--release", "-p", "pob-export"]));
     }
@@ -279,10 +282,11 @@ fn check(plan: &Plan) -> Result<()> {
         run(&mut command).with_context(|| format!("the check \"{name}\" failed"))?;
         println!("   {:.0} s", step.elapsed().as_secs_f64());
     }
-    if plan.fixtures {
+    if plan.fixtures != Fixtures::None {
         println!("== fixtures against PoB");
         let step = Instant::now();
-        check_fixtures(&root).context("the check \"fixtures against PoB\" failed")?;
+        check_fixtures(&root, &plan.fixtures)
+            .context("the check \"fixtures against PoB\" failed")?;
         println!("   {:.0} s", step.elapsed().as_secs_f64());
     }
     println!("all checks passed in {:.0} s", start.elapsed().as_secs_f64());
@@ -291,10 +295,23 @@ fn check(plan: &Plan) -> Result<()> {
 
 /// Compares the groups of [`CALC_FIXTURES`] with PoB at the same time. Every group runs to its
 /// end, then the output of those that failed is shown.
-fn check_fixtures(root: &Path) -> Result<()> {
+fn check_fixtures(root: &Path, fixtures: &Fixtures) -> Result<()> {
+    let groups: Vec<String> = match fixtures {
+        Fixtures::None => Vec::new(),
+        Fixtures::All => CALC_FIXTURES.map(str::to_string).into(),
+        Fixtures::Of(names) => {
+            // Dealt out like cards to at most as many processes as there are groups.
+            let mut groups = vec![Vec::new(); names.len().min(CALC_FIXTURES.len())];
+            let count = groups.len();
+            for (i, name) in names.iter().enumerate() {
+                groups[i % count].push(name.as_str());
+            }
+            groups.iter().map(|g| g.join(",")).collect()
+        }
+    };
     let exe = format!("target/release/pob-export{}", std::env::consts::EXE_SUFFIX);
     let exe = root.join(exe);
-    let compare = |group: &str| {
+    let compare = |group: String| {
         let mut command = if cfg!(unix) {
             let mut nice = Command::new("nice");
             nice.args(["-n", "10"]).arg(&exe);
@@ -302,12 +319,15 @@ fn check_fixtures(root: &Path) -> Result<()> {
         } else {
             Command::new(&exe)
         };
-        command.args(["export", "--only", group, "--check"]).current_dir(root).output()
+        command.args(["export", "--only", &group, "--check"]).current_dir(root).output()
     };
     // A scope waits for its threads, so they can borrow `compare`.
     let results = std::thread::scope(|scope| {
-        let threads = CALC_FIXTURES.map(|group| (group, scope.spawn(|| compare(group))));
-        threads.map(|(group, thread)| (group, thread.join()))
+        let compare = &compare;
+        let start = |group: String| (group.clone(), scope.spawn(move || compare(group)));
+        // Collected first, so all of them run before the first is waited for.
+        let threads: Vec<_> = groups.into_iter().map(start).collect();
+        threads.into_iter().map(|(g, thread)| (g, thread.join())).collect::<Vec<_>>()
     });
     let mut failed = Vec::new();
     for (group, result) in results {

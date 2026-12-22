@@ -38,7 +38,9 @@ It stops at the first check that fails. Don't pipe it into `head` or `grep` with
 `set -o pipefail`: that once hid a failure. `--changed` runs the tests of the changed
 crates and of the crates that use them (`tools/xtask/src/changed.rs`); run `--fixtures` after
 moving to another PoB version. The comparison leaves out `item_craft` (40 s): run
-`export --only item_craft --check` when the crafting script in `datasets.rs` changes.
+`export --only item_craft --check` when something it shares with others changes. A change to one
+fixture's own script (`tools/pob-export/src/fixtures/<name>.rs`) compares only that fixture, so put
+nothing there that another one uses: that goes in `fixture_shared.rs`.
 
 `cargo deny` needs `cargo install --locked cargo-deny` and the network (it fetches the advisory
 list). A new advisory can fail the check without any change here: update the crate, or add an
@@ -81,7 +83,8 @@ To look into PoB's state while porting, `cargo run --release -p pob-export -- lu
 a Lua snippet in the booted PoB (with `newBuild()`, `loadBuildFromXML(xml)`) and prints what it
 returns as JSON.
 
-Datasets are listed in `DATASETS` in `tools/pob-export/src/datasets.rs`. Some datasets write test
+Game data exports are in `tools/pob-export/src/datasets.rs`; test fixtures have a file each in
+`tools/pob-export/src/fixtures/`, listed in `fixtures.rs`. Some datasets write test
 fixtures:
 - `modcache` writes `crates/pob-modparser/tests/fixtures/modcache.json`.
 - `jewelfuncs` writes `crates/pob-modparser/tests/fixtures/jewelfuncs.json`.

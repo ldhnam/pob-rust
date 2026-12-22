@@ -9,6 +9,8 @@
 mod assets;
 mod codegen;
 mod datasets;
+mod fixture_shared;
+mod fixtures;
 mod normalize;
 mod skill_names;
 mod timeless;
@@ -66,6 +68,11 @@ enum Command {
 /// Global enum tables defined in PoB's `src/Data/Global.lua`.
 const GLOBAL_ENUMS: &[&str] = &["ModFlag", "KeywordFlag", "SkillType"];
 
+/// The game data, then the test fixtures.
+fn all_datasets() -> impl Iterator<Item = &'static datasets::Dataset> {
+    datasets::DATASETS.iter().chain(fixtures::FIXTURES)
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let pin = pob_upstream::read_pin()?;
@@ -91,12 +98,12 @@ fn main() -> Result<()> {
         }
         Command::Export { only, check } => {
             for name in &only {
-                if !datasets::DATASETS.iter().any(|d| d.name == name) {
+                if !all_datasets().any(|d| d.name == name) {
                     anyhow::bail!("unknown dataset `{name}`");
                 }
             }
             datasets::install_helpers(&vm)?;
-            for ds in datasets::DATASETS {
+            for ds in all_datasets() {
                 if !only.is_empty() && !only.iter().any(|n| n == ds.name) {
                     continue;
                 }

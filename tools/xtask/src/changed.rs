@@ -20,7 +20,16 @@ pub struct Plan {
     pub doc_tests: bool,
     pub wasm: bool,
     pub codegen: bool,
-    pub fixtures: bool,
+    pub fixtures: Fixtures,
+}
+
+/// Which test fixtures to compare with what PoB gives now.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Fixtures {
+    None,
+    All,
+    /// The fixtures of these names: only their own scripts or files changed.
+    Of(BTreeSet<String>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -32,34 +41,55 @@ pub enum Tests {
 
 impl Plan {
     /// Everything, with or without the comparison with PoB.
-    pub fn full(fixtures: bool) -> Self {
+    pub fn full(fixtures: Fixtures) -> Self {
         Self { tests: Tests::All, doc_tests: true, wasm: true, codegen: true, fixtures }
     }
 
-    /// What these changed files (relative to the repository) call for.
-    pub fn of(files: &[String]) -> Self {
+    /// What these changed files (relative to the repository) call for. `known` has the fixtures
+    /// that have a script of their own.
+    pub fn of(files: &[String], known: &BTreeSet<String>) -> Self {
         let mut crates = BTreeSet::new();
-        let (mut all, mut fixtures, mut codegen) = (false, false, false);
+        let (mut all, mut all_fixtures, mut codegen) = (false, false, false);
+        let mut fixtures = BTreeSet::new();
         for file in files {
             let parts: Vec<&str> = file.split('/').collect();
             match parts.as_slice() {
                 // Before the crates: a read-me in a crate is text too.
                 _ if file.ends_with(".md") => {}
                 [".gitignore" | "docs" | "prototypes" | "fuzz" | "scripts", ..] => {}
+                // The list of fixtures: a new one brings its own file, the others stay the same.
+                ["tools", "pob-export", "src", "fixtures.rs"] => {
+                    crates.insert("pob-export".into());
+                }
+                ["tools", "pob-export", "src", "fixtures", script] => {
+                    crates.insert("pob-export".into());
+                    match fixture_name(script, known) {
+                        Some(name) => _ = fixtures.insert(name),
+                        None => all_fixtures = true,
+                    }
+                }
                 ["crates" | "tools", name, rest @ ..] => {
                     crates.insert((*name).to_string());
                     // These run PoB, or write the generated code.
                     if matches!(*name, "pob-export" | "pob-lua-host" | "pob-upstream") {
-                        (fixtures, codegen) = (true, true);
+                        (all_fixtures, codegen) = (true, true);
                     }
                     codegen |= rest.contains(&"generated");
-                    if rest.contains(&"fixtures") {
-                        fixtures = true;
+                    if let ["tests", "fixtures", inside @ ..] = rest {
+                        let own = match inside {
+                            [file] => fixture_name(file, known),
+                            // Builds, which several fixtures are made from.
+                            _ => None,
+                        };
+                        match own {
+                            Some(name) => _ = fixtures.insert(name),
+                            None => all_fixtures = true,
+                        }
                         // `pob-mods` reads this crate's fixture without depending on it.
                         all |= *name == "pob-modparser";
                     }
                 }
-                _ => (all, fixtures, codegen) = (true, true, true),
+                _ => (all, all_fixtures, codegen) = (true, true, true),
             }
         }
         let below_leaves = crates.iter().any(|c| {
@@ -70,9 +100,27 @@ impl Plan {
             wasm: all || crates.iter().any(|c| c.starts_with("pob-") && c != "pob-cli"),
             tests: if all { Tests::All } else { Tests::Of(crates) },
             codegen,
-            fixtures,
+            fixtures: match (all_fixtures, fixtures.is_empty()) {
+                (true, _) => Fixtures::All,
+                (false, true) => Fixtures::None,
+                (false, false) => Fixtures::Of(fixtures),
+            },
         }
     }
+}
+
+/// The fixture a file is for, by its name without the endings; `None` if there is no such one.
+fn fixture_name(file: &str, known: &BTreeSet<String>) -> Option<String> {
+    let stem = file.split('.').next()?;
+    known.get(stem).cloned()
+}
+
+/// The fixtures with a script of their own in `pob-export`.
+pub fn known_fixtures(root: &Path) -> Result<BTreeSet<String>> {
+    let folder = root.join("tools/pob-export/src/fixtures");
+    let files = std::fs::read_dir(&folder).with_context(|| folder.display().to_string())?;
+    let names = files.filter_map(|f| f.ok()?.path().file_stem()?.to_str().map(str::to_string));
+    Ok(names.collect())
 }
 
 impl Tests {
@@ -111,7 +159,8 @@ mod tests {
     use super::*;
 
     fn plan(files: &[&str]) -> Plan {
-        Plan::of(&files.iter().map(|f| (*f).to_string()).collect::<Vec<_>>())
+        let known = ["item_enchant", "node_power", "modcache"].map(String::from).into();
+        Plan::of(&files.iter().map(|f| (*f).to_string()).collect::<Vec<_>>(), &known)
     }
 
     #[test]
@@ -119,13 +168,15 @@ mod tests {
         let items = plan(&["crates/pob-items/src/edit.rs", "TASKS.md"]);
         let args = items.tests.args().unwrap();
         assert_eq!(args.last().unwrap(), "rdeps(=pob-items)");
-        assert!(items.doc_tests && items.wasm && !items.fixtures && !items.codegen);
+        assert!(
+            items.doc_tests && items.wasm && items.fixtures == Fixtures::None && !items.codegen
+        );
     }
 
     #[test]
     fn a_screen_change_needs_little() {
         let gui = plan(&["crates/pob-gui/src/tabs/items.rs"]);
-        assert!(gui.wasm && !gui.doc_tests && !gui.fixtures && !gui.codegen);
+        assert!(gui.wasm && !gui.doc_tests && gui.fixtures == Fixtures::None && !gui.codegen);
     }
 
     #[test]
@@ -135,15 +186,30 @@ mod tests {
 
     #[test]
     fn exports_and_fixtures_are_compared_with_pob() {
-        assert!(plan(&["tools/pob-export/src/datasets.rs"]).fixtures);
-        assert!(plan(&["crates/pob-calc/tests/fixtures/node_power.json.gz"]).fixtures);
+        let fixtures = |file| plan(&[file]).fixtures;
+        for shared in [
+            "tools/pob-export/src/datasets.rs",
+            "tools/pob-export/src/fixture_shared.rs",
+            "tools/pob-export/src/fixtures/removed.rs",
+            "tools/pob-lua-host/src/lib.rs",
+            "crates/pob-calc/tests/fixtures/builds/01-plain.xml",
+        ] {
+            assert_eq!(fixtures(shared), Fixtures::All, "{shared}");
+        }
+        let only = |name: &str| Fixtures::Of([name.to_string()].into());
+        let script = "tools/pob-export/src/fixtures/item_enchant.rs";
+        assert_eq!(fixtures(script), only("item_enchant"));
+        let list = "tools/pob-export/src/fixtures.rs";
+        assert_eq!(plan(&[list, script]).fixtures, only("item_enchant"));
+        let file = "crates/pob-calc/tests/fixtures/node_power.json.gz";
+        assert_eq!(fixtures(file), only("node_power"));
         assert_eq!(plan(&["crates/pob-modparser/tests/fixtures/modcache.json"]).tests, Tests::All);
     }
 
     #[test]
     fn data_dependencies_and_unknown_files_run_everything() {
         for file in ["data/poe1/bases.json", "Cargo.lock", "upstream.toml", "something/new.txt"] {
-            assert_eq!(plan(&[file]), Plan::full(true), "{file}");
+            assert_eq!(plan(&[file]), Plan::full(Fixtures::All), "{file}");
         }
     }
 }
