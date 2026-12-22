@@ -178,10 +178,15 @@ fn format_calc_val(val: f64, dec: u32) -> String {
 /// has one.
 fn named_cfg(env: &Env<'_>, name: &str) -> Option<ModCfg> {
     let skill = env.main_skill.as_ref()?;
+    let hand = |index: usize| {
+        let mut cfg = crate::offence::weapon_cfg(skill, index == 0)?;
+        crate::offence::add_hand_accuracy(&mut cfg, &env.player.hands[index]);
+        Some(cfg)
+    };
     match name {
         "skill" => Some(skill.cfg.clone()),
-        "weapon1" => crate::offence::weapon_cfg(skill, true),
-        "weapon2" => crate::offence::weapon_cfg(skill, false),
+        "weapon1" => hand(0),
+        "weapon2" => hand(1),
         other => skill.named_cfgs.get(other).cloned(),
     }
 }

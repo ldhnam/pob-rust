@@ -36,7 +36,8 @@ use pob_mods::{
     Tag,
 };
 use pob_types::{
-    KeywordFlags, ModFlags, ModName, ModType, SkillDataKey as Key, SkillFlag, SkillType, Var,
+    KeywordFlags, ModFlags, ModName, ModType, SkillDataKey as Key, SkillFlag, SkillType, StatKey,
+    Var,
 };
 use serde_json::Value;
 
@@ -303,6 +304,15 @@ pub(crate) fn weapon_cfg(skill: &ActiveSkill<'_>, main_hand: bool) -> Option<Mod
     let cond = if main_hand { "MainHandAttack" } else { "OffHandAttack" };
     cfg.skill_cond.insert(Var::new(cond), true);
     Some(cfg)
+}
+
+/// Lets a hand's config see the hand's accuracy (PoB's `weapon1Cfg.skillStats =
+/// output.MainHand`), for mods like "per 200 Accuracy Rating". Accuracy is the only stat that
+/// mods read and that only the hands have; the others are in the player's output.
+pub(crate) fn add_hand_accuracy(cfg: &mut ModCfg, hand: &crate::env::Output) {
+    if let Some(crate::env::OutputValue::Num(n)) = hand.get("Accuracy") {
+        cfg.skill_stats.insert(StatKey::new("Accuracy"), *n);
+    }
 }
 
 /// A mod for `name`, copying another mod's source and tags (PoB's
@@ -973,7 +983,8 @@ fn damage_passes(env: &Env<'_>, skill: &ActiveSkill<'_>) -> Vec<Pass> {
     for (index, weapon, main_hand) in
         [(0, &env.weapons.weapon_data1, true), (1, &env.weapons.weapon_data2, false)]
     {
-        let Some(cfg) = weapon_cfg(skill, main_hand) else { continue };
+        let Some(mut cfg) = weapon_cfg(skill, main_hand) else { continue };
+        add_hand_accuracy(&mut cfg, &env.player.hands[index]);
         let mut source = weapon.values.clone();
         if let Some(crit) = crit_override
             && weapon.ty.as_deref().is_some_and(|t| t != "None")
@@ -1019,7 +1030,7 @@ fn hit_rate(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<St
     let passes = damage_passes(env, skill);
     let tick = misc(tables, "ServerTickRate");
     let mut stored_accuracy: Option<(f64, f64)> = None;
-    for pass in passes {
+    for mut pass in passes {
         let mut out: Vec<(&str, f64)> = Vec::new();
         let mut new: Vec<Mod> = Vec::new();
         let condition: Option<(String, bool)>;
@@ -1079,6 +1090,11 @@ fn hit_rate(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<St
                 accuracy_vs = b;
             }
             set(&mut own, &mut out, "Accuracy", accuracy);
+            // From here on this hand's mods can depend on its accuracy.
+            if matches!(pass.target, PassTarget::Hand(_)) {
+                pass.cfg.skill_stats.insert(StatKey::new("Accuracy"), accuracy);
+            }
+            let cfg = Some(&pass.cfg);
             let cannot_be_evaded = !is_attack
                 || q.flag(cfg, "CannotBeEvaded")
                 || data_true(data, Key::CannotBeEvaded)
