@@ -9,7 +9,7 @@ The working checklist for pob-rust. Milestones come from [docs/08-roadmap.md](do
    - change `- [ ]` to `- [x]` and add the date, e.g. `- [x] **T0.1** … ✅ 2026-11-22`
    - add a short note under the task if anything surprising came up or a decision was made
    - commit the task (code plus the TASKS.md update) with a
-     [Conventional Commits](README.md#commit-messages) message, without the task id, e.g.
+     [Conventional Commits](CONTRIBUTING.md#commit-messages) message, without the task id, e.g.
      `feat(gui): add the Tree tab control bar`
    - move to the next task
 3. If a task turns out too big, split it into sub-tasks (`T3.4a`, `T3.4b`) right here before starting.

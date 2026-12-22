@@ -102,41 +102,14 @@ upstream/        local clone of PoB (gitignored, created by `cargo xtask fetch-u
 
 ## Contributing
 
-1. Pick the first unchecked task in [TASKS.md](TASKS.md) and follow its **Done when** check.
-2. Before sending changes: `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`,
-   `cargo nextest run --workspace` (or `cargo test --workspace`), `cargo deny check`.
-3. Write comments for a reader who is learning Rust: say "Path of Building" (or "PoB") in plain
-   words instead of "upstream", explain why a behaviour copies PoB, and leave out task ids.
-4. Follow the per-PR checklist in [docs/10-security.md](docs/10-security.md#3-secure-development-checklist-per-pr).
-5. Write commit messages in the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
-   format (see below).
-
-### Commit messages
-
-```
-<type>(<scope>): <summary in the imperative, lower case, no final period>
-
-<optional body: what changed and why, wrapped at 72 columns>
-```
-
-- **type:** `feat` (new behaviour), `fix` (bug fix), `docs`, `test`, `refactor` (no behaviour change),
-  `perf`, `build` (Cargo, dependencies), `ci`, `chore` (setup, tooling, prototypes), `style`.
-- **scope** (optional): the area changed, usually the crate without `pob-`: `gui`, `tree`, `build`,
-  `import`, `items`, `skills`, `data`, `export`, `types`, `mods`, `modparser`, `lua-pattern`, `calc`,
-  `parity`, `xtask`, `assets`.
-- **summary:** at most 72 characters including the prefix, e.g.
-  `feat(gui): lay out the Skills tab like SkillsTab.lua`.
-- **no task ids:** don't put [TASKS.md](TASKS.md) ids (`T3.7`, `D1`) in the subject or body.
-  TASKS.md records which task is done; CI rejects subjects that contain one.
-- **breaking changes:** add `!` after the type or scope (`feat(build)!: ...`) and explain in the body
-  with a `BREAKING CHANGE:` footer.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the checks to run and the commit format.
 
 Security issues: see [SECURITY.md](SECURITY.md). Please don't open public issues for them.
 
 ## License and credits
 
-Licensed under the MIT license (to be confirmed, see ADR-008 in
-[docs/09-decisions-and-risks.md](docs/09-decisions-and-risks.md)).
+The code is under the [MIT license](LICENSE). [THIRD_PARTY.md](THIRD_PARTY.md) has the notices of
+the work it builds on, and says what the license doesn't cover (the game's data and art).
 
 This project is a translation of [Path of Building Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding)
 (MIT, © David Gowor and contributors). All credit for the original design and calculations goes to them.

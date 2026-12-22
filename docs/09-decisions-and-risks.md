@@ -74,10 +74,10 @@ speed while keeping `output["X"]`-style code. As built: `pob-types` has interned
 `StatKey` and `Var` (one global table each; strings are never freed, so only parser and calc names
 are interned, never user text). The output vector comes with the calc engine (M6).
 
-### ADR-008 · License — *Open*
-PoB is MIT licensed, so a translation must keep its notice. Proposed: MIT for this project, with
-PoB's copyright kept in `THIRD_PARTY.md`. Game assets and data follow GGG's fan content rules.
-Today `Cargo.toml` declares MIT, but there is no `LICENSE` or `THIRD_PARTY.md` file yet.
+### ADR-008 · License — *Accepted (2026-12-22)*
+PoB is MIT licensed, so a translation must keep its notice. This project is MIT too (`LICENSE`),
+with the notices of PoB and of LuaJIT and Lua (the pattern matcher) in `THIRD_PARTY.md`. The
+license doesn't cover the game's assets and data, which belong to Grinding Gear Games.
 
 ### ADR-009 · Pure Rust repo, no PoB Lua committed — *Accepted*
 No vendored or submoduled PoB source, and no `.lua` files in the repo. PoB is pinned by commit in

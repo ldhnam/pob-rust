@@ -170,7 +170,7 @@ reruns. So sort anything that comes from a hash order.
   - Work on one branch per task (e.g. `feat/t3.7-jewel-funcs`).
   - Commit, push, fast-forward merge into `main`, push `main`, then delete the branch locally and
     on origin.
-- **Commits.** Conventional Commits, as in README:
+- **Commits.** Conventional Commits, as in `CONTRIBUTING.md`:
   - Subject format: `type(scope): summary`, ≤72 chars.
   - **No task ids** (`T3.7`, `D1`) anywhere in the message. TASKS.md tracks tasks, not commits.
   - Scope is the crate name without `pob-`.

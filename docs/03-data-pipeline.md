@@ -159,7 +159,7 @@ Built today:
 ## 7. Licensing and assets
 
 - PoB is MIT licensed. Our Rust code is a translation of it and our data is derived from it, so
-  we credit it (see the root README). *Planned:* a `THIRD_PARTY.md` with its license notice, and
+  we credit it (see the root README) and keep its license notice in `THIRD_PARTY.md`. *Planned:*
   credit inside the app.
 - Game data and art belong to Grinding Gear Games. We follow the practice of PoB and other fan
   tools: non-commercial fan tool, no claim of ownership, attribution. Revisit before any public
