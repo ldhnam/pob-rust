@@ -4,6 +4,7 @@
 //! - `fetch-upstream`: clone the Lua Path of Building (PoB) into `upstream/PathOfBuilding/` if it
 //!   is missing, then check out the commit pinned in `upstream.toml` ([`fetch_upstream`]).
 //! - `web`: build the GUI for the browser into `target/web/` ([`build_web`]).
+//! - `wasm`: build the JavaScript package into `target/wasm/` ([`build_wasm`]).
 
 use std::path::Path;
 use std::process::Command;
@@ -15,6 +16,7 @@ fn main() -> Result<()> {
     match args.first().map(String::as_str) {
         Some("fetch-upstream") => fetch_upstream(),
         Some("web") => build_web(),
+        Some("wasm") => build_wasm(args.get(1).is_some_and(|a| a == "--test")),
         Some(other) => bail!("unknown command `{other}`\n\n{USAGE}"),
         None => {
             println!("{USAGE}");
@@ -30,7 +32,9 @@ commands:
   fetch-upstream   clone upstream PoB (full history) into upstream/PathOfBuilding/
                    and check out the commit pinned in upstream.toml
   web              build the GUI for the browser into target/web/
-                   (serve it with: python3 -m http.server -d target/web 8080)";
+                   (serve it with: python3 -m http.server -d target/web 8080)
+  wasm [--test]    build the JavaScript package into target/wasm/; --test also checks it
+                   in Node against the native `pob` program";
 
 /// Clones PoB if needed and checks out the pinned commit. Does nothing if it is already there.
 fn fetch_upstream() -> Result<()> {
@@ -98,32 +102,34 @@ fn git_ok(dir: &Path, args: &[&str]) -> bool {
         .is_ok_and(|s| s.success())
 }
 
-/// Builds the web version of the GUI into `target/web/`: wasm + JS glue, `index.html`, the game
-/// data as one MessagePack file, and the tree sprite metadata and art.
-fn build_web() -> Result<()> {
-    let root = pob_upstream::workspace_root();
-    let out = root.join("target/web");
-    println!("building pob-gui for wasm32 (release)");
+/// Compiles a crate to wasm and lets `wasm-bindgen` write its JavaScript files to `out`.
+/// `artifact` is the compiled file's name, where a library's dashes become underscores.
+fn wasm_package(root: &Path, krate: &str, artifact: &str, out: &Path, types: bool) -> Result<()> {
+    println!("building {krate} for wasm32 (release)");
     let status = Command::new(env!("CARGO"))
-        .args(["build", "--release", "--target", "wasm32-unknown-unknown", "-p", "pob-gui"])
-        .current_dir(&root)
+        .args(["build", "--release", "--target", "wasm32-unknown-unknown", "-p", krate])
+        .current_dir(root)
         .status()?;
     if !status.success() {
         bail!("wasm build failed");
     }
-    let wasm = root.join("target/wasm32-unknown-unknown/release/pob-gui.wasm");
-    let status = Command::new("wasm-bindgen")
-        .args(["--target", "web", "--no-typescript", "--out-dir"])
-        .arg(out.join("pkg"))
-        .arg(&wasm)
+    let mut bindgen = Command::new("wasm-bindgen");
+    bindgen.args(["--target", "web", "--out-dir"]).arg(out);
+    if !types {
+        bindgen.arg("--no-typescript");
+    }
+    let status = bindgen
+        .arg(root.join(format!("target/wasm32-unknown-unknown/release/{artifact}.wasm")))
         .status()
         .context("running wasm-bindgen (install: cargo install wasm-bindgen-cli --version <same as Cargo.lock>)")?;
     if !status.success() {
         bail!("wasm-bindgen failed");
     }
+    Ok(())
+}
 
-    std::fs::write(out.join("index.html"), INDEX_HTML)?;
-
+/// Writes the game data to `out` as one MessagePack file, `gamedata.msgpack`.
+fn write_game_data(root: &Path, out: &Path) -> Result<pob_data::GameData> {
     println!("encoding game data");
     let data =
         pob_data::GameData::load(&root.join("data/poe1")).map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -131,6 +137,63 @@ fn build_web() -> Result<()> {
         out.join("gamedata.msgpack"),
         data.encode().map_err(|e| anyhow::anyhow!("{e}"))?,
     )?;
+    Ok(data)
+}
+
+/// Builds the JavaScript package (`pob-wasm`) into `target/wasm/`: wasm, JS glue, TypeScript
+/// types, `package.json` and the game data. With `test`, checks it in Node.
+fn build_wasm(test: bool) -> Result<()> {
+    let root = pob_upstream::workspace_root();
+    let out = root.join("target/wasm");
+    wasm_package(&root, "pob-wasm", "pob_wasm", &out, true)?;
+    let package = format!(
+        r#"{{
+  "name": "pob-wasm",
+  "version": "{}",
+  "description": "Path of Building's numbers for a build, in the browser or Node",
+  "license": "MIT",
+  "type": "module",
+  "main": "pob_wasm.js",
+  "types": "pob_wasm.d.ts",
+  "files": ["pob_wasm.js", "pob_wasm.d.ts", "pob_wasm_bg.wasm", "gamedata.msgpack"]
+}}
+"#,
+        env!("CARGO_PKG_VERSION")
+    );
+    std::fs::write(out.join("package.json"), package)?;
+    write_game_data(&root, &out)?;
+    if test {
+        println!("checking the package in Node");
+        let built = Command::new(env!("CARGO"))
+            .args(["build", "--release", "-p", "pob-cli"])
+            .current_dir(&root)
+            .status()?;
+        if !built.success() {
+            bail!("building the `pob` program failed");
+        }
+        let status = Command::new("node")
+            .arg(root.join("crates/pob-wasm/tests/node.mjs"))
+            .args([&out, &root.join("target/release/pob"), &root])
+            .status()
+            .context("running node (is it installed?)")?;
+        if !status.success() {
+            bail!("the package gives other results than the native program");
+        }
+    }
+    println!("done: {}", out.display());
+    Ok(())
+}
+
+/// Builds the web version of the GUI into `target/web/`: wasm + JS glue, `index.html`, the game
+/// data as one MessagePack file, and the tree sprite metadata and art.
+fn build_web() -> Result<()> {
+    let root = pob_upstream::workspace_root();
+    let out = root.join("target/web");
+    wasm_package(&root, "pob-gui", "pob-gui", &out.join("pkg"), false)?;
+
+    std::fs::write(out.join("index.html"), INDEX_HTML)?;
+
+    let data = write_game_data(&root, &out)?;
 
     // The page fetches a timeless jewel's table when a build needs it. The big ones come from
     // PoB's checkout; without one, those jewels do nothing in this web build.

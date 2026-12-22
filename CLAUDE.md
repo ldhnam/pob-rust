@@ -94,6 +94,12 @@ cargo run -q -p pob-cli -- calc build.xml             # main stats; --json for t
 cargo run --release -p parity -- compare [--diffs 10] <builds>   # our outputs vs PoB's, per build
 ```
 
+### wasm package
+
+```sh
+cargo xtask wasm --test    # JavaScript package in target/wasm/, checked in Node against `pob calc`
+```
+
 ### GUI
 
 ```sh
@@ -154,6 +160,7 @@ reruns. So sort anything that comes from a hash order.
   its report), `gem_sort` and `compare` (the stat changes in tooltips)).
 - `pob-engine` is the public API (`Engine::calc`: share code or XML in, stats out). `pob calc` uses
   it. Its types must stay compatible; the other crates are internal.
+  `pob-wasm` wraps it for JavaScript.
 - Timeless jewel tables: the small ones are in `data/poe1/timeless/`. Glorious Vanity's and the
   abyss jewels' are read from the PoB checkout, or downloaded by the GUI into its cache folder
   (`pob-gui/src/timeless.rs`). `GameData::timeless_tables` lists those a calculation missed.

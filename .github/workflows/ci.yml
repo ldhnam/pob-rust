@@ -87,6 +87,7 @@ jobs:
           cargo check --target wasm32-unknown-unknown
           -p pob-lua-pattern -p pob-types -p pob-data -p pob-mods -p pob-modparser
           -p pob-tree -p pob-items -p pob-skills -p pob-calc -p pob-build -p pob-gui
+          -p pob-engine -p pob-wasm
 
   deny:
     runs-on: ubuntu-latest

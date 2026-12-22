@@ -49,6 +49,18 @@ println!("{:?} life", result.player.num("Life"));
 `pob-engine` is the public API; the other crates are internal and may change. Stats have PoB's
 output names.
 
+In JavaScript, `cargo xtask wasm` builds a package into `target/wasm/` (it needs
+`wasm-bindgen-cli`, as the web app does):
+
+```js
+import init, { loadGameData, calc } from "./pob_wasm.js";
+await init();
+const data = await fetch("gamedata.msgpack");
+loadGameData(new Uint8Array(await data.arrayBuffer())); // once
+const result = JSON.parse(calc(shareCodeOrXml));
+console.log(result.mainSkill, result.player.Life);
+```
+
 ## How it works
 
 - **Match PoB first, clean up later.** PoB's Lua calc code is translated module by module,

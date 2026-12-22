@@ -491,7 +491,7 @@ instead of as a wrong final number.
 ## M8 · Library and CLI 1.0
 
 - [x] **T8.1** ✅ 2026-12-22 Public API: a small crate, `pob-engine`, that takes a share code or build XML and returns the numbers (`Engine::calc`). The other crates stay internal and may change; this one is the stable surface. Done when: the CLI's `calc` uses it, its docs have a working example, and a test compares its results with PoB's fixture.
-- [ ] **T8.2** wasm package: `pob-wasm` exposes `calc(build_code) -> JSON` to JavaScript, built by `cargo xtask wasm`. Done when: a Node script loads the package, calculates a test build and gets the same JSON as `pob calc --json`.
+- [x] **T8.2** ✅ 2026-12-22 wasm package: `pob-wasm` exposes `calc(build_code) -> JSON` to JavaScript, built by `cargo xtask wasm`. Done when: a Node script loads the package, calculates a test build and gets the same JSON as `pob calc --json`.
 - [ ] **T8.3** CLI release binaries: one archive per system (macOS, Linux, Windows) with the `pob` program and its game data. CI is off, so they are built locally. Done when: an unpacked archive calculates a build outside the repo.
 - [ ] **T8.4** Corpus ≥ 98% within tolerance. Needs player builds (see T7.6).
 

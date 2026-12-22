@@ -3098,6 +3098,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pob-wasm"
+version = "0.1.0"
+dependencies = [
+ "pob-engine",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "poll-promise"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -40,13 +40,14 @@ pob-rust/
 │   ├── pob-engine/         # built: the public API: share code or XML in, stats out (`Engine::calc`)
 │   ├── pob-import/         # built: pobb.in / poe.ninja build links (desktop only). Planned: PoE account import
 │   ├── pob-cli/            # built: the `pob` command-line tool: decode, encode, inspect, calc, export-data
+│   ├── pob-wasm/           # built: the JavaScript package: `calc(shareCode)` returns JSON
 │   └── pob-gui/            # built: egui/eframe app, desktop and web
 ├── tools/
 │   ├── pob-export/         # PoB Lua data → data/poe1/*.json, test fixtures, and generated Rust code
 │   ├── parity/             # oracle: runs PoB headless and caches its computed stats
 │   ├── pob-lua-host/       # shared: boots PoB headless in an embedded LuaJIT (used by parity + pob-export)
 │   ├── pob-upstream/       # shared: reads upstream.toml, finds the local PoB clone
-│   └── xtask/              # `cargo xtask fetch-upstream` and `cargo xtask web`
+│   └── xtask/              # `cargo xtask fetch-upstream`, `cargo xtask web` and `cargo xtask wasm`
 ├── tests/corpus/           # build files used for parity testing
 ├── fuzz/                   # fuzz targets (separate workspace, nightly)
 ├── prototypes/             # GUI toolkit trial (separate workspace)
@@ -66,6 +67,13 @@ returns a `CalcResult`: the main skill's name and the output tables of the playe
 the minion, by PoB's output names. Its types follow semver. The crates below it are internal: they
 change whenever the port needs it.
 
+`pob-wasm` wraps it for JavaScript. `cargo xtask wasm` writes the package to `target/wasm/`: the
+wasm file, its JavaScript and TypeScript files, and the game data (46 MB, much less when the server
+compresses it). `loadGameData(bytes)` comes first, once; then `calc(codeOrXml)` returns the
+`CalcResult` as JSON text. If `missingTables` isn't empty, the page fetches those files, passes
+them to `addTimelessTable` and calculates again. With `--test`, Node checks the package against
+`pob calc --json`.
+
 ### Dependency graph (today)
 
 Workspace crates each crate uses, as listed in the `Cargo.toml` files today:
@@ -81,6 +89,7 @@ Workspace crates each crate uses, as listed in the `Cargo.toml` files today:
 | `pob-gui` | `pob-build`, `pob-data`, `pob-items`, `pob-skills`, `pob-tree`; `pob-import` on desktop only |
 | `pob-engine` | `pob-build`, `pob-calc`, `pob-data` |
 | `pob-cli` | `pob-build`, `pob-data`, `pob-engine` |
+| `pob-wasm` | `pob-engine` |
 | `pob-calc` | `pob-build`, `pob-data`, `pob-items`, `pob-modparser`, `pob-mods`, `pob-skills`, `pob-tree`, `pob-types` |
 | `pob-lua-pattern`, `pob-types`, `pob-data`, `pob-import` | none |
 
