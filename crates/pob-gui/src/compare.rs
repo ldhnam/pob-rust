@@ -30,6 +30,10 @@ pub enum CompareRequest {
     Socket(u32),
     /// A gem of the picker in its slot, and whether to count the full DPS.
     Gem(GemOverride, bool),
+    /// The names and stats of the passives a cluster jewel adds, by the jewel's text.
+    Notables(String),
+    /// A cluster jewel's notable, by name.
+    Notable(String),
     /// What a click on a gem's box, a config option, ... would do.
     Change(BuildChange),
 }
@@ -73,6 +77,15 @@ impl Comparisons {
         let mut lines = self.get(request);
         lines.insert(if tip_first { 0 } else { lines.len() }, tip);
         lines
+    }
+
+    /// The lines of an item's tooltip before the stat differences: what a cluster jewel's notables
+    /// do. None for other items.
+    pub fn notables(&mut self, text: &str) -> Vec<String> {
+        if !text.contains(" Cluster Jewel") {
+            return Vec::new();
+        }
+        self.get(CompareRequest::Notables(text.to_string()))
     }
 
     /// The next comparison to work out.
@@ -124,6 +137,9 @@ pub fn work_out(
 ) -> Vec<String> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let build = pob_build::model::load_build(xml, ctx).ok()?;
+        if let CompareRequest::Notables(text) = request {
+            return Some(notable_lines(ctx, &build, text));
+        }
         // Made before the calculator, which borrows it for as long as it lives.
         let changed = match request {
             CompareRequest::Change(change) => Some(change.apply(&build, ctx)?),
@@ -150,6 +166,8 @@ pub fn work_out(
             CompareRequest::Gem(gem, use_full_dps) => {
                 compare::compare_gem(&calculator, gem.clone(), *use_full_dps, &nf)
             }
+            CompareRequest::Notable(name) => compare::compare_notable(&calculator, name, &nf),
+            CompareRequest::Notables(_) => return None,
             CompareRequest::Change(_) => {
                 let (changed, header) = changed.as_ref()?;
                 compare::compare_change(&calculator, changed, header, &nf)
@@ -159,4 +177,30 @@ pub fn work_out(
     .ok()
     .flatten()
     .unwrap_or_default()
+}
+
+/// The notables (or the keystone) a cluster jewel adds, each with its stats, as in PoB's item
+/// tooltip.
+fn notable_lines(
+    ctx: &pob_build::model::LoadContext<'_>,
+    build: &pob_build::model::Build,
+    text: &str,
+) -> Vec<String> {
+    let jewel = pob_items::load_item_checked(text, None, false, &ctx.items).ok();
+    let jewel = jewel.and_then(|item| pob_build::model::cluster_jewel_data(&item));
+    let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
+    let tree = spec.and_then(|spec| ctx.tree(&spec.tree_version));
+    let (Some(jewel), Some(tree)) = (jewel, tree) else { return Vec::new() };
+    let mut out = Vec::new();
+    let keystone = jewel.keystone.iter().filter(|_| jewel.notables.is_empty());
+    for name in jewel.notables.iter().chain(keystone) {
+        let Some((_, passive)) = pob_tree::cluster_passive(&tree.raw, name) else { continue };
+        out.push(format!("^x8888FF{name}"));
+        let stats = passive.stats.iter().flat_map(|s| s.split('\n'));
+        out.extend(stats.map(|s| format!("^x7F7F7F{s}")));
+    }
+    if !out.is_empty() {
+        out.push(String::new());
+    }
+    out
 }

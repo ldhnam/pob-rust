@@ -25,6 +25,9 @@ end
 local amulet = "Rarity: RARE\nTest Charm\nLapis Amulet\nCrafted: true\n"
 local jewel = "Rarity: RARE\nTest Gem\nCobalt Jewel\nImplicits: 0\n7% increased maximum Life"
 local eldritch = "Rarity: RARE\nTest Grip\nSteel Gauntlets\nSearing Exarch Item\nEater of Worlds Item\nImplicits: 0\n+20 to Strength"
+local function cluster(size, skill)
+    return "Rarity: RARE\nTest Ring\n" .. size .. " Cluster Jewel\nCrafted: true\nCluster Jewel Skill: " .. skill .. "\n"
+end
 local vestigial = "Rarity: UNIQUE\nGoldrim\nLeather Cap\nImplicits: 0\n+35% to all Elemental Resistances"
 -- (build, item: its id or text, popup, stat, source or search, place for an affix chosen first)
 local wanted = {
@@ -42,6 +45,9 @@ local wanted = {
     { "09-items-shadow.xml", eldritch, "implicit", "CombinedDPS", "Searing Exarch" },
     { "09-items-shadow.xml", vestigial, "implicit", "TotalEHP", "Vestigial" },
     { "10-jewels-witch.xml", jewel, "corrupt", "Life", "Corrupted" },
+    { "10-jewels-witch.xml", cluster("Large", "affliction_spell_damage"), "notable" },
+    { "10-jewels-witch.xml", cluster("Medium", "affliction_critical_chance"), "notable" },
+    { "10-jewels-witch.xml", cluster("Small", "affliction_maximum_life"), "notable" },
     { "31-zombies-flasks-witch.xml", 1, "added", "MinionLife", "Crafting Bench" },
     { "31-zombies-flasks-witch.xml", 1, "anoint", "FireTakenHit", "resist" },
     { "66-full-dps-witch.xml", 1, "added", "FullDPS", "Crafting Bench" },
@@ -184,6 +190,26 @@ function kinds.affix(case, stat)
         case.lists[i] = { rows = rowsOf(drop.list), tips = (i == 1 or i == 6) and dropTips(drop) or {} }
     end
     sortBy(tab.controls.craftingSorting, nil)
+end
+-- What each notable of a cluster jewel changes, from its row in the affix lists. The jewels it can be on
+-- come after the changes, in a random order; `item_cluster` has them.
+function kinds.notable(case)
+    case.lists = {}
+    for i = 1, tab.displayItem.affixLimit do
+        local drop, tips = tab.controls["displayItemAffix" .. i], {}
+        for row, value in ipairs(drop.list) do
+            if value ~= "None" and value.label:match("^1 Added Passive Skill is ") then
+                local tooltip, lines = new("Tooltip"):Tooltip(), {}
+                drop.tooltipFunc(tooltip, "HOVER", row, value)
+                for _, line in ipairs(changes(tooltip)) do
+                    if line:match(" can appear on:$") then break end
+                    if line ~= "" then lines[#lines + 1] = line end
+                end
+                tips[#tips + 1] = { row = row, lines = lines }
+            end
+        end
+        case.lists[i] = { rows = rowsOf(drop.list), tips = tips }
+    end
 end
 local loaded
 for _, want in ipairs(wanted) do

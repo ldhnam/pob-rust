@@ -3,19 +3,23 @@
 //!
 //! [`ItemControls`] reads the shown item's text and draws a control for each thing that can be
 //! changed: variants, sockets and links, enchantments, anoints, corruption, implicits, influences,
-//! quality, catalyst, affixes, added mods and rolls. The rules are in `pob_items` (`edit`, `craft`,
+//! quality, catalyst, cluster jewels, affixes, added mods and rolls. The rules are in `pob_items` (`edit`, `craft`,
 //! `enchant`, `corrupt`, `implicit`, `crucible`, `added`); a change gives the item's new text.
 //! [`CraftPopup`] makes a new item from a base.
 
 use eframe::egui::{self, Rect, vec2};
+use pob_build::model::cluster_jewel_data;
 use pob_data::GameData;
+use pob_data::raw::RawTree;
 use pob_items::added::AddedKind;
 use pob_items::choice::Choice;
+use pob_items::cluster::added_notable;
 use pob_items::craft::{AffixGroup, AffixSlot};
 use pob_items::edit::{CATALYST_NAMES, INFLUENCE_NAMES};
 use pob_items::item::AffixInfo;
 use pob_items::range::{Range, apply_range};
 use pob_items::{ItemData, ParsedItem, Rarity};
+use pob_tree::NotablePosition;
 
 use super::item_added::{AddModPopup, PopupResult};
 use super::item_browser::BrowserInput;
@@ -57,14 +61,23 @@ pub struct ItemControls {
 }
 
 impl ItemControls {
-    /// Reads the shown item, unless it's the one from the last frame.
-    fn load(&mut self, text: &str, data: &ItemData) {
-        if self.text != text {
-            let item = pob_items::load_item_checked(text, None, false, data).ok();
-            self.range_line = 0;
-            self.popup = None;
-            self.set(text.to_string(), item.filter(|i| i.base_name.is_some()), data);
+    /// Reads the shown item, unless it's the one from the last frame. Returns its text when reading
+    /// changed it: a crafted cluster jewel gets its enchantments.
+    fn load(&mut self, text: &str, data: &ItemData) -> Option<String> {
+        if self.text == text {
+            return None;
         }
+        let item = pob_items::load_item_checked(text, None, false, data).ok();
+        let mut item = item.filter(|i| i.base_name.is_some());
+        let mut shown = text.to_string();
+        if let Some(jewel) = item.as_mut().filter(|i| i.cluster_info(data).is_some()) {
+            jewel.craft_cluster(data);
+            shown = jewel.build_raw();
+        }
+        self.range_line = 0;
+        self.popup = None;
+        self.set(shown.clone(), item, data);
+        (shown != text).then_some(shown)
     }
 
     fn set(&mut self, text: String, item: Option<ParsedItem>, data: &ItemData) {
@@ -97,7 +110,7 @@ impl ItemControls {
     ) -> (f32, Option<String>) {
         let data = &input.ctx.items;
         let tree = game.trees.get(input.tree_version);
-        self.load(text, data);
+        let loaded = self.load(text, data);
         let Some(item) = &self.item else { return (0.0, None) };
         let at = |x: f32, y: f32, width: f32, height: f32| {
             Rect::from_min_size(o + vec2(x, y), vec2(width, height))
@@ -268,6 +281,31 @@ impl ItemControls {
             y += 28.0;
         }
 
+        // What a cluster jewel's small passives grant, and how many passives it adds.
+        if let Some(info) = item.cluster_info(data) {
+            let choices = info.choices();
+            let names: Vec<&str> = choices.iter().map(|(_, name)| *name).collect();
+            let chosen = item.cluster_jewel_skill.as_deref();
+            let row = choices.iter().position(|(id, _)| Some(*id) == chosen);
+            let rect = at(0.0, y, 300.0, 20.0);
+            if let Some(n) = w::dropdown(ui, rect, "cluster_skill", &names, row, true) {
+                change(&|it| it.set_cluster_skill(data, choices[n].0));
+            }
+            y += 26.0;
+            w::label(ui, o + vec2(0.0, y + 2.0), "^7Added Passives:", 14.0);
+            let count = item.cluster_jewel_node_count.unwrap_or(info.min_nodes);
+            let more = info.max_nodes - info.min_nodes;
+            let (rect, knob) = (at(118.0, y, 150.0, 20.0), (count - info.min_nodes) / more);
+            let (_, _, value) = w::slider(ui, rect, "cluster_passives", knob, more as usize);
+            if let Some(new) = value.map(|v| (v * more + info.min_nodes).round())
+                && new != count
+            {
+                change(&|it| it.set_cluster_passives(data, new as u32));
+            }
+            w::label(ui, o + vec2(276.0, y + 2.0), &format!("^7{count}"), 14.0);
+            y += 28.0;
+        }
+
         // Affixes, each with its roll below it. Comparing cluster jewels wouldn't say much, so PoB
         // doesn't sort their affixes.
         if !self.affixes.is_empty() && !item.is_cluster_jewel {
@@ -316,11 +354,16 @@ impl ItemControls {
                     if response.clicked() {
                         picked = Some(Some(i));
                     }
-                    choices.tip(&response, item, || {
-                        // A cluster jewel's notables need their passives compared instead.
-                        let notable = group.label.starts_with("1 Added Passive Skill is ");
-                        (group_tooltip(group, pool), choice(group).filter(|_| !notable))
-                    });
+                    // A cluster jewel's notable is compared as a passive.
+                    if let Some(name) = added_notable(&group.label) {
+                        if response.hovered() {
+                            let (mut text, end) = notable_tooltip(name, tree, data);
+                            text.splice(0..0, group_tooltip(group, pool));
+                            choices.notable_tip(&response, name, text, end);
+                        }
+                        continue;
+                    }
+                    choices.tip(&response, item, || (group_tooltip(group, pool), choice(group)));
                 }
                 picked
             });
@@ -402,6 +445,27 @@ impl ItemControls {
             }
         }
 
+        // Where a cluster jewel's notables are in its ring.
+        let large = item.cluster_info(data).is_some_and(|info| info.size == "Large");
+        if (large || item.title.as_deref() == Some("Megalomaniac"))
+            && let Some(jewel) = cluster_jewel_data(item)
+        {
+            let places = input.ctx.clusters.notable_positions(&jewel);
+            if !places.is_empty() {
+                let label = "^7Notable positions (relative to entrance):";
+                w::label(ui, o + vec2(0.0, y), label, 14.0);
+                for (name, place) in &places {
+                    y += 18.0;
+                    let colour =
+                        if *place == NotablePosition::Front { "^x33FF77" } else { "^xC8C8C8" };
+                    // `{:?}` writes the variant's name.
+                    let line = format!("{colour}{place:?}: ^7{name}");
+                    w::label(ui, o + vec2(0.0, y), &line, 14.0);
+                }
+                y += 24.0;
+            }
+        }
+
         // The rolls of the item's other lines.
         let ranges = item.range_lines();
         if !ranges.is_empty() {
@@ -437,7 +501,7 @@ impl ItemControls {
             self.set(text.clone(), Some(new), data);
             text
         });
-        (y, text)
+        (y, text.or(loaded))
     }
 }
 
@@ -477,6 +541,29 @@ fn group_tooltip(
         out.push(format!("^7Tags: {}", last.mod_tags.join(", ")));
     }
     out
+}
+
+/// What the row of a cluster jewel's notable says about the passive, and which jewels it can be on.
+fn notable_tooltip(
+    name: &str,
+    tree: Option<&RawTree>,
+    data: &ItemData,
+) -> (Vec<String>, Vec<String>) {
+    let mut text = vec![String::new(), format!("^xFFD27F{name}")];
+    if let Some((_, passive)) = tree.and_then(|t| pob_tree::cluster_passive(t, name)) {
+        let lines = |lines: &[String]| -> Vec<String> {
+            lines.iter().flat_map(|l| l.split('\n')).map(str::to_string).collect()
+        };
+        text.extend(lines(&passive.stats).iter().map(|l| format!("^x8888FF{l}")));
+        text.extend(lines(&passive.reminder_text).iter().map(|l| format!("^xA0A080{l}")));
+    }
+    text.push(String::new());
+    let mut end = vec![String::new(), format!("^7{name} can appear on:")];
+    for (base, skills) in data.jewels_with_notable(name) {
+        end.push(format!("^x8888FF{base}:"));
+        end.extend(skills.iter().map(|skill| format!("^7    {skill}")));
+    }
+    (text, end)
 }
 
 /// The tooltip of an affix's slider: the mod at the pointer's place.

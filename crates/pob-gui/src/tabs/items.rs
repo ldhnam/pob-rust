@@ -355,7 +355,8 @@ impl ItemsTab {
                 text: item.text.clone(),
                 slot: Some(name.to_string()),
             };
-            let diff = compare.lines(request, self.show_differences);
+            let mut diff = compare.notables(&item.text);
+            diff.extend(compare.lines(request, self.show_differences));
             ui.interact(rect, ui.scope_id().with(("slot_tip", name)), Sense::hover())
                 .on_hover_ui_at_pointer(|ui| item_tooltip(ui, &item.text, header.as_ref(), &diff));
         }
@@ -459,7 +460,8 @@ impl ItemsTab {
                 text: text.clone(),
                 slot: None,
             };
-            let diff = compare.lines(request, self.show_differences);
+            let mut diff = compare.notables(&text);
+            diff.extend(compare.lines(request, self.show_differences));
             res.response
                 .on_hover_ui_at_pointer(|ui| item_tooltip(ui, &text, header.as_ref(), &diff));
         }
@@ -563,7 +565,8 @@ impl ItemsTab {
                 // The shown item is a copy, as in PoB: compared as a new item, even with the
                 // one it was opened from.
                 let request = CompareRequest::Item { id: None, text: text.clone(), slot: None };
-                let diff = compare.lines(request, self.show_differences);
+                let mut diff = compare.notables(&text);
+                diff.extend(compare.lines(request, self.show_differences));
                 // Text boxes move the place where egui puts the next widget, the other controls
                 // don't.
                 let below = o.y + 28.0 + height - ui.cursor().top();

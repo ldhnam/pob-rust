@@ -24,6 +24,7 @@ const CATEGORIES: &[&str] = &[
     "normalInactive",
     "notableInactive",
     "keystoneInactive",
+    "mastery",
     "masteryInactive",
     "normalActive",
     "notableActive",

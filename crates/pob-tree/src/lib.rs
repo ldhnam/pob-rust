@@ -23,7 +23,8 @@ pub mod stats;
 pub mod timeless;
 
 pub use cluster::{
-    ClusterJewelData, ClusterJewels, Subgraph, SubgraphNode, build_subgraphs, cluster_node_map,
+    ClusterJewelData, ClusterJewels, NotablePosition, Subgraph, SubgraphNode, build_subgraphs,
+    cluster_node_map, cluster_passive,
 };
 pub use import::{ClassChoice, UnknownClass, poeplanner_tree_version};
 pub use layout::{ConnectorShape, NodeKind, TreeGroup, TreeLayout, TreeNode};

@@ -12,6 +12,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use pob_data::raw::{RawTree, RawTreeNode};
 
+use crate::cluster::Subgraph;
+
 /// Old alternate ascendancies that PoB hides when it loads a tree.
 const LEGACY_ALTERNATE_ASCENDANCIES: &[&str] = &["Warden", "Warlock", "Primalist"];
 
@@ -69,6 +71,8 @@ pub struct TreeGroup {
     /// Set when the group holds an ascendancy start node (PoB's `group.isAscendancyStart`).
     pub is_ascendancy_start: bool,
     pub is_proxy: bool,
+    /// The ring of a cluster jewel, which has other background pictures.
+    pub is_cluster: bool,
 }
 
 /// How a connection is drawn.
@@ -191,6 +195,7 @@ impl TreeLayout {
                 ascendancy: None,
                 is_ascendancy_start: false,
                 is_proxy: raw.is_proxy == Some(true),
+                is_cluster: false,
             });
             // As in PoB: a group takes the ascendancy of its nodes.
             if n.ascendancy.is_some() {
@@ -201,6 +206,72 @@ impl TreeLayout {
             }
         }
         TreeLayout { nodes, index, edges, bounds, groups, orbit_radii }
+    }
+
+    /// The layout with the passives of socketed cluster jewels: their nodes, groups and connections.
+    /// The sockets in the rings are nodes of the tree that are hidden without a ring; they get
+    /// their place in it.
+    pub fn with_subgraphs(&self, tree: &RawTree, subgraphs: &[Subgraph]) -> TreeLayout {
+        let skills_per_orbit = constant_list(tree, "skillsPerOrbit");
+        let mut out = self.clone();
+        for sg in subgraphs {
+            let mut orbits: Vec<u32> = sg.nodes.iter().map(|n| n.orbit).collect();
+            orbits.sort_unstable();
+            orbits.dedup();
+            let group = TreeGroup {
+                // Subgraph ids are above all group ids.
+                id: sg.id,
+                x: sg.group_x,
+                y: sg.group_y,
+                orbits,
+                ascendancy: None,
+                is_ascendancy_start: false,
+                is_proxy: false,
+                is_cluster: true,
+            };
+            out.groups.insert(sg.id, group);
+            for n in &sg.nodes {
+                let count = skills_per_orbit.get(n.orbit as usize).copied().unwrap_or(1.0);
+                let angles = calc_orbit_angles(count as usize);
+                let raw = tree.nodes.get(&n.id.to_string());
+                let node = TreeNode {
+                    id: n.id,
+                    name: n.name.clone(),
+                    kind: n.kind,
+                    x: n.x,
+                    y: n.y,
+                    group: sg.id,
+                    orbit: n.orbit,
+                    stats: n.stats.clone(),
+                    reminder_text: Vec::new(),
+                    ascendancy: None,
+                    icon: n.icon.clone(),
+                    inactive_icon: None,
+                    is_blighted: false,
+                    expansion_size: raw.and_then(|r| r.expansion_jewel.as_ref()).map(|e| e.size),
+                    angle: angles.get(n.orbit_index as usize).copied().unwrap_or(0.0),
+                    in_spec: true,
+                };
+                match out.index.get(&n.id) {
+                    Some(&i) => out.nodes[i] = node,
+                    None => {
+                        out.index.insert(n.id, out.nodes.len());
+                        out.nodes.push(node);
+                    }
+                }
+            }
+        }
+        // `linked` has the socket the jewel is in too.
+        for n in subgraphs.iter().flat_map(|sg| &sg.nodes) {
+            for other in &n.linked {
+                if let (Some(&a), Some(&b)) = (out.index.get(&n.id), out.index.get(other)) {
+                    out.edges.push((a.min(b), a.max(b)));
+                }
+            }
+        }
+        out.edges.sort_unstable();
+        out.edges.dedup();
+        out
     }
 
     /// Shape of the connection between two nodes, like PoB's `BuildConnector`.

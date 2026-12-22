@@ -381,6 +381,20 @@ pub fn compare_node(
     lines
 }
 
+/// The stat changes in the tooltip of a cluster jewel's notable, from its passive in the tree data
+/// (PoB's `AppendAddedNotableTooltip`): the build with the notable allocated, without the jewel.
+pub fn compare_notable(calc: &MiscCalculator<'_>, name: &str, nf: &NumberFormat) -> Vec<String> {
+    let (build, ctx) = (calc.build, calc.ctx);
+    let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
+    let Some(tree) = spec.and_then(|spec| ctx.tree(&spec.tree_version)) else { return Vec::new() };
+    let Some((id, _)) = pob_tree::cluster_passive(&tree.raw, name) else { return Vec::new() };
+    let output =
+        calc.calc(CalcOverride { add_nodes: [id].into(), ..CalcOverride::default() }, false);
+    let header = format!("^7Allocating {name} will give you: ");
+    let lines = compare_outputs(ctx, &calc.base, &output, &header, None, nf);
+    if lines.is_empty() { vec![format!("^7Allocating {name} changes nothing.")] } else { lines }
+}
+
 /// A gem picked for a socket group's slot, compared with the build (the gem picker's
 /// tooltip). `use_full_dps` adds the full DPS; PoB only does so when it sorts gems by it.
 pub fn compare_gem(

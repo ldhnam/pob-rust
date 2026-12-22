@@ -245,7 +245,7 @@ impl ParsedItem {
         }
         let cluster = self.base_name.as_deref().and_then(|b| data.cluster_jewels.get(b));
         let skill = cluster.zip(self.cluster_jewel_skill.as_ref());
-        tags.extend(skill.and_then(|(c, id)| c.skills.get(id)).map(String::as_str));
+        tags.extend(skill.and_then(|(c, id)| c.skills.get(id)).map(|s| s.tag.as_str()));
 
         let rules = SpawnRules::new(data, self, base, rare_like, tags);
         let any_type = slot.prefix && rare_like.is_some_and(|r| r.ignore_mod_type);

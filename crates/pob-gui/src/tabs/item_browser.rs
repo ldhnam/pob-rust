@@ -217,7 +217,8 @@ impl ItemBrowser {
             let item = &list.items[found[i]];
             let text = ItemDb::text(item);
             let request = CompareRequest::Item { id: None, text: text.clone(), slot: None };
-            let diff = compare.lines(request, shown);
+            let mut diff = compare.notables(&text);
+            diff.extend(compare.lines(request, shown));
             let mut header = header(item);
             header.name = item.title.clone().unwrap_or(header.name);
             let lines = tooltip_text(item, &header);

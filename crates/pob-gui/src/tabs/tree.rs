@@ -11,10 +11,12 @@ use std::collections::BTreeMap;
 
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
 use pob_data::GameData;
+use pob_data::raw::RawTree;
 use std::collections::HashSet;
 
 use pob_tree::{
-    ConnectorShape, JewelRadius, NodeKind, PassiveSpec, Paths, TreeGraph, TreeLayout, TreeNode,
+    ConnectorShape, JewelRadius, NodeKind, PassiveSpec, Paths, Subgraph, TreeGraph, TreeLayout,
+    TreeNode,
 };
 
 use super::items::item_tooltip;
@@ -39,6 +41,9 @@ pub enum TreeAction {
 pub struct TreeView {
     /// Node positions and drawing data for each tree version.
     layouts: BTreeMap<String, TreeLayout>,
+    /// The layout with the rings of the build's cluster jewels, and its tree version; `None` without
+    /// any.
+    cluster_layout: Option<(String, TreeLayout)>,
     /// Sprite art per tree version, loaded the first time that version is shown.
     art: BTreeMap<String, TreeArt>,
     /// The pictures for jewels in sockets, the same for every version.
@@ -162,6 +167,7 @@ impl TreeView {
         art.insert(version.to_string(), TreeArt::load(version));
         let mut view = Self {
             layouts,
+            cluster_layout: None,
             art,
             pictures: TreeArt::load_jewels(),
             radii: data.trees.iter().map(|(v, t)| (v.clone(), pob_tree::radii_of(t))).collect(),
@@ -209,6 +215,13 @@ impl TreeView {
             self.zoom = zoom;
             self.fitted = true;
         }
+    }
+
+    /// Adds the passives of the build's cluster jewels to the tree of `version`.
+    pub fn set_clusters(&mut self, version: &str, tree: &RawTree, rings: &[Subgraph]) {
+        let layout = self.layouts.get(version).filter(|_| !rings.is_empty());
+        self.cluster_layout = layout.map(|l| (version.to_string(), l.with_subgraphs(tree, rings)));
+        self.paths_cache = None;
     }
 
     /// Shows a note over the tree.
@@ -685,7 +698,7 @@ impl TreeView {
         }
         let tree_rect = Rect::from_min_max(full.min, pos2(full.right(), full.bottom() - bar_h));
         self.poll_art(ui.ctx());
-        let Some(layout) = self.layouts.get(&self.version) else {
+        let Some(layout) = layout_of(&self.layouts, &self.cluster_layout, &self.version) else {
             ui.label(format!("No tree data for version {}", self.version));
             return action;
         };
@@ -829,7 +842,8 @@ impl TreeView {
                         text: jewel.item.text.clone(),
                         slot: Some(format!("Jewel {}", n.id)),
                     };
-                    let diff = compare.lines(request, self.show_differences);
+                    let mut diff = compare.notables(&jewel.item.text);
+                    diff.extend(compare.lines(request, self.show_differences));
                     show_beside(ui.ctx(), &view, n, None, |ui| {
                         item_tooltip(ui, &jewel.item.text, jewel.header.as_ref(), &diff);
                         ui.separator();
@@ -912,8 +926,9 @@ impl SocketInput<'_> {
     pub fn draw(&mut self, ctx: &egui::Context, rect: Rect, socket: u32) {
         self.view.show_version(self.version);
         self.view.poll_art(ctx);
-        let Some(layout) = self.view.layouts.get(self.version) else { return };
-        // A socket inside a cluster jewel has no place on the tree yet.
+        let view = &*self.view;
+        let layout = layout_of(&view.layouts, &view.cluster_layout, self.version);
+        let Some(layout) = layout else { return };
         let Some(node) = layout.node(socket).filter(|n| n.in_spec) else { return };
         let layer = egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("socket_viewer"));
         let painter = ctx.layer_painter(layer);
@@ -943,6 +958,16 @@ impl SocketInput<'_> {
         painter.rect_filled(Rect::from_center_size(centre, vec2(2.0, rect.height())), 0.0, faint);
         painter.rect_filled(Rect::from_center_size(centre, vec2(rect.width(), 2.0)), 0.0, faint);
     }
+}
+
+/// The layout of a tree version: with the cluster jewels' rings when the build has some there.
+fn layout_of<'t>(
+    layouts: &'t BTreeMap<String, TreeLayout>,
+    clusters: &'t Option<(String, TreeLayout)>,
+    version: &str,
+) -> Option<&'t TreeLayout> {
+    let with_rings = clusters.as_ref().filter(|(v, _)| v == version);
+    with_rings.map(|(_, layout)| layout).or_else(|| layouts.get(version))
 }
 
 /// Our zoom for one of PoB's (`viewer.zoom`, 1.2 per step of the wheel): PoB fits a square 1.1 times the tree's
@@ -1183,18 +1208,20 @@ fn draw_groups(
             }
             continue;
         }
-        if g.orbits.contains(&3) {
-            if let Some(s) = art.sprite("groupBackground", "PSGroupBackground3") {
-                view.draw_half_sprite(painter, s, g.x, g.y);
-            }
-        } else if g.orbits.contains(&2) {
-            if let Some(s) = art.sprite("groupBackground", "PSGroupBackground2") {
-                view.draw_sprite(painter, s, g.x, g.y, Color32::WHITE);
-            }
-        } else if g.orbits.contains(&1) {
-            if let Some(s) = art.sprite("groupBackground", "PSGroupBackground1") {
-                view.draw_sprite(painter, s, g.x, g.y, Color32::WHITE);
-            }
+        // Cluster jewels have pictures of their own.
+        let pictures = if g.is_cluster {
+            ["GroupBackgroundSmallAlt", "GroupBackgroundMediumAlt", "GroupBackgroundLargeHalfAlt"]
+        } else {
+            ["PSGroupBackground1", "PSGroupBackground2", "PSGroupBackground3"]
+        };
+        let Some(size) = [3, 2, 1].into_iter().find(|orbit| g.orbits.contains(orbit)) else {
+            continue;
+        };
+        let Some(s) = art.sprite("groupBackground", pictures[size as usize - 1]) else { continue };
+        if size == 3 {
+            view.draw_half_sprite(painter, s, g.x, g.y);
+        } else {
+            view.draw_sprite(painter, s, g.x, g.y, Color32::WHITE);
         }
     }
 }
@@ -1345,9 +1372,11 @@ fn draw_node(
                 ),
             ),
         ),
-        NodeKind::Mastery => {
-            (art.sprite("masteryInactive", n.inactive_icon.as_deref().unwrap_or(icon)), None)
-        }
+        NodeKind::Mastery => match &n.inactive_icon {
+            Some(icon) => (art.sprite("masteryInactive", icon), None),
+            // The picture in the middle of a cluster jewel's ring; it can't be allocated.
+            None => (art.sprite("mastery", icon), None),
+        },
         // The frame is a socket's base picture, so the radius colours don't change it.
         NodeKind::JewelSocket => (
             art.sprite(
@@ -1371,7 +1400,7 @@ fn draw_node(
     let tint = if let Some(t) = look.tint {
         // PoB sets the heat map colour as the draw colour of the node's base art.
         t
-    } else if n.kind == NodeKind::Mastery && !active {
+    } else if n.kind == NodeKind::Mastery && !active && n.inactive_icon.is_some() {
         Color32::from_gray(150)
     } else {
         Color32::WHITE

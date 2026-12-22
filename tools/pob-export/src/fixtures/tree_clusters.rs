@@ -85,7 +85,20 @@ local function dumpSubgraphs()
             nodes[i] = { id = n.id, type = n.type, dn = n.dn, sd = n.sd, icon = n.icon, o = n.o, oidx = n.oidx,
                 x = n.x, y = n.y, linked = linked, mods = mods }
         end
+        local orbits = {}
+        for o in pairs(sg.group.oo) do orbits[#orbits + 1] = o end
+        table.sort(orbits)
+        -- A long arc has two connectors.
+        local lines, seen = {}, {}
+        for _, c in ipairs(sg.connectors) do
+            local a, b = math.min(c.nodeId1, c.nodeId2), math.max(c.nodeId1, c.nodeId2)
+            if not seen[a .. "," .. b] then
+                seen[a .. "," .. b] = true
+                lines[#lines + 1] = { a = a, b = b, arc = c.type ~= "LineConnector" }
+            end
+        end
         out[#out + 1] = { key = key, parentSocket = sg.parentSocket.id, entrance = sg.entranceNode.id,
+            orbits = orbits, lines = lines,
             groupX = sg.group.x, groupY = sg.group.y, nodes = nodes }
     end
     return out

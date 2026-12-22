@@ -42,7 +42,7 @@ Terms used below:
 | `tree_spec` | `crates/pob-tree/tests/fixtures/spec_3_30.json` | paths, point counts, tree links |
 | `tree_masteries` | `crates/pob-tree/tests/fixtures/masteries.json` | mastery options, official/PoE Planner links, saved node lists |
 | `tree_stats` | `crates/pob-tree/tests/fixtures/node_stats.json` | every node's mods (older versions store only what differs from 3.30) |
-| `tree_clusters` | `crates/pob-tree/tests/fixtures/clusters.json.gz` | cluster jewel subgraphs: every node, allocation through them, tree links |
+| `tree_clusters` | `crates/pob-tree/tests/fixtures/clusters.json.gz` | cluster jewel subgraphs: every node, allocation through them, tree links, the rings' backgrounds and connections |
 | `tree_jewels` | `crates/pob-tree/tests/fixtures/jewels.json` | jewel radius sets, Intuitive Leap / Thread of Hope / Impossible Escape / Split Personality; for trees 3.6, 3.15 and 3.16, the count and id sum of each socket's radius sets |
 | `apply_range` | `crates/pob-items/tests/fixtures/apply_range.json` | item mod rolls (`itemLib.applyRange`) |
 | `items_parse` | `crates/pob-items/tests/fixtures/items_parse.json.gz` | item text parsing (`Item:ParseRaw`) for every unique and rare template |
@@ -51,6 +51,7 @@ Terms used below:
 | `item_db` | `crates/pob-items/tests/fixtures/item_db.json.gz` | the item browser (`ItemDBControl`): which uniques and rare templates every filter choice and some searches list, and the templates' text after `Item:Craft` |
 | `item_craft` | `crates/pob-items/tests/fixtures/item_craft.json.gz` | crafting, from the popup and controls of PoB's Items tab: the types and bases to choose from, the new item on every base, what each affix place offers (`UpdateAffixControl`) for every kind of base, with each influence, for each cluster jewel type and for uniques crafted like rares, and the item's text after choosing affixes with the sliders |
 | `item_edit` | `crates/pob-items/tests/fixtures/item_edit.json.gz` | the text of 55 items after each edit made with the controls of the shown item: quality, catalyst, influences, affixes, sockets and links, variants, rolls. Apart from `item_craft`, which takes 40 s to export |
+| `item_cluster` | `crates/pob-build/tests/fixtures/item_cluster.json.gz` | cluster jewels crafted with PoB's controls: the bonuses to choose from, the text and the notable positions after each choice of 51 jewels, and which jewels each notable can be on |
 | `item_added` | `crates/pob-items/tests/fixtures/item_added.json.gz` | "Add modifier...": for 213 items of every type, the popup's sources, the mods each lists, and the item's text after adding one of them |
 | `item_enchant` | `crates/pob-items/tests/fixtures/item_enchant.json.gz` | "Change Enchantment..." and "Anoint...": for 870 items, the buttons, the lists and the item's text after using them; the notable search |
 | `item_corrupt` | `crates/pob-items/tests/fixtures/item_corrupt.json.gz` | "Corrupt..." for items of every type and many uniques: the lists, the scales, and the item's text after using them; the Foulborn check box on every unique that has one |

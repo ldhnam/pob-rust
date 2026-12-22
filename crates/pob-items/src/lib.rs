@@ -16,6 +16,7 @@
 pub mod added;
 mod build;
 pub mod choice;
+pub mod cluster;
 pub mod corrupt;
 pub mod craft;
 pub mod crucible;

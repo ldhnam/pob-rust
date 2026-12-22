@@ -132,10 +132,22 @@ pub struct Essence {
 /// A cluster jewel base's limits (PoB's `data.clusterJewels.jewels[base]`).
 #[derive(Debug, Clone, Default)]
 pub struct ClusterJewelInfo {
-    /// The enchants to choose from: skill id → the tag its affixes roll with.
-    pub skills: BTreeMap<String, String>,
+    /// "Small", "Medium" or "Large".
+    pub size: String,
+    /// What the small passives can grant, by id.
+    pub skills: BTreeMap<String, ClusterSkillInfo>,
     pub min_nodes: f64,
     pub max_nodes: f64,
+}
+
+/// A bonus of a cluster jewel's small passives.
+#[derive(Debug, Clone, Default)]
+pub struct ClusterSkillInfo {
+    pub name: String,
+    /// The tag its affixes roll with.
+    pub tag: String,
+    /// The lines of its enchantment.
+    pub enchant: Vec<String>,
 }
 
 /// The game data item parsing reads.
@@ -204,6 +216,16 @@ const ITEM_MOD_TABLES: &[(&str, &[&str])] = &[
         ],
     ),
 ];
+
+fn cluster_skill(s: &serde_json::Value) -> ClusterSkillInfo {
+    let text = |key: &str| s[key].as_str().unwrap_or_default().to_string();
+    let lines = s["enchant"].as_array().into_iter().flatten();
+    ClusterSkillInfo {
+        name: text("name"),
+        tag: text("tag"),
+        enchant: lines.filter_map(|l| l.as_str().map(String::from)).collect(),
+    }
+}
 
 impl ItemData {
     /// Collects what item parsing needs from the loaded game data.
@@ -294,13 +316,12 @@ impl ItemData {
             cluster_jewels.insert(
                 base.clone(),
                 ClusterJewelInfo {
+                    size: j["size"].as_str().unwrap_or_default().to_string(),
                     skills: j["skills"]
                         .as_object()
                         .into_iter()
                         .flatten()
-                        .map(|(k, s)| {
-                            (k.clone(), s["tag"].as_str().unwrap_or_default().to_string())
-                        })
+                        .map(|(id, s)| (id.clone(), cluster_skill(s)))
                         .collect(),
                     min_nodes: j["minNodes"].as_f64().unwrap_or(0.0),
                     max_nodes: j["maxNodes"].as_f64().unwrap_or(0.0),

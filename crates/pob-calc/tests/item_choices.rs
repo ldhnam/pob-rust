@@ -9,12 +9,14 @@ use std::io::Read;
 use std::path::PathBuf;
 
 use pob_build::model::{LoadContext, load_build};
+use pob_calc::compare::compare_notable;
 use pob_calc::item_choice::{choice_powers, compare_choice};
 use pob_calc::item_sort::{Progress, power_order};
 use pob_calc::output::MiscCalculator;
 use pob_calc::power::power_stats;
 use pob_calc::sidebar::NumberFormat;
 use pob_items::choice::Choice;
+use pob_items::cluster::added_notable;
 use pob_items::corrupt::CorruptSource;
 use pob_items::enchant::{anoint_notables, search_notables};
 use pob_items::implicit::{ImplicitMod, ImplicitSource};
@@ -97,7 +99,7 @@ fn lists(case: &Value, item: &ParsedItem, ctx: &LoadContext<'_>, version: &str) 
                 .map(|n| (n.name.clone(), choice(&n.name), choice(&n.name)))
                 .collect())
         }
-        "affix" => {
+        "affix" | "notable" => {
             let pool = item.affix_pool(data).unwrap();
             let slots = item.affix_slots().into_iter();
             let list = |slot| {
@@ -215,10 +217,14 @@ fn item_choices_match_pob() {
                     tips_checked += 1;
                     let row = tip["row"].as_u64().unwrap() as usize - 1;
                     // The affix and crucible lists start with "None".
-                    let first = usize::from(matches!(kind, "affix" | "crucible" | "corrupt"));
+                    let first =
+                        usize::from(matches!(kind, "affix" | "notable" | "crucible" | "corrupt"));
                     let label = labels[row - first];
                     let choice = &rows.iter().find(|r| r.0 == label).unwrap().2;
-                    let lines = compare_choice(&calc, &item, choice, &nf);
+                    let lines = match added_notable(label) {
+                        Some(notable) if kind == "notable" => compare_notable(&calc, notable, &nf),
+                        _ => compare_choice(&calc, &item, choice, &nf),
+                    };
                     let lines: Vec<&str> = lines
                         .iter()
                         .flat_map(|l| l.split('\n'))

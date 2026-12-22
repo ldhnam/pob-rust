@@ -18,7 +18,7 @@ use eframe::egui::{self, Color32, Rect};
 use pob_build::{BuildData, BuildFile, TreeSpecData};
 use pob_data::GameData;
 use pob_skills::SkillSet;
-use pob_tree::{ClassChoice, PassiveSpec, TreeGraph};
+use pob_tree::{ClassChoice, ClusterJewelData, PassiveSpec, TreeGraph};
 
 use crate::debug::DebugHooks;
 use crate::{compare, tabs};
@@ -172,10 +172,32 @@ pub struct App {
     socket_jewels: tabs::tree_jewels::SocketJewels,
     /// The sockets and items `socket_jewels` was read from, to notice a change.
     socket_items: Vec<(u32, Option<pob_items::Item>)>,
+    /// The tree with the passives of the build's cluster jewels (see [`App::update_clusters`]).
+    clusters: Option<Clusters>,
     /// The open build's calculated sidebar, and the build file it was calculated from.
     calculated: Option<Calculated>,
     /// How far the stat box is scrolled, in pixels.
     stat_scroll: f32,
+}
+
+/// The tree's graph with the rings of passives that cluster jewels add.
+struct Clusters {
+    /// The tree version and the jewels (by their allocated socket) it was made for.
+    version: String,
+    jewels: BTreeMap<u32, ClusterJewelData>,
+    graph: TreeGraph,
+}
+
+/// The graph of a tree version: with the cluster jewels' passives if the build has some.
+///
+/// It takes the two fields of [`App`] it needs, so that the build can be changed next to it.
+fn tree_graph<'g>(
+    graphs: &'g BTreeMap<String, TreeGraph>,
+    clusters: &'g Option<Clusters>,
+    version: &str,
+) -> Option<&'g TreeGraph> {
+    let with_rings = clusters.as_ref().filter(|c| c.version == version && !c.jewels.is_empty());
+    with_rings.map(|c| &c.graph).or_else(|| graphs.get(version))
 }
 
 /// A calculation of the open build.
@@ -281,6 +303,7 @@ impl App {
             load_ctx: None,
             socket_jewels: Default::default(),
             socket_items: Vec::new(),
+            clusters: None,
             calculated: None,
             stat_scroll: 0.0,
         };
@@ -365,6 +388,7 @@ impl App {
             config: data.config,
         };
         self.file = file;
+        self.update_clusters();
         // A new build starts with a fresh, centred tree view, as in PoB.
         self.tree_view.reset_view();
     }
@@ -398,9 +422,43 @@ impl App {
             tabs::tree_jewels::read_jewels(ctx, version, &items.jewels, &items.items);
         let spec = &mut self.build.spec;
         spec.jewels = self.socket_jewels.iter().map(|(s, j)| (*s, j.radius.clone())).collect();
-        if let Some(graph) = self.graphs.get(&self.build.tree_version) {
+        if let Some(graph) = tree_graph(&self.graphs, &self.clusters, &self.build.tree_version) {
             spec.refresh(graph);
         }
+    }
+
+    /// Builds the passives of the cluster jewels in allocated sockets again when they changed: a
+    /// jewel was put in, taken out or edited, or its socket was allocated or unallocated. Passives
+    /// of a jewel that is still there stay allocated (PoB's `BuildClusterJewelGraphs`).
+    fn update_clusters(&mut self) {
+        let spec = &self.build.spec;
+        // A socket in a ring that isn't built yet is among the passives kept aside.
+        let taken = |id: &u32| spec.alloc.contains(id) || spec.subgraph_nodes.contains(id);
+        let socketed = self.socket_jewels.iter().filter(|(socket, _)| taken(socket));
+        let wanted = || {
+            let jewels = socketed.clone().filter_map(|(s, j)| Some((s, j.cluster.as_ref()?)));
+            jewels.filter(|(_, cluster)| cluster.valid)
+        };
+        let version = &self.build.tree_version;
+        let current = match &self.clusters {
+            Some(c) => c.version == *version && wanted().eq(&c.jewels),
+            None => wanted().next().is_none(),
+        };
+        // Passives kept aside come from a build that was just loaded, or a converted tree.
+        if current && spec.subgraph_nodes.is_empty() {
+            return;
+        }
+        let jewels: BTreeMap<_, _> = wanted().map(|(s, cluster)| (*s, cluster.clone())).collect();
+        let version = version.clone();
+        let ctx = self.load_ctx();
+        let (Some(base), Some(tree)) = (self.graphs.get(&version), self.data.trees.get(&version))
+        else {
+            return;
+        };
+        let (graph, rings) =
+            self.build.spec.build_cluster_graphs(base, tree, &ctx.clusters, &jewels);
+        self.tree_view.set_clusters(&version, tree, &rings);
+        self.clusters = Some(Clusters { version, jewels, graph });
     }
 
     /// Collects the open build into the form the build file code saves.
@@ -412,7 +470,7 @@ impl App {
         let ascend = class.and_then(|c| {
             (self.build.spec.ascend_id as usize).checked_sub(1).and_then(|i| c.ascendancies.get(i))
         });
-        let url = self.graphs.get(&self.build.tree_version).map(|g| {
+        let url = tree_graph(&self.graphs, &self.clusters, &self.build.tree_version).map(|g| {
             format!(
                 "https://www.pathofexile.com/passive-skill-tree/{}",
                 self.build.spec.encode_url(g)
@@ -429,7 +487,6 @@ impl App {
                 class_id: self.build.spec.class_id,
                 ascend_id: self.build.spec.ascend_id,
                 secondary_ascend_id: self.build.spec.secondary_ascend_id,
-                // Cluster jewel nodes aren't in the graph yet; save them back unchanged.
                 nodes: self
                     .build
                     .spec
@@ -464,7 +521,7 @@ impl App {
         }
         let started = Instant::now();
         let ctx = self.load_ctx();
-        let graph = self.graphs.get(&self.build.tree_version);
+        let graph = tree_graph(&self.graphs, &self.clusters, &self.build.tree_version);
         let (used, ascendancy) = graph.map_or((0, 0), |g| self.build.spec.count_alloc(g));
         // A bug in the engine shouldn't take the whole app down: `catch_unwind` turns a panic
         // into an error (`AssertUnwindSafe` says nothing half-changed is used afterwards).
@@ -969,7 +1026,7 @@ impl App {
         let narrow = anchor < 800.0;
         let (tree, graph) = (
             self.data.trees.get(&self.build.tree_version),
-            self.graphs.get(&self.build.tree_version),
+            tree_graph(&self.graphs, &self.clusters, &self.build.tree_version),
         );
         let (used, asc_used) = graph.map_or((0, 0), |g| self.build.spec.count_alloc(g));
         let used_max = available_points(self.build.level);
@@ -1286,6 +1343,7 @@ impl eframe::App for App {
         );
         let top = self.top_bar(ui, screen);
         self.update_jewels();
+        self.update_clusters();
         self.recalculate();
         if self.timeless.poll(&self.data, ui.ctx()) {
             self.calculated = None;
@@ -1302,7 +1360,13 @@ impl App {
     /// PoB converts trees the same way.
     fn convert_tree(&mut self, version: &str) {
         let Some(graph) = self.graphs.get(version) else { return };
+        let old = self.graphs.get(&self.build.tree_version);
         let spec = &mut self.build.spec;
+        // The cluster jewels' passives are built again on the new tree.
+        let of_tree = |id: &u32| old.is_none_or(|old| old.nodes.contains_key(id));
+        let (tree, rings) = spec.alloc.iter().copied().partition(of_tree);
+        spec.alloc = tree;
+        spec.subgraph_nodes.extend(rings);
         let before = spec.alloc.len();
         spec.alloc.retain(|id| graph.nodes.contains_key(id));
         let removed = before - spec.alloc.len();
@@ -1322,7 +1386,11 @@ impl App {
         match self.tab {
             Tab::Tree => {
                 self.heat_map(&ui.ctx().clone());
-                let Some(graph) = self.graphs.get(&self.build.tree_version) else { return };
+                let Some(graph) =
+                    tree_graph(&self.graphs, &self.clusters, &self.build.tree_version)
+                else {
+                    return;
+                };
                 let versions: Vec<String> = self.data.trees.keys().cloned().collect();
                 // Before the first calculation there is nothing to compare with.
                 let mut none = compare::Comparisons::default();
@@ -1392,7 +1460,7 @@ impl App {
                     skills,
                     tree_version,
                 });
-                let graph = self.graphs.get(&self.build.tree_version);
+                let graph = tree_graph(&self.graphs, &self.clusters, &self.build.tree_version);
                 let sockets = graph.map(|graph| tabs::tree::SocketInput {
                     view: &mut self.tree_view,
                     version: tree_version,

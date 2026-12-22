@@ -5,10 +5,10 @@
 use std::collections::BTreeMap;
 
 use eframe::egui::{self, Color32, Rect, Vec2, pos2};
-use pob_build::model::{LoadContext, radius_jewel};
+use pob_build::model::{LoadContext, cluster_jewel_data, radius_jewel};
 use pob_build::sockets::{JewelRing, jewel_ring, socket_art};
 use pob_items::{Item, ItemHeader};
-use pob_tree::{JewelRadius, RadiusJewel, TreeGraph, TreeLayout, TreeNode};
+use pob_tree::{ClusterJewelData, JewelRadius, RadiusJewel, TreeGraph, TreeLayout, TreeNode};
 
 use super::tree::View;
 use super::tree_art::TreeArt;
@@ -25,6 +25,8 @@ pub struct SocketJewel {
     art: [Option<&'static str>; 2],
     /// A Putrid Seed keeps the frame of an ordinary socket.
     blightcore: bool,
+    /// What a cluster jewel adds to the tree.
+    pub cluster: Option<ClusterJewelData>,
     ring: Option<JewelRing>,
     /// Its radius is a ring between two distances (Thread of Hope).
     variable: bool,
@@ -53,6 +55,7 @@ pub fn read_jewels(
             header: pob_items::parse_header(&item.text, std::iter::once(name)),
             art: [false, true].map(|outer| socket_art(name, base, outer)),
             blightcore: base.sub_type.as_deref() == Some("Blightcore"),
+            cluster: cluster_jewel_data(&parsed),
             ring: jewel_ring(&tree.raw, &parsed),
             variable: parsed.jewel_radius_label.as_deref() == Some("Variable"),
         };

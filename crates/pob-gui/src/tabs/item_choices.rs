@@ -39,11 +39,33 @@ impl ChoiceInput<'_> {
         if !response.hovered() {
             return;
         }
-        let (mut text, choice) = row();
+        let (text, choice) = row();
         let request = choice.map(|c| self.request(item, c));
+        self.show(response, text, request, Vec::new());
+    }
+
+    /// The tooltip of a cluster jewel's notable: `text`, what the passive changes, then `end`.
+    pub fn notable_tip(
+        &mut self,
+        response: &egui::Response,
+        name: &str,
+        text: Vec<String>,
+        end: Vec<String>,
+    ) {
+        self.show(response, text, Some(CompareRequest::Notable(name.to_string())), end);
+    }
+
+    fn show(
+        &mut self,
+        response: &egui::Response,
+        mut text: Vec<String>,
+        request: Option<CompareRequest>,
+        end: Vec<String>,
+    ) {
         let changes = request.map(|r| self.compare.get(r)).unwrap_or_default();
         // The header has an empty line before it.
         text.extend(changes.iter().flat_map(|l| l.split('\n')).map(str::to_string));
+        text.extend(end);
         response.clone().on_hover_ui_at_pointer(|ui| {
             ui.set_max_width(440.0);
             ui.spacing_mut().item_spacing.y = 1.0;
@@ -83,7 +105,8 @@ impl ChoiceInput<'_> {
     }
 
     fn show_item(&mut self, response: &egui::Response, new: &ParsedItem, request: CompareRequest) {
-        let diff = self.compare.lines(request, self.show_differences);
+        let mut diff = self.compare.notables(&new.build_raw());
+        diff.extend(self.compare.lines(request, self.show_differences));
         let mut header = header(new);
         header.name = new.title.clone().unwrap_or(header.name);
         let text = tooltip_text(new, &self.ctx.items);

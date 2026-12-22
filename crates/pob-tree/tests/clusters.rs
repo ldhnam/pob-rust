@@ -12,7 +12,10 @@ use std::path::PathBuf;
 use pob_items::{ItemData, load_item};
 use pob_modparser::conformance::same_mods;
 use pob_modparser::mods_from_json;
-use pob_tree::{ClusterJewelData, ClusterJewels, NodeKind, PassiveSpec, Subgraph, TreeGraph};
+use pob_tree::{
+    ClusterJewelData, ClusterJewels, ConnectorShape, NodeKind, PassiveSpec, Subgraph, TreeGraph,
+    TreeLayout,
+};
 use serde_json::Value;
 
 fn root() -> PathBuf {
@@ -129,6 +132,57 @@ fn compare_subgraphs(ours: &[Subgraph], pob: &Value, what: &str, failures: &mut 
     }
 }
 
+/// Checks the drawn tree: where the rings' passives are, their background and the connections.
+fn compare_layout(layout: &TreeLayout, pob: &Value, what: &str, failures: &mut Vec<String>) {
+    for sg in pob.as_array().unwrap() {
+        let key = sg["key"].as_u64().unwrap() as u32;
+        let group = &layout.groups[&key];
+        let (x, y) = (sg["groupX"].as_f64().unwrap(), sg["groupY"].as_f64().unwrap());
+        if !group.is_cluster || (group.x - x).hypot(group.y - y) > 1e-9 {
+            failures.push(format!("{what} ring {key}: {group:?}, pob {x}, {y}"));
+        }
+        // PoB lists orbit 0 only for a mastery, and its number changes nothing.
+        let orbits = |list: &[u32]| list.iter().copied().filter(|o| *o > 0).collect::<Vec<_>>();
+        if orbits(&group.orbits) != orbits(&ids(&sg["orbits"])) {
+            failures.push(format!(
+                "{what} ring {key}: orbits {:?}, pob {}",
+                group.orbits, sg["orbits"]
+            ));
+        }
+        for n in sg["nodes"].as_array().unwrap() {
+            let ours = layout.node(n["id"].as_u64().unwrap() as u32).unwrap();
+            let (x, y) = (n["x"].as_f64().unwrap(), n["y"].as_f64().unwrap());
+            if !ours.in_spec || (ours.x - x).hypot(ours.y - y) > 1e-6 {
+                failures.push(format!("{what}: {ours:?}, pob {n}"));
+            }
+        }
+    }
+    let edge = |&(a, b): &(usize, usize)| {
+        let (n, m) = (&layout.nodes[a], &layout.nodes[b]);
+        let arc = matches!(layout.connector(a, b), ConnectorShape::Arc { .. });
+        (n.id.min(m.id), n.id.max(m.id), arc, n.group.max(m.group))
+    };
+    // Only the rings' own: they have the highest group ids.
+    let mut ours: Vec<(u32, u32, bool)> = layout
+        .edges
+        .iter()
+        .map(edge)
+        .filter(|e| e.3 >= 0x10000)
+        .map(|(a, b, arc, _)| (a, b, arc))
+        .collect();
+    let line = |l: &Value| {
+        let id = |k: &str| l[k].as_u64().unwrap() as u32;
+        (id("a"), id("b"), l["arc"].as_bool().unwrap())
+    };
+    let lines = pob.as_array().unwrap().iter().flat_map(|sg| sg["lines"].as_array().unwrap());
+    let mut theirs: Vec<(u32, u32, bool)> = lines.map(line).collect();
+    ours.sort_unstable();
+    theirs.sort_unstable();
+    if ours != theirs {
+        failures.push(format!("{what}: connections {ours:?}\n      pob {theirs:?}"));
+    }
+}
+
 #[test]
 fn cluster_subgraphs_match_pob() {
     let file = std::fs::File::open(root().join("tests/fixtures/clusters.json.gz")).unwrap();
@@ -140,6 +194,7 @@ fn cluster_subgraphs_match_pob() {
     let defs = ClusterJewels::from_json(&game.tables["cluster_jewels.json"]);
     let tree = &game.trees[fixture["treeVersion"].as_str().unwrap()];
     let base = TreeGraph::from_raw(tree);
+    let layout = TreeLayout::from_raw(tree);
     let mut failures = Vec::new();
     let scenarios = fixture["scenarios"].as_array().unwrap();
     for sc in scenarios {
@@ -175,6 +230,12 @@ fn cluster_subgraphs_match_pob() {
             (graph, subgraphs) = spec.build_cluster_graphs(&base, tree, &defs, &socketed);
         }
         compare_subgraphs(&subgraphs, &sc["subgraphs"], what, &mut failures);
+        compare_layout(
+            &layout.with_subgraphs(tree, &subgraphs),
+            &sc["subgraphs"],
+            what,
+            &mut failures,
+        );
         let alloc: Vec<u32> = spec.alloc.iter().copied().collect();
         if alloc != ids(&sc["allocatedBefore"]) {
             failures.push(format!(

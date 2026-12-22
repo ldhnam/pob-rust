@@ -242,6 +242,40 @@ fn notable_indices(
     out
 }
 
+/// Where a notable of a cluster jewel is, seen from the ring's entrance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotablePosition {
+    /// In the half of the ring next to the entrance.
+    Front,
+    Back,
+    /// A small jewel's passives are in a row.
+    End,
+}
+
+impl ClusterJewels {
+    /// The jewel's notables in the order of their places, each with its position (PoB's
+    /// `itemLib.getClusterJewelNotablePositions`). None for a keystone, or when a notable isn't
+    /// known.
+    pub fn notable_positions(&self, jewel: &ClusterJewelData) -> Vec<(String, NotablePosition)> {
+        let Some(def) = self.jewels.get(&jewel.base).filter(|_| jewel.keystone.is_none()) else {
+            return Vec::new();
+        };
+        let order = |name: &String| Some((*self.notable_sort_order.get(name)?, name.clone()));
+        let Some(mut names) = jewel.notables.iter().map(order).collect::<Option<Vec<_>>>() else {
+            return Vec::new();
+        };
+        names.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let places = notable_indices(def, jewel, names.len());
+        let quarter = def.total_indicies / 4;
+        let position = |place: u32| match def.size.as_str() {
+            "Small" => NotablePosition::End,
+            _ if place > quarter && place < 3 * quarter => NotablePosition::Back,
+            _ => NotablePosition::Front,
+        };
+        names.into_iter().zip(places).map(|((_, name), place)| (name, position(place))).collect()
+    }
+}
+
 /// The cluster jewel notables and keystones by name (PoB's `tree.clusterNodeMap`): the tree's
 /// notables and keystones without a group, which only cluster jewels place on the tree.
 ///
@@ -259,6 +293,20 @@ pub fn cluster_node_map(tree: &RawTree) -> BTreeMap<String, u32> {
         }
     }
     map
+}
+
+/// A cluster jewel notable or keystone by its name, as in [`cluster_node_map`].
+pub fn cluster_passive<'t>(
+    tree: &'t RawTree,
+    name: &str,
+) -> Option<(u32, &'t pob_data::raw::RawTreeNode)> {
+    let kinds = [NodeKind::Notable, NodeKind::Keystone];
+    let named = tree.nodes.iter().filter(|(_, n)| {
+        n.group.is_none()
+            && n.name.as_deref() == Some(name)
+            && kinds.contains(&crate::layout::node_kind(n))
+    });
+    named.filter_map(|(id, n)| Some((id.parse().ok()?, n))).min_by_key(|(id, _)| *id)
 }
 
 /// What [`build_subgraphs`] reads from the tree data.
