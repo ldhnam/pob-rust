@@ -93,6 +93,20 @@ pub(crate) fn cached<'a>(env: &Env<'a>, uuid: &str) -> Option<Rc<CachedSkill<'a>
     env.skill_cache.borrow().get(uuid).cloned()
 }
 
+/// The main calculation's cache, to hand to a side calculation that `env` starts.
+pub(crate) fn main_cache<'a>(env: &Env<'a>) -> SharedCache<'a> {
+    Rc::clone(env.main_cache.as_ref().unwrap_or(&env.skill_cache))
+}
+
+/// The main calculation's entry of a skill, for the few reads that name PoB's `MAIN` cache: in
+/// a comparison, what the build gives without the change.
+pub(crate) fn main_cached<'a>(env: &Env<'a>, uuid: &str) -> Option<Rc<CachedSkill<'a>>> {
+    match &env.main_cache {
+        Some(cache) => cache.borrow().get(uuid).cloned(),
+        None => cached(env, uuid),
+    }
+}
+
 /// Whether a read of `uuid` calculates the skill first: when it isn't cached, and always in the
 /// `CALCULATOR` mode (PoB's `not cachedData[uuid] or env.mode == "CALCULATOR"`).
 pub(crate) fn needs_build(env: &Env<'_>, uuid: &str) -> bool {
@@ -111,6 +125,7 @@ pub(crate) fn build_active_skill(env: &Env<'_>, uuid: &str, limited: &[String]) 
     fresh.skip_ehp = true;
     fresh.skill_cache = Rc::clone(&env.skill_cache);
     fresh.calculator_cache = Rc::clone(&env.calculator_cache);
+    fresh.main_cache.clone_from(&env.main_cache);
     fresh.limited_skills.extend(env.limited_skills.iter().cloned());
     fresh.limited_skills.extend(limited.iter().cloned());
     let Some(index) = fresh.active_skills.iter().position(|s| skill_uuid(s) == uuid) else {

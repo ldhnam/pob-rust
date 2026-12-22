@@ -315,6 +315,8 @@ pub struct Env<'a> {
     /// shared by those calculations; reads in that mode calculate again, but for a few that
     /// reuse what is there (see [`crate::skill_cache`]).
     pub calculator_cache: crate::skill_cache::SharedCache<'a>,
+    /// The main calculation's cache, for a side calculation (`skill_cache` is it otherwise).
+    pub main_cache: Option<crate::skill_cache::SharedCache<'a>>,
     /// The granted skills and explosion sources this calculation made socket groups for.
     pub granted_groups: std::rc::Rc<GrantedGroups>,
     /// The passive nodes items grant (PoB's `env.grantedPassives`), which count as allocated.

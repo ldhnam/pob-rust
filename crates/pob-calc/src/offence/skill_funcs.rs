@@ -1653,16 +1653,20 @@ fn enemy_explode(
     env.player.set("ExplodeChance", (chance * 100.0).min(100.0));
 }
 
-/// Avenging Flame: added fire damage from the triggering totem's life.
-// TODO: the totem life of the trigger source (PoB reads it from its cache of trigger source
-// calculations); 0 until triggers are calculated.
+/// Avenging Flame: added fire damage from the triggering totem's life. The trigger step has
+/// calculated the totem's skill, or it's 0 (the skill used on its own). In a comparison it's
+/// the unchanged build's life (see docs/upstream-quirks.md, Q77).
 fn avenging_flame(
-    _: &mut Env<'_>,
+    env: &mut Env<'_>,
     s: &mut ActiveSkill<'_>,
     _: PassTarget,
     _: &BTreeMap<String, Value>,
 ) {
-    let totem_life = 0.0;
+    let source = match s.skill_data.get("triggerSourceUUID") {
+        Some(DataValue::Str(uuid)) => crate::skill_cache::main_cached(env, uuid),
+        _ => None,
+    };
+    let totem_life = source.and_then(|c| c.get("TotemLife")).unwrap_or(0.0);
     let added = totem_life * num(s, "lifeDealtAsFire") / 100.0;
     set(s, "FireMax", opt(s, "FireMax").unwrap_or(0.0) + added);
     set(s, "FireMin", opt(s, "FireMin").unwrap_or(0.0) + added);

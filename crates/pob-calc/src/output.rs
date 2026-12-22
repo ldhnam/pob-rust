@@ -42,6 +42,8 @@ pub struct MiscCalculator<'c> {
     pub(crate) ctx: &'c LoadContext<'c>,
     used_full_dps: bool,
     cache: crate::skill_cache::SharedCache<'c>,
+    /// The skills as calculated without an override (PoB's `MAIN` cache).
+    main_cache: crate::skill_cache::SharedCache<'c>,
     /// The first pass: the build without an override (PoB's `calcBase`), with its full DPS.
     pub base: Env<'c>,
 }
@@ -67,7 +69,9 @@ impl<'c> MiscCalculator<'c> {
             env.player.set("FullDotDPS", full.total_dot);
             env.full_dps = full;
         }
-        MiscCalculator { build, ctx, used_full_dps, cache, base: env }
+        // The unchanged build's skills, before calculations with overrides replace them.
+        let main_cache = std::rc::Rc::new(std::cell::RefCell::new(cache.borrow().clone()));
+        MiscCalculator { build, ctx, used_full_dps, cache, main_cache, base: env }
     }
 
     /// The build calculated with `calc_override`; `use_full_dps` (PoB's `useFullDPS ~=
@@ -94,6 +98,7 @@ impl<'c> MiscCalculator<'c> {
         let mut env = crate::setup::init_env_override(changed, self.ctx, CalcMode::Calculator, &ov);
         env.skill_cache = std::rc::Rc::clone(&self.cache);
         env.calculator_cache = std::rc::Rc::clone(&self.cache);
+        env.main_cache = Some(std::rc::Rc::clone(&self.main_cache));
         crate::perform::perform(&mut env, &self.ctx.game.tables);
         if use_full_dps && self.used_full_dps {
             let full = crate::full_dps::full_dps(&env);

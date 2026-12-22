@@ -158,6 +158,7 @@ fn copy_env<'a>(env: &Env<'a>, skill: &ActiveSkill<'a>) -> Option<(Env<'a>, Acti
     // The side calculation uses the `CALCULATOR` cache.
     new_env.skill_cache = std::rc::Rc::clone(&env.calculator_cache);
     new_env.calculator_cache = std::rc::Rc::clone(&env.calculator_cache);
+    new_env.main_cache = Some(crate::skill_cache::main_cache(env));
     let mut copy = create_active_skill_for(active, &skill.support_list, &new_env.weapons);
     copy.group = skill.group.clone();
     // The copy keeps the copied skill's actor: this calculation's player, or the one of the

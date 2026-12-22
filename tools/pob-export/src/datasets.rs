@@ -4456,7 +4456,7 @@ local wanted = { ["06-passives-witch.xml"] = true, ["07-passives-duelist.xml"] =
     ["10-jewels-witch.xml"] = true, ["12-granted-witch.xml"] = true, ["31-zombies-flasks-witch.xml"] = true,
     ["44-cast-on-crit-duelist.xml"] = true, ["49-kitavas-thirst-witch.xml"] = true,
     ["58-saviour-duelist.xml"] = true, ["66-full-dps-witch.xml"] = true,
-    ["63-block-suppress-duelist.xml"] = true }
+    ["63-block-suppress-duelist.xml"] = true, ["89-avenging-flame-marauder.xml"] = true }
 local bow = "Rarity: RARE\nTest Bow\nImperial Bow\nImplicits: 1\n+30% to Global Critical Strike Multiplier\n"
     .. "Adds 20 to 60 Physical Damage"
 local amulet = "Rarity: RARE\nTest Charm\nLapis Amulet\nImplicits: 0\n+30 to Intelligence\n+50 to maximum Life\n"

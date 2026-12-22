@@ -73,11 +73,13 @@ pub(crate) fn full_dps(env: &Env<'_>) -> FullDps {
     let ov = std::rc::Rc::clone(&env.calc_override);
     // Its calculations use the `CALCULATOR` cache.
     let cache = std::rc::Rc::clone(&env.calculator_cache);
+    let main_cache = crate::skill_cache::main_cache(env);
     let new_env = || {
         let mut e =
             crate::setup::init_env_override(source.build, source.ctx, CalcMode::Calculator, &ov);
         e.skill_cache = std::rc::Rc::clone(&cache);
         e.calculator_cache = std::rc::Rc::clone(&cache);
+        e.main_cache = Some(std::rc::Rc::clone(&main_cache));
         e
     };
     let mut full_env = new_env();
