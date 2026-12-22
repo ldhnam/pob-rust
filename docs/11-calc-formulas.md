@@ -1163,7 +1163,7 @@ Node power compares each calculation with the build's (`calcBase`):
   `clusterNodeMap`), unless granted, also gets `singleStat` with it added, at any depth, for
   the power report.
 
-### Stat comparisons in item tooltips (`AddStatComparesToTooltip`; Rust `compare`)
+### Stat comparisons in item and passive tooltips (`AddStatComparesToTooltip`; Rust `compare`)
 
 - A line for each sidebar stat that differs by more than 0.001 between the build (`calcBase`) and
   the calculation with the change, if its condition holds for either: the difference, in green
@@ -1174,6 +1174,11 @@ Node power compares each calculation with the build's (`calcBase`):
   non-unique item, then the highest full DPS, combined DPS and effective hit pool. A limited
   unique equipped as often as allowed is compared only with its copies.
 - A flask or tincture is switched on, or off when it's on, even without a slot.
+- An unallocated passive is added alone, then with the nodes on the path to it (not when an
+  Intuitive Leap-like jewel reaches it); a mastery without a chosen effect only counts its path.
+  An allocated one is removed alone, then with the nodes that depend on it. The second list also
+  shows each difference divided by the number of nodes ("per point"). A passive granted by an
+  item is taken away, alone.
 
 ### Sort gems by DPS (`GemSelectControl`'s sort cache; Rust `gem_sort`)
 

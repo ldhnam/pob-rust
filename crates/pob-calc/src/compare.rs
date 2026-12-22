@@ -4,7 +4,8 @@
 //! stats that differ between two calculations, one coloured line each. [`compare_item`] is
 //! `ItemsTab:AddItemStatDifferences`: it swaps an item into each slot it fits (or takes it out,
 //! or switches a flask on or off) with the misc calculator and compares the result with the
-//! build. Lines keep PoB's colour codes (`^7`, `^xRRGGBB`).
+//! build. [`compare_node`] is the same for a passive (`PassiveTreeView:AddNodeTooltip`):
+//! allocating it, or unallocating it. Lines keep PoB's colour codes (`^7`, `^xRRGGBB`).
 //!
 //! Left out: PoB's "Effective flask stats" lines, and jewels that change which passives can be
 //! allocated (timeless, Intuitive Leap, Impossible Escape), for which PoB rebuilds the tree.
@@ -13,6 +14,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use pob_items::ParsedItem;
+use pob_tree::NodeKind;
 
 use crate::env::{CalcOverride, Env};
 use crate::items::Slot;
@@ -266,6 +268,89 @@ pub fn compare_outputs(
         nf,
     );
     out
+}
+
+/// The comparison lines of a passive's tooltip (the "Mod differences" part of PoB's
+/// `AddNodeTooltip`): what allocating the node gives, then the node with the path to it; for an
+/// allocated node, what unallocating it gives, then the node with those that depend on it; for
+/// one an item grants, what losing it gives.
+///
+/// `path` is the way to an unallocated node, the node included; `None` takes the shortest.
+/// Empty for class starts and allocated jewel sockets, whose tooltips compare nothing in PoB.
+pub fn compare_node(
+    calc: &MiscCalculator<'_>,
+    id: u32,
+    path: Option<&[u32]>,
+    nf: &NumberFormat,
+) -> Vec<String> {
+    let (build, ctx) = (calc.build, calc.ctx);
+    let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
+    let Some(spec) = spec else { return Vec::new() };
+    let Some(tree) = ctx.tree(&spec.tree_version) else { return Vec::new() };
+    let view = crate::tree::TreeView::new(build, ctx, spec, &tree, &CalcOverride::default());
+    let graph = &view.graph;
+    let Some(node) = graph.nodes.get(&id) else { return Vec::new() };
+    let allocated = spec.spec.alloc.contains(&id);
+    if matches!(node.kind, NodeKind::ClassStart | NodeKind::AscendancyStart)
+        || (allocated && node.kind == NodeKind::JewelSocket)
+    {
+        return Vec::new();
+    }
+    let compare = |ov: CalcOverride, header: &str, points: Option<f64>| {
+        compare_outputs(ctx, &calc.base, &calc.calc(ov, true), header, points, nf)
+    };
+    let none = CalcOverride::default;
+    let granted = calc.base.granted_passives.contains(&id);
+    let mut lines;
+    if allocated {
+        let ov = CalcOverride { remove_nodes: [id].into(), ..none() };
+        lines = compare(ov, "^7Unallocating this node will give you:", None);
+        let depends = crate::power::depends(&spec.spec, graph, id);
+        if depends.len() > 1 && !granted {
+            let points = Some(depends.len() as f64);
+            let ov = CalcOverride { remove_nodes: depends, ..none() };
+            let header = "^7Unallocating this node and all nodes depending on it will give you:";
+            lines.extend(compare(ov, header, points));
+        }
+    } else if granted {
+        let ov = CalcOverride { remove_granted: Some(id), ..none() };
+        let header = "^7This node is granted by an item. Removing it will give you:";
+        lines = compare(ov, header, None);
+    } else {
+        // A mastery without a chosen effect gives nothing by itself, only the path to it does.
+        let undecided = node.kind == NodeKind::Mastery && !spec.overrides.contains_key(&id);
+        lines = if undecided {
+            Vec::new()
+        } else {
+            let ov = CalcOverride { add_nodes: [id].into(), ..none() };
+            compare(ov, "^7Allocating this node will give you:", None)
+        };
+        let paths;
+        let path = match path {
+            Some(path) => path,
+            None => {
+                paths = spec.spec.paths(graph);
+                paths.path.get(&id).map_or(&[][..], Vec::as_slice)
+            }
+        };
+        // A node in an Intuitive Leap's radius needs no path.
+        if path.len() > 1 && !spec.spec.leap_held(graph, id) {
+            let add_nodes = path.iter().copied().filter(|n| !(undecided && *n == id)).collect();
+            let ov = CalcOverride { add_nodes, ..none() };
+            let header = "^7Allocating this node and all nodes leading to it will give you:";
+            lines.extend(compare(ov, header, Some(path.len() as f64)));
+        }
+    }
+    if lines.is_empty() && granted {
+        let text = "^7This node is granted by an item. Removing it will cause no changes";
+        lines.push(text.to_string());
+    } else if lines.is_empty() {
+        // PoB means to add "or the nodes leading to it" here, but never does (see
+        // docs/upstream-quirks.md, Q71).
+        let verb = if allocated { "unallocating" } else { "allocating" };
+        lines.push(format!("^7No changes from {verb} this node."));
+    }
+    lines
 }
 
 /// PoB's colour code for a rarity (`colorCodes[item.rarity]`).

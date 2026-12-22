@@ -115,6 +115,10 @@ pub struct CalcOverride {
     /// Passive nodes allocated or unallocated, by id.
     pub add_nodes: std::collections::BTreeSet<u32>,
     pub remove_nodes: std::collections::BTreeSet<u32>,
+    /// A passive granted by an item or a skill (an anoint, for example), taken away. It's
+    /// separate from `remove_nodes`, which leaves granted passives alone: PoB puts nodes in
+    /// `removeNodes` to unallocate them, but node ids to take granted ones away.
+    pub remove_granted: Option<u32>,
     /// The effect an added mastery node takes, by node id (PoB adds a copy of the node with
     /// the effect's lines).
     pub mastery_effects: std::collections::BTreeMap<u32, u32>,

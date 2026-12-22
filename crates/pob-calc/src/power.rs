@@ -687,7 +687,7 @@ pub fn power_report(
 
 /// The allocated nodes that depend on `id` (PoB's `node.depends`): the node itself and those
 /// that lose their connection to the start without it.
-fn depends(
+pub(crate) fn depends(
     spec: &pob_tree::spec::PassiveSpec,
     graph: &pob_tree::spec::TreeGraph,
     id: u32,

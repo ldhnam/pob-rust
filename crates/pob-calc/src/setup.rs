@@ -909,7 +909,8 @@ fn init_env_with<'c>(
     let mut granted_skills: Vec<crate::skills::GrantedSkill> = Vec::new();
     let mut explode_sources: Vec<String> = Vec::new();
     if let (Some(view), Some((spec, tree))) = (&view, &tree) {
-        let granted = granted_nodes(ctx, &db, &initial_nodes, &gear, spec, tree);
+        let mut granted = granted_nodes(ctx, &db, &initial_nodes, &gear, spec, tree);
+        granted.retain(|id| calc_override.remove_granted != Some(*id));
         for id in &granted {
             gear.extra_radius_nodes.remove(id);
         }
