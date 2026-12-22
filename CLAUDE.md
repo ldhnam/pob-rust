@@ -30,12 +30,13 @@ heavy jobs side by side):
 
 ```sh
 cargo xtask check              # fmt, clippy, tests, doc tests, cargo deny, wasm, codegen: about 30 s
-cargo xtask check --fixtures   # the same, and the calculation fixtures against PoB (slower)
+cargo xtask check --fixtures   # the same, and the fixtures against PoB, in four processes
 ```
 
 It stops at the first check that fails. Don't pipe it into `head` or `grep` without
 `set -o pipefail`: that once hid a failure. Run the fixture check when `tools/` or a fixture
-changes, and before a merge that changes the calculation.
+changes, and before a merge that changes the calculation. It leaves out `item_craft` (40 s): run
+`export --only item_craft --check` when the crafting script in `datasets.rs` changes.
 
 `cargo deny` needs `cargo install --locked cargo-deny` and the network (it fetches the advisory
 list). A new advisory can fail the check without any change here: update the crate, or add an
@@ -184,6 +185,15 @@ reruns. So sort anything that comes from a hash order.
 
 ## Conventions
 
+- **Speed matters.** The owner waits for every run, so keep the work loop short, without skipping
+  checks or using more than four cores:
+  - While working, run only what the change touches: one crate (`-p`), one test, one dataset
+    (`export --only <name>`). Run the full check once, before the commit.
+  - Think a change through before a slow run, and collect several fixes into one run.
+  - Put logic that changes often in its own small dataset and test (`item_edit` takes 5 s,
+    `item_craft` 40 s).
+  - When a step takes over 30 s, measure it, then split it or run its parts side by side.
+  - A new feature must not make the app or the tests noticeably slower: measure before and after.
 - **Task workflow.**
   - Take the first unchecked task in `TASKS.md` and meet its "Done when".
   - Check it off with `✅ <date>` and add a short note.

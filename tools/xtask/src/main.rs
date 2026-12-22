@@ -200,9 +200,16 @@ fn build_wasm(test: bool) -> Result<()> {
     Ok(())
 }
 
-/// The fixtures `check --fixtures` compares with what PoB gives now.
-const CALC_FIXTURES: &str = "calc_setup,calc_output,tree_jewels,timeless,timeless_nodes,\
-calc_calculator,gem_sort,item_compare,node_compare,change_compare,node_power";
+/// The fixtures `check --fixtures` compares with what PoB gives now. Each group is one process
+/// with its own PoB, which uses one core, so the four run side by side. The groups take about as
+/// long as each other (measured 2026-12-22): put a new fixture in the shortest one.
+/// `item_craft` is left out, as it takes 40 s alone: check it when its script changes.
+const CALC_FIXTURES: [&str; 4] = [
+    "calc_setup,item_sort",
+    "calc_output,timeless_nodes,timeless,item_db",
+    "change_compare,node_compare,item_edit",
+    "item_compare,gem_sort,node_power,tree_jewels,calc_calculator",
+];
 
 /// Runs the checks to pass before a commit, one after another. They use four cores and a low
 /// priority, so the computer stays quiet and usable; set `CARGO_BUILD_JOBS` for more.
@@ -220,8 +227,8 @@ fn check(fixtures: bool) -> Result<()> {
         ("generated code", [&export[..], &["codegen", "--check"]].concat()),
     ];
     if fixtures {
-        let args = ["export", "--only", CALC_FIXTURES, "--check"];
-        steps.push(("fixtures against PoB", [&export[..], &args].concat()));
+        // Only the build; `check_fixtures` runs it.
+        steps.push(("exporter build", vec!["build", "-q", "--release", "-p", "pob-export"]));
     }
     let jobs = std::env::var("CARGO_BUILD_JOBS").unwrap_or_else(|_| "4".into());
     let start = Instant::now();
@@ -246,7 +253,51 @@ fn check(fixtures: bool) -> Result<()> {
         run(&mut command).with_context(|| format!("the check \"{name}\" failed"))?;
         println!("   {:.0} s", step.elapsed().as_secs_f64());
     }
+    if fixtures {
+        println!("== fixtures against PoB");
+        let step = Instant::now();
+        check_fixtures(&root).context("the check \"fixtures against PoB\" failed")?;
+        println!("   {:.0} s", step.elapsed().as_secs_f64());
+    }
     println!("all checks passed in {:.0} s", start.elapsed().as_secs_f64());
+    Ok(())
+}
+
+/// Compares the groups of [`CALC_FIXTURES`] with PoB at the same time. Every group runs to its
+/// end, then the output of those that failed is shown.
+fn check_fixtures(root: &Path) -> Result<()> {
+    let exe = format!("target/release/pob-export{}", std::env::consts::EXE_SUFFIX);
+    let exe = root.join(exe);
+    let compare = |group: &str| {
+        let mut command = if cfg!(unix) {
+            let mut nice = Command::new("nice");
+            nice.args(["-n", "10"]).arg(&exe);
+            nice
+        } else {
+            Command::new(&exe)
+        };
+        command.args(["export", "--only", group, "--check"]).current_dir(root).output()
+    };
+    // A scope waits for its threads, so they can borrow `compare`.
+    let results = std::thread::scope(|scope| {
+        let threads = CALC_FIXTURES.map(|group| (group, scope.spawn(|| compare(group))));
+        threads.map(|(group, thread)| (group, thread.join()))
+    });
+    let mut failed = Vec::new();
+    for (group, result) in results {
+        let output = match result {
+            Ok(output) => output.with_context(|| format!("running {}", exe.display()))?,
+            Err(_) => bail!("the thread for {group} panicked"),
+        };
+        if !output.status.success() {
+            print!("{}", String::from_utf8_lossy(&output.stdout));
+            eprint!("{}", String::from_utf8_lossy(&output.stderr));
+            failed.push(group);
+        }
+    }
+    if !failed.is_empty() {
+        bail!("different from PoB: {}", failed.join("; "));
+    }
     Ok(())
 }
 

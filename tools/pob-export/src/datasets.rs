@@ -64,6 +64,7 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "items_mods", export: export_items_mods },
     Dataset { name: "item_db", export: export_item_db },
     Dataset { name: "item_craft", export: export_item_craft },
+    Dataset { name: "item_edit", export: export_item_edit },
     Dataset { name: "tree_clusters", export: export_tree_clusters },
     Dataset { name: "skills_gems", export: export_skills_gems },
     Dataset { name: "build_load", export: export_build_load },
@@ -2780,13 +2781,23 @@ return out
 /// influences, for cluster jewel types and for uniques crafted like rares), and the item after
 /// choosing affixes with the sliders at different places.
 fn export_item_craft(vm: &UpstreamVm) -> Result<ExportedFiles> {
-    let raw: Table = vm.eval("item crafting fixture", ITEM_CRAFT_LUA)?;
+    let raw: Table =
+        vm.eval("item crafting fixture", &[ITEM_CRAFT_SETUP_LUA, ITEM_CRAFT_LUA].concat())?;
     let v = json::table_to_json(&raw)?;
     eprintln!("  item crafting fixture: {} cases", v["cases"].as_array().map_or(0, Vec::len));
     Ok(vec![("crates/pob-items/tests/fixtures/item_craft.json.gz".into(), v)])
 }
 
-const ITEM_CRAFT_LUA: &str = r##"
+/// Edits made with the shown item's controls. Apart from `item_craft`, which takes much longer.
+fn export_item_edit(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    let raw: Table =
+        vm.eval("item edit fixture", &[ITEM_CRAFT_SETUP_LUA, ITEM_EDIT_LUA].concat())?;
+    let v = json::table_to_json(&raw)?;
+    eprintln!("  item edit fixture: {} items", v["edits"].as_array().map_or(0, Vec::len));
+    Ok(vec![("crates/pob-items/tests/fixtures/item_edit.json.gz".into(), v)])
+}
+
+const ITEM_CRAFT_SETUP_LUA: &str = r##"
 newBuild()
 local tab = build.itemsTab
 -- Only the screen needs the tooltip, and making it is slow.
@@ -2867,6 +2878,9 @@ local function create(ty, index, rarity)
     c.save.onClick()
     return c.base.list[index].name
 end
+"##;
+
+const ITEM_CRAFT_LUA: &str = r##"
 out.new = {}
 local seen = {}
 for ty, typeName in ipairs(data.itemBaseTypeList) do
@@ -2935,8 +2949,11 @@ for _, raw in ipairs(seen) do
         craft({ unique = tab.displayItem.title }, 6)
     end
 end
--- The other controls of the shown item: each edit is done with PoB's control and the item's
--- text after it is kept.
+return out
+"##;
+
+const ITEM_EDIT_LUA: &str = r##"
+-- Each edit is done with PoB's control and the item's text after it is kept.
 out.edits = {}
 local function edits(case, steps)
     local c = tab.controls
@@ -3052,7 +3069,7 @@ for _, colours in ipairs({ "R", "G-B", "R-R B", "W-W-W A" }) do
     tab:SetDisplayItem(new("Item"):Item("Rarity: RARE\nTest Shell\nAstral Plate\nSockets: " .. colours .. "\nImplicits: 0\n"))
     edits({ unique = "sockets " .. colours }, { { "addSocket" }, { "addSocket" }, { "link", 1, true } })
 end
-return out
+return { edits = out.edits }
 "##;
 
 const ITEMS_MODS_LUA: &str = r##"
