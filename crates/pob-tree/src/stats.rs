@@ -9,6 +9,7 @@
 //! every mastery effect (a mastery takes its effect's lines once one is selected).
 
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 use pob_data::raw::RawTree;
 use pob_modparser::{ParseStats, Parsed, parse_line};
@@ -157,38 +158,65 @@ fn process_stats_with(
 /// graph (cluster jewel notables, proxies), minus the fake `root` node and, on trees with
 /// bloodlines, the legacy alternate ascendancies PoB removes.
 pub fn tree_node_stats(tree: &RawTree) -> BTreeMap<u32, NodeStats> {
-    let filter_legacy = !tree.alternate_ascendancies.is_empty();
-    let mut out = BTreeMap::new();
-    for (key, raw) in &tree.nodes {
-        let Ok(id) = key.parse::<u32>() else { continue };
-        if raw.stats.is_empty() || (filter_legacy && is_legacy_alternate(raw)) {
-            continue;
-        }
-        let keystone = (node_kind(raw) == NodeKind::Keystone).then_some(raw.name.as_deref());
-        out.insert(id, process_stats(id, &raw.stats, keystone.map(Option::unwrap_or_default)));
-    }
-    // Normal nodes next to a class start also get `Condition:ConnectedTo<Class>Start`, which
-    // some mods check. "Next to" means listed in the start node's `out` or `in` links.
-    for raw in tree.nodes.values() {
-        let Some(class) = raw.class_start_index.and_then(|i| tree.classes.get(i as usize)) else {
-            continue;
-        };
-        for other in raw.out.iter().chain(&raw.in_nodes) {
-            let Ok(other_id) = other.parse::<u32>() else { continue };
-            let is_normal = tree.nodes.get(other).is_some_and(|n| node_kind(n) == NodeKind::Normal);
-            if let (true, Some(stats)) = (is_normal, out.get_mut(&other_id)) {
-                stats.mods.push(
-                    Mod::new(
-                        format!("Condition:ConnectedTo{}Start", class.name).as_str(),
-                        ModType::Flag,
-                        ModValue::Bool(true),
-                    )
-                    .with_source(&format!("Tree:{other_id}")),
-                );
+    let table = NodeStatsTable::new(tree);
+    let ids = table.nodes.keys().copied();
+    ids.filter_map(|id| Some((id, table.get(tree, id)?.clone()))).collect()
+}
+
+/// The same as [`tree_node_stats`], but each node's lines are parsed when it is first asked for.
+/// A build needs a hundred or two of the three thousand nodes.
+#[derive(Debug)]
+pub struct NodeStatsTable {
+    /// Every node with stat lines. `OnceLock` is a cell that is filled once, by whichever thread
+    /// comes first.
+    nodes: BTreeMap<u32, OnceLock<NodeStats>>,
+    /// The classes whose start is next to a normal node, by its id: some mods check for the
+    /// `Condition:ConnectedTo<Class>Start` it gets. "Next to" means listed in the start node's
+    /// `out` or `in` links.
+    starts: BTreeMap<u32, Vec<String>>,
+}
+
+impl NodeStatsTable {
+    pub fn new(tree: &RawTree) -> Self {
+        let filter_legacy = !tree.alternate_ascendancies.is_empty();
+        let nodes = tree
+            .nodes
+            .iter()
+            .filter(|(_, raw)| {
+                !raw.stats.is_empty() && !(filter_legacy && is_legacy_alternate(raw))
+            })
+            .filter_map(|(key, _)| Some((key.parse().ok()?, OnceLock::new())))
+            .collect();
+        let mut starts: BTreeMap<u32, Vec<String>> = BTreeMap::new();
+        for raw in tree.nodes.values() {
+            let class = raw.class_start_index.and_then(|i| tree.classes.get(i as usize));
+            let Some(class) = class else { continue };
+            for other in raw.out.iter().chain(&raw.in_nodes) {
+                let Ok(id) = other.parse() else { continue };
+                if tree.nodes.get(other).is_some_and(|n| node_kind(n) == NodeKind::Normal) {
+                    starts.entry(id).or_default().push(class.name.clone());
+                }
             }
         }
+        Self { nodes, starts }
     }
-    out
+
+    /// A node's stats; `None` for one without stat lines. `tree` is the tree the table was made
+    /// from.
+    pub fn get(&self, tree: &RawTree, id: u32) -> Option<&NodeStats> {
+        let cell = self.nodes.get(&id)?;
+        let raw = tree.nodes.get(&id.to_string())?;
+        Some(cell.get_or_init(|| {
+            let keystone = (node_kind(raw) == NodeKind::Keystone).then_some(raw.name.as_deref());
+            let mut stats = process_stats(id, &raw.stats, keystone.map(Option::unwrap_or_default));
+            for class in self.starts.get(&id).into_iter().flatten() {
+                let name = format!("Condition:ConnectedTo{class}Start");
+                let flag = Mod::new(name.as_str(), ModType::Flag, ModValue::Bool(true));
+                stats.mods.push(flag.with_source(&format!("Tree:{id}")));
+            }
+            stats
+        }))
+    }
 }
 
 /// Mods for every mastery effect, by effect id (PoB's `tree.masteryEffects[id].modList`).

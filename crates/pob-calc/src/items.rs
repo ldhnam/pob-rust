@@ -514,7 +514,7 @@ pub fn equip_items(
                 .and_then(|j| j.values.get("jewelIncEffectFromClassStart"))
                 .and_then(Value::as_f64)
         {
-            let distance = view.spec.spec.distance_to_class_start(&view.graph, socket);
+            let distance = view.spec.spec.distance_to_class_start(view.graph(), socket);
             scale += f64::from(distance) * (inc / 100.0);
         }
         // `make_mut` gives access to what an `Rc` holds (it would copy it if it were shared).

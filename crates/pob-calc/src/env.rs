@@ -271,7 +271,7 @@ pub struct Env<'a> {
     /// `Dex`, `Int`, `Omni`); PoB's `output.Req<attr>Item`, a table there.
     pub requirement_sources: BTreeMap<String, String>,
     /// The tree's keystones by name, with their mods (PoB's `tree.keystoneMap`).
-    pub keystones: BTreeMap<String, Vec<pob_mods::Mod>>,
+    pub keystones: std::sync::Arc<pob_build::model::Keystones>,
     /// Keystones whose mods have been merged (PoB's `env.keystonesAdded`).
     pub keystones_added: std::collections::BTreeSet<String>,
     /// The equipped items (PoB's `env.player.itemList`, flasks, tinctures, requirements). Its

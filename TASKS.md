@@ -513,6 +513,10 @@ instead of as a wrong final number.
   - `deny.toml`: decide on two licences (`CDLA-Permissive-2.0` for the root certificates, `OFL-1.1` and `Ubuntu-font-1.0` for egui's fonts), and mark our crates `publish = false` or give their path dependencies versions.
   - Done when: it passes and `cargo xtask check` runs it, and every fixture still matches (float parsing in `serde_json` must stay exact).
   - Result: small updates fixed the three `serde_json` advisories and the yanked versions. The two in `quick-xml` 0.38 are ignored with a reason: only a compile-time macro in egui's Linux accessibility support uses it. Licences are allowed per crate, and all our crates are `publish = false` for now.
+- [x] **T8.7** ✅ 2026-12-23 Less disk, faster builds, tests and calculations (requested 2026-12-22: `target/` had grown to 116 GB).
+  - Note: `cargo test -p <crate>` and `--workspace` chose other features for shared dependencies, so each compiled its own copy of nearly everything. The empty crate `tools/shared-features` asks for the same ones everywhere (Cargo's own setting isn't stable): `-p pob-calc` after a full build went from 37 s to 0.2 s. Less debug info in the dev profile, a hint in `check` when `target/` passes 25 GB, and `parity`'s cache clears entries of older formats (4.3 GB). After a cleanup, the test, clippy and release builds take 4.4 GB together.
+    - The calculation keeps the tree with cluster jewel passives (`TreeData::cluster_graph`) and the keystone table, parses a passive's lines when first needed (`NodeStatsTable`) and copies fewer mods. The passive tooltip test went from 5.7 s to 2.8 s, the whole suite from about 128 s to 109 s of CPU time.
+    - Tried without a gain, though measured while the computer was busy: `opt-level = 2` for our crates, and mimalloc as the allocator.
 
 ## M10 · GUI depth *(break down when reached)*
 

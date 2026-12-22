@@ -16,14 +16,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use pob_build::model::{Build, Conquered, LoadContext, Spec, TreeData};
+use pob_build::model::{Build, ClusterGraph, Conquered, Keystones, LoadContext, Spec, TreeData};
 use pob_modparser::lua_rt::LV;
 use pob_modparser::{JewelFunc, JewelNode};
 use pob_mods::{ListValue, Mod, ModList, ModQuery, ModStorage, ModValue};
+use pob_tree::NodeKind;
 use pob_tree::spec::TreeGraph;
 use pob_tree::stats::{NodeStats, process_stats, process_stats_named};
 use pob_tree::timeless::{NodeState, PassiveLook, TimelessJewel, jewel_type};
-use pob_tree::{NodeKind, Subgraph};
 use pob_types::ModType;
 use serde_json::Value;
 
@@ -84,11 +84,8 @@ struct Running<'r> {
 pub struct TreeView<'t> {
     pub tree: &'t TreeData,
     pub spec: &'t Spec,
-    /// The tree's graph with the cluster jewels' nodes added. `Cow` (borrowed or owned) lets a
-    /// build without cluster jewels use the tree's own graph without copying it.
-    pub graph: std::borrow::Cow<'t, TreeGraph>,
-    /// The cluster jewel nodes' stats, by node id.
-    subgraph_stats: BTreeMap<u32, NodeStats>,
+    /// The tree with the cluster jewels' nodes added, if there are any.
+    clusters: Option<Arc<ClusterGraph>>,
     /// Tattooed nodes (PoB's `hashOverrides`): the tattoo's name and mods replace the node's.
     tattoos: BTreeMap<u32, NodeState>,
     /// The nodes timeless jewels conquered, tattooed ones included.
@@ -113,11 +110,8 @@ impl<'t> TreeView<'t> {
         tree: &'t TreeData,
         calc_override: &crate::env::CalcOverride,
     ) -> Self {
-        let (graph, subgraphs) = cluster_graph(build, ctx, spec, tree);
-        let subgraph_stats = subgraphs
-            .iter()
-            .flat_map(|sg| sg.nodes.iter().map(|n| (n.id, n.mods.clone())))
-            .collect();
+        let clusters = cluster_graph(build, ctx, spec, tree);
+        let graph = clusters.as_ref().map_or(&tree.graph, |c| &c.graph);
         let tattoo_data = ctx.game.tables.get("tattoo_passives.json");
         let tattoos: BTreeMap<u32, NodeState> = spec
             .overrides
@@ -158,7 +152,7 @@ impl<'t> TreeView<'t> {
             Some(changed) => changed.timeless.clone(),
             None => timeless_jewels(spec, |_, id| build.items.items.get(&id)),
         };
-        let conquered = conquered(&jewels, ctx, spec, tree, &graph, &tattoos);
+        let conquered = conquered(&jewels, ctx, spec, tree, graph, &tattoos);
         let base = &spec.spec.alloc;
         let added: BTreeSet<u32> =
             calc_override.add_nodes.iter().filter(|id| !base.contains(id)).copied().collect();
@@ -169,8 +163,7 @@ impl<'t> TreeView<'t> {
         TreeView {
             tree,
             spec,
-            graph,
-            subgraph_stats,
+            clusters,
             tattoos,
             conquered,
             alloc,
@@ -178,6 +171,17 @@ impl<'t> TreeView<'t> {
             removed,
             mastery_override,
         }
+    }
+
+    /// The tree's graph, with the cluster jewels' nodes.
+    pub fn graph(&self) -> &TreeGraph {
+        self.clusters.as_ref().map_or(&self.tree.graph, |c| &c.graph)
+    }
+
+    /// The stats a node has without tattoos and timeless jewels.
+    fn plain_stats(&self, id: u32) -> Option<&NodeStats> {
+        let added = self.clusters.as_ref().and_then(|c| c.stats.get(&id));
+        added.or_else(|| self.tree.node_stats(id))
     }
 
     /// Whether a node is allocated.
@@ -189,7 +193,7 @@ impl<'t> TreeView<'t> {
     /// a group, which PoB's misc calculator can add, as the power report does with its
     /// `clusterNodeMap`).
     pub fn kind(&self, id: u32) -> Option<NodeKind> {
-        if let Some(node) = self.graph.nodes.get(&id) {
+        if let Some(node) = self.graph().nodes.get(&id) {
             return Some(node.kind);
         }
         let raw = self.tree.raw.nodes.get(&id.to_string())?;
@@ -207,7 +211,7 @@ impl<'t> TreeView<'t> {
                 return None;
             }
         } else if kind == "Keystone" && !tattooed {
-            let stats = self.subgraph_stats.get(&id).or_else(|| self.tree.node_stats().get(&id));
+            let stats = self.plain_stats(id);
             if stats.is_none_or(|s| s.mods.is_empty()) {
                 return None;
             }
@@ -231,11 +235,11 @@ impl<'t> TreeView<'t> {
                 .spec
                 .mastery_effects
                 .get(&id)
-                .and_then(|effect| self.graph.mastery_effects.get(effect))
+                .and_then(|effect| self.graph().mastery_effects.get(effect))
                 .cloned()
                 .unwrap_or_default();
         }
-        let stats = self.subgraph_stats.get(&id).or_else(|| self.tree.node_stats().get(&id));
+        let stats = self.plain_stats(id);
         stats.map(|s| s.lines.clone()).unwrap_or_default()
     }
 
@@ -243,7 +247,7 @@ impl<'t> TreeView<'t> {
     pub fn node_name(&self, id: u32) -> Option<&str> {
         let changed = self.conquered.get(&id).or_else(|| self.tattoos.get(&id));
         let name = changed.map(|state| &state.name);
-        name.or_else(|| self.graph.nodes.get(&id).map(|n| &n.name)).map(String::as_str)
+        name.or_else(|| self.graph().nodes.get(&id).map(|n| &n.name)).map(String::as_str)
     }
 
     /// A node's own mods (PoB's `node.modList`, or `keystoneMod` for a keystone), its type as
@@ -269,7 +273,7 @@ impl<'t> TreeView<'t> {
             };
             return Some((mods, kind, true));
         }
-        let stats = self.subgraph_stats.get(&id).or_else(|| self.tree.node_stats().get(&id));
+        let stats = self.plain_stats(id);
         let mods = match node_kind {
             NodeKind::Keystone => stats.and_then(|s| s.keystone.clone()).into_iter().collect(),
             // A mastery takes its selected effect's lines, parsed as the node itself.
@@ -277,7 +281,7 @@ impl<'t> TreeView<'t> {
                 .mastery_override
                 .get(&id)
                 .or_else(|| self.spec.spec.mastery_effects.get(&id))
-                .and_then(|effect| self.graph.mastery_effects.get(effect))
+                .and_then(|effect| self.graph().mastery_effects.get(effect))
                 .map(|lines| process_stats(id, lines, None).mods)
                 .unwrap_or_default(),
             _ => stats.map(|s| s.mods.clone()).unwrap_or_default(),
@@ -303,32 +307,24 @@ pub fn changed_passives(build: &Build, ctx: &LoadContext<'_>) -> BTreeMap<u32, N
     out
 }
 
-/// The tree's graph with the nodes of the build's cluster jewels, and those jewels' subgraphs.
-fn cluster_graph<'t>(
+/// The tree with the nodes of the build's cluster jewels, if they add any.
+fn cluster_graph(
     build: &Build,
     ctx: &LoadContext<'_>,
     spec: &Spec,
-    tree: &'t TreeData,
-) -> (std::borrow::Cow<'t, TreeGraph>, Vec<Subgraph>) {
+    tree: &TreeData,
+) -> Option<Arc<ClusterGraph>> {
     let clusters: BTreeMap<u32, pob_tree::ClusterJewelData> = spec
         .jewels
         .iter()
+        // A jewel in a socket that isn't allocated adds nothing.
+        .filter(|(socket, _)| spec.spec.alloc.contains(socket))
         .filter_map(|(socket, id)| {
             let item = build.items.items.get(id)?;
             Some((*socket, pob_build::model::cluster_jewel_data(item)?))
         })
         .collect();
-    let subgraphs = if clusters.is_empty() {
-        Vec::new()
-    } else {
-        pob_tree::build_subgraphs(&tree.raw, &ctx.clusters, &spec.spec.alloc, &[], &clusters)
-    };
-    let graph = if subgraphs.is_empty() {
-        std::borrow::Cow::Borrowed(&tree.graph)
-    } else {
-        std::borrow::Cow::Owned(tree.graph.with_subgraphs(&subgraphs))
-    };
-    (graph, subgraphs)
+    tree.cluster_graph(&ctx.clusters, &clusters)
 }
 
 /// The timeless jewels in the spec's allocated sockets; `item` gives the item in a socket,
@@ -370,7 +366,8 @@ impl JewelSpec {
         (socket, item): (u32, Option<&pob_items::ParsedItem>),
         over_limit: &BTreeSet<u32>,
     ) -> JewelSpec {
-        let (graph, _) = cluster_graph(build, ctx, spec, tree);
+        let clusters = cluster_graph(build, ctx, spec, tree);
+        let graph = clusters.as_ref().map_or(&tree.graph, |c| &c.graph);
         let mut spec = spec.clone();
         match item {
             Some(item) => {
@@ -382,7 +379,7 @@ impl JewelSpec {
                 spec.spec.jewels.remove(&socket);
             }
         }
-        spec.spec.refresh(&graph);
+        spec.spec.refresh(graph);
         let timeless = timeless_jewels(&spec, |s, id| {
             let item = if s == socket { item } else { build.items.items.get(&id) };
             item.filter(|i| i.id.is_none_or(|id| !over_limit.contains(&id)))
@@ -421,7 +418,7 @@ fn conquered(
             Some(t) => t.clone(),
             None => NodeState {
                 name: graph.nodes.get(&id).map(|n| n.name.clone()).unwrap_or_default(),
-                stats: tree.node_stats().get(&id).cloned().unwrap_or_default(),
+                stats: tree.node_stats(id).cloned().unwrap_or_default(),
                 ..NodeState::default()
             },
         };
@@ -458,15 +455,23 @@ pub(crate) fn kind_name(kind: NodeKind) -> &'static str {
 /// The tree's keystones by name (PoB's `tree.keystoneMap`: each name as written and in lower
 /// case) with their mods, then the timeless jewels' keystones (`legion_keystones.json`) under
 /// their names as written, where the tree has no keystone of that name.
-pub fn keystone_map(tree: &TreeData, legion: Option<&Value>) -> BTreeMap<String, Vec<Mod>> {
+pub fn keystone_map(tree: &TreeData, legion: Option<&Value>) -> Arc<Keystones> {
+    tree.keystones(|| make_keystone_map(tree, legion))
+}
+
+fn make_keystone_map(tree: &TreeData, legion: Option<&Value>) -> Keystones {
     let mut map = BTreeMap::new();
-    for (id, stats) in tree.node_stats() {
-        if stats.keystone.is_none() {
-            continue;
-        }
-        let Some(name) = tree.raw.nodes.get(&id.to_string()).and_then(|n| n.name.clone()) else {
-            continue;
-        };
+    // By number, as a later keystone replaces one of the same name.
+    let keystones = tree
+        .raw
+        .nodes
+        .iter()
+        .filter(|(_, raw)| pob_tree::layout::node_kind(raw) == NodeKind::Keystone);
+    let by_id: BTreeMap<u32, _> =
+        keystones.filter_map(|(key, raw)| Some((key.parse().ok()?, raw))).collect();
+    for (id, raw) in by_id {
+        let Some(stats) = tree.node_stats(id).filter(|s| s.keystone.is_some()) else { continue };
+        let Some(name) = raw.name.clone() else { continue };
         map.insert(name.to_lowercase(), stats.mods.clone());
         map.insert(name, stats.mods.clone());
     }
@@ -520,6 +525,15 @@ fn node_mod_list(
     radius: &[Running<'_>],
 ) -> Vec<Mod> {
     let Some((base, kind, is_tattoo)) = view.base_mods(id) else { return Vec::new() };
+    // Most nodes: no jewel near them changes anything, and none of their mods is special.
+    let near = kind != "Mastery" && radius.iter().any(|r| r.rad.nodes.contains(&id));
+    let special = |m: &Mod| {
+        let name = m.name.as_str();
+        name.starts_with("PassiveSkill") || name == "AllocatedPassiveSkillHasNoEffect"
+    };
+    if !near && !base.iter().any(special) {
+        return base;
+    }
     let conquered = view.conquered.contains_key(&id);
     let node = JewelNode { id, node_type: kind, mods: &base, is_tattoo, conquered };
     let mut list = base.clone();
@@ -647,7 +661,7 @@ pub(crate) fn attributes_near(
     granted: &BTreeSet<u32>,
     socket: u32,
 ) -> Option<[f64; 3]> {
-    let near = view.graph.radius.sockets.get(&socket)?.get(1)?;
+    let near = view.graph().radius.sockets.get(&socket)?.get(1)?;
     let running = running(radius);
     let mut totals = [0.0; 3];
     for &id in near {
@@ -677,7 +691,7 @@ pub fn tree_mods(
     extra_nodes: &BTreeSet<u32>,
     granted: &BTreeSet<u32>,
 ) -> TreeMods {
-    let counts = view.spec.spec.counts(&view.graph);
+    let counts = view.spec.spec.counts(view.graph());
     let mut out = TreeMods {
         notables: counts.notables,
         keystones: counts.keystones,
@@ -693,7 +707,7 @@ pub fn tree_mods(
             let bump = |n: &mut u32| *n = n.saturating_add_signed(step);
             match kind {
                 NodeKind::Mastery => {
-                    let name = view.graph.nodes.get(id).map(|n| n.name.clone());
+                    let name = view.graph().nodes.get(id).map(|n| n.name.clone());
                     bump(&mut out.masteries);
                     bump(out.mastery_types.entry(name.unwrap_or_default()).or_default());
                 }
@@ -708,7 +722,7 @@ pub fn tree_mods(
     for id in
         view.mastery_override.keys().filter(|id| view.allocated(**id) && !view.added.contains(id))
     {
-        let name = view.graph.nodes.get(id).map(|n| n.name.clone());
+        let name = view.graph().nodes.get(id).map(|n| n.name.clone());
         out.masteries += 1;
         *out.mastery_types.entry(name.unwrap_or_default()).or_default() += 1;
     }

@@ -52,10 +52,47 @@ pub struct LoadContext<'a> {
 pub struct TreeData {
     pub raw: RawTree,
     pub graph: TreeGraph,
-    /// Every node's parsed stats, built on first use (parsing all nodes takes a moment).
-    node_stats: OnceLock<BTreeMap<u32, pob_tree::stats::NodeStats>>,
-    /// The last results of [`TreeData::conquered`], newest last, by what they depend on.
-    conquered: Mutex<Vec<(String, Arc<Conquered>)>>,
+    node_stats: pob_tree::NodeStatsTable,
+    conquered: Recent<Conquered>,
+    clusters: Recent<ClusterGraph>,
+    keystones: OnceLock<Arc<Keystones>>,
+}
+
+/// A few results worked out before, newest last, by what they depend on.
+#[derive(Debug)]
+struct Recent<T>(Mutex<Vec<(String, Arc<T>)>>);
+
+impl<T> Recent<T> {
+    fn new() -> Self {
+        Recent(Mutex::new(Vec::new()))
+    }
+
+    /// The result kept under `key`, or else what `make` gives.
+    fn get(&self, key: String, make: impl FnOnce() -> T) -> Arc<T> {
+        let list = || self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, found)) = list().iter().find(|(k, _)| *k == key) {
+            return Arc::clone(found);
+        }
+        // Not locked while working it out, so other threads aren't held up.
+        let made = Arc::new(make());
+        let mut list = list();
+        if list.len() >= 16 {
+            list.remove(0);
+        }
+        list.push((key, Arc::clone(&made)));
+        made
+    }
+}
+
+/// Keystones by name, with their mods (PoB's `tree.keystoneMap`).
+pub type Keystones = BTreeMap<String, Vec<pob_mods::Mod>>;
+
+/// A tree with the passives that a build's cluster jewels and Putrid Seed add.
+#[derive(Debug)]
+pub struct ClusterGraph {
+    pub graph: TreeGraph,
+    /// The added passives' stats, by node id.
+    pub stats: BTreeMap<u32, pob_tree::stats::NodeStats>,
 }
 
 /// The passives timeless jewels change, by node id.
@@ -65,9 +102,11 @@ impl TreeData {
     pub fn new(raw: RawTree) -> TreeData {
         TreeData {
             graph: TreeGraph::from_raw(&raw),
+            node_stats: pob_tree::NodeStatsTable::new(&raw),
             raw,
-            node_stats: OnceLock::new(),
-            conquered: Mutex::new(Vec::new()),
+            conquered: Recent::new(),
+            clusters: Recent::new(),
+            keystones: OnceLock::new(),
         }
     }
 
@@ -75,23 +114,36 @@ impl TreeData {
     /// had the same `key`. (Node power calculates the same tree a thousand times over, and
     /// parsing the passives' new lines would take most of that time.)
     pub fn conquered(&self, key: String, make: impl FnOnce() -> Conquered) -> Arc<Conquered> {
-        let cache = || self.conquered.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((_, found)) = cache().iter().find(|(k, _)| *k == key) {
-            return Arc::clone(found);
-        }
-        // Not locked while working it out, so other threads aren't held up.
-        let made = Arc::new(make());
-        let mut list = cache();
-        if list.len() >= 16 {
-            list.remove(0);
-        }
-        list.push((key, Arc::clone(&made)));
-        made
+        self.conquered.get(key, make)
     }
 
-    /// Every node's parsed stats (PoB's `node.modList` and `node.keystoneMod`), by node id.
-    pub fn node_stats(&self) -> &BTreeMap<u32, pob_tree::stats::NodeStats> {
-        self.node_stats.get_or_init(|| pob_tree::stats::tree_node_stats(&self.raw))
+    /// The tree with the passives these jewels add (each in an allocated socket), kept like
+    /// [`TreeData::conquered`]; `None` when they add none.
+    pub fn cluster_graph(
+        &self,
+        defs: &ClusterJewels,
+        jewels: &BTreeMap<u32, ClusterJewelData>,
+    ) -> Option<Arc<ClusterGraph>> {
+        if jewels.is_empty() {
+            return None;
+        }
+        let made = self.clusters.get(format!("{jewels:?}"), || {
+            let sockets = jewels.keys().copied().collect();
+            let rings = pob_tree::build_subgraphs(&self.raw, defs, &sockets, &[], jewels);
+            let stats = rings.iter().flat_map(|r| &r.nodes).map(|n| (n.id, n.mods.clone()));
+            ClusterGraph { stats: stats.collect(), graph: self.graph.with_subgraphs(&rings) }
+        });
+        (!made.stats.is_empty()).then_some(made)
+    }
+
+    /// The tree's keystones, worked out by `make` the first time.
+    pub fn keystones(&self, make: impl FnOnce() -> Keystones) -> Arc<Keystones> {
+        Arc::clone(self.keystones.get_or_init(|| Arc::new(make())))
+    }
+
+    /// A node's parsed stats (PoB's `node.modList` and `node.keystoneMod`), if it has stat lines.
+    pub fn node_stats(&self, id: u32) -> Option<&pob_tree::NodeStats> {
+        self.node_stats.get(&self.raw, id)
     }
 }
 

@@ -316,7 +316,7 @@ pub fn compare_node(
     let Some(spec) = spec else { return Vec::new() };
     let Some(tree) = ctx.tree(&spec.tree_version) else { return Vec::new() };
     let view = crate::tree::TreeView::new(build, ctx, spec, &tree, &CalcOverride::default());
-    let graph = &view.graph;
+    let graph = view.graph();
     let Some(node) = graph.nodes.get(&id) else { return Vec::new() };
     let allocated = spec.spec.alloc.contains(&id);
     if matches!(node.kind, NodeKind::ClassStart | NodeKind::AscendancyStart)
@@ -415,11 +415,11 @@ pub fn compare_mastery(
         let path = match path {
             Some(path) => path,
             None => {
-                paths = spec.spec.paths(&view.graph);
+                paths = spec.spec.paths(view.graph());
                 paths.path.get(&id).map_or(&[][..], Vec::as_slice)
             }
         };
-        if path.len() > 1 && !spec.spec.leap_held(&view.graph, id) {
+        if path.len() > 1 && !spec.spec.leap_held(view.graph(), id) {
             let header = "^7Allocating this node and all nodes leading to it will give you:";
             lines.extend(compare(path, header, Some(path.len() as f64)));
         }

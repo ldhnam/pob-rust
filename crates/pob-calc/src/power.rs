@@ -339,7 +339,7 @@ fn assemble(
     let Some(spec) = spec else { return Default::default() };
     let Some(tree) = ctx.tree(&spec.tree_version) else { return Default::default() };
     let view = crate::tree::TreeView::new(build, ctx, spec, &tree, &CalcOverride::default());
-    let graph = &view.graph;
+    let graph = view.graph();
     let alloc = &spec.spec.alloc;
     let paths = spec.spec.paths(graph);
     let stat_mode = st.filter(|s| s.stat.is_some());
@@ -577,7 +577,7 @@ pub fn power_report(
     let Some(spec) = spec else { return Vec::new() };
     let Some(tree) = ctx.tree(&spec.tree_version) else { return Vec::new() };
     let view = crate::tree::TreeView::new(build, ctx, spec, &tree, &CalcOverride::default());
-    let graph = &view.graph;
+    let graph = view.graph();
     let paths = spec.spec.paths(graph);
     let (fmt, multiplier) = crate::sidebar::power_format(stat);
     // PoB's `formatPower`: no stat in the list is "lower is better", so more is green.

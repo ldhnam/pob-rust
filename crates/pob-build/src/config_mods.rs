@@ -106,7 +106,11 @@ impl ConfigEnv {
         let input = table_of(&set.input);
         let placeholder = table_of(&set.placeholder);
         let controls = rt::new_table();
-        for option in &ctx.config_options {
+        // The options' functions only use the controls of the enemy's options and of the map mod
+        // tier. Making all of them took a third of the time to apply the config; a function that
+        // looks for a missing one fails, which the fixture tests notice.
+        let used = |var: &str| var.starts_with("enemy") || var == "multiplierMapModTier";
+        for option in ctx.config_options.iter().filter(|o| used(&o.var)) {
             let control = rt::new_table();
             let set_field = |k: &str, v: LV| {
                 let _ = rt::setindex(&control, rt::s(k), v);

@@ -30,4 +30,4 @@ pub use import::{ClassChoice, UnknownClass, poeplanner_tree_version};
 pub use layout::{ConnectorShape, NodeKind, TreeGroup, TreeLayout, TreeNode};
 pub use radius::{JEWEL_RADII, JewelRadius, OLD_JEWEL_RADII, RadiusSets, radii_of};
 pub use spec::{AllocCounts, PassiveSpec, Paths, RadiusJewel, TreeGraph, UrlError};
-pub use stats::{NodeStats, mastery_effect_stats, process_stats, tree_node_stats};
+pub use stats::{NodeStats, NodeStatsTable, mastery_effect_stats, process_stats, tree_node_stats};
