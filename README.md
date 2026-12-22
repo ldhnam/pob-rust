@@ -1,23 +1,41 @@
 # pob-rust
 
-A Rust implementation of [Path of Building](https://github.com/PathOfBuildingCommunity/PathOfBuilding)
+An unofficial Rust rewrite of [Path of Building](https://github.com/PathOfBuildingCommunity/PathOfBuilding)
 (PoB), the offline build planner for *Path of Exile*. The original PoB is written in Lua.
 
 The goal is the same numbers as PoB, with a faster engine that also runs as a library, a CLI,
 and in the browser (wasm).
 
-> **Status: early development.** Built so far: game data exported from PoB; the mod system; the
-> mod text parser, which matches PoB on all 23,277 lines of its parsed-mod cache; and a GUI
-> (desktop and web) that shows and edits the passive tree, skills, items and build files. The
-> calculation engine is in progress: for builds with passives, items, jewels, flasks, gems,
-> auras, buffs, curses, links, minions, triggered skills and mirages, its whole output table
-> matches PoB, and the GUI
-> shows it (sidebar stats, Configuration and Calcs tabs). Progress is tracked in
-> [TASKS.md](TASKS.md).
+> **Early development.** There are no releases yet, and parts are missing (see below). To plan a
+> character today, use the [original PoB](https://pathofbuilding.community).
+
+![The Tree tab: a passive's tooltip shows what allocating it changes](docs/images/tree-tab.png)
+
+## Status
+
+Results are checked against the original PoB, which the project runs as a reference.
+
+**Works:**
+- The calculation engine: defences, damage, minions, auras, curses, triggered skills and full
+  DPS. PoB's whole output table matches on the project's test builds.
+- The mod text parser: matches PoB on all 23,277 lines of its parsed-mod cache.
+- The GUI, on desktop and in the browser: passive tree, skills, items, configuration, and the
+  Calcs tab.
+- Node power, sorting gems by DPS, and the stat changes in item and passive tooltips.
+- PoB build files and share codes, both ways, and a CLI for them.
+
+**Not yet:**
+- Timeless jewels.
+- Choosing mastery effects, tattoos and cluster jewel passives on the tree.
+- Crafting items, and more than one item set, skill set or tree in the GUI.
+- The Party and Compare tabs.
+- Importing a character from a Path of Exile account.
+
+[TASKS.md](TASKS.md) has the details and what comes next.
 
 ## How it works
 
-- **Match PoB first, clean up later.** PoB's Lua calc code will be translated module by module,
+- **Match PoB first, clean up later.** PoB's Lua calc code is translated module by module,
   keeping its structure, so every result can be checked against PoB and PoB's changes are easy to
   follow. The mod text parser was converted from Lua to Rust by a code generator instead of by
   hand.
