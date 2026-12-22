@@ -33,7 +33,10 @@ local function passive(p)
     end
     return { id = p.id, sd = p.sd, sortedStats = p.sortedStats, stats = stats }
 end
-for i, a in ipairs(legion.additions) do out.additions[i] = passive(a) end
+for i, a in ipairs(legion.additions) do
+    out.additions[i] = passive(a)
+    out.additions[i].name = a.dn
+end
 for i, n in ipairs(legion.nodes) do
     local p = passive(n)
     p.name = n.dn

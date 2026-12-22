@@ -70,7 +70,7 @@ pub struct TableFile {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LegionPassive {
     pub id: String,
-    /// The passive's name; extra stats have none.
+    /// The passive's name, or the extra stat's.
     #[serde(default)]
     pub name: Option<String>,
     /// `Normal`, `Notable`, `Keystone` or `Mastery`; extra stats have none.
@@ -125,6 +125,21 @@ impl TimelessData {
             .get(&ty)
             .and_then(|map| map.binary_search_by_key(&local, |(l, _)| *l).ok().map(|i| map[i].1))
             .unwrap_or(local)
+    }
+
+    /// One record of Glorious Vanity's table: ids and then their rolls.
+    fn vanity_record(&self, record: &[u8], out: &mut Vec<u32>) {
+        // The ids: the first number, or the first half when it adds several stats.
+        let ids = match record.len() {
+            2 | 3 => 1,
+            6 | 8 => record.len() / 2,
+            _ => 0,
+        };
+        out.clear();
+        out.extend(record.iter().enumerate().map(|(i, b)| {
+            let b = u32::from(*b);
+            if i < ids { self.global_id(GLORIOUS_VANITY, b) } else { b }
+        }));
     }
 
     fn index_of(&self, node: u32) -> Option<usize> {
@@ -277,20 +292,103 @@ impl TimelessTables {
         let start = data.node_index.len() * seed_size + blocks + before;
         let len = usize::from(sizes(index)[seed_offset]);
         let Some(record) = bytes.get(start..start + len) else { return Vec::new() };
-        // The ids: the first number, or the first half when it adds several stats.
-        let ids = match len {
-            2 | 3 => 1,
-            6 | 8 => len / 2,
-            _ => 0,
+        let mut out = Vec::new();
+        data.vanity_record(record, &mut out);
+        out
+    }
+
+    /// [`TimelessTables::read`] for every seed of the jewel type, lowest first: calls `each` with
+    /// the seed and the numbers. Reading them one by one would find each seed from the start.
+    pub fn read_all(
+        &self,
+        data: &TimelessData,
+        ty: u8,
+        node: u32,
+        mut each: impl FnMut(u32, &[u32]),
+    ) {
+        let Some(&(min, max)) = data.seeds.get(&ty) else { return };
+        let Some(index) = data.index_of(node) else { return };
+        let Some(table) = self.table(data, ty) else { return };
+        let Table::Legion(bytes) = &*table else { return };
+        let step = if ty == ELEGANT_HUBRIS { 20 } else { 1 };
+        let seed_size = (max - min + 1) as usize;
+        let seeds = (min..=max).map(|s| s * step);
+        if ty != GLORIOUS_VANITY {
+            if index > data.size_notable as usize {
+                return;
+            }
+            let row = bytes.get(index * seed_size..).unwrap_or_default();
+            for (seed, b) in seeds.zip(row) {
+                each(seed, &[data.global_id(ty, u32::from(*b))]);
+            }
+            return;
+        }
+        let Some(sizes) = bytes.get(index * seed_size..(index + 1) * seed_size) else { return };
+        let blocks: usize = data.node_index[..index].iter().map(|(.., size)| *size as usize).sum();
+        let mut at = data.node_index.len() * seed_size + blocks;
+        let mut out = Vec::new();
+        for (seed, len) in seeds.zip(sizes) {
+            let Some(record) = bytes.get(at..at + usize::from(*len)) else { return };
+            at += record.len();
+            data.vanity_record(record, &mut out);
+            each(seed, &out);
+        }
+    }
+
+    /// [`TimelessTables::read_abyss`] for every seed of the jewel type, lowest first. Zorath's
+    /// jewel needs the path to the class start and the ascendancy, as it conquers passives in
+    /// there too.
+    pub fn read_abyss_all(
+        &self,
+        data: &TimelessData,
+        ty: u8,
+        socket: u32,
+        zorath: Option<(&BTreeSet<u32>, &str)>,
+        mut each: impl FnMut(u32, &AbyssNodes),
+    ) {
+        let Some(table) = self.table(data, ty) else { return };
+        let Table::Abyss(t) = &*table else { return };
+        let seeds = (t.seed_min..=t.seed_max).step_by(t.seed_step as usize);
+        if ty != ZORATH {
+            let Some(&block) = t.blocks.get(&socket) else { return };
+            let mut r = Reader { bytes: &t.bytes, at: block };
+            for seed in seeds {
+                let Some(nodes) = r.socket(data, ty) else { return };
+                each(seed, &nodes);
+            }
+            return;
+        }
+        let Some((path, ascendancy)) = zorath else { return };
+        // Where each seed's record starts, for a passive's block.
+        let starts = |node: u32| -> Vec<usize> {
+            let Some(&block) = t.blocks.get(&node) else { return Vec::new() };
+            let mut r = Reader { bytes: &t.bytes, at: block };
+            let mut next = || {
+                let at = r.at;
+                r.skip_modification().map(|()| at)
+            };
+            seeds.clone().map_while(|_| next()).collect()
         };
-        record
-            .iter()
-            .enumerate()
-            .map(|(i, b)| {
-                let b = u32::from(*b);
-                if i < ids { data.global_id(ty, b) } else { b }
-            })
-            .collect()
+        let mut blocks: BTreeMap<u32, Vec<usize>> = path.iter().map(|n| (*n, starts(*n))).collect();
+        let at = |starts: &[usize], i: usize| {
+            let mut r = Reader { bytes: &t.bytes, at: *starts.get(i)? };
+            r.modification(data, ty)
+        };
+        let picks = t.ascendancies.iter().find(|(name, _)| name == ascendancy);
+        let mut picks = picks.map(|(_, at)| Reader { bytes: &t.bytes, at: *at });
+        for (i, seed) in seeds.clone().enumerate() {
+            let mut nodes = AbyssNodes::new();
+            for node in path {
+                if let Some(m) = at(&blocks[node], i).filter(|m| !m.is_empty()) {
+                    nodes.insert(*node, m);
+                }
+            }
+            for node in picks.as_mut().and_then(Reader::ascendancy).into_iter().flatten() {
+                let starts = blocks.entry(node).or_insert_with(|| starts(node));
+                nodes.insert(node, at(starts, i).unwrap_or_default());
+            }
+            each(seed, &nodes);
+        }
     }
 
     /// PoB's `readAbyssJewelLUT`: the passives an abyss jewel (types 7 to 11) in a socket
@@ -311,21 +409,7 @@ impl TimelessTables {
         let Some(table) = self.table(data, ty) else { return out };
         let Table::Abyss(t) = &*table else { return out };
         let Some(seed) = t.seed_index(seed) else { return out };
-        let modification = |r: &mut Reader<'_>| -> Option<Vec<AbyssComponent>> {
-            let count = r.u8()?;
-            (0..count)
-                .map(|_| {
-                    let (kind, local, stats) = (r.u8()?, r.u8()?, r.u8()?);
-                    let rolls: Option<Vec<f64>> =
-                        (0..stats).map(|_| r.u16().map(|v| f64::from(v as i16))).collect();
-                    Some(AbyssComponent {
-                        kind,
-                        id: data.global_id(ty, u32::from(local)),
-                        rolls: rolls?,
-                    })
-                })
-                .collect()
-        };
+        let modification = |r: &mut Reader<'_>| r.modification(data, ty);
         match path {
             Some(path) if ty == ZORATH => {
                 let at = |node: u32| -> Option<Vec<AbyssComponent>> {
@@ -339,13 +423,9 @@ impl TimelessTables {
                     }
                 }
                 // The seed also picks passives in every ascendancy, reached or not.
-                for &block in &t.ascendancies {
-                    let picked = |r: &mut Reader<'_>| -> Option<Vec<u32>> {
-                        let count = r.u8()?;
-                        (0..count).map(|_| r.u16().map(u32::from)).collect()
-                    };
+                for &(_, block) in &t.ascendancies {
                     let record = t.record(block, seed, |r| r.skip_ascendancy());
-                    let nodes = record.and_then(|mut r| picked(&mut r));
+                    let nodes = record.and_then(|mut r| r.ascendancy());
                     for node in nodes.into_iter().flatten() {
                         out.insert(node, at(node).unwrap_or_default());
                     }
@@ -356,11 +436,8 @@ impl TimelessTables {
                     .blocks
                     .get(&socket)
                     .and_then(|block| t.record(*block, seed, |r| r.skip_socket()));
-                let Some(mut r) = record else { return out };
-                for _ in 0..r.u8().unwrap_or(0) {
-                    let Some(node) = r.u16() else { break };
-                    let Some(m) = modification(&mut r) else { break };
-                    out.insert(u32::from(node), m);
+                if let Some(nodes) = record.and_then(|mut r| r.socket(data, ty)) {
+                    out = nodes;
                 }
             }
         }
@@ -423,6 +500,32 @@ impl Reader<'_> {
         Some(())
     }
 
+    /// What a jewel does to one passive.
+    fn modification(&mut self, data: &TimelessData, ty: u8) -> Option<Vec<AbyssComponent>> {
+        let count = self.u8()?;
+        (0..count)
+            .map(|_| {
+                let (kind, local, stats) = (self.u8()?, self.u8()?, self.u8()?);
+                let rolls: Option<Vec<f64>> =
+                    (0..stats).map(|_| self.u16().map(|v| f64::from(v as i16))).collect();
+                let id = data.global_id(ty, u32::from(local));
+                Some(AbyssComponent { kind, id, rolls: rolls? })
+            })
+            .collect()
+    }
+
+    /// What a jewel in one socket does.
+    fn socket(&mut self, data: &TimelessData, ty: u8) -> Option<AbyssNodes> {
+        let count = self.u8()?;
+        (0..count).map(|_| Some((u32::from(self.u16()?), self.modification(data, ty)?))).collect()
+    }
+
+    /// The passives picked in one ascendancy.
+    fn ascendancy(&mut self) -> Option<Vec<u32>> {
+        let count = self.u8()?;
+        (0..count).map(|_| self.u16().map(u32::from)).collect()
+    }
+
     fn skip_ascendancy(&mut self) -> Option<()> {
         let count = self.u8()?;
         self.skip(usize::from(count) * 2)
@@ -439,8 +542,8 @@ struct AbyssTable {
     seed_step: u32,
     /// Where each socket's or passive's block starts.
     blocks: HashMap<u32, usize>,
-    /// Where each ascendancy's block starts (Zorath only).
-    ascendancies: Vec<usize>,
+    /// Each ascendancy's name and where its block starts (Zorath only).
+    ascendancies: Vec<(String, usize)>,
 }
 
 impl AbyssTable {
@@ -479,9 +582,10 @@ impl AbyssTable {
             }
             r.skip(4)?;
             for _ in 0..r.u16()? {
-                let name = r.u8()?;
-                r.skip(usize::from(name))?;
-                ascendancies.push(r.at);
+                let len = usize::from(r.u8()?);
+                let name = String::from_utf8_lossy(bytes.get(r.at..r.at + len)?).into_owned();
+                r.skip(len)?;
+                ascendancies.push((name, r.at));
                 for _ in 0..seeds {
                     r.skip_ascendancy()?;
                 }

@@ -193,3 +193,45 @@ fn conquered_passives_match_pob() {
         wrong[..wrong.len().min(8)].join("\n")
     );
 }
+
+/// Reading all seeds in one go gives the same as reading them one at a time.
+#[test]
+fn all_seeds_read_alike() {
+    let data = GameData::load(&root().join("../../data/poe1")).unwrap();
+    let (game, tables) = (&data.timeless, &data.timeless_tables);
+    // A notable and a small passive near the Duelist's start, and a socket.
+    let (notable, small, socket) = (game.node_index[7].0, game.node_index[460].0, 54127);
+    for ty in 1..=11 {
+        if !tables.has(game, ty) {
+            continue; // PoB's big tables aren't here.
+        }
+        let mut seeds = 0;
+        // Finding one seed starts from the first, so only some are compared.
+        let mut some = |seed: u32| {
+            seeds += 1;
+            seed.is_multiple_of(980).then_some(f64::from(seed))
+        };
+        if ty < 7 {
+            for node in [notable, small] {
+                tables.read_all(game, ty, node, |seed, all| {
+                    if let Some(s) = some(seed) {
+                        assert_eq!(all, tables.read(game, ty, s, node), "type {ty} seed {seed}");
+                    }
+                });
+            }
+        } else {
+            let path = std::collections::BTreeSet::from([notable, small, socket]);
+            let zorath = (ty == 11).then_some(&path);
+            tables.read_abyss_all(game, ty, socket, zorath.map(|p| (p, "None")), |seed, all| {
+                if let Some(s) = some(seed) {
+                    let mut one = tables.read_abyss(game, ty, s, socket, zorath);
+                    // This one has the passives of every ascendancy.
+                    one.retain(|id, _| ty != 11 || path.contains(id));
+                    assert_eq!(*all, one, "type {ty} seed {seed}");
+                }
+            });
+        }
+        let (min, max) = game.seeds[&ty];
+        assert!(seeds > max - min, "type {ty}: {seeds} seeds");
+    }
+}
