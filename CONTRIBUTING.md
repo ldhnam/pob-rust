@@ -22,7 +22,8 @@ CI is switched off, so nothing checks a pull request for you. Run this, and say 
 that it passes:
 
 ```sh
-cargo xtask check   # formatting, clippy, tests, wasm build, generated code; one at a time
+cargo xtask check --changed   # formatting, clippy, and the tests your changes can affect
+cargo xtask check             # everything: all tests, wasm build, generated code
 ```
 
 It needs the PoB clone, and the wasm target (`rustup target add wasm32-unknown-unknown`). The

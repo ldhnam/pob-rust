@@ -8,11 +8,14 @@
 //! - `dist`: pack the `pob` program and its game data into `target/dist/` ([`build_dist`]).
 //! - `wasm`: build the JavaScript package into `target/wasm/` ([`build_wasm`]).
 
+mod changed;
+
 use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
+use changed::{Plan, changed_files};
 use sha2::{Digest, Sha256};
 
 fn main() -> Result<()> {
@@ -20,7 +23,16 @@ fn main() -> Result<()> {
     match args.first().map(String::as_str) {
         Some("fetch-upstream") => fetch_upstream(),
         Some("web") => build_web(),
-        Some("check") => check(args.get(1).is_some_and(|a| a == "--fixtures")),
+        Some("check") => match args.get(1).map(String::as_str) {
+            None => check(&Plan::full(false)),
+            Some("--fixtures") => check(&Plan::full(true)),
+            Some("--changed") => {
+                let files = changed_files(&pob_upstream::workspace_root())?;
+                println!("{} changed files", files.len());
+                check(&Plan::of(&files))
+            }
+            Some(other) => bail!("unknown option `{other}`\n\n{USAGE}"),
+        },
         Some("dist") => build_dist(match args.get(1).map(String::as_str) {
             Some("--target") => Some(args.get(2).context("--target needs a name")?),
             Some(other) => bail!("unknown option `{other}`\n\n{USAGE}"),
@@ -43,9 +55,10 @@ commands:
                    and check out the commit pinned in upstream.toml
   web              build the GUI for the browser into target/web/
                    (serve it with: python3 -m http.server -d target/web 8080)
-  check [--fixtures]
+  check [--changed | --fixtures]
                    run the checks to pass before a commit, one at a time on a few cores;
-                   --fixtures also compares the calculation fixtures with PoB
+                   --changed runs those that the files changed since origin/main can affect,
+                   --fixtures runs all of them and compares the fixtures with PoB
   dist [--target <triple>]
                    pack the `pob` program with its game data into target/dist/, for this system
                    or another one (which needs its Rust target and a linker)
@@ -213,20 +226,33 @@ const CALC_FIXTURES: [&str; 4] = [
 
 /// Runs the checks to pass before a commit, one after another. They use four cores and a low
 /// priority, so the computer stays quiet and usable; set `CARGO_BUILD_JOBS` for more.
-fn check(fixtures: bool) -> Result<()> {
+fn check(plan: &Plan) -> Result<()> {
     let root = pob_upstream::workspace_root();
     let wasm = "wasm32-unknown-unknown";
     let export = ["run", "-q", "--release", "-p", "pob-export", "--"];
+    let tests = plan.tests.args();
     let mut steps: Vec<(&str, Vec<&str>)> = vec![
         ("formatting", vec!["fmt", "--all", "--check"]),
         ("clippy", vec!["clippy", "-q", "--workspace", "--all-targets", "--", "-D", "warnings"]),
-        ("tests", vec!["nextest", "run", "--workspace", "--cargo-quiet", "--status-level", "fail"]),
         ("dependencies", vec!["deny", "--log-level", "error", "check"]),
-        ("doc tests", vec!["test", "-q", "--doc", "-p", "pob-engine"]),
-        ("wasm build", vec!["check", "-q", "--target", wasm, "-p", "pob-gui", "-p", "pob-wasm"]),
-        ("generated code", [&export[..], &["codegen", "--check"]].concat()),
     ];
-    if fixtures {
+    if let Some(chosen) = &tests {
+        let mut args =
+            vec!["nextest", "run", "--workspace", "--cargo-quiet", "--status-level", "fail"];
+        args.extend(chosen.iter().map(String::as_str));
+        steps.push(("tests", args));
+    }
+    if plan.doc_tests {
+        steps.push(("doc tests", vec!["test", "-q", "--doc", "-p", "pob-engine"]));
+    }
+    if plan.wasm {
+        let args = vec!["check", "-q", "--target", wasm, "-p", "pob-gui", "-p", "pob-wasm"];
+        steps.push(("wasm build", args));
+    }
+    if plan.codegen {
+        steps.push(("generated code", [&export[..], &["codegen", "--check"]].concat()));
+    }
+    if plan.fixtures {
         // Only the build; `check_fixtures` runs it.
         steps.push(("exporter build", vec!["build", "-q", "--release", "-p", "pob-export"]));
     }
@@ -253,7 +279,7 @@ fn check(fixtures: bool) -> Result<()> {
         run(&mut command).with_context(|| format!("the check \"{name}\" failed"))?;
         println!("   {:.0} s", step.elapsed().as_secs_f64());
     }
-    if fixtures {
+    if plan.fixtures {
         println!("== fixtures against PoB");
         let step = Instant::now();
         check_fixtures(&root).context("the check \"fixtures against PoB\" failed")?;
