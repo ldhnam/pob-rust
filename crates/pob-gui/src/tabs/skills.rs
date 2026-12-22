@@ -41,6 +41,8 @@ pub struct SkillsTab {
     /// Gem name being typed into a gem slot: (slot index, text). While set, the picker list is
     /// open under that slot.
     gem_edit: Option<(usize, String)>,
+    /// A gem slot whose picker opens on the first frame (debug hook, see `debug.rs`).
+    open_picker: Option<usize>,
     /// The "Gem Options" settings, as in PoB. `default_level` indexes `DEFAULT_LEVELS` and
     /// `show_support` indexes `SUPPORT_TYPES`.
     default_level: usize,
@@ -111,6 +113,7 @@ impl SkillsTab {
             choices,
             selected: 0,
             gem_edit: None,
+            open_picker: std::env::var("POB_GUI_GEM_PICKER").ok().and_then(|v| v.parse().ok()),
             default_level: 0,
             default_quality: 0,
             show_support: 0,
@@ -423,7 +426,17 @@ impl SkillsTab {
                 "",
                 if editing.is_some() { Color32::WHITE } else { colour },
             );
-            if resp.changed() || (resp.gained_focus() && editing.is_none()) {
+            // Debug hook: open this slot's picker once, as if its box had been clicked.
+            if self.open_picker == Some(i) {
+                // The box has the focus a frame after asking; the picker closes without it.
+                if resp.has_focus() {
+                    self.open_picker = None;
+                    self.gem_edit = Some((i, String::new()));
+                } else {
+                    resp.request_focus();
+                    ui.ctx().request_repaint();
+                }
+            } else if resp.changed() || (resp.gained_focus() && editing.is_none()) {
                 self.gem_edit = Some((i, text.clone()));
             }
             if let Some((_, query)) = self.gem_edit.as_ref().filter(|(s, _)| *s == i) {
@@ -528,11 +541,14 @@ impl SkillsTab {
                     w::label(ui, rect.min + vec2(4.0, 2.0), "^8No gems match", style::TEXT_SIZE);
                     return;
                 }
-                egui::ScrollArea::vertical().max_height(height - 2.0).show(ui, |ui| {
+                // The rows go inside the frame, not after it, where `ui` would put them.
+                let inside = egui::UiBuilder::new().max_rect(rect.shrink(2.0));
+                let mut ui = ui.new_child(inside);
+                egui::ScrollArea::vertical().max_height(height - 4.0).show(&mut ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     for c in &matches {
                         let (row, resp) = ui
-                            .allocate_exact_size(vec2(below.width() - 2.0, row_h), Sense::click());
+                            .allocate_exact_size(vec2(below.width() - 4.0, row_h), Sense::click());
                         w::list_row(ui, row, false, resp.hovered());
                         let name = if c.support {
                             format!("{} (support)", c.name)

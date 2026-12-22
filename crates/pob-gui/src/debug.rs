@@ -13,6 +13,8 @@
 //! - `POB_GUI_NODE_POWER=<stat label>`: start with the tree's heat map on, for that stat (e.g.
 //!   `Life`; an unknown label means "Offence/Defence").
 //! - `POB_GUI_POWER_REPORT=1`: with `POB_GUI_NODE_POWER`, also open the tree's power report.
+//! - `POB_GUI_GEM_PICKER=<slot>`: on the Skills tab, open the gem picker of the first group's
+//!   gem slot (from 0).
 //! - `POB_GUI_CONFIG=<name>=<value>[,<name>=<value>...]`: set Configuration tab inputs after
 //!   the build opens, as if typed (`true`/`false`, a number, or text).
 //!
