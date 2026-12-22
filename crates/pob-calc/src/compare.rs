@@ -10,7 +10,8 @@
 //! another tree would do. Lines keep PoB's colour codes (`^7`, `^xRRGGBB`).
 //!
 //! Jewels that change the tree (timeless jewels, Intuitive Leap, Impossible Escape) are compared
-//! on a tree rebuilt with them ([`JewelSpec`]). Left out: PoB's "Effective flask stats" lines.
+//! on a tree rebuilt with them ([`JewelSpec`]). A flask's or tincture's lines
+//! start with what it does on this character (`flask_stats.rs`).
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
@@ -688,7 +689,15 @@ pub fn compare_item(
         let active = list.iter().any(|f| f.active && item.id.is_some() && f.item.id == item.id);
         let ov = CalcOverride { toggle_flask: Some(item.clone()), ..CalcOverride::default() };
         let verb = if active { "Deactivating" } else { "Activating" };
-        return compare(&calc.calc(ov, true), &format!("^7{verb} this {kind} will give you:"));
+        let mut lines = if base.flask.is_some() {
+            let empty = (1..=5).filter(|n| slots.in_slot(&format!("Flask {n}")).is_none()).count();
+            crate::flask_stats::flask_stats(&calc.base, item, base, empty)
+        } else {
+            crate::flask_stats::tincture_stats(&calc.base, item, base)
+        };
+        let header = format!("^7{verb} this {kind} will give you:");
+        lines.extend(compare(&calc.calc(ov, true), &header));
+        return lines;
     }
     let unique = |i: &ParsedItem| matches!(i.rarity.as_str(), "UNIQUE" | "RELIC");
     let compare_slot = |slot: CompareSlot| -> Option<SlotResult> {

@@ -4185,7 +4185,13 @@ local wanted = { ["08-items-marauder.xml"] = true, ["09-items-shadow.xml"] = tru
     ["31-zombies-flasks-witch.xml"] = true, ["63-block-suppress-duelist.xml"] = true,
     ["66-full-dps-witch.xml"] = true, ["71-old-tree-ring-ranger.xml"] = true,
     ["76-lethal-pride-marauder.xml"] = true, ["80-two-timeless-ranger.xml"] = true,
-    ["85-abyss-zorath-shadow.xml"] = true }
+    ["85-abyss-zorath-shadow.xml"] = true, ["86-flask-mods-ranger.xml"] = true,
+    ["87-low-life-flasks-scion.xml"] = true, ["88-weapon-swap-shadow.xml"] = true }
+-- Copies of the limited uniques that build 88 wears.
+local limited = {
+    "Rarity: UNIQUE\nThe Test Stone\nPrismatic Jewel\nLimited to: 1\nImplicits: 0\n9% increased maximum Life",
+    "Rarity: UNIQUE\nKaom's Way\nCoral Ring\nLimited to: 1\nImplicits: 0\n+60 to maximum Life",
+}
 -- Jewels that change the tree, for builds that have one.
 local treeJewels = {
     "Rarity: UNIQUE\nElegant Hubris\nTimeless Jewel\nLimited to: 1 Historic\nRadius: Large\nImplicits: 0\nCommissioned 81000 coins to commemorate Caspiro\nPassives in radius are Conquered by the Eternal Empire\nHistoric",
@@ -4205,16 +4211,33 @@ local newItems = {
     "Rarity: MAGIC\nChemist's Granite Flask of the Owl\nImplicits: 0",
     "Rarity: NORMAL\nAshbark Tincture\nImplicits: 0",
 }
--- The stat differences for an item. A flask's own "Effective flask stats" come first; they
--- are left out.
+-- Flasks and tinctures for the "Effective flask stats" lines: life, mana, hybrid, utility and
+-- iron flasks, instant and partly instant ones, more recovery afterwards, an effect that stays
+-- at full life, local effect and charge mods.
+local flasks = {
+    "Rarity: MAGIC\nDivine Life Flask\nQuality: +20\nImplicits: 0",
+    "Rarity: MAGIC\nDivine Life Flask\nImplicits: 0\nInstant Recovery\n66% reduced Amount Recovered",
+    "Rarity: MAGIC\nDivine Life Flask\nImplicits: 0\n50% of Recovery applied Instantly\n25% increased Charge Recovery",
+    "Rarity: MAGIC\nEternal Life Flask\nImplicits: 0\nRecover an additional 40% of Flask's Life Recovery Amount over 10 seconds if used while not on Full Life",
+    "Rarity: MAGIC\nEternal Life Flask\nImplicits: 0\nInstant Recovery\nRecover an additional 40% of Flask's Life Recovery Amount over 10 seconds if used while not on Full Life",
+    "Rarity: MAGIC\nEternal Life Flask\nImplicits: 0\n50% of Recovery applied Instantly\nRecover an additional 40% of Flask's Life Recovery Amount over 10 seconds if used while not on Full Life",
+    "Rarity: MAGIC\nDivine Life Flask\nImplicits: 0\nEffect is not removed when Unreserved Life is Filled",
+    "Rarity: MAGIC\nDivine Mana Flask\nImplicits: 0\n30% reduced Charges per use",
+    "Rarity: MAGIC\nDivine Mana Flask\nImplicits: 0\nInstant Recovery",
+    "Rarity: MAGIC\nEternal Mana Flask\nImplicits: 0\nEffect is not removed when Unreserved Mana is Filled\n20% increased Charge Recovery",
+    "Rarity: MAGIC\nHallowed Hybrid Flask\nImplicits: 0\n20% increased Amount Recovered",
+    "Rarity: MAGIC\nIron Flask\nImplicits: 0\n25% increased effect",
+    "Rarity: MAGIC\nQuartz Flask\nQuality: +20\nImplicits: 0\n+30 to Maximum Charges",
+    "Rarity: UNIQUE\nRumi's Concoction\nGranite Flask\nImplicits: 0\n+14% Chance to Block Attack Damage during Effect",
+    "Rarity: MAGIC\nPrismatic Tincture\nQuality: +20\nImplicits: 0",
+    "Rarity: MAGIC\nAshbark Tincture\nImplicits: 0\n20% increased effect\n25% reduced Mana Burn rate\n30% increased Cooldown Recovery Rate",
+}
+-- The stat differences for an item.
 local function lines(tab, item, slot)
     local tooltip = new("Tooltip"):Tooltip()
     tab:AddItemStatDifferences(tooltip, item, item.base, slot)
-    local out, on = {}, not (item.base.flask or item.base.tincture)
-    for _, line in ipairs(tooltip.lines) do
-        if line.text:match("^%^7Activating") or line.text:match("^%^7Deactivating") then on = true end
-        if on then out[#out + 1] = line.text end
-    end
+    local out = {}
+    for _, line in ipairs(tooltip.lines) do out[#out + 1] = line.text end
     return out
 end
 local cases = {}
@@ -4244,9 +4267,16 @@ for _, file in ipairs(BUILD_FILES) do
             cases[#cases + 1] = { file = file.name, item = raw, lines = lines(tab, item) }
         end
         local number = tonumber(file.name:match("([^/]+)$"):match("^%d+"))
-        for _, raw in ipairs(number >= 71 and treeJewels or {}) do
+        for _, raw in ipairs(number >= 71 and number <= 85 and treeJewels or {}) do
             fresh()
             local item = new("Item"):Item(raw)
+            item:NormaliseQuality()
+            item:BuildModList()
+            cases[#cases + 1] = { file = file.name, item = raw, lines = lines(tab, item) }
+        end
+        for _, raw in ipairs(file.name:match("flask") and flasks or number == 88 and limited or {}) do
+            local item = new("Item"):Item(raw)
+            assert(item.base, raw)
             item:NormaliseQuality()
             item:BuildModList()
             cases[#cases + 1] = { file = file.name, item = raw, lines = lines(tab, item) }

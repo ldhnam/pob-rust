@@ -62,7 +62,7 @@ impl FlaskEffects {
 pub(crate) type Buffs = Vec<(String, Vec<Mod>)>;
 
 /// The `{ actor = "player" }` config PoB reads flask and tincture effect with.
-fn player_cfg() -> ModCfg {
+pub(crate) fn player_cfg() -> ModCfg {
     ModCfg { actor: Some("player".into()), ..ModCfg::default() }
 }
 
