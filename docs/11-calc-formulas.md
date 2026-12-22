@@ -1213,6 +1213,13 @@ For a gem slot of a socket group:
   Colours: more than the build's green, less red, the same yellow.
 - The list: supports that fit first; then, with "Sort gems by DPS", higher DPS first; then by
   name.
+
+### Sort items by a stat (`ItemDBControl:ListBuilder`; Rust `item_sort`)
+
+Each listed unique is calculated with the misc calculator in every shown slot it fits (the same
+slots as in the item tooltips; a flask or tincture is switched on instead). Its power is the
+highest value of the stat (`GetFromOutput`, as for node power; "taken" stats are negated). Most
+first, then by name; an item that fits nowhere is last.
 - Default gem level: normal maximum, corrupted maximum (+1, but an awakened support stays at
   its maximum), awakened maximum (+1), level 1, or the highest level up to the normal maximum
   whose requirement the character level meets.

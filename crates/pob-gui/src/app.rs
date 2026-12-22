@@ -1332,10 +1332,14 @@ impl App {
                 let [str, dex, int] = self.calculated.as_ref().map_or([0.0; 3], |c| c.attributes);
                 let level = f64::from(self.build.level);
                 let character = pob_items::db::DbCharacter { level, str, dex, int };
-                let compare = self.calculated.as_mut().map_or(&mut none, |c| &mut c.comparisons);
+                let (xml, compare) = match &mut self.calculated {
+                    Some(c) => (Some(c.xml.as_str()), &mut c.comparisons),
+                    None => (None, &mut none),
+                };
                 compare.start_frame();
-                let (ctx, items) = (self.load_ctx, &mut self.build.items);
-                self.items_tab.ui(ui, &self.data, ctx, character, items, compare);
+                let browser =
+                    self.load_ctx.map(|ctx| tabs::items::BrowserInput { ctx, character, xml });
+                self.items_tab.ui(ui, &self.data, browser, &mut self.build.items, compare);
                 self.comparison(&ui.ctx().clone());
             }
             Tab::ImportExport => {

@@ -7,11 +7,10 @@
 //! stored as PoB item text; a *base* is the item type an item is built on (e.g. "Iron Ring").
 
 use eframe::egui::{self, Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
-use pob_build::model::LoadContext;
 use pob_data::GameData;
-use pob_items::db::DbCharacter;
 use pob_items::{Item, ItemData, ItemHeader, ItemSet, Rarity, SLOTS};
 
+pub use super::item_browser::BrowserInput;
 use super::item_browser::{BrowserAction, ItemBrowser};
 use crate::compare::{CompareRequest, Comparisons};
 
@@ -79,15 +78,13 @@ impl ItemsTab {
     }
 
     /// Draws the Items tab and edits `items` in place. `compare` holds the stat differences
-    /// for tooltips and collects the ones still to work out. `ctx` has what reading an item in
-    /// full needs (there from the first calculation on). `character` is for the item browser's
-    /// requirement filter.
+    /// for tooltips and collects the ones still to work out. `browser` is for the item browser, and
+    /// has what reading an item in full needs (there from the first calculation on).
     pub fn ui(
         &mut self,
         ui: &mut egui::Ui,
         data: &GameData,
-        ctx: Option<&'static LoadContext<'static>>,
-        character: DbCharacter,
+        browser: Option<BrowserInput<'_>>,
         items: &mut BuildItems,
         compare: &mut Comparisons,
     ) {
@@ -207,10 +204,10 @@ impl ItemsTab {
         }
 
         self.item_list(ui, at(426.0, 28.0, 360.0, 308.0), data, items, compare);
-        let item_data = ctx.map(|c| &c.items);
-        if let Some(ctx) = ctx {
+        let item_data = browser.map(|b| &b.ctx.items);
+        if let Some(input) = browser {
             let place = (o + vec2(426.0, 350.0), bottom);
-            match self.browser.ui(ui, place, ctx, character, compare, self.show_differences) {
+            match self.browser.ui(ui, place, input, compare, self.show_differences) {
                 Some(BrowserAction::Add(text, name)) => {
                     items.add(normalised(&text, item_data));
                     self.message = Some((format!("Added {name} to the build"), false));

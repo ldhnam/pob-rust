@@ -480,8 +480,8 @@ fn changes_tree(item: Option<&ParsedItem>) -> bool {
 }
 
 /// A slot an item can be compared in.
-struct CompareSlot {
-    name: String,
+pub(crate) struct CompareSlot {
+    pub(crate) name: String,
     /// The slot's label in PoB: "Weapon 1" for its swap slot too, "Socket #2", "Abyssal #1".
     label: String,
     /// The item in the slot.
@@ -489,7 +489,7 @@ struct CompareSlot {
 }
 
 /// The slots of the build's active item set and tree, with what's in them.
-struct Slots<'a, 'c> {
+pub(crate) struct Slots<'a, 'c> {
     calc: &'a MiscCalculator<'c>,
     set: Option<&'c pob_build::model::ItemSetData>,
     spec: Option<&'c pob_build::model::Spec>,
@@ -497,7 +497,7 @@ struct Slots<'a, 'c> {
 }
 
 impl<'a, 'c> Slots<'a, 'c> {
-    fn new(calc: &'a MiscCalculator<'c>) -> Self {
+    pub(crate) fn new(calc: &'a MiscCalculator<'c>) -> Self {
         let items = &calc.build.items;
         let set = (items.item_sets.iter().find(|s| s.id == items.active_item_set))
             .or_else(|| items.item_sets.first());
@@ -516,13 +516,13 @@ impl<'a, 'c> Slots<'a, 'c> {
         self.calc.build.items.items.get(&id)
     }
 
-    fn base(&self, item: &ParsedItem) -> Option<&'c pob_data::raw::RawItemBase> {
+    pub(crate) fn base(&self, item: &ParsedItem) -> Option<&'c pob_data::raw::RawItemBase> {
         self.calc.ctx.items.bases.get(item.base_name.as_deref()?)
     }
 
     /// Every slot in use that PoB shows, in its order: the active weapon set's, abyssal sockets
     /// the parent item has, allocated jewel sockets, and those of the build's tree version.
-    fn shown(&self) -> Vec<CompareSlot> {
+    pub(crate) fn shown(&self) -> Vec<CompareSlot> {
         let ctx = self.calc.ctx;
         let sockets = ctx.tree(&ctx.latest_tree).map(|t| crate::items::tree_sockets(&t));
         let version = self.spec.map_or("", |s| s.tree_version.as_str());
@@ -565,7 +565,7 @@ impl<'a, 'c> Slots<'a, 'c> {
     }
 
     /// Whether an item can go in a slot next to what's equipped (PoB's `IsItemValidForSlot`).
-    fn fits(&self, item: &ParsedItem, slot: &str) -> bool {
+    pub(crate) fn fits(&self, item: &ParsedItem, slot: &str) -> bool {
         let Some(base) = self.base(item) else { return false };
         let ty = item.item_type.as_deref().unwrap_or("");
         let sub_type = base.sub_type.as_deref();

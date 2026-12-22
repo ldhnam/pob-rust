@@ -20,6 +20,7 @@
 //!   line breaks).
 //! - `POB_GUI_ITEM_LIST=<n>`: start the Items tab's browser on a list: 0 uniques, 1 rare
 //!   templates, 2 bases.
+//! - `POB_GUI_ITEM_SORT=<stat label>`: sort the item browser by a stat, e.g. `Combined DPS`.
 //! - `POB_GUI_POINTER=<x>,<y>[;<x>,<y>...]`: click each point in turn (in points from the
 //!   window's top left) but the last, where the pointer rests, to see a control's tooltip. Use
 //!   it with `POB_GUI_SCREENSHOT`.
