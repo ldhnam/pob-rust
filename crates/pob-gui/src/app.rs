@@ -195,7 +195,14 @@ struct Calculated {
     /// A gem sort being worked out on another thread, for its request (native only).
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     gem_sort_job: Option<(tabs::skills::GemSortRequest, std::sync::mpsc::Receiver<GemSortOutcome>)>,
+    /// The Items tab's stat differences for item tooltips.
+    comparisons: tabs::items::Comparisons,
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    compare_job: Option<CompareJob>,
 }
+
+/// An item comparison being worked out on another thread, for its request (native only).
+type CompareJob = (tabs::items::CompareRequest, std::sync::mpsc::Receiver<Vec<String>>);
 
 /// A gem sort, or `None` when the calculation failed.
 type GemSortOutcome = Option<pob_calc::gem_sort::GemSort>;
@@ -463,7 +470,68 @@ impl App {
             power_job: None,
             gem_sort: None,
             gem_sort_job: None,
+            comparisons: Default::default(),
+            compare_job: None,
         });
+    }
+
+    /// Works out the next stat comparison the Items tab's tooltips ask for: on another thread
+    /// on native targets (the tooltip shows it once it's done), right away in the browser.
+    fn item_comparison(&mut self, egui_ctx: &egui::Context) {
+        let (Some(calc), Some(ctx)) = (&mut self.calculated, self.load_ctx) else { return };
+        let work = move |xml: &str, request: &tabs::items::CompareRequest| -> Vec<String> {
+            // A calculation that fails leaves the tooltip without differences.
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let build = pob_build::model::load_build(xml, ctx).ok()?;
+                let calculator = pob_calc::output::MiscCalculator::new(&build, ctx);
+                let own = request.id.and_then(|id| build.items.items.get(&id)).cloned();
+                let item = match own {
+                    Some(item) => item,
+                    None => {
+                        pob_items::load_item_checked(&request.text, None, false, &ctx.items).ok()?
+                    }
+                };
+                let nf = pob_calc::sidebar::NumberFormat::default();
+                let slot = request.slot.as_deref();
+                Some(pob_calc::compare::compare_item(&calculator, &item, slot, &nf))
+            }))
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+        };
+        #[cfg(target_arch = "wasm32")]
+        {
+            if let Some(request) = calc.comparisons.next().cloned() {
+                let lines = work(&calc.xml, &request);
+                calc.comparisons.add(request, lines);
+                egui_ctx.request_repaint();
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            // One comparison at a time; each result is kept, even if the pointer moved on.
+            if let Some((request, rx)) = calc.compare_job.take() {
+                match rx.try_recv() {
+                    Ok(lines) => calc.comparisons.add(request, lines),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        calc.compare_job = Some((request, rx));
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        calc.comparisons.add(request, Vec::new());
+                    }
+                }
+                egui_ctx.request_repaint_after(std::time::Duration::from_millis(30));
+                return;
+            }
+            let Some(request) = calc.comparisons.next().cloned() else { return };
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (xml, req) = (calc.xml.clone(), request.clone());
+            std::thread::spawn(move || {
+                let _ = tx.send(work(&xml, &req));
+            });
+            calc.compare_job = Some((request, rx));
+            egui_ctx.request_repaint_after(std::time::Duration::from_millis(30));
+        }
     }
 
     /// Works out the gem sort the Skills tab asks for (its open gem picker's slot), if it
@@ -1254,7 +1322,13 @@ impl App {
                     sort,
                 );
             }
-            Tab::Items => self.items_tab.ui(ui, &self.data, &mut self.build.items),
+            Tab::Items => {
+                // Before the first calculation there is nothing to compare with.
+                let mut none = tabs::items::Comparisons::default();
+                let compare = self.calculated.as_mut().map_or(&mut none, |c| &mut c.comparisons);
+                self.items_tab.ui(ui, &self.data, &mut self.build.items, compare);
+                self.item_comparison(&ui.ctx().clone());
+            }
             Tab::ImportExport => {
                 let action = self.import_export.ui(ui);
                 if let Some(a) = action {

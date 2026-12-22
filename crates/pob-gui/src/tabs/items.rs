@@ -32,6 +32,45 @@ impl BuildItems {
     }
 }
 
+/// An item whose tooltip shows what it would change in the build.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CompareRequest {
+    /// The build's item, or `None` for one that isn't in the build (yet).
+    pub id: Option<u32>,
+    pub text: String,
+    /// Compare only with this slot (the pointer is on it), not with every slot the item fits.
+    pub slot: Option<String>,
+}
+
+/// The stat differences worked out so far for item tooltips. The app keeps them until the
+/// build's stats change and works out the missing ones the tab asks for.
+#[derive(Default)]
+pub struct Comparisons {
+    done: std::collections::HashMap<CompareRequest, Vec<String>>,
+    /// What this frame's tooltips still miss.
+    wanted: Vec<CompareRequest>,
+}
+
+impl Comparisons {
+    /// The lines for an item, or an empty list (and a note to work them out) when not known.
+    fn lines(&mut self, request: CompareRequest) -> Vec<String> {
+        if let Some(lines) = self.done.get(&request) {
+            return lines.clone();
+        }
+        self.wanted.push(request);
+        Vec::new()
+    }
+
+    /// The next comparison to work out.
+    pub fn next(&self) -> Option<&CompareRequest> {
+        self.wanted.first()
+    }
+
+    pub fn add(&mut self, request: CompareRequest, lines: Vec<String>) {
+        self.done.insert(request, lines);
+    }
+}
+
 /// An entry in the "Import from" database list.
 struct DbEntry {
     header: ItemHeader,
@@ -84,6 +123,8 @@ pub struct ItemsTab {
     editor: Option<(String, Option<String>)>,
     /// Result of the last action: (text, is it an error).
     message: Option<(String, bool)>,
+    /// Item tooltips show stat differences (Ctrl+D switches them, as in PoB).
+    show_differences: bool,
 }
 
 impl ItemsTab {
@@ -133,10 +174,25 @@ impl ItemsTab {
             db_search_mode: 0,
             db_selected: None,
             selected: None,
-            display: None,
+            // Debug hook (see `debug.rs`).
+            display: std::env::var("POB_GUI_SHOW_ITEM")
+                .ok()
+                .map(|text| (text.replace("\\n", "\n"), None)),
             editor: None,
             message: None,
+            show_differences: true,
         }
+    }
+
+    /// The stat difference lines under an item, with PoB's tip on how to switch them off.
+    fn differences(&self, compare: &mut Comparisons, request: CompareRequest) -> Vec<String> {
+        const TIP: &str = "^x80A080Tip: Press Ctrl+D to";
+        if !self.show_differences {
+            return vec![format!("{TIP} enable the display of stat differences.")];
+        }
+        let mut lines = vec![format!("{TIP} disable the display of stat differences.")];
+        lines.extend(compare.lines(request));
+        lines
     }
 
     /// Reads an item's rarity, name and base from its text.
@@ -144,9 +200,20 @@ impl ItemsTab {
         pob_items::parse_header(text, self.base_names.iter().map(String::as_str))
     }
 
-    /// Draws the Items tab and edits `items` in place.
-    pub fn ui(&mut self, ui: &mut egui::Ui, data: &GameData, items: &mut BuildItems) {
+    /// Draws the Items tab and edits `items` in place. `compare` holds the stat differences
+    /// for tooltips and collects the ones still to work out.
+    pub fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        data: &GameData,
+        items: &mut BuildItems,
+        compare: &mut Comparisons,
+    ) {
         use crate::ui::{style, widgets as w};
+        compare.wanted.clear();
+        if ui.input(|inp| inp.modifiers.command && inp.key_pressed(egui::Key::D)) {
+            self.show_differences = !self.show_differences;
+        }
         let o = ui.max_rect().min;
         let bottom = ui.max_rect().bottom();
         let at = |x: f32, y: f32, width: f32, height: f32| {
@@ -226,6 +293,24 @@ impl ItemsTab {
                     picked
                 },
             );
+            // The pointer on a closed slot shows its item, compared with that slot only.
+            let box_rect = at(96.0, y, 310.0, 20.0);
+            if picked.is_none()
+                && let Some(item) = current.and_then(|id| items.items.iter().find(|i| i.id == id))
+                && ui.rect_contains_pointer(box_rect)
+            {
+                let header = self.header(&item.text);
+                let request = CompareRequest {
+                    id: Some(item.id),
+                    text: item.text.clone(),
+                    slot: Some((*slot).to_string()),
+                };
+                let diff = self.differences(compare, request);
+                ui.interact(box_rect, ui.scope_id().with(("slot_tip", slot)), Sense::hover())
+                    .on_hover_ui_at_pointer(|ui| {
+                        item_tooltip(ui, &item.text, header.as_ref(), &diff)
+                    });
+            }
             // The closure returns `Some(None)` for "None", `Some(Some(id))` for an item, and
             // `None` when nothing was clicked. `flatten` removes the extra layer that
             // `dropdown_with` adds.
@@ -240,9 +325,9 @@ impl ItemsTab {
             }
         }
 
-        self.item_list(ui, at(426.0, 28.0, 360.0, 308.0), data, items);
-        self.database(ui, o, bottom, items);
-        self.display_item(ui, o + vec2(806.0, 8.0), items);
+        self.item_list(ui, at(426.0, 28.0, 360.0, 308.0), data, items, compare);
+        self.database(ui, o, bottom, items, compare);
+        self.display_item(ui, o + vec2(806.0, 8.0), items, compare);
         self.editor_popup(ui, items);
     }
 
@@ -253,6 +338,7 @@ impl ItemsTab {
         rect: Rect,
         data: &GameData,
         items: &mut BuildItems,
+        compare: &mut Comparisons,
     ) {
         use crate::ui::widgets as w;
         let top = rect.top() - 20.0;
@@ -335,7 +421,11 @@ impl ItemsTab {
         if let Some(i) = res.hovered {
             let text = items.items[i].text.clone();
             let header = self.header(&text);
-            res.response.on_hover_ui_at_pointer(|ui| item_tooltip(ui, &text, header.as_ref()));
+            let request =
+                CompareRequest { id: Some(items.items[i].id), text: text.clone(), slot: None };
+            let diff = self.differences(compare, request);
+            res.response
+                .on_hover_ui_at_pointer(|ui| item_tooltip(ui, &text, header.as_ref(), &diff));
         }
         // The Delete key removes the selected item, as in PoB, unless a text box has focus.
         // It's also unequipped from any slot.
@@ -352,7 +442,14 @@ impl ItemsTab {
     /// Draws "Import from:", its filters and the item database list.
     ///
     /// Click selects, double-click shows the item, Ctrl+click adds it to the build.
-    fn database(&mut self, ui: &mut egui::Ui, o: egui::Pos2, bottom: f32, items: &mut BuildItems) {
+    fn database(
+        &mut self,
+        ui: &mut egui::Ui,
+        o: egui::Pos2,
+        bottom: f32,
+        items: &mut BuildItems,
+        compare: &mut Comparisons,
+    ) {
         use crate::ui::{style, widgets as w};
         let at = |x: f32, y: f32, width: f32, height: f32| {
             Rect::from_min_size(o + vec2(x, y), vec2(width, height))
@@ -471,13 +568,21 @@ impl ItemsTab {
         }
         if let Some(i) = res.hovered {
             let (text, header) = (entries[i].text.clone(), entries[i].header.clone());
-            res.response.on_hover_ui_at_pointer(|ui| item_tooltip(ui, &text, Some(&header)));
+            let request = CompareRequest { id: None, text: text.clone(), slot: None };
+            let diff = self.differences(compare, request);
+            res.response.on_hover_ui_at_pointer(|ui| item_tooltip(ui, &text, Some(&header), &diff));
         }
     }
 
     /// Draws the right column: Craft / Create custom and a tip, or the shown item and its
     /// buttons.
-    fn display_item(&mut self, ui: &mut egui::Ui, o: egui::Pos2, items: &mut BuildItems) {
+    fn display_item(
+        &mut self,
+        ui: &mut egui::Ui,
+        o: egui::Pos2,
+        items: &mut BuildItems,
+        compare: &mut Comparisons,
+    ) {
         use crate::ui::{style, widgets as w};
         let at =
             |x: f32, y: f32, width: f32| Rect::from_min_size(o + vec2(x, y), vec2(width, 20.0));
@@ -531,6 +636,10 @@ impl ItemsTab {
                     self.display = None;
                 }
                 let header = self.header(&text);
+                // The shown item is a copy, as in PoB: compared as a new item, even with the
+                // one it was opened from.
+                let request = CompareRequest { id: None, text: text.clone(), slot: None };
+                let diff = self.differences(compare, request);
                 let area = Rect::from_min_size(o + vec2(0.0, 28.0), vec2(460.0, 600.0));
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area));
                 egui::Frame::NONE
@@ -540,7 +649,7 @@ impl ItemsTab {
                         header.as_ref().map_or(style::BORDER, |h| rarity_color(h.rarity)),
                     ))
                     .inner_margin(8)
-                    .show(&mut child, |ui| item_tooltip(ui, &text, header.as_ref()));
+                    .show(&mut child, |ui| item_tooltip(ui, &text, header.as_ref(), &diff));
             }
         }
     }
@@ -610,8 +719,9 @@ fn rarity_color(r: Rarity) -> Color32 {
     }
 }
 
-/// Draws an item: name and base in its rarity colour, then its mod lines.
-fn item_tooltip(ui: &mut egui::Ui, text: &str, header: Option<&ItemHeader>) {
+/// Draws an item: name and base in its rarity colour, its mod lines, then the stat
+/// differences (`diff`, colour-coded).
+fn item_tooltip(ui: &mut egui::Ui, text: &str, header: Option<&ItemHeader>, diff: &[String]) {
     ui.set_max_width(440.0);
     if let Some(h) = header {
         ui.label(RichText::new(&h.name).color(rarity_color(h.rarity)).strong());
@@ -627,5 +737,18 @@ fn item_tooltip(ui: &mut egui::Ui, text: &str, header: Option<&ItemHeader>) {
         if !shown.is_empty() {
             ui.label(RichText::new(shown).color(Color32::from_rgb(0x88, 0x88, 0xff)));
         }
+    }
+    ui.separator();
+    ui.spacing_mut().item_spacing.y = 1.0;
+    for (i, line) in diff.iter().enumerate() {
+        // Some space above each slot's block, like PoB's.
+        if i > 0
+            && ["Equipping", "Removing", "Activating", "Deactivating"]
+                .iter()
+                .any(|v| line.strip_prefix("^7").is_some_and(|l| l.starts_with(v)))
+        {
+            ui.add_space(8.0);
+        }
+        ui.label(crate::text::job(line, 13.0));
     }
 }

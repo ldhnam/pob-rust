@@ -15,6 +15,8 @@
 //! - `POB_GUI_POWER_REPORT=1`: with `POB_GUI_NODE_POWER`, also open the tree's power report.
 //! - `POB_GUI_GEM_PICKER=<slot>`: on the Skills tab, open the gem picker of the first group's
 //!   gem slot (from 0).
+//! - `POB_GUI_SHOW_ITEM=<item text>`: start with this item shown on the Items tab (`\n` for
+//!   line breaks).
 //! - `POB_GUI_CONFIG=<name>=<value>[,<name>=<value>...]`: set Configuration tab inputs after
 //!   the build opens, as if typed (`true`/`false`, a number, or text).
 //!
