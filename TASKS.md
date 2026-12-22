@@ -516,9 +516,10 @@ instead of as a wrong final number.
 
 ## M10 · GUI depth *(break down when reached)*
 
-- [ ] **T10.1** Hover deltas + node power heatmap.
+- [x] **T10.1** Hover deltas + node power heatmap. ✅ 2026-12-22
+  - Note: M7 had built most of it (the stat changes in tooltips, the heat map, the power report). Compared with PoB's tree tab, two controls were missing and are in now: the P key for the heat map, and the "Custom" depth with a box to type it. Two tooltips are worked out and tested in the engine (`BuildChange::Tree`, `ToggleModGroup`) but wait for the app's several trees and modifier groups (T10.3); PoB's other heat map colours wait for the Settings dialog (T10.4b).
 - [ ] **T10.2** Item DB + crafting, cluster/timeless jewel UI.
-- [ ] **T10.3** Account import (OAuth + PKCE, tokens in OS keychain, log redaction, host allowlist; docs/10 §2.2), notes, party tab, undo/redo, multiple sets, compare tab.
+- [ ] **T10.3** Account import (OAuth + PKCE, tokens in OS keychain, log redaction, host allowlist; docs/10 §2.2), notes, party tab, undo/redo, multiple sets (with the tree list's "Switching to this tree" tooltip), custom modifier groups (with their tooltip), compare tab.
 - [ ] **T10.4** UI revamp (requested 2026-12-02): make the GUI easier to use, beautiful and clean. Moves away from PoB's exact layout (M9b) where that helps. Calculations and build files don't change.
   - Easier to use: common tasks take fewer steps and are easy to find.
   - Beautiful: a consistent visual style (colours, type, spacing, icons) that looks modern, in light and dark themes.

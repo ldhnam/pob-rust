@@ -12,6 +12,7 @@
 //! - `POB_GUI_TREE_VIEW=<x>,<y>,<zoom>`: start the tree view centred on a tree position.
 //! - `POB_GUI_NODE_POWER=<stat label>`: start with the tree's heat map on, for that stat (e.g.
 //!   `Life`; an unknown label means "Offence/Defence").
+//! - `POB_GUI_NODE_POWER_DEPTH=<points>`: with `POB_GUI_NODE_POWER`, start with this "Custom" depth.
 //! - `POB_GUI_POWER_REPORT=1`: with `POB_GUI_NODE_POWER`, also open the tree's power report.
 //! - `POB_GUI_GEM_PICKER=<slot>`: on the Skills tab, open the gem picker of the first group's
 //!   gem slot (from 0).

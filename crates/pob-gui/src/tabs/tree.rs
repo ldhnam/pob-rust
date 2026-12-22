@@ -51,9 +51,11 @@ pub struct TreeView {
     /// "Show Node Power" check box: the heat map.
     pub node_power: bool,
     /// The heat map's stat (index into `pob_calc::power::power_stats()`) and depth limit choice
-    /// (index into the depth drop-down: All, 5, 10, 15).
+    /// (index into `DEPTHS`).
     pub heat_stat: usize,
     pub heat_depth: usize,
+    /// The depth limit typed in the box next to the "Custom" choice.
+    custom_depth: u32,
     /// The power report under the controls ("Show Power Report").
     report: PowerReportView,
     /// A node the report asked to centre the tree on (PoB's `jumpToNode`).
@@ -87,6 +89,13 @@ const REPORT_FILTERS: [&str; 3] =
 const REPORT_SIZE: Vec2 = vec2(700.0, 170.0);
 const REPORT_DRAWER_H: f32 = 194.0;
 
+/// The depth limits to choose from for node power; the last one shows a box to type one.
+const DEPTHS: [&str; 5] = ["All", "5", "10", "15", "Custom"];
+
+/// What the heat map shows: the stat (index into `pob_calc::power::power_stats()`) and how many
+/// points away a passive may be (`None`: any).
+pub type HeatChoice = (usize, Option<u32>);
+
 /// Node power for the heat map and the power report, worked out by the app
 /// (`pob_calc::power`).
 pub struct HeatMap {
@@ -96,8 +105,8 @@ pub struct HeatMap {
     pub single_stat: bool,
     /// The power report's rows (`None` for offence and defence, which it doesn't support).
     pub report: Option<Vec<pob_calc::power::ReportEntry>>,
-    /// The stat and depth choice it was made with (`TreeView::heat_stat`, `heat_depth`).
-    pub choice: (usize, usize),
+    /// The stat and depth choice it was made with (`TreeView::heat_choice`).
+    pub choice: HeatChoice,
 }
 
 impl HeatMap {
@@ -153,6 +162,7 @@ impl TreeView {
             node_power: false,
             heat_stat: 0,
             heat_depth: 0,
+            custom_depth: 10,
             report: PowerReportView::default(),
             focus: None,
             paths_cache: None,
@@ -163,6 +173,12 @@ impl TreeView {
             view.node_power = true;
             let stats = pob_calc::power::power_stats();
             view.heat_stat = stats.iter().position(|s| s.label == label).unwrap_or(0);
+            // Debug hook (see debug.rs): with the heat map, a typed depth limit.
+            let limit = std::env::var("POB_GUI_NODE_POWER_DEPTH").ok();
+            if let Some(limit) = limit.and_then(|v| v.parse().ok()) {
+                view.heat_depth = DEPTHS.len() - 1;
+                view.custom_depth = limit;
+            }
             // Debug hook (see debug.rs): with the heat map, also open the power report.
             view.report.shown = std::env::var_os("POB_GUI_POWER_REPORT").is_some();
         }
@@ -227,7 +243,11 @@ impl TreeView {
         let first = 190.0 + 8.0 + 20.0 + 74.0 + 145.0 + 8.0 + version_label_w + 8.0 + 100.0 + 8.0;
         // With the heat map on, PoB counts the stat choice and the report button too.
         let heat_controls = if self.node_power { 180.0 + 8.0 + 150.0 + 8.0 } else { 0.0 };
-        let second = 300.0 + 8.0 + 150.0 + 8.0 + 20.0 + 130.0 + 55.0 + 8.0 + heat_controls;
+        let custom = self.heat_depth == DEPTHS.len() - 1;
+        // PoB widens the depth list for "Custom" and puts the box after it.
+        let (depth_w, custom_w) = if custom { (78.0, 48.0) } else { (55.0, 0.0) };
+        let second =
+            300.0 + 8.0 + 150.0 + 8.0 + 20.0 + 130.0 + depth_w + custom_w + 8.0 + heat_controls;
         let width = full.width();
         let (one_line, search_line_fits) = (width >= first + second + 10.0, width >= second + 10.0);
         let lines = match (one_line, search_line_fits) {
@@ -314,24 +334,42 @@ impl TreeView {
             )
         };
         w::checkbox(ui, heat_rect, "Show Node Power:", &mut self.node_power, true)
-            .on_hover_text("Colours each passive by what it would add to the build.");
+            .on_hover_text("Colours each passive by what it would add to the build (P).");
         // Turning the heat map off closes the report too, as in PoB.
         self.report.shown &= self.node_power;
-        let depth =
-            Rect::from_min_size(pos2(heat_rect.right() + 8.0, heat_rect.top()), vec2(55.0, 20.0));
+        let depth = Rect::from_min_size(
+            pos2(heat_rect.right() + 8.0, heat_rect.top()),
+            vec2(depth_w, 20.0),
+        );
         if let Some(i) = w::dropdown(
             ui,
             depth,
             "node_power_depth",
-            &["All", "5", "10", "15"],
+            &DEPTHS,
             Some(self.heat_depth),
             self.node_power,
         ) {
+            // "Custom" starts from the limit chosen before.
+            if i == DEPTHS.len() - 1
+                && let Some(limit) = self.heat_choice().1
+            {
+                self.custom_depth = limit;
+            }
             self.heat_depth = i;
         }
+        if custom {
+            let rect = Rect::from_min_size(
+                pos2(depth.right() + 8.0, depth.top()),
+                vec2(custom_w - 8.0, 20.0),
+            );
+            w::edit_number(ui, rect, "node_power_custom", "", &mut self.custom_depth, 3, 1..=999)
+                .on_hover_text("How many points away a passive may be (lower is faster).");
+        }
         // PoB's stat choice for the heat map (`treeHeatMapStatSelect`).
-        let stat_rect =
-            Rect::from_min_size(pos2(depth.right() + 8.0, heat_rect.top()), vec2(180.0, 20.0));
+        let stat_rect = Rect::from_min_size(
+            pos2(depth.right() + custom_w + 8.0, heat_rect.top()),
+            vec2(180.0, 20.0),
+        );
         let labels: Vec<&str> = pob_calc::power::power_stats().iter().map(|s| s.label).collect();
         if let Some(i) = w::dropdown(
             ui,
@@ -359,6 +397,16 @@ impl TreeView {
         (bar_h + 4.0, action)
     }
 
+    /// The stat and depth limit chosen for the heat map.
+    pub fn heat_choice(&self) -> HeatChoice {
+        let limit = match DEPTHS[self.heat_depth] {
+            "All" => None,
+            "Custom" => Some(self.custom_depth),
+            n => n.parse().ok(),
+        };
+        (self.heat_stat, limit)
+    }
+
     /// Draws the power report in the drawer under the controls, when it's shown: PoB's
     /// `PowerReportListControl`, a list of the passives by what they add to (or, allocated,
     /// what removing them takes from) the heat map's stat, with its filter and mastery choice
@@ -378,7 +426,7 @@ impl TreeView {
         let stat = pob_calc::power::power_stats().get(self.heat_stat);
         let stat_label = stat.map_or("", |s| s.label);
         // The report for the current stat and depth, once worked out.
-        let ready = heat.filter(|h| h.choice == (self.heat_stat, self.heat_depth));
+        let ready = heat.filter(|h| h.choice == self.heat_choice());
         let label = match (stat, ready) {
             (Some(s), _) if s.stat.is_none() => format!(
                 "^7\"{}\" not supported.  Select a specific stat from the dropdown.",
@@ -603,6 +651,12 @@ impl TreeView {
     ) -> Option<TreeAction> {
         if crate::compare::toggle_pressed(ui) {
             self.show_differences = !self.show_differences;
+        }
+        // PoB's shortcut for the heat map, unless a text box is taking the letters.
+        if !ui.ctx().egui_wants_keyboard_input()
+            && ui.input(|i| i.modifiers.is_none() && i.key_pressed(egui::Key::P))
+        {
+            self.node_power = !self.node_power;
         }
         if self.version != version {
             // Another tree version (a loaded build): load its art on first use and refit.

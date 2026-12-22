@@ -188,10 +188,10 @@ struct Calculated {
     calcs: Option<Vec<pob_calc::calc_sections::SectionView>>,
     /// The tree's heat map, for the stat and depth choice it was made with (made when the
     /// heat map is first shown with that choice).
-    power: Option<((usize, usize), tabs::tree::HeatMap)>,
+    power: Option<(tabs::tree::HeatChoice, tabs::tree::HeatMap)>,
     /// A heat map being worked out on another thread, for its choice (native only).
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    power_job: Option<((usize, usize), std::sync::mpsc::Receiver<PowerResult>)>,
+    power_job: Option<(tabs::tree::HeatChoice, std::sync::mpsc::Receiver<PowerResult>)>,
     /// The Skills tab's gem sort for the open gem picker, for the request it answers.
     gem_sort: Option<tabs::skills::GemSortResult>,
     /// A gem sort being worked out on another thread, for its request (native only).
@@ -598,12 +598,12 @@ impl App {
             return;
         }
         let (Some(calc), Some(ctx)) = (&mut self.calculated, self.load_ctx) else { return };
-        let key = (self.tree_view.heat_stat, self.tree_view.heat_depth);
+        let key = self.tree_view.heat_choice();
         if calc.power.as_ref().is_some_and(|(k, _)| *k == key) {
             return;
         }
         let st = pob_calc::power::power_stats().get(key.0).filter(|s| s.stat.is_some());
-        let depth = [None, Some(5.0), Some(10.0), Some(15.0)].get(key.1).copied().flatten();
+        let depth = key.1.map(f64::from);
         let work = move |xml: &str| -> PowerResult {
             let started = Instant::now();
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
