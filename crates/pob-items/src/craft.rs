@@ -45,6 +45,12 @@ pub struct AffixGroup {
 }
 
 impl AffixGroup {
+    /// The mod that stands for the group when it's compared or sorted: the middle tier.
+    pub fn middle(&self) -> &str {
+        // PoB's `1 + round((#list - 1) * 0.5)`, from 0.
+        &self.mods[self.mods.len() / 2]
+    }
+
     /// The mod id and its roll at a place of the group's slider (0 to 1), which goes through
     /// the tiers one after another.
     pub fn roll(&self, value: f64, pool: &HashMap<String, AffixInfo>) -> (String, f64) {

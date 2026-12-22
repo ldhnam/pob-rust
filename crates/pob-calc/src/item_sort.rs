@@ -49,11 +49,36 @@ pub fn item_power(
     stat: &PowerStat,
     progress: &Progress,
 ) -> Vec<Option<f64>> {
-    let run = |calc: &mut MiscCalculator<'_>, item: &&ParsedItem| {
+    for_each_calculator(
+        build,
+        ctx,
+        items,
+        progress,
+        |_| (),
+        |calc, (), item| best_power(calc, item, stat),
+    )
+}
+
+/// Runs `work` for each of `items`: in parallel on native targets, each worker with its own misc
+/// calculator and what `prepare` makes with it. Items left when the user cancels give `None`.
+pub(crate) fn for_each_calculator<T: Sync, P>(
+    build: &Build,
+    ctx: &LoadContext<'_>,
+    items: &[T],
+    progress: &Progress,
+    prepare: impl Fn(&MiscCalculator<'_>) -> P + Sync + Send,
+    work: impl Fn(&MiscCalculator<'_>, &P, &T) -> Option<f64> + Sync + Send,
+) -> Vec<Option<f64>> {
+    let start = || {
+        let calc = MiscCalculator::new(build, ctx);
+        let prepared = prepare(&calc);
+        (calc, prepared)
+    };
+    let run = |(calc, prepared): &mut (MiscCalculator<'_>, P), item: &T| {
         if progress.cancelled.load(Relaxed) {
             return None;
         }
-        let power = best_power(calc, item, stat);
+        let power = work(calc, prepared, item);
         progress.done.fetch_add(1, Relaxed);
         power
     };
@@ -61,11 +86,11 @@ pub fn item_power(
     {
         use rayon::prelude::*;
         // `map_init` makes a calculator per piece of work rayon splits off, not per item.
-        items.par_iter().map_init(|| MiscCalculator::new(build, ctx), run).collect()
+        items.par_iter().map_init(start, run).collect()
     }
     #[cfg(target_arch = "wasm32")]
     {
-        let mut calc = MiscCalculator::new(build, ctx);
+        let mut calc = start();
         items.iter().map(|item| run(&mut calc, item)).collect()
     }
 }

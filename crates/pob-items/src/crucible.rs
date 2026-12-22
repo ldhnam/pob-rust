@@ -44,7 +44,7 @@ pub(crate) fn from_json(table: &serde_json::Value) -> Vec<CrucibleMod> {
 }
 
 /// A line that allocates a passive has its id; this puts its name there.
-fn with_passive_name(line: &str, tree: Option<&RawTree>) -> String {
+pub(crate) fn with_passive_name(line: &str, tree: Option<&RawTree>) -> String {
     let named = || {
         let digits = line.split(|c: char| !c.is_ascii_digit()).find(|s| !s.is_empty())?;
         let node = tree?.nodes.get(digits)?;

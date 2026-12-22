@@ -170,7 +170,7 @@ reruns. So sort anything that comes from a hash order.
   skills, buffs, perform, defence, damage estimates, offence, and `build_output`; `calculate`
   runs it all, the main skill's minion, triggers, mirages, full DPS and the party tab's
   members included; `MiscCalculator` recalculates with overrides, for `power` (node power and
-  its report), `gem_sort`, `item_sort` and `compare` (the stat changes in tooltips)).
+  its report), `gem_sort`, `item_sort`, `item_choice` and `compare` (the stat changes in tooltips)).
 - `pob-engine` is the public API (`Engine::calc`: share code or XML in, stats out). `pob calc` uses
   it. Its types must stay compatible; the other crates are internal.
   `pob-wasm` wraps it for JavaScript.

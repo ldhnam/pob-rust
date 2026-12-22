@@ -12,6 +12,7 @@ use pob_items::{Item, ItemData, ItemHeader, ItemSet, Rarity, SLOTS};
 
 pub use super::item_browser::BrowserInput;
 use super::item_browser::{BrowserAction, ItemBrowser};
+use super::item_choices::ChoiceInput;
 use super::item_craft::{CraftPopup, ItemControls};
 use crate::compare::{CompareRequest, Comparisons};
 
@@ -422,7 +423,15 @@ impl ItemsTab {
                 let (mut height, mut shown) = (0.0, None);
                 if let Some(input) = browser {
                     let new;
-                    (height, new) = self.controls.ui(ui, o + vec2(0.0, 28.0), &text, data, input);
+                    let mut choices = ChoiceInput {
+                        ctx: input.ctx,
+                        xml: input.xml,
+                        id,
+                        compare,
+                        show_differences: self.show_differences,
+                    };
+                    let o = o + vec2(0.0, 28.0);
+                    (height, new) = self.controls.ui(ui, o, &text, data, input, &mut choices);
                     shown = self.controls.tooltip_text(&input.ctx.items);
                     if let Some(new) = new {
                         // The buttons above may have closed the item in this very frame.

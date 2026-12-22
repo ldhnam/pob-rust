@@ -8,6 +8,8 @@
 use eframe::egui;
 use pob_calc::compare::{self, BuildChange};
 use pob_calc::env::GemOverride;
+use pob_calc::item_choice::compare_choice;
+use pob_items::choice::Choice;
 
 /// What a tooltip compares the build with.
 #[derive(Debug, Clone, PartialEq)]
@@ -20,6 +22,8 @@ pub enum CompareRequest {
         /// Compare only with this slot (the pointer is on it), not with every slot it fits.
         slot: Option<String>,
     },
+    /// A choice of a popup that changes the shown item, by the item's id and text.
+    Choice { id: Option<u32>, item: String, choice: Choice },
     /// A passive allocated or unallocated, by node id.
     Node(u32),
     /// A gem of the picker in its slot, and whether to count the full DPS.
@@ -62,7 +66,8 @@ impl Comparisons {
         }
         let tip = format!("{TIP} disable the display of stat differences.");
         // PoB's tooltips put the tip first for an item and last for a passive.
-        let tip_first = matches!(request, CompareRequest::Item { .. });
+        let tip_first =
+            matches!(request, CompareRequest::Item { .. } | CompareRequest::Choice { .. });
         let mut lines = self.get(request);
         lines.insert(if tip_first { 0 } else { lines.len() }, tip);
         lines
@@ -132,6 +137,11 @@ pub fn work_out(
                     None => pob_items::load_item_checked(text, None, false, &ctx.items).ok()?,
                 };
                 compare::compare_item(&calculator, &item, slot.as_deref(), &nf)
+            }
+            CompareRequest::Choice { id, item, choice } => {
+                let mut item = pob_items::load_item_checked(item, None, false, &ctx.items).ok()?;
+                item.id = *id;
+                compare_choice(&calculator, &item, choice, &nf)
             }
             CompareRequest::Node(id) => compare::compare_node(&calculator, *id, None, &nf),
             CompareRequest::Gem(gem, use_full_dps) => {

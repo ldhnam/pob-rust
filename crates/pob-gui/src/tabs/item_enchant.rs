@@ -3,12 +3,15 @@
 
 use eframe::egui::{self, Rect, UiBuilder, vec2};
 use pob_data::GameData;
+use pob_items::choice::Choice;
 use pob_items::db::SEARCH_MODES;
 use pob_items::enchant::{Notable, anoint_notables, search_notables, skill_names};
 use pob_items::{ItemData, ParsedItem};
 use pob_skills::SkillSet;
 
 use super::item_added::PopupResult;
+use super::item_choices::ChoiceInput;
+use super::item_sorting::ChoiceSorting;
 use crate::ui::{style, widgets as w};
 
 /// Opens a popup window with room for `size`, and gives `contents` the place to draw in.
@@ -39,7 +42,9 @@ pub struct EnchantPopup {
     show_all: bool,
     skill: usize,
     source: usize,
-    row: usize,
+    /// The chosen enchantment; `None` is the first one listed.
+    row: Option<usize>,
+    sorting: ChoiceSorting,
 }
 
 impl EnchantPopup {
@@ -66,11 +71,18 @@ impl EnchantPopup {
             show_all: !can_choose,
             skill: 0,
             source: 0,
-            row: 0,
+            row: None,
+            sorting: ChoiceSorting::default(),
         }
     }
 
-    pub fn ui(&mut self, ctx: &egui::Context, item: &ParsedItem, data: &ItemData) -> PopupResult {
+    pub fn ui(
+        &mut self,
+        ctx: &egui::Context,
+        item: &ParsedItem,
+        data: &ItemData,
+        input: &mut ChoiceInput<'_>,
+    ) -> PopupResult {
         let mut result = PopupResult::Open;
         let Some(choices) = item.enchantments(data) else { return PopupResult::Cancelled };
         window(ctx, "Enchant Item", vec2(605.0, 110.0), |ui, area| {
@@ -86,7 +98,7 @@ impl EnchantPopup {
                 let rect = at(100.0, 5.0, 180.0, 18.0);
                 let picked = w::dropdown(ui, rect, "enchant_skill", skills, Some(self.skill), true);
                 if let Some(n) = picked {
-                    (self.skill, self.row) = (n, 0);
+                    (self.skill, self.row) = (n, None);
                 }
                 let rect = at(370.0, 5.0, 18.0, 18.0);
                 let switched =
@@ -94,7 +106,7 @@ impl EnchantPopup {
                         .on_hover_text("Show all skills, not just those used by this build.")
                         .clicked();
                 if switched {
-                    (self.skill, self.row) = (0, 0);
+                    (self.skill, self.row) = (0, None);
                 }
             }
             let skills = if self.show_all { &self.all_skills } else { &self.used_skills };
@@ -107,20 +119,39 @@ impl EnchantPopup {
             if let Some(n) =
                 w::dropdown(ui, rect, "enchant_source", &names, Some(self.source), true)
             {
-                (self.source, self.row) = (n, 0);
+                (self.source, self.row) = (n, None);
+            }
+            label(ui, 290.0, 30.0, "^7Sort by:");
+            if self.sorting.ui(ui, at(355.0, 30.0, 240.0, 18.0), "enchant_sort") {
+                self.row = None;
             }
             label(ui, 6.0, 55.0, "^7Enchantment:");
             let rows = sources.get(self.source).map_or(&[][..], |(_, rows)| rows);
+            let slot = self.slot;
+            let choice = |text: &String| Choice::Enchant(slot, text.clone());
+            let order =
+                self.sorting.order(ui.ctx(), input, item, rows.iter().map(choice).collect());
+            let row = self.row.or(order.first().copied()).filter(|r| *r < rows.len());
             let rect = at(100.0, 55.0, 495.0, 18.0);
-            if let Some(n) = w::dropdown(ui, rect, "enchantment", rows, Some(self.row), true) {
-                self.row = n;
-            }
+            let text = row.map_or("", |r| rows[r].as_str());
+            let picked = w::dropdown_with(ui, rect, "enchantment", text, true, |ui| {
+                let mut picked = None;
+                for i in order {
+                    let response = ui.selectable_label(Some(i) == row, &rows[i]);
+                    if response.clicked() {
+                        picked = Some(i);
+                    }
+                    input.item_tip(&response, item, || choice(&rows[i]));
+                }
+                picked
+            });
+            self.row = picked.flatten().or(self.row);
             let mut done = |enchantment: Option<&str>| {
                 let mut new = item.clone();
                 new.enchant(data, self.slot, enchantment);
                 result = PopupResult::Done(Box::new(new));
             };
-            let row = rows.get(self.row);
+            let row = row.map(|r| &rows[r]);
             if w::button(ui, at(174.0, 85.0, 80.0, 20.0), "Enchant", row.is_some(), false).clicked()
             {
                 done(row.map(String::as_str));
@@ -143,52 +174,81 @@ pub struct AnointPopup {
     search: String,
     /// In [`SEARCH_MODES`].
     mode: usize,
-    /// The notables that match; searched again only when the text or the mode changes.
-    found: Vec<Notable>,
+    /// Whether each notable matches; searched again only when the text or the mode changes.
+    matches: Vec<bool>,
+    sorting: ChoiceSorting,
     selected: Option<String>,
 }
 
 impl AnointPopup {
     pub fn new(slot: usize, game: &GameData, tree_version: &str) -> Self {
         let notables = game.trees.get(tree_version).map(anoint_notables).unwrap_or_default();
-        let found = notables.clone();
-        Self { slot, notables, search: String::new(), mode: 0, found, selected: None }
+        Self {
+            slot,
+            matches: vec![true; notables.len()],
+            notables,
+            search: String::new(),
+            mode: 0,
+            sorting: ChoiceSorting::default(),
+            selected: None,
+        }
     }
 
-    pub fn ui(&mut self, ctx: &egui::Context, item: &ParsedItem, data: &ItemData) -> PopupResult {
+    pub fn ui(
+        &mut self,
+        ctx: &egui::Context,
+        item: &ParsedItem,
+        data: &ItemData,
+        input: &mut ChoiceInput<'_>,
+    ) -> PopupResult {
         let mut result = PopupResult::Open;
-        window(ctx, "Anoint Item", vec2(380.0, 420.0), |ui, area| {
+        window(ctx, "Anoint Item", vec2(380.0, 442.0), |ui, area| {
             let at = |x: f32, y: f32, width: f32, height: f32| {
                 Rect::from_min_size(area.min + vec2(x, y), vec2(width, height))
             };
-            let rect = at(10.0, 5.0, 258.0, 18.0);
+            w::label(ui, area.min + vec2(10.0, 4.0), "^7Sort by:", style::TEXT_SIZE);
+            self.sorting.ui(ui, at(75.0, 3.0, 295.0, 18.0), "anoint_sort");
+            let rect = at(10.0, 25.0, 258.0, 18.0);
             let typed =
                 w::edit(ui, rect, "anoint_search", "Search", &mut self.search, "").changed();
-            let rect = at(270.0, 5.0, 100.0, 18.0);
+            let rect = at(270.0, 25.0, 100.0, 18.0);
             let mode = w::dropdown(ui, rect, "anoint_mode", &SEARCH_MODES, Some(self.mode), true);
             if typed || mode.is_some() {
                 self.mode = mode.unwrap_or(self.mode);
                 let found = search_notables(&self.notables, &self.search, self.mode);
-                self.found = found.into_iter().cloned().collect();
+                self.matches.fill(false);
+                found.into_iter().for_each(|i| self.matches[i] = true);
             }
 
-            let list = at(10.0, 27.0, 360.0, 360.0);
+            let slot = self.slot;
+            let choice = |n: &Notable| Choice::Anoint(slot, Some(n.name.clone()));
+            let choices = self.notables.iter().map(choice).collect();
+            let mut found = self.sorting.order(ui.ctx(), input, item, choices);
+            found.retain(|i| self.matches[*i]);
+
+            let list = at(10.0, 47.0, 360.0, 360.0);
             w::frame_box(ui, list, style::BORDER, egui::Color32::BLACK);
             let mut child = ui.new_child(UiBuilder::new().max_rect(list.shrink(3.0)));
             // `show_rows` works out what to draw from the row height, so rows must be exactly that high.
             child.spacing_mut().item_spacing.y = 0.0;
-            if self.found.is_empty() {
+            if found.is_empty() {
                 let text = "^7No notables found that match those filters.";
                 w::label(&child, list.min + vec2(6.0, 4.0), text, style::TEXT_SIZE);
             }
             egui::ScrollArea::vertical().auto_shrink(false).show_rows(
                 &mut child,
                 20.0,
-                self.found.len(),
+                found.len(),
                 |ui, rows| {
-                    for notable in &self.found[rows] {
+                    for place in found[rows].iter().copied() {
+                        let notable = &self.notables[place];
                         let chosen = self.selected.as_ref() == Some(&notable.name);
-                        let text = format!("^xB8DAF1{}", notable.name);
+                        // Sorted by a stat, the best are the reddest.
+                        let colour = self.sorting.share(place).map_or_else(
+                            || "^xB8DAF1".to_string(),
+                            |s| format!("^x{:02X}8080", 0x80 + (s * 127.0) as u8),
+                        );
+                        let text = format!("{colour}{}", notable.name);
                         let text = crate::text::job(&text, style::TEXT_SIZE);
                         let size = vec2(ui.available_width(), 20.0);
                         let row = ui
@@ -201,13 +261,11 @@ impl AnointPopup {
                         if row.clicked() {
                             self.selected = Some(notable.name.clone());
                         }
-                        row.on_hover_ui_at_pointer(|ui| {
-                            ui.set_max_width(440.0);
-                            ui.label(crate::text::job(&format!("^7{}", notable.name), 16.0));
-                            for line in &notable.lines {
-                                let line = format!("^x8888FF{line}");
-                                ui.label(crate::text::job(&line, style::TEXT_SIZE));
-                            }
+                        input.tip(&row, item, || {
+                            let lines = notable.lines.iter().map(|l| format!("^x8888FF{l}"));
+                            let name = format!("^7{}", notable.name);
+                            let text = std::iter::once(name).chain(lines).chain([String::new()]);
+                            (text.collect(), Some(choice(notable)))
                         });
                     }
                 },
@@ -218,12 +276,16 @@ impl AnointPopup {
             let font = egui::FontId::proportional(style::TEXT_SIZE);
             let width = w::text_width(ui, &text, font) + 14.0;
             let x = (380.0 - width - 90.0) / 2.0;
-            if w::button(ui, at(x, 395.0, width, 20.0), &text, true, false).clicked() {
+            let save = w::button(ui, at(x, 415.0, width, 20.0), &text, true, false);
+            input.tip(&save, item, || {
+                (Vec::new(), Some(Choice::Anoint(slot, name.map(str::to_string))))
+            });
+            if save.clicked() {
                 let mut new = item.clone();
                 new.anoint(data, self.slot, name);
                 result = PopupResult::Done(Box::new(new));
             }
-            let rect = at(x + width + 10.0, 395.0, 80.0, 20.0);
+            let rect = at(x + width + 10.0, 415.0, 80.0, 20.0);
             if w::button(ui, rect, "Cancel", true, false).clicked() {
                 result = PopupResult::Cancelled;
             }

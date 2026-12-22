@@ -85,7 +85,7 @@ fn enchantments_and_anoints_match_pob() {
     for search in array("searches", &fixture) {
         let (text, mode) = (search["text"].as_str().unwrap(), search["mode"].as_u64().unwrap());
         let found = search_notables(&notables, text, mode as usize);
-        let names: Vec<&str> = found.iter().map(|n| n.name.as_str()).collect();
+        let names: Vec<&str> = found.iter().map(|i| notables[*i].name.as_str()).collect();
         assert_eq!(names, list(&search["rows"]), "search {text:?}, mode {mode}");
     }
     println!("{enchants} enchantments, {anoints} anoints, {} notables", notables.len());

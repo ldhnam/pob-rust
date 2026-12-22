@@ -127,16 +127,16 @@ pub fn anoint_notables(tree: &RawTree) -> Vec<Notable> {
     notables
 }
 
-/// The notables with the text in their name or lines. `mode` is a place in
+/// The places of the notables with the text in their name or lines. `mode` is a place in
 /// [`crate::db::SEARCH_MODES`].
-pub fn search_notables<'a>(notables: &'a [Notable], text: &str, mode: usize) -> Vec<&'a Notable> {
+pub fn search_notables(notables: &[Notable], text: &str, mode: usize) -> Vec<usize> {
     let search = Search::new(text);
-    let found = |n: &&Notable| {
+    let found = |n: &Notable| {
         let Some(search) = &search else { return true };
         let finds = |text: &str| search.finds_text(&text.to_ascii_lowercase());
         (mode != 2 && finds(&n.name)) || (mode != 1 && n.lines.iter().any(|l| finds(l)))
     };
-    notables.iter().filter(found).collect()
+    notables.iter().enumerate().filter(|(_, n)| found(n)).map(|(i, _)| i).collect()
 }
 
 impl ParsedItem {

@@ -485,7 +485,7 @@ pub(crate) struct CompareSlot {
     /// The slot's label in PoB: "Weapon 1" for its swap slot too, "Socket #2", "Abyssal #1".
     label: String,
     /// The item in the slot.
-    current: Option<u32>,
+    pub(crate) current: Option<u32>,
 }
 
 /// The slots of the build's active item set and tree, with what's in them.
@@ -493,7 +493,7 @@ pub(crate) struct Slots<'a, 'c> {
     calc: &'a MiscCalculator<'c>,
     set: Option<&'c pob_build::model::ItemSetData>,
     spec: Option<&'c pob_build::model::Spec>,
-    second_set: bool,
+    pub(crate) second_set: bool,
 }
 
 impl<'a, 'c> Slots<'a, 'c> {

@@ -6,6 +6,7 @@
 
 use std::cmp::Ordering;
 
+use crate::choice::{Choice, ModText};
 use crate::item::{AffixInfo, DEFAULT_AFFIX_QUALITY, ItemData, ModLine, ParsedItem};
 use crate::lua::gsub_str;
 use crate::range::{Range, apply_range};
@@ -27,6 +28,11 @@ impl CorruptSource {
             Self::Scourge => "Scourge",
             Self::Glimpse => "Glimpse of Chaos",
         }
+    }
+
+    /// One of its mods on its own, for sorting the mods.
+    pub fn choice(self, text: ModText) -> Choice {
+        if self == CorruptSource::Scourge { Choice::Scourge(text) } else { Choice::Corrupt(text) }
     }
 }
 

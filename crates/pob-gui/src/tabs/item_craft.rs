@@ -11,6 +11,7 @@
 use eframe::egui::{self, Rect, vec2};
 use pob_data::GameData;
 use pob_items::added::AddedKind;
+use pob_items::choice::Choice;
 use pob_items::craft::{AffixGroup, AffixSlot};
 use pob_items::edit::{CATALYST_NAMES, INFLUENCE_NAMES};
 use pob_items::item::AffixInfo;
@@ -19,8 +20,10 @@ use pob_items::{ItemData, ParsedItem, Rarity};
 
 use super::item_added::{AddModPopup, PopupResult};
 use super::item_browser::BrowserInput;
+use super::item_choices::ChoiceInput;
 use super::item_corrupt::{CorruptPopup, CruciblePopup};
 use super::item_enchant::{AnointPopup, EnchantPopup};
+use super::item_sorting::ChoiceSorting;
 use crate::ui::{style, widgets as w};
 
 /// Socket colours: the letter in item text, and as shown.
@@ -47,6 +50,8 @@ pub struct ItemControls {
     affixes: Vec<(AffixSlot, Vec<AffixGroup>)>,
     /// The line chosen in the drop-down of lines with a roll.
     range_line: usize,
+    /// "Modifier sorting" of the affix lists.
+    sorting: ChoiceSorting,
     popup: Option<Popup>,
 }
 
@@ -87,6 +92,7 @@ impl ItemControls {
         text: &str,
         game: &GameData,
         input: BrowserInput<'_>,
+        choices: &mut ChoiceInput<'_>,
     ) -> (f32, Option<String>) {
         let data = &input.ctx.items;
         let tree = game.trees.get(input.tree_version);
@@ -251,7 +257,13 @@ impl ItemControls {
             y += 28.0;
         }
 
-        // Affixes, each with its roll below it.
+        // Affixes, each with its roll below it. Comparing cluster jewels wouldn't say much, so PoB
+        // doesn't sort their affixes.
+        if !self.affixes.is_empty() && !item.is_cluster_jewel {
+            w::label(ui, o + vec2(0.0, y + 3.0), "^7Modifier sorting:", style::TEXT_SIZE);
+            self.sorting.ui(ui, at(130.0, y, 200.0, 20.0), "affix_sort");
+            y += 28.0;
+        }
         for (n, (slot, groups)) in self.affixes.iter().enumerate() {
             let slot = *slot;
             let Some(pool) = item.affix_pool(data) else { break };
@@ -266,25 +278,43 @@ impl ItemControls {
             let group = row.map(|r| &groups[r]);
             // The slider's place carries over to the next affix chosen here, as in PoB.
             let knob = affix.zip(group).map_or(0.5, |(a, g)| g.knob(a, pool));
-            let labels: Vec<&str> =
-                std::iter::once("None").chain(groups.iter().map(|g| g.label.as_str())).collect();
-            let picked = w::dropdown_tips(
-                ui,
-                at(44.0, y, 418.0, 20.0),
-                &format!("affix_{n}"),
-                &labels,
-                Some(row.map_or(0, |r| r + 1)),
-                true,
-                |i, response| {
-                    if let Some(group) = i.checked_sub(1).and_then(|i| groups.get(i)) {
-                        response.clone().on_hover_ui_at_pointer(|ui| {
-                            lines(ui, &group_tooltip(group, pool));
-                        });
+            let sorting = &mut self.sorting;
+            let rect = at(44.0, y, 418.0, 20.0);
+            let text = group.map_or("None", |g| g.label.as_str());
+            let id = format!("affix_{n}");
+            let picked = w::dropdown_with(ui, rect, &id, text, true, |ui| {
+                let mut picked = None;
+                if ui.selectable_label(row.is_none(), "None").clicked() {
+                    picked = Some(None);
+                }
+                let choice = |g: &AffixGroup| Some(Choice::Explicit(pool.get(g.middle())?.into()));
+                let order = if item.is_cluster_jewel {
+                    (0..groups.len()).collect()
+                } else {
+                    // The others replace the affix that is there.
+                    let mut bare = item.clone();
+                    if affix.is_some() {
+                        bare.set_affix(data, slot, None);
                     }
-                },
-            );
-            if let Some(picked) = picked {
-                let choice = picked.checked_sub(1).map(|i| groups[i].roll(knob, pool));
+                    let mods = groups.iter().filter_map(choice).collect();
+                    sorting.order(ui.ctx(), choices, &bare, mods)
+                };
+                for i in order {
+                    let group = &groups[i];
+                    let response = ui.selectable_label(row == Some(i), group.label.as_str());
+                    if response.clicked() {
+                        picked = Some(Some(i));
+                    }
+                    choices.tip(&response, item, || {
+                        // A cluster jewel's notables need their passives compared instead.
+                        let notable = group.label.starts_with("1 Added Passive Skill is ");
+                        (group_tooltip(group, pool), choice(group).filter(|_| !notable))
+                    });
+                }
+                picked
+            });
+            if let Some(picked) = picked.flatten() {
+                let choice = picked.map(|i| groups[i].roll(knob, pool));
                 change(&|it| it.set_affix(data, slot, choice.clone()));
             }
             y += 24.0;
@@ -344,11 +374,11 @@ impl ItemControls {
         }
         if let Some(popup) = &mut self.popup {
             let result = match popup {
-                Popup::Add(popup) => popup.ui(ui.ctx(), item, data),
-                Popup::Enchant(popup) => popup.ui(ui.ctx(), item, data),
-                Popup::Anoint(popup) => popup.ui(ui.ctx(), item, data),
-                Popup::Corrupt(popup) => popup.ui(ui.ctx(), item, data),
-                Popup::Crucible(popup) => popup.ui(ui.ctx(), item, data, tree),
+                Popup::Add(popup) => popup.ui(ui.ctx(), item, data, choices),
+                Popup::Enchant(popup) => popup.ui(ui.ctx(), item, data, choices),
+                Popup::Anoint(popup) => popup.ui(ui.ctx(), item, data, choices),
+                Popup::Corrupt(popup) => popup.ui(ui.ctx(), item, data, choices),
+                Popup::Crucible(popup) => popup.ui(ui.ctx(), item, data, tree, choices),
             };
             match result {
                 PopupResult::Open => {}
@@ -468,7 +498,7 @@ fn roll_tooltip(
 }
 
 /// An item's tooltip text: its header, properties, and the lines it has now, at their rolls.
-fn tooltip_text(item: &ParsedItem, data: &ItemData) -> String {
+pub(super) fn tooltip_text(item: &ParsedItem, data: &ItemData) -> String {
     let mut out = vec![format!("Rarity: {}", item.rarity), item.name.clone()];
     if let Some(base) = item.base_name.as_ref().filter(|b| **b != item.name) {
         out.push(base.clone());
