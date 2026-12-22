@@ -506,11 +506,12 @@ instead of as a wrong final number.
     - The test suite, 222 tests: 146 (18 s) to about 90 (16 s). Four tests at a time, and three things the calculation repeated needlessly: copying every config value for each option, building the gem name table for each calculation, and (in one test) a load context per thread. The first two also speed up the app's tooltips, node power and gem sorting.
     - The gate after such an edit: about 205, added up from its parts, to 120 (31 s). `cargo xtask check` runs it in sequence on four cores at low priority.
     - Tried and left out: `opt-level = 2` (11 less per test run, 100 more per full rebuild) and smaller debug info (no difference).
-- [ ] **T8.6** Make `cargo deny check` pass (found failing 2026-12-22; it isn't part of the gate, so nobody noticed).
+- [x] **T8.6** ✅ 2026-12-22 Make `cargo deny check` pass (found failing 2026-12-22; it isn't part of the gate, so nobody noticed).
   - Security advisories first: five, in the locked `serde_json` and `quick-xml` versions among others (stack overflow and heavy memory or CPU use on hostile input). Update them, and check that hostile share codes and JSON still give an error.
   - Yanked versions: `serde`, `serde_core`, `serde_derive`, `pin-project-lite`.
   - `deny.toml`: decide on two licences (`CDLA-Permissive-2.0` for the root certificates, `OFL-1.1` and `Ubuntu-font-1.0` for egui's fonts), and mark our crates `publish = false` or give their path dependencies versions.
   - Done when: it passes and `cargo xtask check` runs it, and every fixture still matches (float parsing in `serde_json` must stay exact).
+  - Result: small updates fixed the three `serde_json` advisories and the yanked versions. The two in `quick-xml` 0.38 are ignored with a reason: only a compile-time macro in egui's Linux accessibility support uses it. Licences are allowed per crate, and all our crates are `publish = false` for now.
 
 ## M10 · GUI depth *(break down when reached)*
 

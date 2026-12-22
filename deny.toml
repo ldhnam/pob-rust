@@ -6,6 +6,13 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+# Both are about hostile XML in quick-xml 0.38, which only `zbus-lockstep` uses (through egui's
+# accessibility support on Linux). It reads its own protocol files while compiling, never a
+# user's. Builds are read with a newer quick-xml. Remove these once egui updates.
+ignore = [
+    { id = "RUSTSEC-2026-0194", reason = "compile-time use on the crate's own files" },
+    { id = "RUSTSEC-2026-0195", reason = "compile-time use on the crate's own files" },
+]
 
 [licenses]
 version = 2
@@ -24,6 +31,13 @@ allow = [
     "CC0-1.0",
     "MPL-2.0",
     "BSL-1.0",
+]
+# Licenses allowed for one crate only.
+exceptions = [
+    # The fonts egui comes with.
+    { crate = "epaint_default_fonts", allow = ["OFL-1.1", "Ubuntu-font-1.0"] },
+    # Mozilla's list of root certificates (data), used for HTTPS.
+    { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
 ]
 
 [bans]

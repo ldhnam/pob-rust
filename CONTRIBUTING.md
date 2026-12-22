@@ -9,6 +9,7 @@ See [Getting started](README.md#getting-started) for the requirements. Then:
 
 ```sh
 cargo install --locked cargo-nextest     # the test runner
+cargo install --locked cargo-deny        # checks the dependencies
 cargo xtask fetch-upstream               # a local clone of PoB (about 1.4 GB), for the dev tools
 ```
 

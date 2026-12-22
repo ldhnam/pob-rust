@@ -214,6 +214,7 @@ fn check(fixtures: bool) -> Result<()> {
         ("formatting", vec!["fmt", "--all", "--check"]),
         ("clippy", vec!["clippy", "-q", "--workspace", "--all-targets", "--", "-D", "warnings"]),
         ("tests", vec!["nextest", "run", "--workspace", "--cargo-quiet", "--status-level", "fail"]),
+        ("dependencies", vec!["deny", "--log-level", "error", "check"]),
         ("doc tests", vec!["test", "-q", "--doc", "-p", "pob-engine"]),
         ("wasm build", vec!["check", "-q", "--target", wasm, "-p", "pob-gui", "-p", "pob-wasm"]),
         ("generated code", [&export[..], &["codegen", "--check"]].concat()),

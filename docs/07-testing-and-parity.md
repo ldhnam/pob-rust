@@ -189,6 +189,6 @@ Its jobs, which all pass when run locally:
 - `test`: `cargo test --workspace` on Linux, macOS and Windows
 - `modparser-perf`: the speed gate above
 - `wasm`: `cargo check --target wasm32-unknown-unknown` for the engine crates and `pob-gui`
-- `deny`: `cargo-deny`. Note: `cargo deny check licenses` currently fails, see [10](10-security.md) §2.4
+- `deny`: `cargo-deny`, see [10](10-security.md) §2.4
 
 Not in CI yet: the `--check` data commands (they need the PoB checkout), the oracle, fuzzing.

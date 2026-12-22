@@ -81,6 +81,9 @@ THE SOFTWARE.
 The fonts in `assets/fonts/` are under their own license:
 [assets/fonts/DejaVu-LICENSE.txt](assets/fonts/DejaVu-LICENSE.txt).
 
+The app also contains the fonts that come with egui: Ubuntu Light (Ubuntu font licence), Noto Emoji
+(SIL Open Font License), Hack and an emoji icon font (MIT).
+
 ## Rust dependencies
 
 The crates this project depends on aren't in the repository; each has its own license.

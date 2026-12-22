@@ -29,13 +29,17 @@ The commit gate, one check at a time on four cores (the owner's computer gets no
 heavy jobs side by side):
 
 ```sh
-cargo xtask check              # fmt, clippy, tests, doc tests, wasm build, generated code: about 30 s
+cargo xtask check              # fmt, clippy, tests, doc tests, cargo deny, wasm, codegen: about 30 s
 cargo xtask check --fixtures   # the same, and the calculation fixtures against PoB (slower)
 ```
 
 It stops at the first check that fails. Don't pipe it into `head` or `grep` without
 `set -o pipefail`: that once hid a failure. Run the fixture check when `tools/` or a fixture
 changes, and before a merge that changes the calculation.
+
+`cargo deny` needs `cargo install --locked cargo-deny` and the network (it fetches the advisory
+list). A new advisory can fail the check without any change here: update the crate, or add an
+exception with its reason to `deny.toml`.
 
 The tests run with `cargo nextest` (install: `cargo install --locked cargo-nextest`), four at a time
 (`.config/nextest.toml`); `cargo test --workspace` works too. While working, test one crate

@@ -76,7 +76,7 @@ asking, and shows a warning line meanwhile.
 
 | Control | Status |
 |---------|--------|
-| `cargo-deny`: advisories (RustSec), license allowlist, no unknown registries or git dependencies | ⚠️ `deny.toml` is in place, but `cargo deny check licenses` **currently fails** on two GUI/network dependencies: `epaint_default_fonts` (egui's bundled fonts: OFL-1.1 and Ubuntu-font-1.0) and `webpki-roots` (CDLA-Permissive-2.0). They need to be allowed or excepted in `deny.toml`. The CI `deny` job would fail until then |
+| `cargo-deny`: advisories (RustSec), license allowlist, no unknown registries or git dependencies | ✅ `cargo xtask check` runs it. `deny.toml` gives the reason for each exception |
 | `Cargo.lock` committed (we ship binaries) | ✅ |
 | Toolchain pinned (`rust-toolchain.toml`) | ⚠️ channel `stable` only. Pin an exact version before the first release |
 | PoB pinned by full commit SHA; tools check the checkout matches | ✅ `upstream.toml`. `cargo xtask fetch-upstream` checks out the pin and verifies HEAD; the tools refuse to run on another commit |
@@ -147,7 +147,7 @@ Progress is tracked in [TASKS.md](../TASKS.md), next to the feature that brings 
 |------|-----------|--------|
 | Fuzz target and step budget for `pob-lua-pattern` | M3 | **Done** |
 | Share code decompression cap, XML DOCTYPE/depth/size limits, build site network rules | M9 | **Done** |
-| Fix the `cargo deny` license failures | — | To do |
+| Fix the `cargo deny` license failures | — | Done |
 | XML count caps, fuzz targets for build code, XML, item text, tree links | M4–M5 | Planned |
 | Calc iteration caps and GUI time budget | M6–M7 | Planned |
 | OAuth with PKCE, OS keychain, log redaction | M10 (account import) | Planned |
