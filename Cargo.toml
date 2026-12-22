@@ -76,7 +76,7 @@ web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlC
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 bitflags = "2"
 clap = { version = "4", features = ["derive"] }
-flate2 = "1"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 rmp-serde = "1"
 quick-xml = "0.42"
 ureq = "3"

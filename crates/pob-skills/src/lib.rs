@@ -11,8 +11,8 @@
 pub mod rules;
 
 pub use rules::{
-    ActiveSkillView, ProcessedGem, SkillData, can_support, find_skill_gem, gem_stat_requirement,
-    process_gem, type_expression_matches,
+    ActiveSkillView, GemNameIndex, ProcessedGem, SkillData, can_support, find_skill_gem,
+    gem_stat_requirement, process_gem, type_expression_matches,
 };
 
 /// Item slots a socket group can be in, by PoB's slot names. The empty string means the group

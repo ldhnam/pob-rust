@@ -9,6 +9,7 @@
 //!   fixes its level and works out its requirements.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 use pob_data::GameData;
 use pob_data::raw::{RawGem, RawSkill};
@@ -18,14 +19,63 @@ use pob_types::{SkillType, SkillTypes};
 
 use crate::GemInstance;
 
+/// PoB's `data.gemForBaseName`: gem ids by lower-case base name. A support's base name ends in
+/// " Support" (except Barrage's), and a gem is also listed under its base type name.
+fn gem_for_base_name(
+    gems: &BTreeMap<String, RawGem>,
+    skills: &BTreeMap<String, RawSkill>,
+) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for (id, gem) in gems {
+        let support = skills.get(&gem.granted_effect_id).is_some_and(|s| s.support == Some(true));
+        let mut base = gem.name.clone();
+        if support && gem.granted_effect_id != "SupportBarrage" {
+            base.push_str(" Support");
+        }
+        if let Some(bt) = gem.base_type_name.as_deref().filter(|bt| *bt != base) {
+            out.insert(bt.to_lowercase(), id.clone());
+        }
+        out.insert(base.to_lowercase(), id.clone());
+    }
+    out
+}
+
 /// Gems (by gem id) and skills (granted effects, by skill id).
 #[derive(Debug, Clone, Default)]
 pub struct SkillData {
     pub gems: BTreeMap<String, RawGem>,
     pub skills: BTreeMap<String, RawSkill>,
+    /// Built on first use, because every calculation needs it. (A `OnceLock` is set once and
+    /// then only read.)
+    names: OnceLock<GemNameIndex>,
+}
+
+/// Gem ids by name (see [`SkillData::name_index`]).
+#[derive(Debug, Clone, Default)]
+pub struct GemNameIndex {
+    /// PoB's `data.gemForBaseName`.
+    pub by_base_name: BTreeMap<String, String>,
+    /// A Vaal gem's base gem (PoB's `data.gemVaalGemIdForBaseGemId`).
+    pub vaal_base: BTreeMap<String, String>,
 }
 
 impl SkillData {
+    /// The gems by name. It is made from `gems` and `skills` once, so don't change those later.
+    pub fn name_index(&self) -> &GemNameIndex {
+        self.names.get_or_init(|| {
+            let mut vaal_base = BTreeMap::new();
+            for (id, gem) in self.gems.iter().filter(|(_, g)| g.vaal_gem == Some(true)) {
+                let Some(second) = &gem.secondary_granted_effect_id else { continue };
+                if let Some((other, _)) =
+                    self.gems.iter().find(|(_, o)| &o.granted_effect_id == second)
+                {
+                    vaal_base.insert(id.clone(), other.clone());
+                }
+            }
+            GemNameIndex { by_base_name: gem_for_base_name(&self.gems, &self.skills), vaal_base }
+        })
+    }
+
     /// The game's gems and skills as PoB has them after loading (its `Data.lua`):
     /// - gem and skill names cleaned with `sanitiseText` ("Maelström" becomes "Maelstrom"),
     /// - plus the Vaal versions of transfigured skills (gem ids `<vaal gem id>AltX`/`AltY`).
@@ -61,7 +111,7 @@ impl SkillData {
                 gems.insert(format!("{id}{alt}"), new_gem);
             }
         }
-        SkillData { gems, skills }
+        SkillData { gems, skills, names: OnceLock::new() }
     }
 
     /// The first gem (by gem id) that grants `skill_id`, if any.

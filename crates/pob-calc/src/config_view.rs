@@ -370,7 +370,7 @@ pub fn is_relevant(
     if let Some(list) = entry.names("ifSkill") {
         let found = if entry.include_transfigured {
             // A transfigured gem counts as its base gem.
-            let names = env.skill_data.map(|d| crate::skills::GemNames::new(&d.gems, &d.skills));
+            let names = env.skill_data.map(crate::skills::GemNames::new);
             list.iter().any(|opt| {
                 let Some(names) = &names else { return false };
                 let Some(id) = names.game_id(opt) else { return false };

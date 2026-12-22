@@ -233,56 +233,23 @@ pub(crate) fn has_global_effect(
         .any(|s| shared.get(s).is_some_and(|e| global(&e.mods)))
 }
 
-/// PoB's `data.gemForBaseName`: gem ids by lower-case base name. A support's base name ends in
-/// " Support" (except Barrage's), and a gem is also listed under its base type name.
-fn gem_for_base_name(
-    gems: &BTreeMap<String, RawGem>,
-    skills: &BTreeMap<String, RawSkill>,
-) -> BTreeMap<String, String> {
-    let mut out = BTreeMap::new();
-    for (id, gem) in gems {
-        let support = skills.get(&gem.granted_effect_id).is_some_and(|s| s.support == Some(true));
-        let mut base = gem.name.clone();
-        if support && gem.granted_effect_id != "SupportBarrage" {
-            base.push_str(" Support");
-        }
-        if let Some(bt) = gem.base_type_name.as_deref().filter(|bt| *bt != base) {
-            out.insert(bt.to_lowercase(), id.clone());
-        }
-        out.insert(base.to_lowercase(), id.clone());
-    }
-    out
-}
-
 /// Gem lookups for `GemProperty` keywords that name a gem: a transfigured gem matches its base
 /// gem's name (PoB's `calcLib.isGemIdSame`, comparing game ids, a Vaal gem as its base gem).
 pub(crate) struct GemNames<'d> {
     gems: &'d BTreeMap<String, RawGem>,
-    by_base_name: BTreeMap<String, String>,
-    /// A Vaal gem's base gem (PoB's `data.gemVaalGemIdForBaseGemId`).
-    vaal_base: BTreeMap<String, String>,
+    index: &'d pob_skills::GemNameIndex,
 }
 
 impl<'d> GemNames<'d> {
-    pub(crate) fn new(
-        gems: &'d BTreeMap<String, RawGem>,
-        skills: &BTreeMap<String, RawSkill>,
-    ) -> Self {
-        let mut vaal_base = BTreeMap::new();
-        for (id, gem) in gems.iter().filter(|(_, g)| g.vaal_gem == Some(true)) {
-            let Some(second) = &gem.secondary_granted_effect_id else { continue };
-            if let Some((other, _)) = gems.iter().find(|(_, o)| &o.granted_effect_id == second) {
-                vaal_base.insert(id.clone(), other.clone());
-            }
-        }
-        GemNames { gems, by_base_name: gem_for_base_name(gems, skills), vaal_base }
+    pub(crate) fn new(data: &'d pob_skills::SkillData) -> Self {
+        GemNames { gems: &data.gems, index: data.name_index() }
     }
 
     /// PoB's `calcLib.getGameIdFromGemName(name, true)`.
     pub(crate) fn game_id(&self, name: &str) -> Option<&str> {
-        let id = self.by_base_name.get(&name.to_lowercase())?;
+        let id = self.index.by_base_name.get(&name.to_lowercase())?;
         let gem = self.gems.get(id)?;
-        let gem = match self.vaal_base.get(id) {
+        let gem = match self.index.vaal_base.get(id) {
             Some(base) if gem.vaal_gem == Some(true) => self.gems.get(base)?,
             _ => gem,
         };
@@ -313,8 +280,9 @@ impl pob_mods::GemLookup for GameIds {
 /// Installs the game id lookups every mod query falls back to (once per program run).
 pub(crate) fn install_gem_lookup(data: &pob_skills::SkillData) {
     pob_mods::install_gem_lookup(|| {
-        let names = GemNames::new(&data.gems, &data.skills);
+        let names = GemNames::new(data);
         let ids = names
+            .index
             .by_base_name
             .iter()
             .filter_map(|(name, id)| {
@@ -698,7 +666,7 @@ pub fn setup_skills<'a>(
     let c = Ctx {
         skills: &ctx.skills,
         gear,
-        names: GemNames::new(&ctx.skills.gems, &ctx.skills.skills),
+        names: GemNames::new(&ctx.skills),
         shared: &ctx.game.skill_stat_map,
         quality_bonus,
         calcs: calcs_group.is_some(),

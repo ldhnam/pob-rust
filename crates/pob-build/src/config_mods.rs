@@ -79,6 +79,11 @@ fn values_of(t: &LV) -> BTreeMap<String, ConfigValue> {
     out
 }
 
+/// One string-keyed value of a Lua table.
+fn value_of(t: &LV, key: &str) -> Option<ConfigValue> {
+    rt::index(t, &rt::s(key)).ok().as_ref().and_then(from_lv)
+}
+
 /// Lua's `tostring` on a value.
 fn lua_tostring(v: &LV) -> LV {
     rt::builtin("tostring", std::slice::from_ref(v))
@@ -318,22 +323,16 @@ pub fn build_mod_list(set: &ConfigSet, character_level: u32, ctx: &LoadContext<'
             continue;
         }
         // Read the current tables: earlier options may have changed them.
-        let input = env.input();
-        let placeholder = env.placeholder();
+        let input = || value_of(&env.input, &option.var);
+        let placeholder = || value_of(&env.placeholder, &option.var);
         let value = match option.kind.as_str() {
-            "check" => {
-                input.get(&option.var).filter(|v| truthy(v)).map(|_| ConfigValue::Bool(true))
-            }
+            "check" => input().filter(truthy).map(|_| ConfigValue::Bool(true)),
             "count" | "integer" | "countAllowZero" | "float" => {
                 let allow_zero = option.kind == "countAllowZero";
-                let usable = |v: &&ConfigValue| allow_zero || **v != ConfigValue::Number(0.0);
-                input
-                    .get(&option.var)
-                    .filter(usable)
-                    .or_else(|| placeholder.get(&option.var).filter(usable))
-                    .cloned()
+                let usable = |v: &ConfigValue| allow_zero || *v != ConfigValue::Number(0.0);
+                input().filter(usable).or_else(|| placeholder().filter(usable))
             }
-            "list" | "text" => input.get(&option.var).cloned(),
+            "list" | "text" => input(),
             _ => None,
         };
         let Some(value) = value else { continue };

@@ -113,12 +113,13 @@ fn check_build(cases: &[Value], ctx: &LoadContext<'_>) -> Vec<String> {
 fn change_comparisons_match_pob() {
     let fixture = fixture();
     let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
+    let ctx = LoadContext::new(&game);
     let cases = fixture["cases"].as_array().unwrap();
     // A thread per build: a scope lets the threads borrow the fixture and the game data.
     let failures: Vec<String> = std::thread::scope(|s| {
         let threads: Vec<_> = cases
             .chunk_by(|a, b| a["file"] == b["file"])
-            .map(|group| s.spawn(|| check_build(group, &LoadContext::new(&game))))
+            .map(|group| s.spawn(|| check_build(group, &ctx)))
             .collect();
         threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
     });
