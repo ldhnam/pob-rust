@@ -6,6 +6,7 @@
 //! `#[cfg(...)]` compiles only the one that matches the target.
 
 mod app;
+mod compare;
 mod data;
 mod debug;
 mod tabs;

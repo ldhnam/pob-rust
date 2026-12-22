@@ -16,6 +16,7 @@ use std::collections::HashSet;
 use pob_tree::{ConnectorShape, NodeKind, PassiveSpec, Paths, TreeGraph, TreeLayout, TreeNode};
 
 use super::tree_art::{Sprite, TreeArt};
+use crate::compare::{CompareRequest, Comparisons};
 
 /// PoB draws a sprite `w` pixels wide across `2 * 1.33 * w` tree units; we match it.
 const ART_SCALE: f32 = 1.33;
@@ -59,6 +60,8 @@ pub struct TreeView {
     focus: Option<u32>,
     /// Paths for the last seen allocation (recomputed when the spec changes).
     paths_cache: Option<(PassiveSpec, Paths)>,
+    /// Whether tooltips show stat differences (Ctrl+D switches it, as in PoB).
+    show_differences: bool,
 }
 
 /// The power report's state (PoB's `PowerReportListControl`).
@@ -153,6 +156,7 @@ impl TreeView {
             report: PowerReportView::default(),
             focus: None,
             paths_cache: None,
+            show_differences: true,
         };
         // Debug hook (see debug.rs): start with the heat map on, for a stat's label.
         if let Ok(label) = std::env::var("POB_GUI_NODE_POWER") {
@@ -586,6 +590,7 @@ impl TreeView {
     ///
     /// `version` is the build's tree version and `versions` lists all available ones. Clicks
     /// change `spec` directly; a version change is returned as a [`TreeAction`].
+    #[allow(clippy::too_many_arguments)]
     pub fn ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -594,7 +599,11 @@ impl TreeView {
         graph: &TreeGraph,
         spec: &mut PassiveSpec,
         heat: Option<&HeatMap>,
+        compare: &mut Comparisons,
     ) -> Option<TreeAction> {
+        if crate::compare::toggle_pressed(ui) {
+            self.show_differences = !self.show_differences;
+        }
         if self.version != version {
             // Another tree version (a loaded build): load its art on first use and refit.
             self.version = version.to_string();
@@ -766,7 +775,18 @@ impl TreeView {
         if let Some(i) = hovered {
             let n = &layout.nodes[i];
             let mut text = tooltip(n);
-            if spec.alloc.contains(&n.id) {
+            // PoB compares nothing for start nodes and allocated jewel sockets.
+            let allocated = spec.alloc.contains(&n.id);
+            if !matches!(n.kind, NodeKind::ClassStart | NodeKind::AscendancyStart)
+                && !(allocated && n.kind == NodeKind::JewelSocket)
+            {
+                text.push('\n');
+                for line in compare.lines(CompareRequest::Node(n.id), self.show_differences) {
+                    text.push('\n');
+                    text.push_str(&line);
+                }
+            }
+            if allocated {
                 if !matches!(n.kind, NodeKind::ClassStart | NodeKind::AscendancyStart) {
                     text.push_str("\n\n^8Click to deallocate");
                 }

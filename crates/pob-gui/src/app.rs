@@ -21,7 +21,7 @@ use pob_skills::SkillSet;
 use pob_tree::{ClassChoice, PassiveSpec, TreeGraph};
 
 use crate::debug::DebugHooks;
-use crate::tabs;
+use crate::{compare, tabs};
 
 /// The main tabs, in PoB's order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,14 +195,14 @@ struct Calculated {
     /// A gem sort being worked out on another thread, for its request (native only).
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     gem_sort_job: Option<(tabs::skills::GemSortRequest, std::sync::mpsc::Receiver<GemSortOutcome>)>,
-    /// The Items tab's stat differences for item tooltips.
-    comparisons: tabs::items::Comparisons,
+    /// The stat differences for tooltips.
+    comparisons: compare::Comparisons,
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     compare_job: Option<CompareJob>,
 }
 
-/// An item comparison being worked out on another thread, for its request (native only).
-type CompareJob = (tabs::items::CompareRequest, std::sync::mpsc::Receiver<Vec<String>>);
+/// A stat comparison being worked out on another thread, for its request (native only).
+type CompareJob = (compare::CompareRequest, std::sync::mpsc::Receiver<Vec<String>>);
 
 /// A gem sort, or `None` when the calculation failed.
 type GemSortOutcome = Option<pob_calc::gem_sort::GemSort>;
@@ -475,34 +475,14 @@ impl App {
         });
     }
 
-    /// Works out the next stat comparison the Items tab's tooltips ask for: on another thread
+    /// Works out the next stat comparison the open tab's tooltips ask for: on another thread
     /// on native targets (the tooltip shows it once it's done), right away in the browser.
-    fn item_comparison(&mut self, egui_ctx: &egui::Context) {
+    fn comparison(&mut self, egui_ctx: &egui::Context) {
         let (Some(calc), Some(ctx)) = (&mut self.calculated, self.load_ctx) else { return };
-        let work = move |xml: &str, request: &tabs::items::CompareRequest| -> Vec<String> {
-            // A calculation that fails leaves the tooltip without differences.
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let build = pob_build::model::load_build(xml, ctx).ok()?;
-                let calculator = pob_calc::output::MiscCalculator::new(&build, ctx);
-                let own = request.id.and_then(|id| build.items.items.get(&id)).cloned();
-                let item = match own {
-                    Some(item) => item,
-                    None => {
-                        pob_items::load_item_checked(&request.text, None, false, &ctx.items).ok()?
-                    }
-                };
-                let nf = pob_calc::sidebar::NumberFormat::default();
-                let slot = request.slot.as_deref();
-                Some(pob_calc::compare::compare_item(&calculator, &item, slot, &nf))
-            }))
-            .ok()
-            .flatten()
-            .unwrap_or_default()
-        };
         #[cfg(target_arch = "wasm32")]
         {
             if let Some(request) = calc.comparisons.next().cloned() {
-                let lines = work(&calc.xml, &request);
+                let lines = compare::work_out(ctx, &calc.xml, &request);
                 calc.comparisons.add(request, lines);
                 egui_ctx.request_repaint();
             }
@@ -527,7 +507,7 @@ impl App {
             let (tx, rx) = std::sync::mpsc::channel();
             let (xml, req) = (calc.xml.clone(), request.clone());
             std::thread::spawn(move || {
-                let _ = tx.send(work(&xml, &req));
+                let _ = tx.send(compare::work_out(ctx, &xml, &req));
             });
             calc.compare_job = Some((request, rx));
             egui_ctx.request_repaint_after(std::time::Duration::from_millis(30));
@@ -1293,7 +1273,13 @@ impl App {
                 self.heat_map(&ui.ctx().clone());
                 let Some(graph) = self.graphs.get(&self.build.tree_version) else { return };
                 let versions: Vec<String> = self.data.trees.keys().cloned().collect();
-                let heat = self.calculated.as_ref().and_then(|c| c.power.as_ref()).map(|(_, h)| h);
+                // Before the first calculation there is nothing to compare with.
+                let mut none = compare::Comparisons::default();
+                let (heat, compare) = match &mut self.calculated {
+                    Some(c) => (c.power.as_ref().map(|(_, h)| h), &mut c.comparisons),
+                    None => (None, &mut none),
+                };
+                compare.start_frame();
                 let action = self.tree_view.ui(
                     ui,
                     &self.build.tree_version,
@@ -1301,7 +1287,9 @@ impl App {
                     graph,
                     &mut self.build.spec,
                     heat,
+                    compare,
                 );
+                self.comparison(&ui.ctx().clone());
                 match action {
                     Some(tabs::tree::TreeAction::ConvertVersion(version)) => {
                         self.convert_tree(&version)
@@ -1324,10 +1312,11 @@ impl App {
             }
             Tab::Items => {
                 // Before the first calculation there is nothing to compare with.
-                let mut none = tabs::items::Comparisons::default();
+                let mut none = compare::Comparisons::default();
                 let compare = self.calculated.as_mut().map_or(&mut none, |c| &mut c.comparisons);
+                compare.start_frame();
                 self.items_tab.ui(ui, &self.data, &mut self.build.items, compare);
-                self.item_comparison(&ui.ctx().clone());
+                self.comparison(&ui.ctx().clone());
             }
             Tab::ImportExport => {
                 let action = self.import_export.ui(ui);

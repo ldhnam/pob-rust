@@ -10,6 +10,8 @@ use eframe::egui::{self, Color32, FontId, Rect, RichText, Sense, Stroke, pos2, v
 use pob_data::GameData;
 use pob_items::{Item, ItemHeader, ItemSet, Rarity, SLOTS};
 
+use crate::compare::{CompareRequest, Comparisons};
+
 /// The build's items and equipped set.
 #[derive(Default)]
 pub struct BuildItems {
@@ -29,45 +31,6 @@ impl BuildItems {
         let id = self.next_id();
         self.items.push(Item { id, text });
         id
-    }
-}
-
-/// An item whose tooltip shows what it would change in the build.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct CompareRequest {
-    /// The build's item, or `None` for one that isn't in the build (yet).
-    pub id: Option<u32>,
-    pub text: String,
-    /// Compare only with this slot (the pointer is on it), not with every slot the item fits.
-    pub slot: Option<String>,
-}
-
-/// The stat differences worked out so far for item tooltips. The app keeps them until the
-/// build's stats change and works out the missing ones the tab asks for.
-#[derive(Default)]
-pub struct Comparisons {
-    done: std::collections::HashMap<CompareRequest, Vec<String>>,
-    /// What this frame's tooltips still miss.
-    wanted: Vec<CompareRequest>,
-}
-
-impl Comparisons {
-    /// The lines for an item, or an empty list (and a note to work them out) when not known.
-    fn lines(&mut self, request: CompareRequest) -> Vec<String> {
-        if let Some(lines) = self.done.get(&request) {
-            return lines.clone();
-        }
-        self.wanted.push(request);
-        Vec::new()
-    }
-
-    /// The next comparison to work out.
-    pub fn next(&self) -> Option<&CompareRequest> {
-        self.wanted.first()
-    }
-
-    pub fn add(&mut self, request: CompareRequest, lines: Vec<String>) {
-        self.done.insert(request, lines);
     }
 }
 
@@ -184,17 +147,6 @@ impl ItemsTab {
         }
     }
 
-    /// The stat difference lines under an item, with PoB's tip on how to switch them off.
-    fn differences(&self, compare: &mut Comparisons, request: CompareRequest) -> Vec<String> {
-        const TIP: &str = "^x80A080Tip: Press Ctrl+D to";
-        if !self.show_differences {
-            return vec![format!("{TIP} enable the display of stat differences.")];
-        }
-        let mut lines = vec![format!("{TIP} disable the display of stat differences.")];
-        lines.extend(compare.lines(request));
-        lines
-    }
-
     /// Reads an item's rarity, name and base from its text.
     fn header(&self, text: &str) -> Option<ItemHeader> {
         pob_items::parse_header(text, self.base_names.iter().map(String::as_str))
@@ -210,8 +162,7 @@ impl ItemsTab {
         compare: &mut Comparisons,
     ) {
         use crate::ui::{style, widgets as w};
-        compare.wanted.clear();
-        if ui.input(|inp| inp.modifiers.command && inp.key_pressed(egui::Key::D)) {
+        if crate::compare::toggle_pressed(ui) {
             self.show_differences = !self.show_differences;
         }
         let o = ui.max_rect().min;
@@ -300,12 +251,12 @@ impl ItemsTab {
                 && ui.rect_contains_pointer(box_rect)
             {
                 let header = self.header(&item.text);
-                let request = CompareRequest {
+                let request = CompareRequest::Item {
                     id: Some(item.id),
                     text: item.text.clone(),
                     slot: Some((*slot).to_string()),
                 };
-                let diff = self.differences(compare, request);
+                let diff = compare.lines(request, self.show_differences);
                 ui.interact(box_rect, ui.scope_id().with(("slot_tip", slot)), Sense::hover())
                     .on_hover_ui_at_pointer(|ui| {
                         item_tooltip(ui, &item.text, header.as_ref(), &diff)
@@ -421,9 +372,12 @@ impl ItemsTab {
         if let Some(i) = res.hovered {
             let text = items.items[i].text.clone();
             let header = self.header(&text);
-            let request =
-                CompareRequest { id: Some(items.items[i].id), text: text.clone(), slot: None };
-            let diff = self.differences(compare, request);
+            let request = CompareRequest::Item {
+                id: Some(items.items[i].id),
+                text: text.clone(),
+                slot: None,
+            };
+            let diff = compare.lines(request, self.show_differences);
             res.response
                 .on_hover_ui_at_pointer(|ui| item_tooltip(ui, &text, header.as_ref(), &diff));
         }
@@ -568,8 +522,8 @@ impl ItemsTab {
         }
         if let Some(i) = res.hovered {
             let (text, header) = (entries[i].text.clone(), entries[i].header.clone());
-            let request = CompareRequest { id: None, text: text.clone(), slot: None };
-            let diff = self.differences(compare, request);
+            let request = CompareRequest::Item { id: None, text: text.clone(), slot: None };
+            let diff = compare.lines(request, self.show_differences);
             res.response.on_hover_ui_at_pointer(|ui| item_tooltip(ui, &text, Some(&header), &diff));
         }
     }
@@ -638,8 +592,8 @@ impl ItemsTab {
                 let header = self.header(&text);
                 // The shown item is a copy, as in PoB: compared as a new item, even with the
                 // one it was opened from.
-                let request = CompareRequest { id: None, text: text.clone(), slot: None };
-                let diff = self.differences(compare, request);
+                let request = CompareRequest::Item { id: None, text: text.clone(), slot: None };
+                let diff = compare.lines(request, self.show_differences);
                 let area = Rect::from_min_size(o + vec2(0.0, 28.0), vec2(460.0, 600.0));
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area));
                 egui::Frame::NONE
