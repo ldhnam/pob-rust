@@ -39,7 +39,7 @@ cargo run -q --release -p pob-export -- codegen --check   # generated code is up
 so the suite takes about 8 s, less than with `cargo test --workspace` (which still works).
 Our crates build with `opt-level = 1` in the dev profile (see `Cargo.toml`), which keeps the
 fixture tests fast.
-It doesn't run doc tests. The workspace has none; if you add one, also run `cargo test --doc`.
+It doesn't run doc tests. `pob-engine` has one (the API example): run `cargo test --doc -p pob-engine`.
 
 Run part of the test suite:
 
@@ -152,6 +152,8 @@ reruns. So sort anything that comes from a hash order.
   runs it all, the main skill's minion, triggers, mirages, full DPS and the party tab's
   members included; `MiscCalculator` recalculates with overrides, for `power` (node power and
   its report), `gem_sort` and `compare` (the stat changes in tooltips)).
+- `pob-engine` is the public API (`Engine::calc`: share code or XML in, stats out). `pob calc` uses
+  it. Its types must stay compatible; the other crates are internal.
 - Timeless jewel tables: the small ones are in `data/poe1/timeless/`. Glorious Vanity's and the
   abyss jewels' are read from the PoB checkout, or downloaded by the GUI into its cache folder
   (`pob-gui/src/timeless.rs`). `GameData::timeless_tables` lists those a calculation missed.

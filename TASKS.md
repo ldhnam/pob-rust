@@ -488,9 +488,12 @@ instead of as a wrong final number.
   - Done when: `pob-calc` has no string literals for skill flags, skill types or skill data keys (a test scans the sources), the generated code passes `codegen --check`, every test and fixture still passes unchanged, and docs/04 explains the types.
   - Result: `SkillFlag` (111 names, in the `SkillFlags` bitset) and `SkillDataKey` (254 names) come from `tools/pob-export/src/skill_names.rs`, which reads PoB's data and searches its Lua. Skill types use `SkillTypes` everywhere. The scan is `crates/pob-calc/tests/typed_names.rs`. Found on the way: PoB checks a `SkillType.Totem` that doesn't exist (quirk Q78).
 
-## M8 · Library and CLI 1.0 *(break down when reached)*
+## M8 · Library and CLI 1.0
 
-- [ ] **T8.1** Stable public API + docs. wasm package (`calc(build_code) -> JSON`). CLI release binaries. Corpus ≥ 98%.
+- [x] **T8.1** ✅ 2026-12-22 Public API: a small crate, `pob-engine`, that takes a share code or build XML and returns the numbers (`Engine::calc`). The other crates stay internal and may change; this one is the stable surface. Done when: the CLI's `calc` uses it, its docs have a working example, and a test compares its results with PoB's fixture.
+- [ ] **T8.2** wasm package: `pob-wasm` exposes `calc(build_code) -> JSON` to JavaScript, built by `cargo xtask wasm`. Done when: a Node script loads the package, calculates a test build and gets the same JSON as `pob calc --json`.
+- [ ] **T8.3** CLI release binaries: one archive per system (macOS, Linux, Windows) with the `pob` program and its game data. CI is off, so they are built locally. Done when: an unpacked archive calculates a build outside the repo.
+- [ ] **T8.4** Corpus ≥ 98% within tolerance. Needs player builds (see T7.6).
 
 ## M10 · GUI depth *(break down when reached)*
 

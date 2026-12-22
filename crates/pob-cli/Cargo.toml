@@ -18,6 +18,6 @@ path = "src/main.rs"
 anyhow = { workspace = true }
 clap = { workspace = true }
 pob-build = { path = "../pob-build" }
-pob-calc = { path = "../pob-calc" }
+pob-engine = { workspace = true }
 pob-data = { workspace = true }
 serde_json = { workspace = true }

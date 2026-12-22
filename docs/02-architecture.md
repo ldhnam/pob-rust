@@ -37,8 +37,9 @@ pob-rust/
 │   ├── pob-skills/         # skill sets, socket groups, gems, support matching, gem processing
 │   ├── pob-calc/           # the calc engine: setup (base mods, passive tree, items), skill stats, active skills, perform, defence, damage estimates, offence and build output
 │   ├── pob-build/          # built: build XML load/save (keeps unknown parts), share codes. Planned: config options
+│   ├── pob-engine/         # built: the public API: share code or XML in, stats out (`Engine::calc`)
 │   ├── pob-import/         # built: pobb.in / poe.ninja build links (desktop only). Planned: PoE account import
-│   ├── pob-cli/            # planned: `pob` command-line tool (prints "not implemented yet")
+│   ├── pob-cli/            # built: the `pob` command-line tool: decode, encode, inspect, calc, export-data
 │   └── pob-gui/            # built: egui/eframe app, desktop and web
 ├── tools/
 │   ├── pob-export/         # PoB Lua data → data/poe1/*.json, test fixtures, and generated Rust code
@@ -58,6 +59,13 @@ it to search PoB's code, and for `git log`/`git blame` while porting. Every crat
 builds and runs without it. Only `tools/pob-export` (data refresh) and `tools/parity` (oracle)
 need it. Set `POB_UPSTREAM_DIR` to use a clone somewhere else.
 
+### The public API
+
+Other programs should use `pob-engine` only. `Engine::calc` takes a share code or build XML and
+returns a `CalcResult`: the main skill's name and the output tables of the player, the enemy and
+the minion, by PoB's output names. Its types follow semver. The crates below it are internal: they
+change whenever the port needs it.
+
 ### Dependency graph (today)
 
 Workspace crates each crate uses, as listed in the `Cargo.toml` files today:
@@ -71,7 +79,8 @@ Workspace crates each crate uses, as listed in the `Cargo.toml` files today:
 | `pob-skills` | `pob-data`, `pob-items`, `pob-lua-pattern` |
 | `pob-build` | `pob-data`, `pob-items`, `pob-modparser`, `pob-skills`, `pob-tree` |
 | `pob-gui` | `pob-build`, `pob-data`, `pob-items`, `pob-skills`, `pob-tree`; `pob-import` on desktop only |
-| `pob-cli` | `pob-build`, `pob-data` |
+| `pob-engine` | `pob-build`, `pob-calc`, `pob-data` |
+| `pob-cli` | `pob-build`, `pob-data`, `pob-engine` |
 | `pob-calc` | `pob-build`, `pob-data`, `pob-items`, `pob-modparser`, `pob-mods`, `pob-skills`, `pob-tree`, `pob-types` |
 | `pob-lua-pattern`, `pob-types`, `pob-data`, `pob-import` | none |
 

@@ -5,7 +5,7 @@
 //! - `pob inspect [FILE] [--json]`: load a build (XML or share code) like Path of Building and
 //!   print a summary, or the whole loaded build as JSON.
 //! - `pob calc [FILE] [--json]`: load a build and calculate it like Path of Building; print the
-//!   main stats, or the main skill and the player and enemy output tables as JSON.
+//!   main stats, or every output as JSON (`pob_engine::CalcResult`).
 //! - `pob export-data OUT`: write the game data as one binary file (what the web app loads).
 //!
 //! Inputs come from a file, or from standard input when no file is given (or it is `-`).
@@ -55,8 +55,8 @@ enum Command {
     Calc {
         /// The build file (standard input when left out).
         file: Option<PathBuf>,
-        /// Print every output as JSON: the main skill, and the player's and enemy's output
-        /// tables by PoB's output names.
+        /// Print every output as JSON: the main skill, and the output tables of the player,
+        /// the enemy and the minion by PoB's output names.
         #[arg(long)]
         json: bool,
     },
@@ -103,16 +103,6 @@ fn load_game(flag: Option<PathBuf>) -> Result<pob_data::GameData> {
     pob_data::GameData::load(&dir).map_err(|e| anyhow::anyhow!("loading {}: {e}", dir.display()))
 }
 
-/// Build XML from text that is either XML or a share code.
-fn as_xml(text: &str) -> Result<String> {
-    let t = text.trim();
-    if t.starts_with('<') {
-        Ok(t.to_string())
-    } else {
-        pob_build::code::decode(t).context("not build XML or a valid share code")
-    }
-}
-
 fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
@@ -129,7 +119,7 @@ fn main() -> Result<()> {
             println!("{}", pob_build::code::encode(&xml));
         }
         Command::Inspect { file, json } => {
-            let xml = as_xml(&read_input(file.as_deref())?)?;
+            let xml = pob_engine::to_xml(&read_input(file.as_deref())?)?;
             let game = load_game(cli.data)?;
             let ctx = LoadContext::new(&game);
             let build = load_build(&xml, &ctx).context("loading the build")?;
@@ -140,28 +130,20 @@ fn main() -> Result<()> {
             }
         }
         Command::Calc { file, json } => {
-            let xml = as_xml(&read_input(file.as_deref())?)?;
+            let text = read_input(file.as_deref())?;
             let game = load_game(cli.data)?;
-            let ctx = LoadContext::new(&game);
-            let build = load_build(&xml, &ctx).context("loading the build")?;
-            let env = pob_calc::calculate(&build, &ctx);
-            for ty in game.timeless_tables.take_wanted() {
+            let result = pob_engine::Engine::new(&game).calc(&text)?;
+            for table in &result.missing_tables {
                 eprintln!(
                     "warning: the numbers don't include the {} jewel; its table isn't here \
                      (open the build in the app once, or run `cargo xtask fetch-upstream`)",
-                    game.timeless.names.get(&ty).map_or("timeless", String::as_str)
+                    table.name
                 );
             }
-            let main_skill = env.main_skill.as_ref().map(|s| s.effects[0].skill.name.clone());
             if json {
-                let out = serde_json::json!({
-                    "mainSkill": main_skill,
-                    "player": pob_calc::output_json(&env.player),
-                    "enemy": pob_calc::output_json(&env.enemy),
-                });
-                println!("{}", serde_json::to_string_pretty(&out)?);
+                println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
-                print!("{}", calc_summary(main_skill.as_deref(), &env.player));
+                print!("{}", calc_summary(&result));
             }
         }
         Command::ExportData { out } => {
@@ -175,10 +157,10 @@ fn main() -> Result<()> {
 }
 
 /// The main numbers of a calculated build, like PoB's sidebar.
-fn calc_summary(main_skill: Option<&str>, player: &pob_calc::Actor) -> String {
+fn calc_summary(result: &pob_engine::CalcResult) -> String {
     use std::fmt::Write;
     let mut s = String::new();
-    let _ = writeln!(s, "Main skill: {}", main_skill.unwrap_or("(none)"));
+    let _ = writeln!(s, "Main skill: {}", result.main_skill.as_deref().unwrap_or("(none)"));
     let rows: [(&str, &str); 16] = [
         ("Combined DPS", "CombinedDPS"),
         ("Total DPS", "TotalDPS"),
@@ -199,7 +181,7 @@ fn calc_summary(main_skill: Option<&str>, player: &pob_calc::Actor) -> String {
     ];
     for (label, key) in rows {
         // Attacks keep some numbers per hand only; skip what the build doesn't have.
-        if let Some(v) = player.get(key) {
+        if let Some(v) = result.player.num(key) {
             let shown = if v.fract() == 0.0 { format!("{v}") } else { format!("{v:.2}") };
             let _ = writeln!(s, "{label:<22} {shown}");
         }

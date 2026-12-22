@@ -14,6 +14,7 @@ members = [
     "crates/pob-skills",
     "crates/pob-calc",
     "crates/pob-build",
+    "crates/pob-engine",
     "crates/pob-import",
     "crates/pob-cli",
     "crates/pob-gui",
@@ -32,6 +33,7 @@ default-members = [
     "crates/pob-skills",
     "crates/pob-calc",
     "crates/pob-build",
+    "crates/pob-engine",
     "crates/pob-import",
     "crates/pob-cli",
     "crates/pob-gui",
@@ -42,7 +44,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"
-repository = "https://github.com/OWNER/pob-rust"
+repository = "https://github.com/ldhnam/pob-rust"
 
 [workspace.dependencies]
 # Internal crates and third-party deps are added here as crates start using them,
@@ -56,6 +58,7 @@ pob-items = { path = "crates/pob-items" }
 pob-build = { path = "crates/pob-build" }
 pob-import = { path = "crates/pob-import" }
 pob-calc = { path = "crates/pob-calc" }
+pob-engine = { path = "crates/pob-engine" }
 pob-upstream = { path = "tools/pob-upstream" }
 pob-lua-host = { path = "tools/pob-lua-host" }
 aho-corasick = "1"

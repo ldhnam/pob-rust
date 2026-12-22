@@ -35,6 +35,20 @@ Results are checked against the original PoB, which the project runs as a refere
 
 [TASKS.md](TASKS.md) has the details and what comes next.
 
+## Use it as a library
+
+```rust
+use pob_engine::{Engine, GameData};
+
+let game = GameData::load("data/poe1".as_ref())?; // once: it takes a moment
+let engine = Engine::new(&game);
+let result = engine.calc(&share_code_or_xml)?;
+println!("{:?} life", result.player.num("Life"));
+```
+
+`pob-engine` is the public API; the other crates are internal and may change. Stats have PoB's
+output names.
+
 ## How it works
 
 - **Match PoB first, clean up later.** PoB's Lua calc code is translated module by module,

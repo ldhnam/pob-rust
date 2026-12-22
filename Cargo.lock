@@ -2916,8 +2916,8 @@ dependencies = [
  "anyhow",
  "clap",
  "pob-build",
- "pob-calc",
  "pob-data",
+ "pob-engine",
  "serde_json",
 ]
 
@@ -2932,6 +2932,19 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "pob-engine"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "pob-build",
+ "pob-calc",
+ "pob-data",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
