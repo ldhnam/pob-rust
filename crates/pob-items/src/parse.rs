@@ -1725,7 +1725,7 @@ impl Parser<'_> {
         }
         self.item.abyssal_socket_count = 0;
         if self.item.uses_variant_groups {
-            self.normalise_variant_selections();
+            self.item.normalise_variant_selections();
         } else if let Some(n) = self.item.variant_list.as_ref().map(|l| l.len() as f64) {
             let it = &mut self.item;
             it.variant = Some(it.variant.unwrap_or(n).min(n));
@@ -1844,55 +1844,6 @@ impl Parser<'_> {
     }
 
     /// PoB's `NormaliseVariantSelections` for items with variant groups.
-    fn normalise_variant_selections(&mut self) {
-        let it = &mut self.item;
-        it.selected_version = match it.version_list.as_ref().map(Vec::len).filter(|n| *n > 0) {
-            Some(n) => Some(it.selected_version.unwrap_or(n as f64).min(n as f64).max(1.0)),
-            None => None,
-        };
-        let groups: Vec<usize> = it.variant_groups.keys().copied().collect();
-        it.variant_group_selections.retain(|g, _| groups.contains(g));
-        let mut used = BTreeSet::new();
-        let mut needs = Vec::new();
-        for &g in &groups {
-            if self.group_options(g).is_empty() {
-                continue;
-            }
-            let sel = self.item.variant_group_selections.get(&g).copied();
-            match sel {
-                Some(s) if self.option_eligible(g, s) && !used.contains(&s) => {
-                    used.insert(s);
-                }
-                _ => needs.push(g),
-            }
-        }
-        for g in needs {
-            let pick = self.group_options(g).into_iter().find(|v| !used.contains(v));
-            match pick {
-                Some(v) => {
-                    self.item.variant_group_selections.insert(g, v);
-                    used.insert(v);
-                }
-                None => {
-                    self.item.variant_group_selections.remove(&g);
-                }
-            }
-        }
-    }
-
-    fn option_eligible(&self, group: usize, variant: usize) -> bool {
-        let versions = self.item.variant_groups.get(&group).and_then(|g| g.get(&variant));
-        versions.is_some_and(|vs| {
-            vs.contains(&0)
-                || self.item.selected_version.is_some_and(|s| vs.contains(&(s as usize)))
-        })
-    }
-
-    fn group_options(&self, group: usize) -> Vec<usize> {
-        let n = self.item.variant_list.as_ref().map_or(0, Vec::len);
-        (1..=n).filter(|&v| self.option_eligible(group, v)).collect()
-    }
-
     /// Foulborn uniques: marks the lines of mods that have a Foulborn version (and lines that
     /// already are one).
     fn foulborn_lines(&mut self) {

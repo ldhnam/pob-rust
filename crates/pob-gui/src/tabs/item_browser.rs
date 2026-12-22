@@ -241,7 +241,7 @@ fn tooltip_text(item: &ParsedItem, header: &ItemHeader) -> String {
 }
 
 /// An item's rarity, full name and base, for its colours and tooltip.
-fn header(item: &ParsedItem) -> ItemHeader {
+pub(super) fn header(item: &ParsedItem) -> ItemHeader {
     ItemHeader {
         rarity: Rarity::parse(&item.rarity).unwrap_or(Rarity::Normal),
         name: item.name.clone(),

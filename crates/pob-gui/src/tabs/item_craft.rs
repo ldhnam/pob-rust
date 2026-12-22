@@ -1,0 +1,531 @@
+//! The controls above the shown item on the Items tab, and the "Craft item..." popup, laid out
+//! like Path of Building's (PoB's).
+//!
+//! [`ItemControls`] reads the shown item's text and draws a control for each thing that can be
+//! changed: variants, sockets and links, influences, quality, catalyst, affixes and rolls. The
+//! rules are in `pob_items::edit` and `pob_items::craft`; a change gives the item's new text.
+//! [`CraftPopup`] makes a new item from a base.
+
+use eframe::egui::{self, Rect, vec2};
+use pob_items::craft::{AffixGroup, AffixSlot};
+use pob_items::edit::{CATALYST_NAMES, INFLUENCE_NAMES};
+use pob_items::item::AffixInfo;
+use pob_items::range::{Range, apply_range};
+use pob_items::{ItemData, ParsedItem, Rarity};
+
+use crate::ui::{style, widgets as w};
+
+/// Socket colours: the letter in item text, and as shown.
+const SOCKET_COLOURS: [(&str, &str); 4] =
+    [("R", "^xE05030R"), ("G", "^x70FF70G"), ("B", "^x7070FFB"), ("W", "^xFFFFFFW")];
+
+/// The shown item's controls between frames.
+#[derive(Default)]
+pub struct ItemControls {
+    /// The text `item` was read from; another text means another item is shown.
+    text: String,
+    item: Option<ParsedItem>,
+    /// What each affix place can have. Looking it up goes through thousands of mods, so it's
+    /// kept until the item changes.
+    affixes: Vec<(AffixSlot, Vec<AffixGroup>)>,
+    /// The line chosen in the drop-down of lines with a roll.
+    range_line: usize,
+}
+
+impl ItemControls {
+    /// Reads the shown item, unless it's the one from the last frame.
+    fn load(&mut self, text: &str, data: &ItemData) {
+        if self.text != text {
+            let item = pob_items::load_item_checked(text, None, false, data).ok();
+            self.range_line = 0;
+            self.set(text.to_string(), item.filter(|i| i.base_name.is_some()), data);
+        }
+    }
+
+    fn set(&mut self, text: String, item: Option<ParsedItem>, data: &ItemData) {
+        self.affixes = match &item {
+            Some(item) if item.crafted == Some(true) => {
+                let slots = item.affix_slots().into_iter();
+                slots.map(|slot| (slot, item.affix_choices(data, slot))).collect()
+            }
+            _ => Vec::new(),
+        };
+        self.text = text;
+        self.item = item;
+    }
+
+    /// The shown item's tooltip text, or `None` when its text can't be read.
+    pub fn tooltip_text(&self, data: &ItemData) -> Option<String> {
+        self.item.as_ref().map(|item| tooltip_text(item, data))
+    }
+
+    /// Draws the controls from `o` down. Returns their height, and the item's new text when the
+    /// user changed something.
+    pub fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        o: egui::Pos2,
+        text: &str,
+        data: &ItemData,
+    ) -> (f32, Option<String>) {
+        self.load(text, data);
+        let Some(item) = &self.item else { return (0.0, None) };
+        let at = |x: f32, y: f32, width: f32, height: f32| {
+            Rect::from_min_size(o + vec2(x, y), vec2(width, height))
+        };
+        let mut y = 0.0;
+        // The item after this frame's change. Each control changes a copy.
+        let mut changed: Option<ParsedItem> = None;
+        let mut change = |edit: &dyn Fn(&mut ParsedItem)| {
+            let mut new = item.clone();
+            edit(&mut new);
+            changed = Some(new);
+        };
+
+        // Variants.
+        let variants = item.variant_choices();
+        for (i, choice) in variants.iter().enumerate() {
+            let id = format!("item_variant_{i}");
+            let enabled = choice.options.len() > 1;
+            let rect = at(0.0, y, 300.0, 20.0);
+            if let Some(n) = w::dropdown(ui, rect, &id, &choice.options, choice.selected, enabled) {
+                change(&|it| it.choose_variant(data, choice, n));
+            }
+            y += 24.0;
+        }
+        if !variants.is_empty() {
+            y += 4.0;
+        }
+
+        // Sockets and links.
+        if item.socket_limit() > 0 {
+            let shown = item.coloured_sockets().min(item.socket_limit());
+            let names = SOCKET_COLOURS.map(|(letter, _)| letter);
+            for i in 0..shown {
+                let x = i as f32 * 64.0;
+                let current = names.iter().position(|c| *c == item.sockets[i].color);
+                let text = current.map_or("", |c| SOCKET_COLOURS[c].1);
+                let rect = at(x, y, 36.0, 20.0);
+                let picked = w::dropdown_with(ui, rect, &format!("socket_{i}"), text, true, |ui| {
+                    let mut picked = None;
+                    for (n, (_, label)) in SOCKET_COLOURS.iter().enumerate() {
+                        let label = crate::text::job(label, style::TEXT_SIZE);
+                        if ui.selectable_label(current == Some(n), label).clicked() {
+                            picked = Some(names[n]);
+                        }
+                    }
+                    picked
+                });
+                if let Some(colour) = picked.flatten() {
+                    change(&|it| it.set_socket_colour(data, i, colour));
+                }
+                if i + 1 < shown {
+                    let mut linked = item.linked(i);
+                    // Check boxes are told apart by their label, so each gets its own scope.
+                    let clicked = ui
+                        .push_id(("link", i), |ui| {
+                            w::checkbox(ui, at(x + 40.0, y, 20.0, 20.0), "", &mut linked, true)
+                                .on_hover_text("Linked")
+                                .clicked()
+                        })
+                        .inner;
+                    if clicked {
+                        change(&|it| it.set_link(data, i, linked));
+                    }
+                }
+            }
+            if shown < item.socket_limit() {
+                let rect = at((shown as f32 * 64.0 - 12.0).max(0.0), y, 20.0, 20.0);
+                if w::button(ui, rect, "+", true, false).on_hover_text("Add a socket").clicked() {
+                    change(&|it| it.add_socket(data));
+                }
+            }
+            y += 28.0;
+        }
+
+        // Influences.
+        if item.can_be_influenced == Some(true) {
+            let choices = item.influence_choices();
+            let names: Vec<&str> =
+                std::iter::once("Influence").chain(choices.iter().map(|(_, name)| *name)).collect();
+            let row = |n: usize| {
+                let key = item.influences.get(n);
+                key.and_then(|k| choices.iter().position(|(c, _)| c == k)).map_or(0, |i| i + 1)
+            };
+            let rows = [row(0), row(1)];
+            for n in 0..2 {
+                let rect = at(n as f32 * 108.0, y, 100.0, 20.0);
+                let id = format!("influence_{n}");
+                if let Some(picked) = w::dropdown(ui, rect, &id, &names, Some(rows[n]), true) {
+                    let keys: Vec<&str> = [picked, rows[1 - n]]
+                        .iter()
+                        .filter_map(|r| Some(choices.get(r.checked_sub(1)?)?.0))
+                        .collect();
+                    change(&|it| it.set_influences(data, &keys));
+                }
+            }
+            y += 28.0;
+        }
+
+        // Quality.
+        if let Some(quality) = item.quality {
+            let mut value = quality.max(0.0) as u32;
+            let rect = at(0.0, y, 116.0, 20.0);
+            if w::edit_number(ui, rect, "item_quality", "Quality", &mut value, 2, 0..=99).changed()
+                && f64::from(value) != quality
+            {
+                change(&|it| it.set_quality(data, value));
+            }
+            y += 28.0;
+        }
+
+        // Catalyst.
+        if item.takes_catalyst() {
+            let catalyst = item.catalyst.unwrap_or(0);
+            let rect = at(0.0, y, 250.0, 20.0);
+            if let Some(n) =
+                w::dropdown(ui, rect, "catalyst", &CATALYST_NAMES, Some(catalyst), true)
+            {
+                change(&|it| it.set_catalyst(data, n));
+            }
+            if catalyst > 0 {
+                let quality = item.catalyst_quality.unwrap_or(20.0).max(0.0);
+                let mut value = quality as u32;
+                let rect = at(258.0, y, 110.0, 20.0);
+                let edit =
+                    w::edit_number(ui, rect, "catalyst_quality", "Quality", &mut value, 2, 0..=99);
+                if edit.changed() && f64::from(value) != quality {
+                    change(&|it| it.set_catalyst_quality(data, value));
+                }
+            }
+            y += 28.0;
+        }
+
+        // Affixes, each with its roll below it.
+        for (n, (slot, groups)) in self.affixes.iter().enumerate() {
+            let slot = *slot;
+            let Some(pool) = item.affix_pool(data) else { break };
+            w::label(
+                ui,
+                o + vec2(0.0, y + 3.0),
+                &format!("^7{}:", item.affix_label(data, slot)),
+                12.0,
+            );
+            let affix = item.affix(slot);
+            let row = affix.and_then(|a| groups.iter().position(|g| g.mods.contains(&a.mod_id)));
+            let group = row.map(|r| &groups[r]);
+            // The slider's place carries over to the next affix chosen here, as in PoB.
+            let knob = affix.zip(group).map_or(0.5, |(a, g)| g.knob(a, pool));
+            let labels: Vec<&str> =
+                std::iter::once("None").chain(groups.iter().map(|g| g.label.as_str())).collect();
+            let picked = w::dropdown_tips(
+                ui,
+                at(44.0, y, 418.0, 20.0),
+                &format!("affix_{n}"),
+                &labels,
+                Some(row.map_or(0, |r| r + 1)),
+                true,
+                |i, response| {
+                    if let Some(group) = i.checked_sub(1).and_then(|i| groups.get(i)) {
+                        response.clone().on_hover_ui_at_pointer(|ui| {
+                            lines(ui, &group_tooltip(group, pool));
+                        });
+                    }
+                },
+            );
+            if let Some(picked) = picked {
+                let choice = picked.checked_sub(1).map(|i| groups[i].roll(knob, pool));
+                change(&|it| it.set_affix(data, slot, choice.clone()));
+            }
+            y += 24.0;
+            if let Some(group) = group.filter(|g| g.has_range) {
+                w::label(ui, o + vec2(8.0, y), "^7Roll:", 12.0);
+                let tiers = group.mods.len();
+                let rect = at(44.0, y - 2.0, if tiers > 1 { 300.0 } else { 100.0 }, 16.0);
+                let (response, pointer, value) =
+                    w::slider(ui, rect, &format!("affix_roll_{n}"), knob, tiers);
+                if let Some(value) = value {
+                    let choice = group.roll(value, pool);
+                    change(&|it| it.set_affix(data, slot, Some(choice.clone())));
+                }
+                if let Some(pointer) = pointer {
+                    response.on_hover_ui_at_pointer(|ui| {
+                        lines(ui, &roll_tooltip(group, pointer, pool, data));
+                    });
+                }
+                y += 18.0;
+            }
+        }
+        if !self.affixes.is_empty() {
+            y += 8.0;
+        }
+
+        // The rolls of the item's other lines.
+        let ranges = item.range_lines();
+        if !ranges.is_empty() {
+            let selected = self.range_line.min(ranges.len() - 1);
+            let labels: Vec<&str> = ranges.iter().map(|(_, line, _)| *line).collect();
+            let rect = at(0.0, y, 350.0, 18.0);
+            if let Some(n) = w::dropdown(ui, rect, "range_line", &labels, Some(selected), true) {
+                self.range_line = n;
+            }
+            let (place, _, range) = ranges[selected];
+            let rect = at(358.0, y, 100.0, 18.0);
+            if let (_, _, Some(value)) = w::slider(ui, rect, "range_roll", range, 1) {
+                change(&|it| it.set_range(data, place, value));
+            }
+            y += 28.0;
+        }
+
+        let text = changed.map(|new| {
+            let text = new.build_raw();
+            self.set(text.clone(), Some(new), data);
+            text
+        });
+        (y, text)
+    }
+}
+
+/// Draws colour-coded tooltip lines.
+fn lines(ui: &mut egui::Ui, lines: &[String]) {
+    ui.set_max_width(440.0);
+    for line in lines {
+        ui.label(crate::text::job(line, 13.0));
+    }
+}
+
+/// The tooltip of a row of an affix list: the mod, or its first and last tier.
+fn group_tooltip(
+    group: &AffixGroup,
+    pool: &std::collections::HashMap<String, AffixInfo>,
+) -> Vec<String> {
+    let tier = |id: Option<&String>| id.and_then(|id| pool.get(id));
+    let (Some(first), Some(last)) = (tier(group.mods.first()), tier(group.mods.last())) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let text = |m: &AffixInfo| m.lines.iter().map(|l| format!("^x8888FF{l}")).collect::<Vec<_>>();
+    if group.mods.len() == 1 {
+        out.push(format!("^7Affix: {}", first.affix));
+        out.extend(text(first));
+        if first.level > 1.0 {
+            out.push(format!("^7Level: {}", first.level));
+        }
+    } else {
+        out.push(format!("^7{} Tiers", group.mods.len()));
+        out.extend(text(first));
+        out.push("^7to".into());
+        out.extend(text(last));
+        out.push(format!("^7Level: {} to {}", first.level, last.level));
+    }
+    if !last.mod_tags.is_empty() {
+        out.push(format!("^7Tags: {}", last.mod_tags.join(", ")));
+    }
+    out
+}
+
+/// The tooltip of an affix's slider: the mod at the pointer's place.
+fn roll_tooltip(
+    group: &AffixGroup,
+    value: f64,
+    pool: &std::collections::HashMap<String, AffixInfo>,
+    data: &ItemData,
+) -> Vec<String> {
+    let (id, range) = group.roll(value, pool);
+    let Some(info) = pool.get(&id) else { return Vec::new() };
+    let mut out: Vec<String> = info
+        .lines
+        .iter()
+        .map(|line| {
+            let rolled = apply_range(line, &Range::All(range), None, None, &data.scalability);
+            format!("^x8888FF{}", rolled.unwrap_or_else(|_| line.clone()))
+        })
+        .collect();
+    let tier = group.mods.iter().position(|m| *m == id).unwrap_or(0);
+    out.push(if group.mods.len() > 1 {
+        format!("^7Affix: Tier {} ({})", group.mods.len() - tier, info.affix)
+    } else {
+        format!("^7Affix: {}", info.affix)
+    });
+    out.extend(info.lines.iter().map(|l| format!("^8{l}")));
+    if info.level > 1.0 {
+        out.push(format!("^7Level: {}", info.level));
+    }
+    out
+}
+
+/// An item's tooltip text: its header, properties, and the lines it has now, at their rolls.
+fn tooltip_text(item: &ParsedItem, data: &ItemData) -> String {
+    let mut out = vec![format!("Rarity: {}", item.rarity), item.name.clone()];
+    if let Some(base) = item.base_name.as_ref().filter(|b| **b != item.name) {
+        out.push(base.clone());
+    }
+    for key in &item.influences {
+        let name = INFLUENCE_NAMES.iter().find(|(k, _)| k == key);
+        out.extend(name.map(|(_, name)| format!("{name} Item")));
+    }
+    if let Some(quality) = item.quality.filter(|q| *q > 0.0) {
+        out.push(format!("Quality: +{quality}%"));
+    }
+    if let (Some(catalyst), Some(quality)) = (item.catalyst, item.catalyst_quality)
+        && let Some(name) = CATALYST_NAMES.get(catalyst).filter(|_| catalyst > 0)
+    {
+        out.push(format!("Catalyst: {name} +{quality}%"));
+    }
+    for (key, value) in item.armour_data.iter().flatten() {
+        let name = match key.as_str() {
+            "EnergyShield" => "Energy Shield",
+            "Armour" | "Evasion" | "Ward" => key,
+            _ => continue,
+        };
+        if *value > 0.0 {
+            out.push(format!("{name}: {value}"));
+        }
+    }
+    if !item.sockets.is_empty() {
+        let mut sockets = String::from("Sockets: ");
+        for (i, socket) in item.sockets.iter().enumerate() {
+            if i > 0 {
+                sockets.push(if item.linked(i - 1) { '-' } else { ' ' });
+            }
+            sockets.push_str(&socket.color);
+        }
+        out.push(sockets);
+    }
+    if let Some(level) = item.requirements.level.filter(|l| *l > 1.0) {
+        out.push(format!("Requires Level {level}"));
+    }
+    let lists = [
+        &item.enchant_mod_lines,
+        &item.scourge_mod_lines,
+        &item.class_requirement_mod_lines,
+        &item.implicit_mod_lines,
+        &item.explicit_mod_lines,
+        &item.crucible_mod_lines,
+    ];
+    let shown = lists.into_iter().flatten().filter(|line| item.check_line(line));
+    out.extend(shown.map(|line| item.rolled_line(line, data)));
+    out.extend(item.corrupted.filter(|c| *c).map(|_| "Corrupted".to_string()));
+    out.join("\n")
+}
+
+/// The rarities of the popup, in PoB's order.
+const RARITIES: [(&str, Rarity); 5] = [
+    ("^xC8C8C8Normal", Rarity::Normal),
+    ("^x8888FFMagic", Rarity::Magic),
+    ("^xFFFF77Rare", Rarity::Rare),
+    ("^xAF6025Unique", Rarity::Unique),
+    ("^x60C060Relic", Rarity::Relic),
+];
+
+/// PoB's "Craft Item" popup. The last choices stay for the next time.
+pub struct CraftPopup {
+    pub open: bool,
+    /// Item types and their bases; empty until the popup is first drawn.
+    types: Vec<(String, Vec<String>)>,
+    rarity: usize,
+    title: String,
+    item_type: usize,
+    base: usize,
+}
+
+impl Default for CraftPopup {
+    fn default() -> Self {
+        let (types, title) = (Vec::new(), String::new());
+        Self { open: false, types, rarity: 2, title, item_type: 0, base: 0 }
+    }
+}
+
+impl CraftPopup {
+    /// Draws the popup while it's open. Returns the new item when the user presses "Create".
+    pub fn ui(&mut self, ctx: &egui::Context, data: &ItemData) -> Option<ParsedItem> {
+        if !self.open {
+            return None;
+        }
+        if self.types.is_empty() {
+            let own = |bases: Vec<&str>| bases.into_iter().map(str::to_string).collect();
+            self.types = data.base_types().into_iter().map(|(ty, b)| (ty, own(b))).collect();
+        }
+        let mut created = None;
+        egui::Window::new("Craft Item")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
+            .show(ctx, |ui| {
+                let (area, _) = ui.allocate_exact_size(vec2(370.0, 110.0), egui::Sense::hover());
+                let at = |x: f32, y: f32, width: f32, height: f32| {
+                    Rect::from_min_size(area.min + vec2(x, y), vec2(width, height))
+                };
+                for (y, label) in [(6.0, "^7Rarity:"), (31.0, "^7Type:"), (56.0, "^7Base:")] {
+                    w::label(ui, area.min + vec2(6.0, y), label, style::TEXT_SIZE);
+                }
+                let (name, _) = RARITIES[self.rarity];
+                let picked = w::dropdown_with(
+                    ui,
+                    at(55.0, 5.0, 100.0, 18.0),
+                    "craft_rarity",
+                    name,
+                    true,
+                    |ui| {
+                        let mut picked = None;
+                        for (i, (name, _)) in RARITIES.iter().enumerate() {
+                            let label = crate::text::job(name, style::TEXT_SIZE);
+                            if ui.selectable_label(i == self.rarity, label).clicked() {
+                                picked = Some(i);
+                            }
+                        }
+                        picked
+                    },
+                );
+                self.rarity = picked.flatten().unwrap_or(self.rarity);
+                if self.rarity >= 2 {
+                    w::edit(
+                        ui,
+                        at(160.0, 5.0, 190.0, 18.0),
+                        "craft_name",
+                        "Name",
+                        &mut self.title,
+                        "",
+                    );
+                }
+                let types: Vec<&str> = self.types.iter().map(|(ty, _)| ty.as_str()).collect();
+                let rect = at(55.0, 30.0, 295.0, 18.0);
+                if let Some(n) =
+                    w::dropdown(ui, rect, "craft_type", &types, Some(self.item_type), true)
+                {
+                    (self.item_type, self.base) = (n, 0);
+                }
+                let (rarity, title) = (RARITIES[self.rarity].1, self.title.as_str());
+                let Some((_, bases)) = self.types.get(self.item_type) else { return };
+                // PoB leaves out what a base's name has in brackets to tell it apart.
+                let labels: Vec<&str> =
+                    bases.iter().map(|b| b.split(" (").next().unwrap_or(b)).collect();
+                let picked = w::dropdown_tips(
+                    ui,
+                    at(55.0, 55.0, 200.0, 18.0),
+                    "craft_base",
+                    &labels,
+                    Some(self.base),
+                    true,
+                    |i, response| {
+                        response.clone().on_hover_ui_at_pointer(|ui| {
+                            if let Some(item) = data.new_item(&bases[i], rarity, title) {
+                                let text = tooltip_text(&item, data);
+                                let header = super::item_browser::header(&item);
+                                super::items::item_tooltip(ui, &text, Some(&header), &[]);
+                            }
+                        });
+                    },
+                );
+                self.base = picked.unwrap_or(self.base);
+                if w::button(ui, at(100.0, 85.0, 80.0, 20.0), "Create", true, false).clicked() {
+                    created = bases.get(self.base).and_then(|b| data.new_item(b, rarity, title));
+                    self.open = false;
+                }
+                if w::button(ui, at(190.0, 85.0, 80.0, 20.0), "Cancel", true, false).clicked() {
+                    self.open = false;
+                }
+            });
+        created
+    }
+}

@@ -56,26 +56,44 @@ impl AffixGroup {
         } else {
             (1, value)
         };
-        // PoB's `verifyRange`: a mod whose text lists the higher number first rolls the other
-        // way, so that the values keep going in one direction from tier to tier. PoB doesn't
-        // look at the next tier when it's the last one (see docs/upstream-quirks.md, Q79).
-        let tier = |i: usize| self.mods.get(i - 1).and_then(|id| pool.get(id));
-        let flips = if index > 1 {
-            flip_range(tier(index - 1), tier(index))
-        } else if index + 1 < count {
-            flip_range(tier(index), tier(index + 1))
-        } else {
-            false
-        };
-        if flips {
+        if self.flips(index, pool) {
             range = 1.0 - range;
         }
         (self.mods[index - 1].clone(), range)
     }
 
-    /// The slider's place for an affix of this group. As in PoB, a roll that [`Self::roll`]
+    /// PoB's `verifyRange`: whether a tier (from 1) rolls the other way. A mod whose text lists
+    /// the higher number first does, so that the values keep going in one direction from tier to
+    /// tier. PoB doesn't look at the next tier when it's the last one (see
+    /// docs/upstream-quirks.md, Q79).
+    fn flips(&self, index: usize, pool: &HashMap<String, AffixInfo>) -> bool {
+        let tier = |i: usize| self.mods.get(i - 1).and_then(|id| pool.get(id));
+        if index > 1 {
+            flip_range(tier(index - 1), tier(index))
+        } else {
+            index + 1 < self.mods.len() && flip_range(tier(index), tier(index + 1))
+        }
+    }
+
+    /// Where the slider's knob is for an affix: the place that [`Self::roll`] gives it from.
+    pub fn knob(&self, affix: &Affix, pool: &HashMap<String, AffixInfo>) -> f64 {
+        let index = self.mods.iter().position(|m| *m == affix.mod_id).unwrap_or(0);
+        let mut affix = affix.clone();
+        if self.flips(index + 1, pool)
+            && let Some(RollRange::One(r)) = &mut affix.range
+        {
+            *r = 1.0 - *r;
+        }
+        self.slider(&affix)
+    }
+
+    /// The place PoB's slider gets for an affix of this group. As in PoB, a roll that [`Self::roll`]
     /// turned around is not turned back.
     pub fn slider(&self, affix: &Affix) -> f64 {
+        // With nothing to choose the slider is hidden and stays in the middle.
+        if !self.has_range {
+            return DEFAULT_AFFIX_QUALITY;
+        }
         let index = self.mods.iter().position(|m| *m == affix.mod_id).unwrap_or(0);
         let mut range = match &affix.range {
             Some(RollRange::One(r)) => *r,
@@ -173,7 +191,7 @@ impl ItemData {
 
 impl ParsedItem {
     /// The unique this item is, when that unique is crafted like a rare item.
-    fn rare_like<'d>(&self, data: &'d ItemData) -> Option<&'d RareLikeUnique> {
+    pub(crate) fn rare_like<'d>(&self, data: &'d ItemData) -> Option<&'d RareLikeUnique> {
         data.rare_like_uniques.get(&self.title.as_ref()?.to_lowercase())
     }
 

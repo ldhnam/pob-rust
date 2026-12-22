@@ -1,5 +1,5 @@
 //! The Items tab, laid out like Path of Building's (PoB's): equipment slots, the build's items,
-//! pasting item text, and the item browser (`item_browser.rs`).
+//! pasting item text, the item browser (`item_browser.rs`) and crafting (`item_craft.rs`).
 //!
 //! [`BuildItems`] is the build's data (its items and which slot holds which). [`ItemsTab`] is
 //! the tab's own UI state. Its `ui` draws, from left to right: the equipped slots, the item
@@ -12,6 +12,7 @@ use pob_items::{Item, ItemData, ItemHeader, ItemSet, Rarity, SLOTS};
 
 pub use super::item_browser::BrowserInput;
 use super::item_browser::{BrowserAction, ItemBrowser};
+use super::item_craft::{CraftPopup, ItemControls};
 use crate::compare::{CompareRequest, Comparisons};
 
 /// The build's items and equipped set.
@@ -46,6 +47,10 @@ pub struct ItemsTab {
     selected: Option<usize>,
     /// The item shown on the right: its text and, for an item in the build, its id.
     display: Option<(String, Option<u32>)>,
+    /// The controls that change the shown item.
+    controls: ItemControls,
+    /// "Craft item...".
+    craft: CraftPopup,
     /// The item text editor popup, when open ("Create custom..." / "Edit..."): text and error.
     editor: Option<(String, Option<String>)>,
     /// Result of the last action: (text, is it an error).
@@ -66,6 +71,8 @@ impl ItemsTab {
             display: std::env::var("POB_GUI_SHOW_ITEM")
                 .ok()
                 .map(|text| (text.replace("\\n", "\n"), None)),
+            controls: ItemControls::default(),
+            craft: CraftPopup::default(),
             editor: None,
             message: None,
             show_differences: true,
@@ -218,8 +225,22 @@ impl ItemsTab {
                 None => {}
             }
         }
-        self.display_item(ui, o + vec2(806.0, 8.0), items, compare);
+        let area = Rect::from_min_max(o + vec2(806.0, 8.0), pos2(ui.max_rect().right(), bottom));
+        // A long item with many controls can be larger than the window.
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area));
+        egui::ScrollArea::vertical()
+            .id_salt("shown_item")
+            .auto_shrink(false)
+            .show(&mut child, |ui| self.display_item(ui, data, item_data, items, compare));
         self.editor_popup(ui, item_data);
+        if let Some(item) = item_data.and_then(|d| self.craft.ui(ui.ctx(), d)) {
+            let text = item.build_raw();
+            // A new unique has no affixes to choose, so its lines are typed in.
+            if item.crafted != Some(true) && item.rarity != "NORMAL" {
+                self.editor = Some((text.clone(), None));
+            }
+            self.display = Some((text, None));
+        }
     }
 
     /// Draws the list of the build's items, with Sort and Del Unused buttons, like PoB.
@@ -338,18 +359,23 @@ impl ItemsTab {
     fn display_item(
         &mut self,
         ui: &mut egui::Ui,
-        o: egui::Pos2,
+        data: &GameData,
+        item_data: Option<&ItemData>,
         items: &mut BuildItems,
         compare: &mut Comparisons,
     ) {
         use crate::ui::{style, widgets as w};
+        let o = ui.max_rect().min;
+        ui.set_min_width(470.0);
         let at =
             |x: f32, y: f32, width: f32| Rect::from_min_size(o + vec2(x, y), vec2(width, 20.0));
         // Clone so the match doesn't keep `self.display` borrowed; the arms assign to it.
         match self.display.clone() {
             None => {
-                w::button(ui, at(0.0, 0.0, 120.0), "Craft item...", false, false)
-                    .on_disabled_hover_text("Item crafting isn't available yet.");
+                let ready = item_data.is_some();
+                if w::button(ui, at(0.0, 0.0, 120.0), "Craft item...", ready, false).clicked() {
+                    self.craft.open = true;
+                }
                 if w::button(ui, at(128.0, 0.0, 120.0), "Create custom...", true, false).clicked() {
                     self.editor = Some((String::new(), None));
                 }
@@ -382,9 +408,7 @@ impl ItemsTab {
                 if w::button(ui, at(0.0, 0.0, 100.0), label, true, false).clicked() {
                     match id.and_then(|id| items.items.iter_mut().find(|i| i.id == id)) {
                         Some(item) => item.text = text.clone(),
-                        None => {
-                            items.add(text.clone());
-                        }
+                        None => self.add_and_equip(text.clone(), data, items),
                     }
                     self.display = None;
                 }
@@ -394,13 +418,27 @@ impl ItemsTab {
                 if w::button(ui, at(176.0, 0.0, 60.0), "Cancel", true, false).clicked() {
                     self.display = None;
                 }
+                let (mut height, mut shown) = (0.0, None);
+                if let Some(item_data) = item_data {
+                    let new;
+                    (height, new) = self.controls.ui(ui, o + vec2(0.0, 28.0), &text, item_data);
+                    shown = self.controls.tooltip_text(item_data);
+                    if let Some(new) = new {
+                        // The buttons above may have closed the item in this very frame.
+                        if self.display.is_some() {
+                            self.display = Some((new, id));
+                        }
+                    }
+                }
                 let header = self.header(&text);
                 // The shown item is a copy, as in PoB: compared as a new item, even with the
                 // one it was opened from.
                 let request = CompareRequest::Item { id: None, text: text.clone(), slot: None };
                 let diff = compare.lines(request, self.show_differences);
-                let area = Rect::from_min_size(o + vec2(0.0, 28.0), vec2(460.0, 600.0));
-                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area));
+                // Text boxes move the place where egui puts the next widget, the other controls
+                // don't.
+                let below = o.y + 28.0 + height - ui.cursor().top();
+                ui.add_space(below.max(0.0));
                 egui::Frame::NONE
                     .fill(Color32::BLACK)
                     .stroke(Stroke::new(
@@ -408,8 +446,30 @@ impl ItemsTab {
                         header.as_ref().map_or(style::BORDER, |h| rarity_color(h.rarity)),
                     ))
                     .inner_margin(8)
-                    .show(&mut child, |ui| item_tooltip(ui, &text, header.as_ref(), &diff));
+                    .show(ui, |ui| {
+                        item_tooltip(ui, shown.as_ref().unwrap_or(&text), header.as_ref(), &diff);
+                    });
             }
+        }
+    }
+
+    /// Adds a new item to the build and, as PoB does, equips it in the first empty slot it fits.
+    fn add_and_equip(&self, text: String, data: &GameData, items: &mut BuildItems) {
+        let base = |text: &str| data.bases.get(&self.header(text)?.base);
+        let slot = base(&text).and_then(|new| {
+            let main_hand = (items.set.slots.get("Weapon 1"))
+                .and_then(|id| items.items.iter().find(|i| i.id == *id))
+                .and_then(|item| base(&item.text));
+            let hand = main_hand.map(|b| b.item_type.as_str());
+            SLOTS.iter().find(|slot| {
+                !items.set.slots.contains_key(**slot)
+                    && pob_items::slot_accepts(slot, &new.item_type)
+                    && (**slot != "Weapon 2" || off_hand_fits(&new.item_type, hand))
+            })
+        });
+        let id = items.add(text);
+        if let Some(slot) = slot {
+            items.set.slots.insert((*slot).to_string(), id);
         }
     }
 
@@ -464,6 +524,18 @@ impl ItemsTab {
                     self.editor = Some((text.clone(), error.clone()));
                 }
             });
+    }
+}
+
+/// Whether an item can go in the off hand next to the main hand's weapon type.
+fn off_hand_fits(new: &str, main_hand: Option<&str>) -> bool {
+    let two_handed = |ty: &str| {
+        ty.starts_with("Two Handed") || matches!(ty, "Bow" | "Staff" | "Warstaff" | "Fishing Rod")
+    };
+    match (new, main_hand) {
+        ("Quiver", hand) => hand == Some("Bow"),
+        (_, Some(hand)) if two_handed(hand) => false,
+        _ => !two_handed(new),
     }
 }
 
@@ -541,6 +613,17 @@ pub(super) fn item_tooltip(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_off_hand_depends_on_the_main_hand() {
+        assert!(off_hand_fits("Shield", None));
+        assert!(off_hand_fits("Claw", Some("Claw")));
+        assert!(off_hand_fits("Quiver", Some("Bow")));
+        assert!(!off_hand_fits("Quiver", None));
+        assert!(!off_hand_fits("Shield", Some("Bow")));
+        assert!(!off_hand_fits("Shield", Some("Two Handed Axe")));
+        assert!(!off_hand_fits("Staff", None));
+    }
 
     #[test]
     fn new_items_get_20_quality() {

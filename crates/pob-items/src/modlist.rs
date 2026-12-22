@@ -63,6 +63,8 @@ pub struct JewelData {
 /// What [`ParsedItem::build_mod_list`] computes.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ItemMods {
+    /// The lines with a roll to choose (PoB's `rangeLineList`).
+    pub(crate) range_lines: Vec<crate::edit::RangeLine>,
     /// PoB's `baseModList`: the item's mods after local ones were taken out.
     pub base_mods: Vec<Mod>,
     /// One mod list per slot: two for weapons, three for rings (PoB's `slotModList`), one for
@@ -335,6 +337,7 @@ impl ParsedItem {
                 let ranged = if ml.extra.is_none() { self.ranged_mods(&ml, data) } else { None };
                 let mut mods = ml.mods.clone();
                 if let Some(r) = ranged {
+                    out.range_lines.push(crate::edit::RangeLine { list, index: i });
                     mods = r;
                 }
                 if ml.extra.is_none() {
@@ -475,7 +478,7 @@ impl ParsedItem {
         self.mods = Some(out);
     }
 
-    fn lines_of(&self, list: &str) -> &Vec<ModLine> {
+    pub(crate) fn lines_of(&self, list: &str) -> &Vec<ModLine> {
         match list {
             "enchant" => &self.enchant_mod_lines,
             "scourge" => &self.scourge_mod_lines,
@@ -486,7 +489,7 @@ impl ParsedItem {
         }
     }
 
-    fn lines_of_mut(&mut self, list: &str) -> &mut Vec<ModLine> {
+    pub(crate) fn lines_of_mut(&mut self, list: &str) -> &mut Vec<ModLine> {
         match list {
             "enchant" => &mut self.enchant_mod_lines,
             "scourge" => &mut self.scourge_mod_lines,

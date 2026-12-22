@@ -2,7 +2,7 @@
 //!
 //! Each function draws one control in a given `Rect` and returns what the user did with it this
 //! frame: a `Response` (clicked, changed, hovered...), a picked index, or a [`ListResult`].
-//! Controls: `button`, `dropdown`, `edit` and `edit_number`, `checkbox`, `label`, `section`,
+//! Controls: `button`, `dropdown`, `edit` and `edit_number`, `checkbox`, `slider`, `label`, `section`,
 //! `list` and `column_list`. egui needs a stable `Id` per control to remember hover and focus
 //! between frames, so each control builds one from an `id_salt` string or its label and
 //! position.
@@ -595,4 +595,43 @@ pub fn wrapped(ui: &Ui, pos: egui::Pos2, width: f32, text: &str, colour: Color32
     let h = galley.size().y;
     ui.painter().galley(pos, galley, colour);
     h
+}
+
+/// A slider from 0 to 1, like PoB's. `divisions` over 1 draws a mark between the parts (an
+/// affix's tiers).
+///
+/// Returns the response, the place under the pointer (for a tooltip) and, while the user drags
+/// or clicks, the new value.
+pub fn slider(
+    ui: &mut Ui,
+    rect: Rect,
+    id_salt: &str,
+    value: f64,
+    divisions: usize,
+) -> (Response, Option<f64>, Option<f64>) {
+    let id = ui.scope_id().with(("slider", id_salt));
+    let resp = ui.interact(rect, id, Sense::click_and_drag());
+    let hot = resp.hovered() || resp.dragged();
+    frame_box(ui, rect, if hot { BORDER_HOT } else { BORDER }, FILL);
+    let knob = rect.height() - 2.0;
+    let left = rect.left() + 1.0 + knob / 2.0;
+    let travel = rect.width() - 2.0 - knob;
+    if divisions > 1 {
+        for d in 0..=divisions {
+            let x = left + travel * d as f32 / divisions as f32;
+            let mark = [pos2(x, rect.top() + 1.0), pos2(x, rect.bottom() - 1.0)];
+            ui.painter().line_segment(mark, (2.0, BORDER_OFF));
+        }
+    }
+    let at = |p: egui::Pos2| f64::from(((p.x - left) / travel).clamp(0.0, 1.0));
+    let pointer = resp.hover_pos().or_else(|| resp.interact_pointer_pos()).map(at);
+    let changed = if resp.dragged() || resp.clicked() {
+        resp.interact_pointer_pos().map(at).filter(|v| *v != value)
+    } else {
+        None
+    };
+    let x = left + travel * changed.unwrap_or(value).clamp(0.0, 1.0) as f32;
+    let knob_rect = Rect::from_center_size(pos2(x, rect.center().y), vec2(knob - 2.0, knob - 2.0));
+    ui.painter().rect_filled(knob_rect, 0.0, if hot { BORDER_HOT } else { BORDER });
+    (resp, pointer, changed)
 }
