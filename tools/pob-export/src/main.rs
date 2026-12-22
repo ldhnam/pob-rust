@@ -73,11 +73,18 @@ fn all_datasets() -> impl Iterator<Item = &'static datasets::Dataset> {
     datasets::DATASETS.iter().chain(fixtures::FIXTURES)
 }
 
+/// The datasets that are quicker with LuaJIT's compiler off (its interpreter runs them, with the
+/// same results). The time each takes is printed, so this can be measured again.
+const WITHOUT_COMPILER: [&str; 6] =
+    ["calc_setup", "calc_output", "tree_jewels", "item_enchant", "item_compare", "calc_calculator"];
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let pin = pob_upstream::read_pin()?;
     let upstream = pob_upstream::require_checkout()?;
+    let start = std::time::Instant::now();
     let vm = UpstreamVm::boot(&upstream, cli.verbose)?;
+    eprintln!("  PoB started in {:.1} s", start.elapsed().as_secs_f64());
     match cli.command {
         Command::Globals => {
             println!("{}", serde_json::to_string_pretty(&global_enums(&vm)?)?);
@@ -107,11 +114,16 @@ fn main() -> Result<()> {
                 if !only.is_empty() && !only.iter().any(|n| n == ds.name) {
                     continue;
                 }
+                // Compiling PoB's code takes longer than it saves where PoB sets up whole builds.
+                let compile = !WITHOUT_COMPILER.contains(&ds.name);
+                vm.exec("jit", if compile { "jit.on()" } else { "jit.off() jit.flush()" })?;
+                let start = std::time::Instant::now();
                 let files = (ds.export)(&vm).with_context(|| format!("exporting {}", ds.name))?;
                 for (rel, value) in files {
                     let path = datasets::write_or_check(&rel, &value, check)?;
                     eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
                 }
+                eprintln!("  {} took {:.1} s", ds.name, start.elapsed().as_secs_f64());
             }
             // The manifest covers every data file, so rebuild it after any export.
             let manifest = datasets::build_manifest(&pin.tag, &pin.commit)?;

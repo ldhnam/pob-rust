@@ -52,7 +52,8 @@ The tests run with `cargo nextest` (install: `cargo install --locked cargo-nexte
 which `check` runs. `tools/shared-features` makes `-p <crate>` and `--workspace` build the
 dependencies the same way, so switching between them compiles nothing twice; the test
 `every_crate_builds_the_same_dependencies` says what to add there after a new dependency. Cargo never
-deletes old builds: `check` says when `target/` passes 25 GB, and `cargo clean` empties it. Our crates
+deletes old builds: when `target/` passes 8 GB, `check` deletes those of our crates
+(`cargo clean --workspace`; building them again takes under a minute). Our crates
 build with `opt-level = 1` and without thin-local LTO in the dev
 profile (see `Cargo.toml`): the fixture tests stay fast and a rebuild after an edit stays small.
 

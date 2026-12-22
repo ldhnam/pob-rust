@@ -217,13 +217,13 @@ fn build_wasm(test: bool) -> Result<()> {
 
 /// The fixtures `check --fixtures` compares with what PoB gives now. Each group is one process
 /// with its own PoB, which uses one core, so the four run side by side. The groups take about as
-/// long as each other (measured 2026-12-22): put a new fixture in the shortest one.
+/// long as each other (measured 2026-12-23; the exporter prints each one's time): put a new fixture in the shortest one.
 /// `item_craft` is left out, as it takes 40 s alone: check it when its script changes.
 const CALC_FIXTURES: [&str; 4] = [
-    "calc_setup,item_sort,item_added,item_cluster,timeless_search",
-    "calc_output,timeless_nodes,timeless,item_db,node_compare,tree_sockets,mastery_choices",
-    "change_compare,item_corrupt,item_choices",
-    "item_compare,gem_sort,node_power,tree_jewels,calc_calculator,item_edit,item_enchant,item_crucible,item_implicit",
+    "timeless_search,change_compare,item_crucible",
+    "calc_setup,item_corrupt,item_sort,item_db,timeless,mastery_choices",
+    "calc_output,item_choices,item_implicit,node_power,item_cluster,tree_jewels",
+    "item_added,timeless_nodes,node_compare,tree_sockets,gem_sort,item_compare,item_edit,item_enchant,calc_calculator",
 ];
 
 /// Runs the checks to pass before a commit, one after another. They use four cores and a low
@@ -291,22 +291,28 @@ fn check(plan: &Plan) -> Result<()> {
         println!("   {:.0} s", step.elapsed().as_secs_f64());
     }
     println!("all checks passed in {:.0} s", start.elapsed().as_secs_f64());
-    warn_if_big(&root);
+    trim_target(&root);
     Ok(())
 }
 
-/// Says so when `target/` has grown large. Cargo never deletes old builds: after another compiler,
-/// profile or dependency, everything built before stays there unused.
-fn warn_if_big(root: &Path) {
-    const LIMIT_GB: u64 = 25;
-    // Sizes in KB. Windows has no `du`; there the hint is left out.
+/// Deletes the builds of our own crates when `target/` has grown large. Cargo never deletes old
+/// ones: after a change of a profile, a dependency or the compiler, a full copy stays there unused.
+/// The dependencies' builds are kept, so building ours again takes under a minute.
+fn trim_target(root: &Path) {
+    const LIMIT_GB: u64 = 8;
+    // Sizes in KB. Windows has no `du`; there nothing is deleted.
     let Ok(output) = Command::new("du").arg("-sk").arg(root.join("target")).output() else {
         return;
     };
     let text = String::from_utf8_lossy(&output.stdout);
     let size = text.split_whitespace().next().and_then(|kb| kb.parse::<u64>().ok());
     if let Some(gb) = size.map(|kb| kb / 1_000_000).filter(|gb| *gb >= LIMIT_GB) {
-        println!("target/ takes {gb} GB: `cargo clean` frees it (the next build takes minutes)");
+        println!(
+            "target/ takes {gb} GB: deleting our crates' old builds (the next build is slower)"
+        );
+        // Not a failed check when it doesn't work: only disk space is at stake.
+        let _ =
+            Command::new(env!("CARGO")).args(["clean", "--workspace"]).current_dir(root).status();
     }
 }
 
