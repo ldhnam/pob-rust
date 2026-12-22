@@ -197,9 +197,11 @@ reruns. So sort anything that comes from a hash order.
 
 - **Speed matters.** The owner waits for every run, so keep the work loop short, without skipping
   checks or using more than four cores:
-  - While working, run only what the change touches: one crate (`-p`), one test, one dataset
-    (`export --only <name>`). Run `check --changed` once, before the
-    commit; it adds the PoB comparison by itself when an export, a fixture or data changed.
+  - While working, run only the one or two tests for what you're changing, or its one dataset
+    (`export --only <name>`).
+  - Run `check --changed` once, before merging; it adds the PoB comparison by itself when an
+    export, a fixture or data changed. If it fails, rerun only the failed part until it's fixed.
+  - Never run all the tests just to measure speed: time one test, crate or fixture.
   - Think a change through before a slow run, and collect several fixes into one run.
   - Put logic that changes often in its own small dataset and test (`item_edit` takes 5 s,
     `item_craft` 40 s).
