@@ -255,6 +255,25 @@ pub struct Actor {
 
 This `Actor` struct will implement the `pob_mods::Actor` trait (Part A.2).
 
+#### Names of flags, skill types and skill data
+
+PoB keys these by text, so a typo quietly reads `nil`. Here each name is an enum variant, and a
+typo doesn't compile:
+
+| PoB | Here | Stored as |
+|-----|------|-----------|
+| `activeSkill.skillFlags.hit` | `SkillFlag::Hit` | `SkillFlags`, one bit per flag |
+| `activeSkill.skillTypes[SkillType.Spell]` | `SkillType::Spell` | `SkillTypes`, one bit per type |
+| `activeSkill.skillData.cooldown` | `SkillDataKey::Cooldown` | `BTreeMap<SkillDataKey, DataValue>` |
+
+- The enums are in `pob-types`. `codegen` generates them: PoB has no list of its flags and data
+  keys, so `tools/pob-export/src/skill_names.rs` collects them from the game data and PoB's Lua.
+- A variant is PoB's name with a capital first letter. `name()` gives PoB's name back.
+- `from_name()` is for names that come from data (a stat's flag, a `SkillData` mod) or are built
+  from parts (`{damage type}Min`). `tests/typed_names.rs` fails if code uses it on fixed text.
+- Output names and mod names stay text: outputs must keep PoB's exact names, many of them built
+  from parts, and mod names are an open set that the ModParser makes (interned as `ModName`).
+
 ### C.3 `Output` representation
 
 PoB writes thousands of distinct string keys, and many are built at runtime

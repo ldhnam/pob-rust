@@ -2,10 +2,10 @@
 //!
 //! A *mod* (modifier) is one effect, like "+10 to Strength". This crate holds the pieces that
 //! describe mods and skills: flag sets ([`ModFlags`], [`KeywordFlags`]), skill types
-//! ([`SkillType`], [`SkillTypes`]), skill flags ([`SkillFlag`], [`SkillFlags`]), the
-//! [`ModType`] enum, ids like [`ActorId`], and interned string keys ([`ModName`], [`StatKey`],
-//! [`Var`]). The flags and skill types are generated
-//! from Path of Building's Lua data (see [`generated`]), so don't edit them by hand.
+//! ([`SkillType`], [`SkillTypes`]), skill flags ([`SkillFlag`], [`SkillFlags`]), skill data
+//! keys ([`SkillDataKey`]), the [`ModType`] enum, ids like [`ActorId`], and interned string keys
+//! ([`ModName`], [`StatKey`], [`Var`]). The flags, skill types and skill data keys are generated
+//! from Path of Building's Lua code and data (see [`generated`]), so don't edit them by hand.
 
 pub mod generated;
 mod ids;

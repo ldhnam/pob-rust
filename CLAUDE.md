@@ -124,6 +124,8 @@ reruns. So sort anything that comes from a hash order.
 
 - `pob-types`:
   - flags such as `ModFlag`/`KeywordFlag`, generated from PoB's globals
+  - skill flags, skill types and skill data keys as enums (`SkillFlag`, `SkillType`,
+    `SkillDataKey`), also generated; `pob-calc` uses them instead of text
   - interned names (`ModName`, `StatKey`)
   - `ModType`
 - `pob-lua-pattern`: a byte-exact port of LuaJIT's string patterns. The ModParser depends on its

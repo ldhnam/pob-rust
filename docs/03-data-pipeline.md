@@ -64,6 +64,8 @@ outputs that tests read. Fixtures go to `crates/<crate>/tests/fixtures/`, not `d
 `codegen` writes:
 
 - `crates/pob-types/src/generated/flags.rs`: `ModFlags`, `KeywordFlags`, `SkillType`.
+- `crates/pob-types/src/generated/skill_names.rs`: `SkillFlag` and `SkillDataKey`, collected from
+  PoB's skill data and Lua code (see [04](04-calc-engine.md) C.2).
 - `crates/pob-mods/src/generated/precision.rs`: PoB's `data.highPrecisionMods`.
 - `crates/pob-items/src/generated/item_tags.rs`: special cases for finding "life" or "evasion"
   modifiers on items (PoB's `data.itemTagSpecial` and `data.itemTagSpecialExclusionPattern`).
