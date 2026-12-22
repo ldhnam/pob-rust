@@ -2,7 +2,8 @@
 //!
 //! The fixture `tests/fixtures/jewels.json` records, on the latest tree, the nodes in every
 //! radius of every jewel socket and keystone, and scenarios with Intuitive Leap, Thread of Hope,
-//! Impossible Escape and Split Personality socketed. Regenerate it with
+//! Impossible Escape and Split Personality socketed, and checksums of the radius sets of three
+//! older trees. Regenerate it with
 //! `cargo run -p pob-export -- export --only tree_jewels`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -45,6 +46,51 @@ fn radius_sets_match_pob() {
         let (id, sets) = &graph.radius.keystones[&name.to_lowercase()];
         assert_eq!(*id as u64, expected["id"].as_u64().unwrap(), "keystone {name}: node");
         assert_eq!(sets, &radius_lists(&expected["radius"]), "keystone {name}");
+    }
+}
+
+/// Trees before 3.16 use other radius sizes. The fixture has the number of nodes and the sum of
+/// their ids for each radius of each socket.
+#[test]
+fn older_trees_radius_sets_match_pob() {
+    let (_, fixture) = load();
+    let dir = root().join("../../data/poe1");
+    let data = pob_data::GameData::load(&dir).unwrap();
+    let text = data.old_trees_text();
+    for (version, expected) in fixture["otherTrees"].as_object().unwrap() {
+        let tree = pob_data::old_tree_in(&text, version).unwrap().unwrap();
+        let radii = expected["radii"].as_u64().unwrap() as usize;
+        assert_eq!(pob_tree::radii_of(&tree).len(), radii, "{version}: radius sizes");
+        let graph = TreeGraph::from_raw(&tree);
+        let sockets = expected["sockets"].as_object().unwrap();
+        assert_eq!(graph.radius.sockets.len(), sockets.len(), "{version}: socket count");
+        for (id, sums) in sockets {
+            let ours: Vec<[u64; 2]> = graph.radius.sockets[&id.parse::<u32>().unwrap()]
+                .iter()
+                .map(|set| [set.len() as u64, set.iter().map(|n| u64::from(*n)).sum()])
+                .collect();
+            let pob: Vec<[u64; 2]> = sums
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| [s[0].as_u64().unwrap(), s[1].as_u64().unwrap()])
+                .collect();
+            assert_eq!(ours, pob, "{version}: socket {id}");
+        }
+    }
+}
+
+/// Jewels keep today's ring numbers on older trees, so number 8 ("Large Ring") is a wider ring
+/// there, and numbers 9 and 10 are no ring at all (see docs/upstream-quirks.md, Q72).
+#[test]
+fn ring_numbers_mean_other_rings_on_older_trees() {
+    let (now, old) = (&pob_tree::JEWEL_RADII, &pob_tree::OLD_JEWEL_RADII);
+    assert_eq!((old[7].inner, old[7].outer), (1750.0, 2000.0));
+    assert!(now[7] != old[7]);
+    assert!(old.get(8).is_none() && now.get(9).is_some());
+    // The named sizes keep their numbers, so items can look a label up in either list.
+    for (a, b) in now.iter().zip(old).take(3) {
+        assert_eq!(a.label, b.label);
     }
 }
 

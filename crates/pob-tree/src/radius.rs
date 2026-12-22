@@ -35,6 +35,25 @@ pub const JEWEL_RADII: [JewelRadius; 10] = [
     JewelRadius { inner: 2400.0, outer: 2880.0, label: "Variable" },
 ];
 
+/// Radius sizes for older trees (PoB's `data.jewelRadii["3_15"]`). The two sizes in the middle
+/// don't exist, so a ring has a lower number here than in [`JEWEL_RADII`] although jewels keep
+/// the new number (see docs/upstream-quirks.md, Q72).
+pub const OLD_JEWEL_RADII: [JewelRadius; 8] = [
+    JewelRadius { inner: 0.0, outer: 800.0, label: "Small" },
+    JewelRadius { inner: 0.0, outer: 1200.0, label: "Medium" },
+    JewelRadius { inner: 0.0, outer: 1500.0, label: "Large" },
+    JewelRadius { inner: 850.0, outer: 1100.0, label: "Variable" },
+    JewelRadius { inner: 1150.0, outer: 1400.0, label: "Variable" },
+    JewelRadius { inner: 1450.0, outer: 1700.0, label: "Variable" },
+    JewelRadius { inner: 1750.0, outer: 2000.0, label: "Variable" },
+    JewelRadius { inner: 1750.0, outer: 2000.0, label: "Variable" },
+];
+
+/// The radius sizes of a tree: 3.16 changed them. Older trees have no name in their data.
+pub fn radii_of(tree: &RawTree) -> &'static [JewelRadius] {
+    if tree.tree.is_empty() { &OLD_JEWEL_RADII } else { &JEWEL_RADII }
+}
+
 /// The nodes inside each radius of every jewel socket and keystone.
 #[derive(Debug, Clone, Default)]
 pub struct RadiusSets {
@@ -54,6 +73,9 @@ impl RadiusSets {
     pub fn from_raw(tree: &RawTree) -> RadiusSets {
         let layout = TreeLayout::from_raw(tree);
         let filter_legacy = !tree.alternate_ascendancies.is_empty();
+        // Trees up to 3.9 mark masteries with another field, which PoB forgets here, so it
+        // counts them (see docs/upstream-quirks.md, Q73). Those trees have no list of sockets.
+        let counts_masteries = tree.jewel_slots.is_empty();
         // Candidate nodes with their positions, by id.
         let mut candidates: HashMap<u32, (f64, f64)> = HashMap::new();
         for n in &layout.nodes {
@@ -63,7 +85,7 @@ impl RadiusSets {
             if raw.is_blighted == Some(true)
                 || raw.is_proxy == Some(true)
                 || group_proxy == Some(true)
-                || raw.is_mastery == Some(true)
+                || (raw.is_mastery == Some(true) && !counts_masteries)
             {
                 continue;
             }
@@ -71,15 +93,16 @@ impl RadiusSets {
         }
         let positions: HashMap<u32, (f64, f64)> =
             layout.nodes.iter().map(|n| (n.id, (n.x, n.y))).collect();
+        let radii = radii_of(tree);
         let within = |centre: u32| -> Vec<BTreeSet<u32>> {
-            let mut sets = vec![BTreeSet::new(); JEWEL_RADII.len()];
+            let mut sets = vec![BTreeSet::new(); radii.len()];
             let Some(&(cx, cy)) = positions.get(&centre) else { return sets };
             for (&id, &(x, y)) in &candidates {
                 if id == centre {
                     continue;
                 }
                 let dist_sq = (x - cx) * (x - cx) + (y - cy) * (y - cy);
-                for (set, r) in sets.iter_mut().zip(&JEWEL_RADII) {
+                for (set, r) in sets.iter_mut().zip(radii) {
                     if dist_sq <= r.outer * r.outer && r.inner * r.inner <= dist_sq {
                         set.insert(id);
                     }

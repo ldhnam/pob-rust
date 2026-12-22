@@ -2219,7 +2219,8 @@ return out
 
 /// Jewel radius and jewel allocation rules on the latest tree: the nodes in every radius of every
 /// jewel socket and keystone, and scenarios with Intuitive Leap, Thread of Hope, Impossible Escape
-/// and Split Personality socketed (allocation, paths, deallocation, class start distances).
+/// and Split Personality socketed (allocation, paths, deallocation, class start distances). Three
+/// older trees add checksums of their sockets' radius sets.
 fn export_tree_jewels(vm: &UpstreamVm) -> Result<ExportedFiles> {
     let raw: Table = vm.eval("tree jewel fixture", TREE_JEWELS_LUA)?;
     let v = json::table_to_json(&raw)?;
@@ -2369,6 +2370,22 @@ for _, j in ipairs(jewels) do
     out.scenarios[#out.scenarios + 1] = sc
 end
 spec.jewels = {}
+-- Trees before 3.16 have other radius sizes. For the versions around the change: the number of
+-- sizes, and the count and id sum of the nodes in each radius of each socket.
+out.otherTrees = {}
+for _, version in ipairs({ "3_6", "3_15", "3_16" }) do
+    local sums = {}
+    for id, socket in pairs(main:LoadTree(version).sockets) do
+        local list = {}
+        for i, set in ipairs(socket.nodesInRadius or {}) do
+            local count, sum = 0, 0
+            for nodeId in pairs(set) do count, sum = count + 1, sum + nodeId end
+            list[i] = { count, sum }
+        end
+        sums[tostring(id)] = list
+    end
+    out.otherTrees[version] = { radii = #data.jewelRadius, sockets = sums }
+end
 newBuild()
 return out
 "##;
