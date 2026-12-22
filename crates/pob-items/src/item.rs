@@ -34,6 +34,8 @@ pub struct AffixInfo {
     pub affix: String,
     /// `Prefix`, `Suffix`, ...
     pub affix_type: Option<String>,
+    /// The item level it needs.
+    pub level: f64,
     /// Mod text lines with roll ranges.
     pub lines: Vec<String>,
     pub stat_order: Vec<f64>,
@@ -61,6 +63,7 @@ impl AffixInfo {
         AffixInfo {
             affix: a["affix"].as_str().unwrap_or_default().to_string(),
             affix_type: a["type"].as_str().map(String::from),
+            level: a["level"].as_f64().unwrap_or(0.0),
             lines: strings("lines"),
             stat_order: numbers("statOrder"),
             mod_tags: strings("modTags"),
@@ -159,6 +162,7 @@ impl ItemData {
                         AffixInfo {
                             affix: a.affix.clone(),
                             affix_type: a.affix_type.clone(),
+                            level: f64::from(a.level),
                             lines: a.lines.clone(),
                             stat_order: a.stat_order.clone(),
                             mod_tags: a.mod_tags.clone(),

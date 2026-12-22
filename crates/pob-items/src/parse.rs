@@ -1276,17 +1276,7 @@ impl Parser<'_> {
         }
         self.base = Some(base);
         it.item_type = Some(base.item_type.clone());
-        let table = match (base.item_type.as_str(), base.sub_type.as_deref()) {
-            ("Jewel", Some("Abyss")) => "JewelAbyss",
-            ("Jewel", Some("Cluster")) => "JewelCluster",
-            ("Jewel", Some("Charm")) => "JewelCharm",
-            ("Jewel", _) => "Jewel",
-            ("Flask", _) => "Flask",
-            ("Tincture", _) => "Tincture",
-            ("Graft", _) => "Graft",
-            _ => "Item",
-        };
-        self.affixes = Some(AffixSource::Table(table.to_string()));
+        self.affixes = Some(AffixSource::Table(affix_table(base).to_string()));
         if let Some(title) = it.title.clone() {
             self.rare_like = data.rare_like_uniques.get(&title.to_lowercase());
             if let Some(r) = self.rare_like {
@@ -1563,6 +1553,45 @@ impl ParsedItem {
     }
 }
 
+/// The `data.itemMods` table with the affixes this base can roll (PoB's `self.affixes`).
+pub(crate) fn affix_table(base: &pob_data::raw::RawItemBase) -> &'static str {
+    match (base.item_type.as_str(), base.sub_type.as_deref()) {
+        ("Jewel", Some("Abyss")) => "JewelAbyss",
+        ("Jewel", Some("Cluster")) => "JewelCluster",
+        ("Jewel", Some("Charm")) => "JewelCharm",
+        ("Jewel", _) => "Jewel",
+        ("Flask", _) => "Flask",
+        ("Tincture", _) => "Tincture",
+        ("Graft", _) => "Graft",
+        _ => "Item",
+    }
+}
+
+/// PoB's `sortCraftedModLines`: fractured lines first, crafted and custom ones last, the rest
+/// in stat order. The sort is stable: lines that tie keep their order.
+pub(crate) fn sort_crafted_lines(lines: &mut [ModLine]) {
+    let group = |m: &ModLine| {
+        if m.has("crafted") || m.has("custom") {
+            3
+        } else if m.has("fractured") {
+            1
+        } else {
+            2
+        }
+    };
+    lines.sort_by(|a, b| {
+        let (ga, gb) = (group(a), group(b));
+        if ga != gb {
+            return ga.cmp(&gb);
+        }
+        if ga < 3 && a.order != b.order {
+            let (oa, ob) = (a.order.unwrap_or(f64::INFINITY), b.order.unwrap_or(f64::INFINITY));
+            return oa.total_cmp(&ob);
+        }
+        std::cmp::Ordering::Equal
+    });
+}
+
 /// [`ParsedItem::normalise_quality`] for an item with this base.
 fn normalise_quality(it: &mut ParsedItem, b: &pob_data::raw::RawItemBase) {
     if b.armour.is_none() && b.weapon.is_none() && b.flask.is_none() && b.tincture.is_none() {
@@ -1693,28 +1722,7 @@ impl Parser<'_> {
             self.apply_mod_magnitudes();
         }
         if has_modifier_headers && self.item.explicit_mod_lines.len() > 1 {
-            // Crafted lines last, fractured first, the rest in stat order (a stable sort).
-            let group = |m: &ModLine| {
-                if m.has("crafted") || m.has("custom") {
-                    3
-                } else if m.has("fractured") {
-                    1
-                } else {
-                    2
-                }
-            };
-            self.item.explicit_mod_lines.sort_by(|a, b| {
-                let (ga, gb) = (group(a), group(b));
-                if ga != gb {
-                    return ga.cmp(&gb);
-                }
-                if ga < 3 && a.order != b.order {
-                    let (oa, ob) =
-                        (a.order.unwrap_or(f64::INFINITY), b.order.unwrap_or(f64::INFINITY));
-                    return oa.total_cmp(&ob);
-                }
-                std::cmp::Ordering::Equal
-            });
+            sort_crafted_lines(&mut self.item.explicit_mod_lines);
         }
     }
 

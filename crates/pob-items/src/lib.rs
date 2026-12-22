@@ -6,9 +6,13 @@
 //! [`range`] turns mod lines with roll ranges into the line for one roll. [`parse_item`] reads
 //! item text ([`ParsedItem`]), [`ParsedItem::build_raw`] writes it back, and
 //! [`ParsedItem::build_mod_list`] (or [`load_item`] for both steps) turns its mod lines into
-//! mod lists and item stats ([`modlist`]).
+//! mod lists and item stats ([`modlist`]). [`ParsedItem::craft`] writes an item's lines from
+//! its chosen affixes, and [`db`] is the item browser: PoB's uniques and rare templates with
+//! its filters.
 
 mod build;
+mod craft;
+pub mod db;
 mod generated;
 pub mod item;
 mod lua;

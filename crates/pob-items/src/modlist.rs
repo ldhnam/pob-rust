@@ -223,8 +223,8 @@ fn fill_tag(tag: &Tag, slot_name: &str, hand: &str, other: &str) -> Tag {
 }
 
 impl ParsedItem {
-    /// PoB's `GetPrimarySlot`.
-    fn primary_slot(&self, data: &ItemData) -> String {
+    /// The slot the item goes in first (PoB's `GetPrimarySlot`), e.g. "Weapon 1" or "Ring 1".
+    pub fn primary_slot(&self, data: &ItemData) -> String {
         let base = self.base_name.as_deref().and_then(|b| data.bases.get(b));
         let ty = self.item_type.as_deref().unwrap_or_default();
         if base.is_some_and(|b| b.weapon.is_some()) {

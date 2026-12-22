@@ -1,15 +1,18 @@
 //! The Items tab, laid out like Path of Building's (PoB's): equipment slots, the build's items,
-//! pasting item text, and browsers for unique items and plain bases.
+//! pasting item text, and the item browser (`item_browser.rs`).
 //!
 //! [`BuildItems`] is the build's data (its items and which slot holds which). [`ItemsTab`] is
 //! the tab's own UI state. Its `ui` draws, from left to right: the equipped slots, the item
-//! list with the item database below it, and the selected item with its buttons. Items are
+//! list with the item browser below it, and the selected item with its buttons. Items are
 //! stored as PoB item text; a *base* is the item type an item is built on (e.g. "Iron Ring").
 
 use eframe::egui::{self, Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
+use pob_build::model::LoadContext;
 use pob_data::GameData;
+use pob_items::db::DbCharacter;
 use pob_items::{Item, ItemData, ItemHeader, ItemSet, Rarity, SLOTS};
 
+use super::item_browser::{BrowserAction, ItemBrowser};
 use crate::compare::{CompareRequest, Comparisons};
 
 /// The build's items and equipped set.
@@ -34,50 +37,12 @@ impl BuildItems {
     }
 }
 
-/// An entry in the "Import from" database list.
-struct DbEntry {
-    header: ItemHeader,
-    item_type: String,
-    text: String,
-}
-
-/// Databases offered by "Import from:". PoB offers Uniques, Rare Templates and Viscera; we
-/// have uniques and plain bases.
-const DATABASES: [&str; 2] = ["Uniques", "Bases"];
-/// Slot filter choices for the database list, as in PoB.
-const DB_SLOTS: [&str; 13] = [
-    "Any slot",
-    "Weapon 1",
-    "Weapon 2",
-    "Helmet",
-    "Body Armour",
-    "Gloves",
-    "Boots",
-    "Amulet",
-    "Ring",
-    "Belt",
-    "Flask",
-    "Jewel",
-    "Other",
-];
-/// Where the database search looks: names, mod text, or both.
-const SEARCH_MODES: [&str; 3] = ["Anywhere", "Names", "Modifiers"];
-
 /// The Items tab's state between frames.
 pub struct ItemsTab {
     /// Every base name, sorted; used to find an item's base in its text.
     base_names: Vec<String>,
-    /// The two databases, indexed like `DATABASES`: uniques, then bases.
-    db: [Vec<DbEntry>; 2],
-    /// Each database's item types for the type filter, starting with "Any type".
-    db_types: [Vec<String>; 2],
-    /// The database filters' current choices (indices into the lists above).
-    db_index: usize,
-    db_slot: usize,
-    db_type: usize,
-    db_search: String,
-    db_search_mode: usize,
-    db_selected: Option<usize>,
+    /// "Import from:" under the item list.
+    browser: ItemBrowser,
     /// Selected row in the item list.
     selected: Option<usize>,
     /// The item shown on the right: its text and, for an item in the build, its id.
@@ -91,51 +56,12 @@ pub struct ItemsTab {
 }
 
 impl ItemsTab {
-    /// Builds the unique and base databases from the game data.
     pub fn new(data: &GameData) -> Self {
         let mut base_names: Vec<String> = data.bases.keys().cloned().collect();
         base_names.sort();
-        let item_type =
-            |base: &str| data.bases.get(base).map(|b| b.item_type.clone()).unwrap_or_default();
-        let mut uniques: Vec<DbEntry> = data
-            .uniques
-            .values()
-            .flatten()
-            .filter_map(|text| {
-                let full = format!("Rarity: UNIQUE\n{}", text.trim());
-                let header = pob_items::parse_header(&full, base_names.iter().map(String::as_str))?;
-                Some(DbEntry { item_type: item_type(&header.base), header, text: full })
-            })
-            .collect();
-        uniques.sort_by(|a, b| a.header.name.cmp(&b.header.name));
-        let bases: Vec<DbEntry> = base_names
-            .iter()
-            .filter(|n| data.bases.get(*n).is_some_and(|b| b.hidden != Some(true)))
-            .map(|n| DbEntry {
-                header: ItemHeader { rarity: Rarity::Normal, name: n.clone(), base: n.clone() },
-                item_type: item_type(n),
-                text: format!("Rarity: NORMAL\n{n}"),
-            })
-            .collect();
-        let types = |db: &[DbEntry]| {
-            let mut t: Vec<String> =
-                db.iter().map(|e| e.item_type.clone()).filter(|t| !t.is_empty()).collect();
-            t.sort();
-            t.dedup();
-            t.insert(0, "Any type".into());
-            t
-        };
-        let db_types = [types(&uniques), types(&bases)];
         Self {
             base_names,
-            db: [uniques, bases],
-            db_types,
-            db_index: 0,
-            db_slot: 0,
-            db_type: 0,
-            db_search: String::new(),
-            db_search_mode: 0,
-            db_selected: None,
+            browser: ItemBrowser::default(),
             selected: None,
             // Debug hook (see `debug.rs`).
             display: std::env::var("POB_GUI_SHOW_ITEM")
@@ -153,13 +79,15 @@ impl ItemsTab {
     }
 
     /// Draws the Items tab and edits `items` in place. `compare` holds the stat differences
-    /// for tooltips and collects the ones still to work out. `item_data` is what reading an
-    /// item in full needs (there from the first calculation on).
+    /// for tooltips and collects the ones still to work out. `ctx` has what reading an item in
+    /// full needs (there from the first calculation on). `character` is for the item browser's
+    /// requirement filter.
     pub fn ui(
         &mut self,
         ui: &mut egui::Ui,
         data: &GameData,
-        item_data: Option<&ItemData>,
+        ctx: Option<&'static LoadContext<'static>>,
+        character: DbCharacter,
         items: &mut BuildItems,
         compare: &mut Comparisons,
     ) {
@@ -279,7 +207,20 @@ impl ItemsTab {
         }
 
         self.item_list(ui, at(426.0, 28.0, 360.0, 308.0), data, items, compare);
-        self.database(ui, (o, bottom), item_data, items, compare);
+        let item_data = ctx.map(|c| &c.items);
+        if let Some(ctx) = ctx {
+            let place = (o + vec2(426.0, 350.0), bottom);
+            match self.browser.ui(ui, place, ctx, character, compare, self.show_differences) {
+                Some(BrowserAction::Add(text, name)) => {
+                    items.add(normalised(&text, item_data));
+                    self.message = Some((format!("Added {name} to the build"), false));
+                }
+                Some(BrowserAction::Show(text)) => {
+                    self.display = Some((normalised(&text, item_data), None));
+                }
+                None => {}
+            }
+        }
         self.display_item(ui, o + vec2(806.0, 8.0), items, compare);
         self.editor_popup(ui, item_data);
     }
@@ -395,141 +336,6 @@ impl ItemsTab {
         }
     }
 
-    /// Draws "Import from:", its filters and the item database list.
-    ///
-    /// Click selects, double-click shows the item, Ctrl+click adds it to the build.
-    fn database(
-        &mut self,
-        ui: &mut egui::Ui,
-        (o, bottom): (egui::Pos2, f32),
-        item_data: Option<&ItemData>,
-        items: &mut BuildItems,
-        compare: &mut Comparisons,
-    ) {
-        use crate::ui::{style, widgets as w};
-        let at = |x: f32, y: f32, width: f32, height: f32| {
-            Rect::from_min_size(o + vec2(x, y), vec2(width, height))
-        };
-        let x = 426.0;
-        w::label(ui, o + vec2(x, 351.0), "^7Import from:", style::TEXT_SIZE);
-        let label_w = w::text_width(ui, "Import from:", FontId::proportional(style::TEXT_SIZE));
-        if let Some(i) = w::dropdown(
-            ui,
-            at(x + label_w + 4.0, 350.0, 150.0, 18.0),
-            "item_db",
-            &DATABASES,
-            Some(self.db_index),
-            true,
-        ) && i != self.db_index
-        {
-            self.db_index = i;
-            self.db_type = 0;
-            self.db_selected = None;
-        }
-        if let Some(i) = w::dropdown(
-            ui,
-            at(x, 374.0, 179.0, 18.0),
-            "db_slot",
-            &DB_SLOTS,
-            Some(self.db_slot),
-            true,
-        ) {
-            self.db_slot = i;
-            self.db_selected = None;
-        }
-        // Borrowing one field (`db_types`) still lets us assign other fields like `db_type`.
-        let types = &self.db_types[self.db_index];
-        if let Some(i) = w::dropdown(
-            ui,
-            at(x + 181.0, 374.0, 179.0, 18.0),
-            "db_type",
-            types,
-            Some(self.db_type),
-            true,
-        ) {
-            self.db_type = i;
-            self.db_selected = None;
-        }
-        if w::edit(ui, at(x, 394.0, 258.0, 18.0), "db_search", "Search", &mut self.db_search, "")
-            .changed()
-        {
-            self.db_selected = None;
-        }
-        if let Some(i) = w::dropdown(
-            ui,
-            at(x + 260.0, 394.0, 100.0, 18.0),
-            "db_search_mode",
-            &SEARCH_MODES,
-            Some(self.db_search_mode),
-            true,
-        ) {
-            self.db_search_mode = i;
-        }
-
-        // Apply the type, slot and search filters.
-        let q = self.db_search.trim().to_lowercase();
-        let type_filter = (self.db_type > 0).then(|| types[self.db_type].as_str());
-        let entries: Vec<&DbEntry> = self.db[self.db_index]
-            .iter()
-            .filter(|e| type_filter.is_none_or(|t| e.item_type == t))
-            .filter(|e| match DB_SLOTS[self.db_slot] {
-                "Any slot" => true,
-                "Ring" => e.item_type == "Ring",
-                "Flask" => pob_items::slot_accepts("Flask 1", &e.item_type),
-                "Jewel" => e.item_type.contains("Jewel"),
-                "Other" => {
-                    !SLOTS.iter().any(|s| pob_items::slot_accepts(s, &e.item_type))
-                        && !e.item_type.contains("Jewel")
-                }
-                slot => pob_items::slot_accepts(slot, &e.item_type),
-            })
-            .filter(|e| {
-                q.is_empty() || {
-                    let name = e.header.name.to_lowercase().contains(&q)
-                        || e.header.base.to_lowercase().contains(&q);
-                    let mods = || e.text.to_lowercase().contains(&q);
-                    match self.db_search_mode {
-                        1 => name,
-                        2 => mods(),
-                        _ => name || mods(),
-                    }
-                }
-            })
-            .collect();
-        let top = o.y + 416.0;
-        let rect = Rect::from_min_max(
-            pos2(o.x + x, top),
-            pos2(o.x + x + 360.0, (top + 260.0).min(bottom - 4.0).max(top + 40.0)),
-        );
-        let selected = self.db_selected.filter(|i| *i < entries.len());
-        let res = w::list(
-            ui,
-            rect,
-            &format!("item_db_{}", self.db_index),
-            entries.len(),
-            16.0,
-            selected,
-            |i| coded_name(&entries[i].header),
-        );
-        if let Some(i) = res.clicked {
-            self.db_selected = Some(i);
-            if ui.input(|inp| inp.modifiers.command) {
-                items.add(normalised(&entries[i].text, item_data));
-                self.message =
-                    Some((format!("Added {} to the build", entries[i].header.name), false));
-            }
-        }
-        if let Some(i) = res.double_clicked {
-            self.display = Some((normalised(&entries[i].text, item_data), None));
-        }
-        if let Some(i) = res.hovered {
-            let (text, header) = (entries[i].text.clone(), entries[i].header.clone());
-            let request = CompareRequest::Item { id: None, text: text.clone(), slot: None };
-            let diff = compare.lines(request, self.show_differences);
-            res.response.on_hover_ui_at_pointer(|ui| item_tooltip(ui, &text, Some(&header), &diff));
-        }
-    }
-
     /// Draws the right column: Craft / Create custom and a tip, or the shown item and its
     /// buttons.
     fn display_item(
@@ -558,7 +364,7 @@ impl ItemsTab {
                     "^7and add it to your build.",
                     "",
                     "^7You can Control + Click an item to equip it.",
-                    "^7Control + Click in the unique/base list adds",
+                    "^7Control + Click in the lower list adds",
                     "^7the item to your build.",
                 ];
                 for (i, line) in tip.iter().enumerate() {
@@ -680,7 +486,7 @@ fn normalised(text: &str, data: Option<&ItemData>) -> String {
 }
 
 /// An item's name prefixed with its rarity's colour code.
-fn coded_name(h: &ItemHeader) -> String {
+pub(super) fn coded_name(h: &ItemHeader) -> String {
     let c = rarity_color(h.rarity);
     format!("^x{:02X}{:02X}{:02X}{}", c.r(), c.g(), c.b(), h.name)
 }
@@ -698,7 +504,12 @@ fn rarity_color(r: Rarity) -> Color32 {
 
 /// Draws an item: name and base in its rarity colour, its mod lines, then the stat
 /// differences (`diff`, colour-coded).
-fn item_tooltip(ui: &mut egui::Ui, text: &str, header: Option<&ItemHeader>, diff: &[String]) {
+pub(super) fn item_tooltip(
+    ui: &mut egui::Ui,
+    text: &str,
+    header: Option<&ItemHeader>,
+    diff: &[String],
+) {
     ui.set_max_width(440.0);
     if let Some(h) = header {
         ui.label(RichText::new(&h.name).color(rarity_color(h.rarity)).strong());

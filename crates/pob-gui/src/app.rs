@@ -184,6 +184,8 @@ struct Calculated {
     /// The values number boxes show in grey when empty (PoB's config placeholders, some set
     /// by the calculation, such as the enemy's level).
     placeholders: BTreeMap<String, pob_build::model::ConfigValue>,
+    /// The character's strength, dexterity and intelligence.
+    attributes: [f64; 3],
     /// The Calcs tab's texts, from its own calculation (made when the tab is first shown).
     calcs: Option<Vec<pob_calc::calc_sections::SectionView>>,
     /// The tree's heat map, for the stat and depth choice it was made with (made when the
@@ -441,24 +443,18 @@ impl App {
             let used = usage(&env);
             let relevant =
                 entries.iter().map(|e| is_relevant(e, &env, &used, &env.config_input)).collect();
-            Ok::<_, String>((sidebar, relevant, env.config_placeholder.clone()))
+            let attributes = ["Str", "Dex", "Int"].map(|a| env.player.out(a));
+            Ok::<_, String>((sidebar, relevant, env.config_placeholder.clone(), attributes))
         }));
         let failed = |message: String| pob_calc::sidebar::Sidebar {
             lines: Vec::new(),
             warnings: vec![message],
         };
-        let (sidebar, relevant, placeholders) = match result {
+        let nothing = |message: String| (failed(message), Vec::new(), BTreeMap::new(), [0.0; 3]);
+        let (sidebar, relevant, placeholders, attributes) = match result {
             Ok(Ok(done)) => done,
-            Ok(Err(e)) => (
-                failed(format!("The build couldn't be calculated: {e}")),
-                Vec::new(),
-                BTreeMap::new(),
-            ),
-            Err(_) => (
-                failed("The calculation failed (a bug in pob-rust).".into()),
-                Vec::new(),
-                BTreeMap::new(),
-            ),
+            Ok(Err(e)) => nothing(format!("The build couldn't be calculated: {e}")),
+            Err(_) => nothing("The calculation failed (a bug in pob-rust).".into()),
         };
         if std::env::var_os("POB_GUI_SCREENSHOT").is_some() {
             println!("calculated in {} ms", started.elapsed().as_millis());
@@ -468,6 +464,7 @@ impl App {
             sidebar,
             relevant,
             placeholders,
+            attributes,
             calcs: None,
             power: None,
             power_job: None,
@@ -1332,10 +1329,13 @@ impl App {
             Tab::Items => {
                 // Before the first calculation there is nothing to compare with.
                 let mut none = compare::Comparisons::default();
+                let [str, dex, int] = self.calculated.as_ref().map_or([0.0; 3], |c| c.attributes);
+                let level = f64::from(self.build.level);
+                let character = pob_items::db::DbCharacter { level, str, dex, int };
                 let compare = self.calculated.as_mut().map_or(&mut none, |c| &mut c.comparisons);
                 compare.start_frame();
-                let item_data = self.load_ctx.map(|c| &c.items);
-                self.items_tab.ui(ui, &self.data, item_data, &mut self.build.items, compare);
+                let (ctx, items) = (self.load_ctx, &mut self.build.items);
+                self.items_tab.ui(ui, &self.data, ctx, character, items, compare);
                 self.comparison(&ui.ctx().clone());
             }
             Tab::ImportExport => {
