@@ -46,6 +46,8 @@ pub struct TreeNode {
     /// Sprite key for masteries' inactive icon.
     pub inactive_icon: Option<String>,
     pub is_blighted: bool,
+    /// For a jewel socket that takes cluster jewels: the largest size (0 small, 1 medium, 2 large).
+    pub expansion_size: Option<u32>,
     /// Angle on its orbit (radians, clockwise from straight up), like PoB's `node.angle`.
     pub angle: f64,
     /// Whether PoB shows and uses this node (it's in PoB's `PassiveSpec.nodes`).
@@ -141,6 +143,7 @@ impl TreeLayout {
                 icon: raw.icon.clone(),
                 inactive_icon: raw.inactive_icon.clone(),
                 is_blighted: raw.is_blighted == Some(true),
+                expansion_size: raw.expansion_jewel.as_ref().map(|e| e.size),
                 angle: *angle,
                 in_spec: raw.is_proxy != Some(true)
                     && group.is_proxy != Some(true)

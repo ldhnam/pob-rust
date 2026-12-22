@@ -22,8 +22,8 @@
 //!   templates, 2 bases.
 //! - `POB_GUI_ITEM_SORT=<stat label>`: sort the item browser by a stat, e.g. `Combined DPS`.
 //! - `POB_GUI_POINTER=<x>,<y>[;<x>,<y>...]`: click each point in turn (in points from the
-//!   window's top left) but the last, where the pointer rests, to see a control's tooltip. Use
-//!   it with `POB_GUI_SCREENSHOT`.
+//!   window's top left) but the last, where the pointer rests, to see a control's tooltip. An
+//!   `r` before a point makes it a right click. Use it with `POB_GUI_SCREENSHOT`.
 //! - `POB_GUI_CONFIG=<name>=<value>[,<name>=<value>...]`: set Configuration tab inputs after
 //!   the build opens, as if typed (`true`/`false`, a number, or text).
 //!
@@ -62,11 +62,12 @@ impl DebugHooks {
     /// Puts the pointer where `POB_GUI_POINTER` says, in place of the real one's moves.
     pub fn input(&mut self, raw: &mut egui::RawInput) {
         let Ok(at) = std::env::var("POB_GUI_POINTER") else { return };
-        let points: Vec<egui::Pos2> = at
+        let points: Vec<(egui::Pos2, bool)> = at
             .split(';')
             .filter_map(|p| {
-                let (x, y) = p.split_once(',')?;
-                Some(egui::pos2(x.trim().parse().ok()?, y.trim().parse().ok()?))
+                let right = p.trim().strip_prefix('r');
+                let (x, y) = right.unwrap_or(p).split_once(',')?;
+                Some((egui::pos2(x.trim().parse().ok()?, y.trim().parse().ok()?), right.is_some()))
             })
             .collect();
         raw.events
@@ -74,11 +75,15 @@ impl DebugHooks {
         // Each point gets 30 frames: move there, then (but for the last one) press and release.
         // The pointer rests otherwise, as tooltips wait for that.
         let (point, step) = (self.pointer_frame / 30, self.pointer_frame % 30);
-        let Some(&pos) = points.get(point) else { return };
+        let Some(&(pos, right)) = points.get(point) else { return };
         self.pointer_frame += 1;
         let button = |pressed| egui::Event::PointerButton {
             pos,
-            button: egui::PointerButton::Primary,
+            button: if right {
+                egui::PointerButton::Secondary
+            } else {
+                egui::PointerButton::Primary
+            },
             pressed,
             modifiers: egui::Modifiers::NONE,
         };

@@ -168,6 +168,10 @@ pub struct App {
     /// The game data prepared for loading builds into the calculation engine (made on the
     /// first calculation).
     load_ctx: Option<&'static pob_build::model::LoadContext<'static>>,
+    /// The jewels in the tree's sockets, read from their items (see [`App::update_jewels`]).
+    socket_jewels: tabs::tree_jewels::SocketJewels,
+    /// The sockets and items `socket_jewels` was read from, to notice a change.
+    socket_items: Vec<(u32, Option<pob_items::Item>)>,
     /// The open build's calculated sidebar, and the build file it was calculated from.
     calculated: Option<Calculated>,
     /// How far the stat box is scrolled, in pixels.
@@ -275,6 +279,8 @@ impl App {
             startup: None,
             debug: DebugHooks::from_env(),
             load_ctx: None,
+            socket_jewels: Default::default(),
+            socket_items: Vec::new(),
             calculated: None,
             stat_scroll: 0.0,
         };
@@ -327,6 +333,9 @@ impl App {
             ));
             self.build.tree_version.clone()
         };
+        let ctx = self.load_ctx();
+        self.socket_jewels =
+            tabs::tree_jewels::read_jewels(ctx, &version, &data.tree.jewels, &data.items);
         // Load the saved node list the way PoB does (`ImportFromNodeList`): masteries need a
         // selected effect, and ids not in this tree are kept aside as cluster jewel nodes.
         let spec = match self.graphs.get(&version) {
@@ -336,6 +345,7 @@ impl App {
                 data.tree.secondary_ascend_id,
                 &data.tree.nodes,
                 &data.tree.mastery_effects,
+                self.socket_jewels.iter().map(|(s, j)| (*s, j.radius.clone())).collect(),
             )
             .unwrap_or_default(),
             None => PassiveSpec::default(),
@@ -347,12 +357,50 @@ impl App {
             notes: data.notes,
             skills: data.skills,
             main_socket_group: data.main_socket_group.saturating_sub(1),
-            items: tabs::items::BuildItems { items: data.items, set: data.item_set },
+            items: tabs::items::BuildItems {
+                items: data.items,
+                set: data.item_set,
+                jewels: data.tree.jewels,
+            },
             config: data.config,
         };
         self.file = file;
         // A new build starts with a fresh, centred tree view, as in PoB.
         self.tree_view.reset_view();
+    }
+
+    /// The game data as loading and calculating builds needs it, made on the first call.
+    ///
+    /// `LoadContext` borrows the game data for as long as it lives. The app keeps both, so the
+    /// context gets a reference that lives for the whole program: `Box::leak` turns a heap copy of
+    /// the `Arc` (a cheap handle) into a `&'static` that is never freed. The context is leaked the
+    /// same way (made once), so a worker thread can borrow it too.
+    fn load_ctx(&mut self) -> &'static pob_build::model::LoadContext<'static> {
+        self.load_ctx.get_or_insert_with(|| {
+            let game: &'static Arc<GameData> = Box::leak(Box::new(Arc::clone(&self.data)));
+            Box::leak(Box::new(pob_build::model::LoadContext::new(game)))
+        })
+    }
+
+    /// Reads the jewels in the tree's sockets again when one was changed, and drops passives that
+    /// only a jewel taken out held (Intuitive Leap and the like).
+    fn update_jewels(&mut self) {
+        let tabs::items::BuildItems { items, jewels, .. } = &self.build.items;
+        // The sockets with their items; `None` for an item that is gone.
+        let wanted = || jewels.iter().map(|(node, id)| (*node, items.iter().find(|i| i.id == *id)));
+        if wanted().eq(self.socket_items.iter().map(|(node, item)| (*node, item.as_ref()))) {
+            return;
+        }
+        self.socket_items = wanted().map(|(node, item)| (node, item.cloned())).collect();
+        let ctx = self.load_ctx();
+        let (version, items) = (&self.build.tree_version, &self.build.items);
+        self.socket_jewels =
+            tabs::tree_jewels::read_jewels(ctx, version, &items.jewels, &items.items);
+        let spec = &mut self.build.spec;
+        spec.jewels = self.socket_jewels.iter().map(|(s, j)| (*s, j.radius.clone())).collect();
+        if let Some(graph) = self.graphs.get(&self.build.tree_version) {
+            spec.refresh(graph);
+        }
     }
 
     /// Collects the open build into the form the build file code saves.
@@ -391,6 +439,7 @@ impl App {
                     .copied()
                     .collect(),
                 mastery_effects: self.build.spec.mastery_effects.clone(),
+                jewels: self.build.items.jewels.clone(),
                 url,
             },
             skills: self.build.skills.clone(),
@@ -414,15 +463,7 @@ impl App {
             return;
         }
         let started = Instant::now();
-        // `LoadContext` borrows the game data for as long as it lives. The app keeps both, so
-        // the context gets a reference that lives for the whole program: `Box::leak` turns a
-        // heap copy of the `Arc` (a cheap handle) into a `&'static` that is never freed. The
-        // context is leaked the same way (made once), so a worker thread can borrow it too.
-        let ctx: &'static pob_build::model::LoadContext<'static> =
-            self.load_ctx.get_or_insert_with(|| {
-                let game: &'static Arc<GameData> = Box::leak(Box::new(Arc::clone(&self.data)));
-                Box::leak(Box::new(pob_build::model::LoadContext::new(game)))
-            });
+        let ctx = self.load_ctx();
         let graph = self.graphs.get(&self.build.tree_version);
         let (used, ascendancy) = graph.map_or((0, 0), |g| self.build.spec.count_alloc(g));
         // A bug in the engine shouldn't take the whole app down: `catch_unwind` turns a panic
@@ -1244,6 +1285,7 @@ impl eframe::App for App {
             style::RULE,
         );
         let top = self.top_bar(ui, screen);
+        self.update_jewels();
         self.recalculate();
         if self.timeless.poll(&self.data, ui.ctx()) {
             self.calculated = None;
@@ -1295,6 +1337,7 @@ impl App {
                     &versions,
                     graph,
                     &mut self.build.spec,
+                    &self.socket_jewels,
                     heat,
                     compare,
                 );
@@ -1302,6 +1345,10 @@ impl App {
                 match action {
                     Some(tabs::tree::TreeAction::ConvertVersion(version)) => {
                         self.convert_tree(&version)
+                    }
+                    Some(tabs::tree::TreeAction::OpenSocket(node)) => {
+                        self.items_tab.open_socket(node);
+                        self.tab = Tab::Items;
                     }
                     None => {}
                 }
@@ -1345,7 +1392,15 @@ impl App {
                     skills,
                     tree_version,
                 });
-                self.items_tab.ui(ui, &self.data, browser, &mut self.build.items, compare);
+                let graph = self.graphs.get(&self.build.tree_version);
+                let sockets = graph.map(|graph| tabs::tree::SocketInput {
+                    view: &mut self.tree_view,
+                    version: tree_version,
+                    graph,
+                    spec: &mut self.build.spec,
+                    jewels: &self.socket_jewels,
+                });
+                self.items_tab.ui(ui, &self.data, browser, &mut self.build.items, sockets, compare);
                 self.comparison(&ui.ctx().clone());
             }
             Tab::ImportExport => {

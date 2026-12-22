@@ -921,6 +921,10 @@ fn init_env_with<'c>(
         env.granted_passives.clone_from(&granted);
         let mods =
             crate::tree::tree_mods(view, &gear.radius_jewels, &gear.extra_radius_nodes, &granted);
+        env.radius_jewels = Rc::new((
+            std::mem::take(&mut gear.radius_jewels),
+            std::mem::take(&mut gear.extra_radius_nodes),
+        ));
         db.add_list(mods.mods);
         granted_skills = mods.granted_skills;
         explode_sources = mods.explode_nodes.iter().map(|id| format!("Tree:{id}")).collect();

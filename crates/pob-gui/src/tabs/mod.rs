@@ -19,3 +19,4 @@ pub mod notes;
 pub mod skills;
 pub mod tree;
 mod tree_art;
+pub mod tree_jewels;

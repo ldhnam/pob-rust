@@ -11,6 +11,7 @@ pub mod config_mods;
 pub mod json;
 pub mod model;
 pub mod save;
+pub mod sockets;
 pub mod xml;
 
 use std::collections::BTreeMap;
@@ -71,6 +72,8 @@ pub struct TreeSpecData {
     pub nodes: Vec<u32>,
     /// Selected effect id of each mastery node, by node id.
     pub mastery_effects: BTreeMap<u32, u32>,
+    /// The item id of the jewel in each socket, by the socket's node id.
+    pub jewels: BTreeMap<u32, u32>,
     /// The official tree URL saved alongside (informational; `nodes` is authoritative).
     pub url: Option<String>,
 }
@@ -153,6 +156,7 @@ impl BuildFile {
                 mastery_effects: parse_mastery_effects(
                     spec.attr("masteryEffects").unwrap_or_default(),
                 ),
+                jewels: read_sockets(spec),
                 url: spec
                     .child("URL")
                     .map(|u| u.text().trim().to_string())
@@ -240,6 +244,17 @@ impl BuildFile {
         );
         if let Some(url) = &t.url {
             spec.child_or_insert("URL").set_text(url);
+        }
+        // Only when they changed, so an untouched file keeps its exact layout.
+        if read_sockets(spec) != t.jewels {
+            let sockets = spec.child_or_insert("Sockets");
+            sockets.take_children("Socket");
+            for (node, item) in &t.jewels {
+                let mut e = Element::new("Socket");
+                e.set_attr("nodeId", node.to_string());
+                e.set_attr("itemId", item.to_string());
+                sockets.children.push(xml::Node::Element(e));
+            }
         }
 
         // Skills: rewrite the active set's groups. The n-th group (and gem) reuses the n-th old
@@ -338,6 +353,17 @@ impl BuildFile {
             }
         }
     }
+}
+
+/// The jewels in a `<Spec>`'s sockets: item id by node id. PoB writes empty sockets as item 0.
+fn read_sockets(spec: &Element) -> BTreeMap<u32, u32> {
+    let number = |e: &Element, key: &str| e.attr(key).and_then(|v| v.trim().parse::<u32>().ok());
+    spec.child("Sockets")
+        .into_iter()
+        .flat_map(Element::elements)
+        .filter(|e| e.name == "Socket")
+        .filter_map(|e| Some((number(e, "nodeId")?, number(e, "itemId").filter(|i| *i > 0)?)))
+        .collect()
 }
 
 /// The element holding the active config set's inputs: the active `<ConfigSet>`, or `<Config>`

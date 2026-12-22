@@ -131,15 +131,7 @@ pub(crate) fn ordered_slots(sockets: &[u32]) -> Vec<Slot> {
 
 /// The jewel sockets of a tree, in id order (every socket node, as PoB's items tab lists them).
 pub(crate) fn tree_sockets(tree: &pob_build::model::TreeData) -> Vec<u32> {
-    let mut sockets: Vec<u32> = tree
-        .raw
-        .nodes
-        .iter()
-        .filter(|(_, n)| pob_tree::layout::node_kind(n) == pob_tree::NodeKind::JewelSocket)
-        .filter_map(|(k, _)| k.parse().ok())
-        .collect();
-    sockets.sort_unstable();
-    sockets
+    pob_build::sockets::tree_sockets(&tree.raw)
 }
 
 /// An attribute requirement from an item (PoB's `requirementsTableItems` entry).

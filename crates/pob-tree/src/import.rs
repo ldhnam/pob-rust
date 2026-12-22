@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use crate::NodeKind;
-use crate::spec::{PassiveSpec, TreeGraph, UrlError, base64_decode};
+use crate::spec::{PassiveSpec, RadiusJewel, TreeGraph, UrlError, base64_decode};
 
 /// PoE Planner's tree version numbers and the PoB tree version each one means.
 const POEPLANNER_VERSIONS: &[(u16, &str)] = &[
@@ -191,6 +191,8 @@ impl PassiveSpec {
     /// - A mastery in `nodes` is allocated only if it has a selection.
     /// - Ids not in the graph go to [`PassiveSpec::subgraph_nodes`] (cluster jewel nodes).
     ///
+    /// `jewels` are the ones in the sockets, so passives held by Intuitive Leap and the like stay.
+    ///
     /// Then masteries are checked and disconnected nodes dropped ([`PassiveSpec::refresh`]).
     pub fn from_node_list(
         graph: &TreeGraph,
@@ -198,6 +200,7 @@ impl PassiveSpec {
         secondary_ascend_id: u8,
         nodes: &[u32],
         mastery_effects: &BTreeMap<u32, u32>,
+        jewels: BTreeMap<u32, RadiusJewel>,
     ) -> Result<PassiveSpec, UnknownClass> {
         let (class_id, ascend_id) = match class {
             ClassChoice::Ids { class_id, ascend_id } => (class_id, ascend_id),
@@ -207,6 +210,7 @@ impl PassiveSpec {
         };
         let mut spec = PassiveSpec::new(graph, class_id);
         spec.select_ascend(graph, ascend_id);
+        spec.jewels = jewels;
         spec.select_secondary_ascend(graph, secondary_ascend_id);
         spec.mastery_effects =
             mastery_effects.iter().filter(|(_, e)| **e < 65536).map(|(n, e)| (*n, *e)).collect();

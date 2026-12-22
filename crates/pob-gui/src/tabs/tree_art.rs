@@ -28,7 +28,6 @@ const CATEGORIES: &[&str] = &[
     "normalActive",
     "notableActive",
     "keystoneActive",
-    "jewel",
 ];
 
 /// One sprite: which texture, the region of it to draw, and its size in pixels.
@@ -106,6 +105,42 @@ impl TreeArt {
             let _ = tx.send(Loaded::Done);
         });
         TreeArt { categories: HashMap::new(), textures: HashMap::new(), pending: 1, rx: Some(rx) }
+    }
+
+    /// Starts loading the pictures for jewels, which are single files and the same for every tree
+    /// version. Get them with [`TreeArt::picture`].
+    pub fn load_jewels() -> TreeArt {
+        let (tx, rx) = channel();
+        let files = pob_data::raw::JEWEL_PICTURES.iter().map(|name| format!("{name}.png"));
+        #[cfg(not(target_arch = "wasm32"))]
+        std::thread::spawn(move || {
+            for file in files {
+                let bytes = crate::data::read_resource(&format!("assets/tree/jewels/{file}")).ok();
+                let image = bytes.and_then(|b| decode(&b));
+                if tx.send(Loaded::Image(file, image)).is_err() {
+                    return;
+                }
+            }
+            let _ = tx.send(Loaded::Done);
+        });
+        #[cfg(target_arch = "wasm32")]
+        wasm_bindgen_futures::spawn_local(async move {
+            for file in files {
+                let path = format!("assets/tree/jewels/{file}");
+                let bytes = crate::data::fetch_resource(&path).await.ok();
+                let _ = tx.send(Loaded::Image(file, bytes.and_then(|b| decode(&b))));
+            }
+            let _ = tx.send(Loaded::Done);
+        });
+        TreeArt { categories: HashMap::new(), textures: HashMap::new(), pending: 1, rx: Some(rx) }
+    }
+
+    /// A picture that has a file of its own, by its name without the extension.
+    pub fn picture(&self, name: &str) -> Option<Sprite> {
+        let texture = self.textures.get(&format!("{name}.png"))?;
+        let [width, height] = texture.size().map(|s| s as f32);
+        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        Some(Sprite { texture: texture.id(), uv, width, height })
     }
 
     /// Takes in everything the loader has sent so far and uploads finished images as textures.

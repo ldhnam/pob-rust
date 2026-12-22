@@ -6,14 +6,19 @@
 //! list with the item browser below it, and the selected item with its buttons. Items are
 //! stored as PoB item text; a *base* is the item type an item is built on (e.g. "Iron Ring").
 
+use std::collections::BTreeMap;
+
 use eframe::egui::{self, Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
+use pob_build::sockets::{jewel_fits, tree_sockets};
 use pob_data::GameData;
+use pob_data::raw::RawItemBase;
 use pob_items::{Item, ItemData, ItemHeader, ItemSet, Rarity, SLOTS};
 
 pub use super::item_browser::BrowserInput;
 use super::item_browser::{BrowserAction, ItemBrowser};
 use super::item_choices::ChoiceInput;
 use super::item_craft::{CraftPopup, ItemControls};
+use super::tree::SocketInput;
 use crate::compare::{CompareRequest, Comparisons};
 
 /// The build's items and equipped set.
@@ -22,12 +27,19 @@ pub struct BuildItems {
     pub items: Vec<Item>,
     /// Which item id is equipped in each slot.
     pub set: ItemSet,
+    /// The jewels in the tree's sockets: item id by the socket's node id.
+    pub jewels: BTreeMap<u32, u32>,
 }
 
 impl BuildItems {
     /// One more than the highest id in use.
     fn next_id(&self) -> u32 {
         self.items.iter().map(|i| i.id).max().unwrap_or(0) + 1
+    }
+
+    /// Whether an item is equipped or in a jewel socket.
+    fn in_use(&self, id: u32) -> bool {
+        self.set.slots.values().chain(self.jewels.values()).any(|v| *v == id)
     }
 
     /// Adds an item from its text and returns its new id.
@@ -56,6 +68,10 @@ pub struct ItemsTab {
     editor: Option<(String, Option<String>)>,
     /// Result of the last action: (text, is it an error).
     message: Option<(String, bool)>,
+    /// The jewel sockets of the newest tree, which PoB has slots for (listed when first shown).
+    sockets: Option<Vec<u32>>,
+    /// A socket whose list to open: it was right-clicked on the tree.
+    open_socket: Option<u32>,
     /// Item tooltips show stat differences (Ctrl+D switches them, as in PoB).
     show_differences: bool,
 }
@@ -76,8 +92,15 @@ impl ItemsTab {
             craft: CraftPopup::default(),
             editor: None,
             message: None,
+            sockets: None,
+            open_socket: None,
             show_differences: true,
         }
+    }
+
+    /// Opens the list of a jewel socket's slot the next time the tab is drawn.
+    pub fn open_socket(&mut self, node: u32) {
+        self.open_socket = Some(node);
     }
 
     /// Reads an item's rarity, name and base from its text.
@@ -94,6 +117,7 @@ impl ItemsTab {
         data: &GameData,
         browser: Option<BrowserInput<'_>>,
         items: &mut BuildItems,
+        mut sockets: Option<SocketInput<'_>>,
         compare: &mut Comparisons,
     ) {
         use crate::ui::{style, widgets as w};
@@ -130,88 +154,21 @@ impl ItemsTab {
         w::button(ui, at(368.0, 56.0, 18.0, 18.0), "I", true, true);
         w::button(ui, at(388.0, 56.0, 18.0, 18.0), "II", false, false)
             .on_disabled_hover_text("The second weapon set isn't available yet.");
-        for (n, slot) in SLOTS.iter().enumerate() {
-            let y = 76.0 + n as f32 * 22.0;
-            right_label(ui, 94.0, y, &format!("{slot}:"));
-            // The build's items whose base fits this slot: (id, coloured name).
-            let fitting: Vec<(u32, String)> = items
-                .items
-                .iter()
-                .filter_map(|item| {
-                    let h = self.header(&item.text)?;
-                    let fits = data
-                        .bases
-                        .get(&h.base)
-                        .is_some_and(|b| pob_items::slot_accepts(slot, &b.item_type));
-                    fits.then(|| (item.id, coded_name(&h)))
-                })
-                .collect();
-            let current = items.set.slots.get(*slot).copied();
-            let text = current
-                .and_then(|id| fitting.iter().find(|(i, _)| *i == id))
-                .map_or_else(|| "None".to_string(), |(_, n)| n.clone());
-            let picked = w::dropdown_with(
-                ui,
-                at(96.0, y, 310.0, 20.0),
-                &format!("slot_{slot}"),
-                &text,
-                !fitting.is_empty(),
-                |ui| {
-                    let mut picked = None;
-                    if ui.selectable_label(current.is_none(), "None").clicked() {
-                        picked = Some(None);
-                    }
-                    for (id, name) in &fitting {
-                        let plain: String =
-                            crate::text::parse(name).into_iter().map(|(_, r)| r).collect();
-                        let colour =
-                            crate::text::parse(name).first().map_or(Color32::WHITE, |(c, _)| *c);
-                        if ui
-                            .selectable_label(
-                                current == Some(*id),
-                                egui::RichText::new(plain).color(colour),
-                            )
-                            .clicked()
-                        {
-                            picked = Some(Some(*id));
-                        }
-                    }
-                    picked
-                },
-            );
-            // The pointer on a closed slot shows its item, compared with that slot only.
-            let box_rect = at(96.0, y, 310.0, 20.0);
-            if picked.is_none()
-                && let Some(item) = current.and_then(|id| items.items.iter().find(|i| i.id == id))
-                && ui.rect_contains_pointer(box_rect)
-            {
-                let header = self.header(&item.text);
-                let request = CompareRequest::Item {
-                    id: Some(item.id),
-                    text: item.text.clone(),
-                    slot: Some((*slot).to_string()),
-                };
-                let diff = compare.lines(request, self.show_differences);
-                ui.interact(box_rect, ui.scope_id().with(("slot_tip", slot)), Sense::hover())
-                    .on_hover_ui_at_pointer(|ui| {
-                        item_tooltip(ui, &item.text, header.as_ref(), &diff)
-                    });
-            }
-            // The closure returns `Some(None)` for "None", `Some(Some(id))` for an item, and
-            // `None` when nothing was clicked. `flatten` removes the extra layer that
-            // `dropdown_with` adds.
-            match picked.flatten() {
-                Some(Some(id)) => {
-                    items.set.slots.insert((*slot).to_string(), id);
+        let slots = Rect::from_min_max(o + vec2(0.0, 76.0), pos2(o.x + 416.0, bottom));
+        self.slots(ui, slots, data, items, sockets.as_mut(), compare);
+
+        let deleted = self.item_list(ui, at(426.0, 28.0, 360.0, 308.0), data, items, compare);
+        if let Some(id) = deleted {
+            items.set.slots.retain(|_, v| *v != id);
+            // PoB also unallocates the sockets it was in, with what depends on them.
+            let had = items.jewels.iter().filter(|(_, v)| **v == id).map(|(node, _)| *node);
+            for node in had.collect::<Vec<_>>() {
+                items.jewels.remove(&node);
+                if let Some(s) = &mut sockets {
+                    s.spec.dealloc_node(s.graph, node);
                 }
-                Some(None) => {
-                    items.set.slots.remove(*slot);
-                }
-                None => {}
             }
         }
-
-        self.item_list(ui, at(426.0, 28.0, 360.0, 308.0), data, items, compare);
         let item_data = browser.map(|b| &b.ctx.items);
         if let Some(input) = browser {
             let place = (o + vec2(426.0, 350.0), bottom);
@@ -244,7 +201,170 @@ impl ItemsTab {
         }
     }
 
-    /// Draws the list of the build's items, with Sort and Del Unused buttons, like PoB.
+    /// Draws the equipment slots, then PoB's "Socket #n" for each allocated jewel socket.
+    fn slots(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: Rect,
+        data: &GameData,
+        items: &mut BuildItems,
+        mut sockets: Option<&mut SocketInput<'_>>,
+        compare: &mut Comparisons,
+    ) {
+        use crate::ui::widgets as w;
+        const ROW: f32 = 22.0;
+        // Each item with its base and its coloured name.
+        let read: Vec<(u32, String, String)> = items
+            .items
+            .iter()
+            .filter_map(|item| {
+                let h = self.header(&item.text)?;
+                Some((item.id, coded_name(&h), h.base))
+            })
+            .collect();
+        let fitting = |fits: &dyn Fn(&str, &RawItemBase) -> bool| -> Vec<(u32, String)> {
+            read.iter()
+                .filter(|(_, _, base)| data.bases.get(base).is_some_and(|b| fits(base, b)))
+                .map(|(id, name, _)| (*id, name.clone()))
+                .collect()
+        };
+        let tree = sockets.as_ref().and_then(|s| data.trees.get(s.version));
+        let shown: Vec<u32> = match (&sockets, data.trees.values().next_back()) {
+            (Some(s), Some(latest)) => {
+                let all = self.sockets.get_or_insert_with(|| tree_sockets(latest));
+                // The sockets inside cluster jewels are kept apart from the tree's own passives.
+                let taken =
+                    |id: &u32| s.spec.alloc.contains(id) || s.spec.subgraph_nodes.contains(id);
+                all.iter().copied().filter(taken).collect()
+            }
+            _ => Vec::new(),
+        };
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+        // Many sockets don't fit in a small window.
+        egui::ScrollArea::vertical().id_salt("slots").auto_shrink(false).show(&mut child, |ui| {
+            let rows = (SLOTS.len() + shown.len()) as f32;
+            let (area, _) =
+                ui.allocate_exact_size(vec2(rect.width() - 12.0, rows * ROW), Sense::hover());
+            let at = |row: usize| {
+                let corner = area.min + vec2(96.0, row as f32 * ROW);
+                Rect::from_min_size(corner, vec2(310.0, 20.0))
+            };
+            for (n, slot) in SLOTS.iter().enumerate() {
+                let current = items.set.slots.get(*slot).copied();
+                let fitting = fitting(&|_, base| pob_items::slot_accepts(slot, &base.item_type));
+                let picked =
+                    self.slot(ui, at(n), (slot, slot), current, &fitting, &items.items, compare);
+                match picked {
+                    Some(Some(id)) => {
+                        items.set.slots.insert((*slot).to_string(), id);
+                    }
+                    Some(None) => {
+                        items.set.slots.remove(*slot);
+                    }
+                    None => {}
+                }
+            }
+            for (n, &node) in shown.iter().enumerate() {
+                let (row, name) = (at(SLOTS.len() + n), format!("Jewel {node}"));
+                if self.open_socket == Some(node) {
+                    self.open_socket = None;
+                    w::open_dropdown(ui, &format!("slot_{name}"));
+                    ui.scroll_to_rect(row, None);
+                }
+                let current = items.jewels.get(&node).copied();
+                let fitting =
+                    fitting(&|name, base| tree.is_some_and(|t| jewel_fits(t, node, name, base)));
+                let label = format!("Socket #{}", n + 1);
+                let picked =
+                    self.slot(ui, row, (&label, &name), current, &fitting, &items.items, compare);
+                match picked {
+                    Some(Some(id)) => {
+                        items.jewels.insert(node, id);
+                    }
+                    Some(None) => {
+                        items.jewels.remove(&node);
+                    }
+                    None => {}
+                }
+                // Where the socket is on the tree, above the slot.
+                let open = w::dropdown_is_open(ui, &format!("slot_{name}"));
+                if (open || ui.rect_contains_pointer(row))
+                    && let Some(sockets) = &mut sockets
+                {
+                    let size = vec2(308.0, 280.0);
+                    let top = (row.top() - size.y - 4.0).max(ui.ctx().content_rect().top() + 1.0);
+                    let place = Rect::from_min_size(pos2(row.left(), top), size);
+                    sockets.draw(ui.ctx(), place, node);
+                }
+            }
+        });
+        // The socket isn't in the list (not allocated, or not on the newest tree).
+        self.open_socket = None;
+    }
+
+    /// Draws a slot (`names`: its label and its name): a drop-down of the items that fit, with the
+    /// current item's tooltip. Returns the item picked: `Some(None)` is "None", and `None` means
+    /// that nothing was clicked.
+    #[allow(clippy::too_many_arguments)]
+    fn slot(
+        &self,
+        ui: &mut egui::Ui,
+        rect: Rect,
+        (label, name): (&str, &str),
+        current: Option<u32>,
+        fitting: &[(u32, String)],
+        items: &[Item],
+        compare: &mut Comparisons,
+    ) -> Option<Option<u32>> {
+        use crate::ui::{style, widgets as w};
+        ui.painter().text(
+            pos2(rect.left() - 2.0, rect.center().y),
+            egui::Align2::RIGHT_CENTER,
+            format!("{label}:"),
+            FontId::proportional(style::TEXT_SIZE),
+            Color32::WHITE,
+        );
+        let text = current
+            .and_then(|id| fitting.iter().find(|(i, _)| *i == id))
+            .map_or_else(|| "None".to_string(), |(_, n)| n.clone());
+        let picked =
+            w::dropdown_with(ui, rect, &format!("slot_{name}"), &text, !fitting.is_empty(), |ui| {
+                let mut picked = None;
+                if ui.selectable_label(current.is_none(), "None").clicked() {
+                    picked = Some(None);
+                }
+                for (id, name) in fitting {
+                    let runs = crate::text::parse(name);
+                    let colour = runs.first().map_or(Color32::WHITE, |(c, _)| *c);
+                    let plain: String = runs.into_iter().map(|(_, r)| r).collect();
+                    let text = egui::RichText::new(plain).color(colour);
+                    if ui.selectable_label(current == Some(*id), text).clicked() {
+                        picked = Some(Some(*id));
+                    }
+                }
+                picked
+            });
+        // The pointer on a closed slot shows its item, compared with that slot only.
+        if picked.is_none()
+            && let Some(item) = current.and_then(|id| items.iter().find(|i| i.id == id))
+            && ui.rect_contains_pointer(rect)
+        {
+            let header = self.header(&item.text);
+            let request = CompareRequest::Item {
+                id: Some(item.id),
+                text: item.text.clone(),
+                slot: Some(name.to_string()),
+            };
+            let diff = compare.lines(request, self.show_differences);
+            ui.interact(rect, ui.scope_id().with(("slot_tip", name)), Sense::hover())
+                .on_hover_ui_at_pointer(|ui| item_tooltip(ui, &item.text, header.as_ref(), &diff));
+        }
+        // `dropdown_with` wraps the closure's result in another `Option`, which `flatten` removes.
+        picked.flatten()
+    }
+
+    /// Draws the list of the build's items, with Sort and Del Unused buttons, like PoB. Returns
+    /// the id of an item that was deleted while it may still be in a slot.
     fn item_list(
         &mut self,
         ui: &mut egui::Ui,
@@ -252,7 +372,7 @@ impl ItemsTab {
         data: &GameData,
         items: &mut BuildItems,
         compare: &mut Comparisons,
-    ) {
+    ) -> Option<u32> {
         use crate::ui::widgets as w;
         let top = rect.top() - 20.0;
         w::dropdown(
@@ -283,7 +403,7 @@ impl ItemsTab {
         }
         // Takes `items` as a parameter instead of capturing it, so `items` can still be
         // changed between calls.
-        let equipped = |id: u32, items: &BuildItems| items.set.slots.values().any(|v| *v == id);
+        let equipped = |id: u32, items: &BuildItems| items.in_use(id);
         let unused = items.items.iter().any(|i| !equipped(i.id, items));
         if w::button(
             ui,
@@ -344,15 +464,14 @@ impl ItemsTab {
                 .on_hover_ui_at_pointer(|ui| item_tooltip(ui, &text, header.as_ref(), &diff));
         }
         // The Delete key removes the selected item, as in PoB, unless a text box has focus.
-        // It's also unequipped from any slot.
         if let Some(i) = self.selected.filter(|i| *i < items.items.len())
             && ui.memory(|m| m.focused().is_none())
             && ui.input(|inp| inp.key_pressed(egui::Key::Delete))
         {
-            let id = items.items.remove(i).id;
-            items.set.slots.retain(|_, v| *v != id);
             self.selected = None;
+            return Some(items.items.remove(i).id);
         }
+        None
     }
 
     /// Draws the right column: Craft / Create custom and a tip, or the shown item and its

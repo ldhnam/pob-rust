@@ -321,6 +321,9 @@ pub struct Env<'a> {
     pub granted_groups: std::rc::Rc<GrantedGroups>,
     /// The passive nodes items grant (PoB's `env.grantedPassives`), which count as allocated.
     pub granted_passives: std::collections::BTreeSet<u32>,
+    /// The jewels that change passives in their radius, and the unallocated passives they look at.
+    pub radius_jewels:
+        std::rc::Rc<(Vec<crate::tree::RadiusJewel>, std::collections::BTreeSet<u32>)>,
     /// The parent of the main skill's mods when it isn't the player's (a mirage's copy: its
     /// [`crate::active_skill::ActiveSkill::actor_db`]).
     pub skill_actor_db: Option<std::rc::Rc<ModDb>>,

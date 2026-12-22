@@ -19,34 +19,36 @@ pub struct JewelRadius {
     pub inner: f64,
     pub outer: f64,
     pub label: &'static str,
+    /// The colour (red, green, blue) PoB draws it in.
+    pub colour: [u8; 3],
 }
 
 /// Radius sizes for trees from 3.16 on (PoB's `data.jewelRadii["3_16"]`).
 pub const JEWEL_RADII: [JewelRadius; 10] = [
-    JewelRadius { inner: 0.0, outer: 960.0, label: "Small" },
-    JewelRadius { inner: 0.0, outer: 1440.0, label: "Medium" },
-    JewelRadius { inner: 0.0, outer: 1800.0, label: "Large" },
-    JewelRadius { inner: 0.0, outer: 2400.0, label: "Very Large" },
-    JewelRadius { inner: 0.0, outer: 2880.0, label: "Massive" },
-    JewelRadius { inner: 960.0, outer: 1320.0, label: "Variable" },
-    JewelRadius { inner: 1320.0, outer: 1680.0, label: "Variable" },
-    JewelRadius { inner: 1680.0, outer: 2040.0, label: "Variable" },
-    JewelRadius { inner: 2040.0, outer: 2400.0, label: "Variable" },
-    JewelRadius { inner: 2400.0, outer: 2880.0, label: "Variable" },
+    JewelRadius { inner: 0.0, outer: 960.0, label: "Small", colour: [0xbb, 0x66, 0x00] },
+    JewelRadius { inner: 0.0, outer: 1440.0, label: "Medium", colour: [0x66, 0xff, 0xcc] },
+    JewelRadius { inner: 0.0, outer: 1800.0, label: "Large", colour: [0x22, 0x22, 0xcc] },
+    JewelRadius { inner: 0.0, outer: 2400.0, label: "Very Large", colour: [0xc1, 0x00, 0xff] },
+    JewelRadius { inner: 0.0, outer: 2880.0, label: "Massive", colour: [0x0b, 0x93, 0x00] },
+    JewelRadius { inner: 960.0, outer: 1320.0, label: "Variable", colour: [0xd3, 0x54, 0x00] },
+    JewelRadius { inner: 1320.0, outer: 1680.0, label: "Variable", colour: [0x66, 0xff, 0xcc] },
+    JewelRadius { inner: 1680.0, outer: 2040.0, label: "Variable", colour: [0x22, 0x22, 0xcc] },
+    JewelRadius { inner: 2040.0, outer: 2400.0, label: "Variable", colour: [0xc1, 0x00, 0xff] },
+    JewelRadius { inner: 2400.0, outer: 2880.0, label: "Variable", colour: [0x0b, 0x93, 0x00] },
 ];
 
 /// Radius sizes for older trees (PoB's `data.jewelRadii["3_15"]`). The two sizes in the middle
 /// don't exist, so a ring has a lower number here than in [`JEWEL_RADII`] although jewels keep
 /// the new number (see docs/upstream-quirks.md, Q72).
 pub const OLD_JEWEL_RADII: [JewelRadius; 8] = [
-    JewelRadius { inner: 0.0, outer: 800.0, label: "Small" },
-    JewelRadius { inner: 0.0, outer: 1200.0, label: "Medium" },
-    JewelRadius { inner: 0.0, outer: 1500.0, label: "Large" },
-    JewelRadius { inner: 850.0, outer: 1100.0, label: "Variable" },
-    JewelRadius { inner: 1150.0, outer: 1400.0, label: "Variable" },
-    JewelRadius { inner: 1450.0, outer: 1700.0, label: "Variable" },
-    JewelRadius { inner: 1750.0, outer: 2000.0, label: "Variable" },
-    JewelRadius { inner: 1750.0, outer: 2000.0, label: "Variable" },
+    JewelRadius { inner: 0.0, outer: 800.0, label: "Small", colour: [0xbb, 0x66, 0x00] },
+    JewelRadius { inner: 0.0, outer: 1200.0, label: "Medium", colour: [0x66, 0xff, 0xcc] },
+    JewelRadius { inner: 0.0, outer: 1500.0, label: "Large", colour: [0x22, 0x22, 0xcc] },
+    JewelRadius { inner: 850.0, outer: 1100.0, label: "Variable", colour: [0xd3, 0x54, 0x00] },
+    JewelRadius { inner: 1150.0, outer: 1400.0, label: "Variable", colour: [0x66, 0xff, 0xcc] },
+    JewelRadius { inner: 1450.0, outer: 1700.0, label: "Variable", colour: [0x22, 0x22, 0xcc] },
+    JewelRadius { inner: 1750.0, outer: 2000.0, label: "Variable", colour: [0xc1, 0x00, 0xff] },
+    JewelRadius { inner: 1750.0, outer: 2000.0, label: "Variable", colour: [0xc1, 0x00, 0xff] },
 ];
 
 /// The radius sizes of a tree: 3.16 changed them. Older trees have no name in their data.

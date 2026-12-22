@@ -128,6 +128,7 @@ fn loading_matches_pob() {
                         0,
                         &ids(&case["nodes"]),
                         &id_map(&case["masteryEffects"]),
+                        BTreeMap::new(),
                     )
                     .unwrap();
                     check(&g, &spec, &case["result"], &what);
@@ -143,7 +144,13 @@ fn loading_matches_pob() {
 #[test]
 fn unknown_class_names_are_errors() {
     let g = graph("3_30");
-    let err =
-        PassiveSpec::from_node_list(&g, ClassChoice::Name("Nobody"), 0, &[], &BTreeMap::new());
+    let err = PassiveSpec::from_node_list(
+        &g,
+        ClassChoice::Name("Nobody"),
+        0,
+        &[],
+        &BTreeMap::new(),
+        BTreeMap::new(),
+    );
     assert_eq!(err.unwrap_err().to_string(), "unknown class or ascendancy name 'Nobody'");
 }

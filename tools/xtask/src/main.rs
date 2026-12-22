@@ -220,7 +220,7 @@ fn build_wasm(test: bool) -> Result<()> {
 /// `item_craft` is left out, as it takes 40 s alone: check it when its script changes.
 const CALC_FIXTURES: [&str; 4] = [
     "calc_setup,item_sort,item_added",
-    "calc_output,timeless_nodes,timeless,item_db,node_compare",
+    "calc_output,timeless_nodes,timeless,item_db,node_compare,tree_sockets",
     "change_compare,item_corrupt,item_choices",
     "item_compare,gem_sort,node_power,tree_jewels,calc_calculator,item_edit,item_enchant,item_crucible,item_implicit",
 ];
@@ -487,8 +487,10 @@ fn build_web() -> Result<()> {
         let rel = format!("data/poe1/tree/{ver}/sprites.json");
         std::fs::create_dir_all(out.join(&rel).parent().expect("has parent"))?;
         std::fs::copy(root.join(&rel), out.join(&rel))?;
-        let src = root.join("assets/tree").join(ver);
-        let dst = out.join("assets/tree").join(ver);
+    }
+    for dir in pob_data::raw::TREE_VERSIONS.iter().chain(&["jewels"]) {
+        let src = root.join("assets/tree").join(dir);
+        let dst = out.join("assets/tree").join(dir);
         std::fs::create_dir_all(&dst)?;
         for entry in std::fs::read_dir(&src)? {
             let p = entry?.path();

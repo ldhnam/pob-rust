@@ -6,6 +6,7 @@
 //! PoB can't find is reported, not invented: PoB draws without it too.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 
@@ -17,12 +18,13 @@ pub const KNOWN_MISSING: &[(&str, &str)] = &[("3_30", "jewel-3.png"), ("3_30", "
 /// Copies (or in check mode verifies) every sprite sheet for the exported tree versions.
 pub fn copy_tree_assets(check: bool) -> Result<()> {
     let root = pob_upstream::workspace_root();
-    let tree_data = std::path::Path::new("TreeData"); // cwd is PoB's src/ (set by the VM boot)
+    let tree_data = Path::new("TreeData"); // cwd is PoB's src/ (set by the VM boot)
     let tree_data = if tree_data.is_dir() {
         tree_data.to_path_buf()
     } else {
         pob_upstream::require_checkout()?.join("src/TreeData")
     };
+    copy_jewel_pictures(&tree_data, &root, check)?;
     let mut missing = Vec::new();
     for ver in pob_data::raw::TREE_VERSIONS {
         let sprites = pob_data::raw::load_tree_sprites(&root.join("data/poe1"), ver)?;
@@ -74,6 +76,32 @@ pub fn copy_tree_assets(check: bool) -> Result<()> {
     Ok(())
 }
 
+/// Copies (or verifies) the pictures for jewels in sockets, which PoB keeps as single files in
+/// `TreeData/` and `Assets/`.
+fn copy_jewel_pictures(tree_data: &Path, root: &Path, check: bool) -> Result<()> {
+    let out_dir = root.join("assets/tree/jewels");
+    for name in pob_data::raw::JEWEL_PICTURES {
+        let file = format!("{name}.png");
+        let src = [tree_data.join(&file), tree_data.with_file_name("Assets").join(&file)]
+            .into_iter()
+            .find(|p| p.is_file())
+            .with_context(|| format!("PoB has no picture {file}"))?;
+        let bytes = std::fs::read(&src).with_context(|| format!("reading {}", src.display()))?;
+        let dst = out_dir.join(&file);
+        if !check {
+            std::fs::create_dir_all(&out_dir)?;
+            std::fs::write(&dst, &bytes).with_context(|| format!("writing {}", dst.display()))?;
+        } else if std::fs::read(&dst).ok().as_deref() != Some(bytes.as_slice()) {
+            bail!(
+                "{} is missing or out of date; run `cargo run -p pob-export -- assets`",
+                dst.display()
+            );
+        }
+    }
+    eprintln!("  jewel pictures: {}", pob_data::raw::JEWEL_PICTURES.len());
+    Ok(())
+}
+
 /// File names of every `filename` URL in the sprite metadata (query string stripped).
 fn collect_filenames(v: &serde_json::Value, out: &mut BTreeSet<String>) {
     match v {
@@ -103,6 +131,10 @@ mod tests {
     #[test]
     fn committed_assets_cover_sprite_metadata() {
         let root = pob_upstream::workspace_root();
+        for name in pob_data::raw::JEWEL_PICTURES {
+            let file = root.join(format!("assets/tree/jewels/{name}.png"));
+            assert!(file.is_file(), "{} is missing", file.display());
+        }
         for ver in pob_data::raw::TREE_VERSIONS {
             let sprites = pob_data::raw::load_tree_sprites(&root.join("data/poe1"), ver).unwrap();
             let mut files = BTreeSet::new();

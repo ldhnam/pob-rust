@@ -274,6 +274,30 @@ pub fn compare_outputs(
     out
 }
 
+/// What PoB's tooltip says about a jewel socket besides its name: which threshold jewels the
+/// passives around it are enough for (40 of an attribute in the Medium radius).
+///
+/// Empty for a socket without a radius (one inside a cluster jewel).
+pub fn socket_lines(calc: &MiscCalculator<'_>, id: u32) -> Vec<String> {
+    use crate::sidebar::colors::{DEXTERITY, INTELLIGENCE, STRENGTH};
+    let (build, ctx) = (calc.build, calc.ctx);
+    let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
+    let Some(spec) = spec else { return Vec::new() };
+    let Some(tree) = ctx.tree(&spec.tree_version) else { return Vec::new() };
+    let view = crate::tree::TreeView::new(build, ctx, spec, &tree, &CalcOverride::default());
+    let (radius, granted) = (&calc.base.radius_jewels, &calc.base.granted_passives);
+    let Some(totals) = crate::tree::attributes_near(&view, radius, granted, id) else {
+        return Vec::new();
+    };
+    let names = [(STRENGTH, "Strength"), (DEXTERITY, "Dexterity"), (INTELLIGENCE, "Intelligence")];
+    totals
+        .iter()
+        .zip(names)
+        .filter(|(total, _)| **total >= 40.0)
+        .map(|(_, (colour, name))| format!("^7Can support {colour}{name} ^7threshold jewels"))
+        .collect()
+}
+
 /// The comparison lines of a passive's tooltip (the "Mod differences" part of PoB's
 /// `AddNodeTooltip`): what allocating the node gives, then the node with the path to it; for an
 /// allocated node, what unallocating it gives, then the node with those that depend on it; for
@@ -576,7 +600,7 @@ impl<'a, 'c> Slots<'a, 'c> {
         };
         if slot_type == "Jewel" {
             let Some(node) = number else { return false };
-            return ty == "Jewel" && self.jewel_fits(item, sub_type, node);
+            return self.jewel_fits(item, node);
         }
         if ty == slot_type {
             return true;
@@ -606,30 +630,18 @@ impl<'a, 'c> Slots<'a, 'c> {
         }
     }
 
-    /// Whether a jewel fits a tree socket: charms only in charm sockets, cluster jewels only in
-    /// outer sockets that are large enough.
-    fn jewel_fits(&self, item: &ParsedItem, sub_type: Option<&str>, node: u32) -> bool {
-        let ctx = self.calc.ctx;
-        let Some(tree) = self.spec.and_then(|s| ctx.tree(&s.tree_version)) else { return false };
-        let Some(raw) = tree.raw.nodes.get(&node.to_string()) else { return false };
-        let charm_socket = raw.name.as_deref() == Some("Charm Socket");
-        let charm = sub_type == Some("Charm");
-        if charm_socket || charm {
-            return charm_socket && charm;
-        }
-        let size = raw.expansion_jewel.as_ref().map(|e| e.size);
-        if sub_type == Some("Blightcore") {
-            return size == Some(2);
-        }
-        if !item.is_cluster_jewel {
-            return true;
-        }
-        let jewel_size = match item.base_name.as_deref() {
-            Some("Small Cluster Jewel") => 0,
-            Some("Medium Cluster Jewel") => 1,
-            _ => 2,
+    /// Whether an item is a jewel that fits this socket of the tree.
+    fn jewel_fits(&self, item: &ParsedItem, node: u32) -> bool {
+        let Some(tree) = self.spec.and_then(|s| self.calc.ctx.tree(&s.tree_version)) else {
+            return false;
         };
-        size.is_some_and(|s| jewel_size <= s)
+        let Some(base) = self.base(item) else { return false };
+        pob_build::sockets::jewel_fits(
+            &tree.raw,
+            node,
+            item.base_name.as_deref().unwrap_or(""),
+            base,
+        )
     }
 }
 

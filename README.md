@@ -29,7 +29,7 @@ Results are checked against the original PoB, which the project runs as a refere
 - Showing the passives a timeless jewel changed on the tree (the numbers count them), and the
   timeless jewel search.
 - Choosing mastery effects, tattoos and cluster jewel passives on the tree.
-- Crafting items, and more than one item set, skill set or tree in the GUI.
+- More than one item set, skill set or tree in the GUI.
 - The Party and Compare tabs.
 - Importing a character from a Path of Exile account.
 

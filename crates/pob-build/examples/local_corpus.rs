@@ -96,6 +96,8 @@ fn main() {
                 build.tree.secondary_ascend_id,
                 &build.tree.nodes,
                 &build.tree.mastery_effects,
+                // This check doesn't read the items, so a passive only a jewel holds counts as dropped.
+                BTreeMap::new(),
             );
             match spec {
                 Ok(spec) => {

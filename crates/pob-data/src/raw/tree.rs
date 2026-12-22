@@ -17,6 +17,48 @@ use crate::{DataError, parse_json};
 /// Tree versions exported to `data/poe1/tree/`.
 pub const TREE_VERSIONS: &[&str] = &["3_28", "3_29", "3_30"];
 
+/// Pictures the tree view uses for jewels, the same in every tree version (`assets/tree/jewels/`,
+/// each a `.png` with PoB's name): the thin and the shaded rings, the timeless jewels' circles, and
+/// the jewels in their sockets.
+pub const JEWEL_PICTURES: &[&str] = &[
+    "ring",
+    "ShadedOuterRing",
+    "ShadedOuterRingFlipped",
+    "ShadedInnerRing",
+    "ShadedInnerRingFlipped",
+    "PassiveSkillScreenEternalEmpireJewelCircle1",
+    "PassiveSkillScreenEternalEmpireJewelCircle2",
+    "PassiveSkillScreenKalguuranJewelCircle1",
+    "PassiveSkillScreenKalguuranJewelCircle2",
+    "PassiveSkillScreenKaruiJewelCircle1",
+    "PassiveSkillScreenKaruiJewelCircle2",
+    "PassiveSkillScreenMarakethJewelCircle1",
+    "PassiveSkillScreenMarakethJewelCircle2",
+    "PassiveSkillScreenTemplarJewelCircle1",
+    "PassiveSkillScreenTemplarJewelCircle2",
+    "PassiveSkillScreenVaalJewelCircle1",
+    "PassiveSkillScreenVaalJewelCircle2",
+    "CharmSocketActiveDex",
+    "CharmSocketActiveInt",
+    "CharmSocketActiveStr",
+    "JewelSocketActiveAbyss",
+    "JewelSocketActiveAbyssAlt",
+    "JewelSocketActiveAltBlue",
+    "JewelSocketActiveAltPurple",
+    "JewelSocketActiveAltRed",
+    "JewelSocketActiveBlightCore",
+    "JewelSocketActiveBlue",
+    "JewelSocketActiveBlueAlt",
+    "JewelSocketActiveGreen",
+    "JewelSocketActiveGreenAlt",
+    "JewelSocketActiveLegion",
+    "JewelSocketActiveLegionAlt",
+    "JewelSocketActivePrismatic",
+    "JewelSocketActivePrismaticAlt",
+    "JewelSocketActiveRed",
+    "JewelSocketActiveRedAlt",
+];
+
 /// Every other tree version PoB supports, xz-compressed, one `{"version", "tree"}` JSON
 /// object per line (see `GameData::old_tree`).
 pub const OLD_TREES_FILE: &str = "tree/old_trees.jsonl.xz";

@@ -595,6 +595,52 @@ fn node_grants(id: u32, mods: &[Mod], out: &mut TreeMods) {
     }
 }
 
+/// The radius jewels with their functions made and their data tables empty.
+fn running(radius: &[RadiusJewel]) -> Vec<Running<'_>> {
+    radius
+        .iter()
+        .map(|rad| {
+            let func = match &rad.func {
+                RadiusFunc::Default => None,
+                RadiusFunc::Jewel(r) => pob_modparser::jewel_func(r).ok(),
+                RadiusFunc::Extra(r) => pob_modparser::extra_jewel_func(r).ok(),
+            };
+            Running { rad, func, data: JewelFunc::new_data(&format!("Tree:{}", rad.socket)) }
+        })
+        .collect()
+}
+
+/// The strength, dexterity and intelligence of the passives in a socket's Medium radius, allocated
+/// or not, which threshold jewels count. `None` when it isn't a socket with a radius.
+///
+/// Like PoB's `node.finalModList`, passives in the calculation have the radius jewels' changes, the
+/// others only their own mods.
+pub(crate) fn attributes_near(
+    view: &TreeView<'_>,
+    (radius, extra): &(Vec<RadiusJewel>, BTreeSet<u32>),
+    granted: &BTreeSet<u32>,
+    socket: u32,
+) -> Option<[f64; 3]> {
+    let near = view.graph.radius.sockets.get(&socket)?.get(1)?;
+    let running = running(radius);
+    let mut totals = [0.0; 3];
+    for &id in near {
+        let allocated = view.allocated(id) || granted.contains(&id);
+        let mods = if allocated || extra.contains(&id) {
+            node_mod_list(view, id, allocated, &running)
+        } else {
+            view.base_mods(id).map(|(mods, _, _)| mods).unwrap_or_default()
+        };
+        let mut list = ModList::new();
+        list.add_list(mods);
+        let query = ModQuery::new(&list);
+        for (total, name) in totals.iter_mut().zip(["Str", "Dex", "Int"]) {
+            *total += query.sum(ModType::Base, None, &names(&[name]));
+        }
+    }
+    Some(totals)
+}
+
 /// The tree part of PoB's `calcs.initEnv` (`calcs.buildModListForNodeList`): the allocated
 /// nodes' mods with the radius jewels' effects, and the counts.
 ///
@@ -638,17 +684,7 @@ pub fn tree_mods(
             *out.tattoo_types.entry(t.clone()).or_default() += 1;
         }
     }
-    let running: Vec<Running<'_>> = radius
-        .iter()
-        .map(|rad| {
-            let func = match &rad.func {
-                RadiusFunc::Default => None,
-                RadiusFunc::Jewel(r) => pob_modparser::jewel_func(r).ok(),
-                RadiusFunc::Extra(r) => pob_modparser::extra_jewel_func(r).ok(),
-            };
-            Running { rad, func, data: JewelFunc::new_data(&format!("Tree:{}", rad.socket)) }
-        })
-        .collect();
+    let running = running(radius);
     // Nodes granted by items count as allocated too.
     let granted_only = granted.iter().filter(|id| !view.allocated(**id));
     for id in view.alloc.iter().chain(granted_only) {

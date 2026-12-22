@@ -44,6 +44,7 @@ mod tree_clusters;
 mod tree_jewels;
 mod tree_masteries;
 mod tree_positions;
+mod tree_sockets;
 mod tree_spec;
 mod tree_stats;
 
@@ -96,4 +97,5 @@ pub const FIXTURES: &[Dataset] = fixtures![
     item_compare,
     node_compare,
     change_compare,
+    tree_sockets,
 ];

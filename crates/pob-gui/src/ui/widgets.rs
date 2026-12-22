@@ -197,6 +197,21 @@ pub fn dropdown_with<R>(
         .map(|r| r.inner)
 }
 
+/// Opens a drop-down made with [`dropdown_with`] in this `ui`, as a click on it would.
+pub fn open_dropdown(ui: &Ui, id_salt: &str) {
+    egui::Popup::open_id(ui.ctx(), dropdown_list_id(ui, id_salt));
+}
+
+/// The id egui gives a drop-down's list (`Popup::default_response_id`).
+fn dropdown_list_id(ui: &Ui, id_salt: &str) -> egui::Id {
+    ui.scope_id().with(("dropdown", id_salt)).with("popup")
+}
+
+/// Whether the list of a drop-down made with [`dropdown_with`] in this `ui` is open.
+pub fn dropdown_is_open(ui: &Ui, id_salt: &str) -> bool {
+    egui::Popup::is_id_open(ui.ctx(), dropdown_list_id(ui, id_salt))
+}
+
 /// A single-line text box with PoB's `prompt:` label drawn inside it, on the left.
 pub fn edit(
     ui: &mut Ui,

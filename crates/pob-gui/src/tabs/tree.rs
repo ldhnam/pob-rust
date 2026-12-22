@@ -13,9 +13,15 @@ use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
 use pob_data::GameData;
 use std::collections::HashSet;
 
-use pob_tree::{ConnectorShape, NodeKind, PassiveSpec, Paths, TreeGraph, TreeLayout, TreeNode};
+use pob_tree::{
+    ConnectorShape, JewelRadius, NodeKind, PassiveSpec, Paths, TreeGraph, TreeLayout, TreeNode,
+};
 
+use super::items::item_tooltip;
 use super::tree_art::{Sprite, TreeArt};
+use super::tree_jewels::{
+    SocketJewel, SocketJewels, draw_jewel, draw_ring, draw_sizes, outer_frame, radius_tint,
+};
 use crate::compare::{CompareRequest, Comparisons};
 
 /// PoB draws a sprite `w` pixels wide across `2 * 1.33 * w` tree units; we match it.
@@ -25,6 +31,8 @@ const ART_SCALE: f32 = 1.33;
 pub enum TreeAction {
     /// Convert the tree to another version (confirmed in the "Convert to Version" popup).
     ConvertVersion(String),
+    /// Show a jewel socket's slot on the Items tab (a right click on the socket).
+    OpenSocket(u32),
 }
 
 /// The Tree tab's state between frames.
@@ -33,6 +41,10 @@ pub struct TreeView {
     layouts: BTreeMap<String, TreeLayout>,
     /// Sprite art per tree version, loaded the first time that version is shown.
     art: BTreeMap<String, TreeArt>,
+    /// The pictures for jewels in sockets, the same for every version.
+    pictures: TreeArt,
+    /// The jewel radius sizes of each tree version.
+    radii: BTreeMap<String, &'static [JewelRadius]>,
     /// The tree version currently shown.
     version: String,
     /// Pan and zoom: screen = (tree - center) * zoom + rect.center.
@@ -151,6 +163,8 @@ impl TreeView {
         let mut view = Self {
             layouts,
             art,
+            pictures: TreeArt::load_jewels(),
+            radii: data.trees.iter().map(|(v, t)| (v.clone(), pob_tree::radii_of(t))).collect(),
             version: version.to_string(),
             zoom: 0.05,
             center: Vec2::ZERO,
@@ -182,16 +196,19 @@ impl TreeView {
             // Debug hook (see debug.rs): with the heat map, also open the power report.
             view.report.shown = std::env::var_os("POB_GUI_POWER_REPORT").is_some();
         }
-        // Debug hook (see debug.rs): start centred on a tree position.
-        if let Ok(spec) = std::env::var("POB_GUI_TREE_VIEW") {
-            let v: Vec<f32> = spec.split(',').filter_map(|x| x.trim().parse().ok()).collect();
-            if let [x, y, zoom] = v[..] {
-                view.center = vec2(x, y);
-                view.zoom = zoom;
-                view.fitted = true;
-            }
-        }
+        view.debug_view();
         view
+    }
+
+    /// Debug hook (see debug.rs): start centred on a tree position.
+    fn debug_view(&mut self) {
+        let Ok(spec) = std::env::var("POB_GUI_TREE_VIEW") else { return };
+        let v: Vec<f32> = spec.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        if let [x, y, zoom] = v[..] {
+            self.center = vec2(x, y);
+            self.zoom = zoom;
+            self.fitted = true;
+        }
     }
 
     /// Shows a note over the tree.
@@ -203,6 +220,7 @@ impl TreeView {
     pub fn reset_view(&mut self) {
         self.fitted = false;
         self.paths_cache = None;
+        self.debug_view();
     }
 
     /// Paths for `spec`, recomputed only when the allocation changed.
@@ -646,6 +664,7 @@ impl TreeView {
         versions: &[String],
         graph: &TreeGraph,
         spec: &mut PassiveSpec,
+        jewels: &SocketJewels,
         heat: Option<&HeatMap>,
         compare: &mut Comparisons,
     ) -> Option<TreeAction> {
@@ -658,24 +677,14 @@ impl TreeView {
         {
             self.node_power = !self.node_power;
         }
-        if self.version != version {
-            // Another tree version (a loaded build): load its art on first use and refit.
-            self.version = version.to_string();
-            self.art.entry(version.to_string()).or_insert_with(|| TreeArt::load(version));
-            self.fitted = false;
-            self.paths_cache = None;
-        }
+        self.show_version(version);
         let full = ui.max_rect();
-        let (bar_h, action) = self.bottom_bar(ui, full, versions, graph, spec);
+        let (bar_h, mut action) = self.bottom_bar(ui, full, versions, graph, spec);
         if let Some(id) = self.power_report(ui, full, heat) {
             self.focus = Some(id);
         }
         let tree_rect = Rect::from_min_max(full.min, pos2(full.right(), full.bottom() - bar_h));
-        if let Some(art) = self.art.get_mut(&self.version) {
-            if art.poll(ui.ctx()) {
-                ui.ctx().request_repaint();
-            }
-        }
+        self.poll_art(ui.ctx());
         let Some(layout) = self.layouts.get(&self.version) else {
             ui.label(format!("No tree data for version {}", self.version));
             return action;
@@ -693,9 +702,8 @@ impl TreeView {
         // A power report row was clicked: centre on its node, zoomed in like PoB's `Focus`
         // (zoom level 12 of its view, which fits a square 1.1 times the tree's smaller side).
         if let Some(n) = self.focus.take().and_then(|id| layout.node(id)) {
-            let size = ((x1 - x0).min(y1 - y0) * 1.1) as f32;
             self.center = vec2(n.x as f32, n.y as f32);
-            self.zoom = (rect.width().min(rect.height()) / size * 1.2f32.powi(12)).clamp(0.02, 1.5);
+            self.zoom = pob_zoom(layout, rect, 1.2f32.powi(12)).clamp(0.02, 1.5);
             self.fitted = true;
         }
         // Drag pans the view; the scroll wheel zooms around the pointer, keeping the tree point
@@ -735,6 +743,14 @@ impl TreeView {
                 }
             }
         }
+        // PoB's way to choose the jewel: a right click on an allocated socket.
+        if response.secondary_clicked()
+            && let Some(n) = hovered.map(|i| &layout.nodes[i])
+            && n.kind == NodeKind::JewelSocket
+            && spec.alloc.contains(&n.id)
+        {
+            action = Some(TreeAction::OpenSocket(n.id));
+        }
         let paths = Self::paths(&mut self.paths_cache, graph, spec);
         // The hovered node's path, drawn highlighted as a preview of what a click would take.
         let preview: HashSet<u32> = hovered_id
@@ -742,20 +758,8 @@ impl TreeView {
             .and_then(|id| paths.path.get(&id))
             .map(|p| p.iter().copied().collect())
             .unwrap_or_default();
-        let state = |id: u32| {
-            if spec.alloc.contains(&id) {
-                NodeState::Allocated
-            } else if preview.contains(&id) {
-                NodeState::Path
-            } else {
-                NodeState::Unallocated
-            }
-        };
-
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 0.0, Color32::from_rgb(0x0b, 0x0a, 0x09));
         let view = View { rect, center: self.center, zoom: self.zoom };
-        // Until the main sheets are loaded, nodes are drawn as plain dots.
         let art = self.art.get(&self.version).filter(|a| a.ready());
         let query = self.search.trim().to_lowercase();
         let matches = |n: &TreeNode| {
@@ -763,36 +767,19 @@ impl TreeView {
                 && (n.name.to_lowercase().contains(&query)
                     || n.stats.iter().any(|s| s.to_lowercase().contains(&query)))
         };
-        let selected_ascendancy = spec.ascendancy_id(graph).cloned();
-
-        // Paint back to front: group backgrounds, connectors, then nodes and their rings.
-        draw_groups(&painter, &view, layout, art, selected_ascendancy.as_deref());
-        draw_connectors(&painter, &view, layout, &state);
-        for (i, n) in layout.nodes.iter().enumerate() {
-            let p = view.to_screen(n.x, n.y);
-            let r = hit_radius(n.kind) * view.zoom;
-            // Hidden nodes (proxies, cluster jewel sub-sockets) aren't drawn, as in PoB.
-            if !n.in_spec || !view.visible(p, r) {
-                continue;
-            }
-            // With the heat map, unallocated nodes (but starts) take their power's colour.
-            let heat_tint = heat.filter(|_| self.node_power).and_then(|h| {
-                let skip = state(n.id) == NodeState::Allocated
-                    || matches!(n.kind, NodeKind::ClassStart | NodeKind::AscendancyStart);
-                if skip { None } else { h.colour(n.id) }
-            });
-            draw_node(&painter, &view, n, art, state(n.id), heat_tint);
-            if matches(n) {
-                painter.circle_stroke(
-                    p,
-                    r + 4.0,
-                    Stroke::new(3.0, Color32::from_rgb(0xff, 0xd8, 0x40)),
-                );
-            }
-            if Some(i) == hovered {
-                painter.circle_stroke(p, r + 2.0, Stroke::new(2.0, Color32::WHITE));
-            }
-        }
+        let scene = Scene {
+            layout,
+            art,
+            pictures: &self.pictures,
+            graph,
+            spec,
+            jewels,
+            radii: self.radii.get(&self.version).copied().unwrap_or_default(),
+            preview: &preview,
+            hovered: hovered.map(|i| &layout.nodes[i]),
+            heat: heat.filter(|_| self.node_power),
+        };
+        scene.draw(&painter, &view, &matches);
         let mut note_y = rect.top() + 10.0;
         if !query.is_empty() {
             let count = layout.nodes.iter().filter(|n| n.in_spec && matches(n)).count();
@@ -826,9 +813,39 @@ impl TreeView {
             );
         }
 
-        if let Some(i) = hovered {
-            let n = &layout.nodes[i];
+        // PoB hides tooltips while Ctrl is held, a socket's also with Shift.
+        let hidden = |n: &TreeNode| {
+            let held = ui.input(|i| i.modifiers);
+            held.ctrl || (held.shift && n.kind == NodeKind::JewelSocket)
+        };
+        if let Some(n) = hovered.map(|i| &layout.nodes[i]).filter(|n| !hidden(n)) {
             let mut text = tooltip(n);
+            if n.kind == NodeKind::JewelSocket {
+                let distance = spec.distance_to_class_start(graph, n.id);
+                let jewel = jewels.get(&n.id).filter(|_| spec.alloc.contains(&n.id));
+                if let Some(jewel) = jewel {
+                    let request = CompareRequest::Item {
+                        id: Some(jewel.item.id),
+                        text: jewel.item.text.clone(),
+                        slot: Some(format!("Jewel {}", n.id)),
+                    };
+                    let diff = compare.lines(request, self.show_differences);
+                    show_beside(ui.ctx(), &view, n, None, |ui| {
+                        item_tooltip(ui, &jewel.item.text, jewel.header.as_ref(), &diff);
+                        ui.separator();
+                        ui.label(crate::text::job(&socket_notes(distance), 13.0));
+                    });
+                    return action;
+                }
+                for line in compare.get(CompareRequest::Socket(n.id)) {
+                    text.push('\n');
+                    text.push_str(&line);
+                }
+                if spec.alloc.contains(&n.id) {
+                    text.push('\n');
+                    text.push_str(&socket_notes(distance));
+                }
+            }
             // PoB compares nothing for start nodes and allocated jewel sockets.
             let allocated = spec.alloc.contains(&n.id);
             if !matches!(n.kind, NodeKind::ClassStart | NodeKind::AscendancyStart)
@@ -852,21 +869,192 @@ impl TreeView {
             } else {
                 text.push_str("\n\n^8Can't be reached from your tree");
             }
-            show_node_tooltip(ui.ctx(), &view, n, hit_radius(n.kind), &text);
+            show_node_tooltip(ui.ctx(), &view, n, &text);
         }
         action
     }
+
+    /// Switches to a tree version: loads its art on first use and refits the view.
+    fn show_version(&mut self, version: &str) {
+        if self.version != version {
+            self.version = version.to_string();
+            self.art.entry(version.to_string()).or_insert_with(|| TreeArt::load(version));
+            self.fitted = false;
+            self.paths_cache = None;
+        }
+    }
+
+    /// Takes in pictures that finished loading, and keeps redrawing until all have.
+    fn poll_art(&mut self, ctx: &egui::Context) {
+        let mut loading = self.pictures.poll(ctx);
+        if let Some(art) = self.art.get_mut(&self.version) {
+            loading |= art.poll(ctx);
+        }
+        if loading {
+            ctx.request_repaint();
+        }
+    }
+}
+
+/// The open build's tree for the Items tab: its sockets have slots there, and a small view shows
+/// where on the tree a socket is.
+pub struct SocketInput<'a> {
+    pub view: &'a mut TreeView,
+    pub version: &'a str,
+    pub graph: &'a TreeGraph,
+    pub spec: &'a mut PassiveSpec,
+    pub jewels: &'a SocketJewels,
+}
+
+impl SocketInput<'_> {
+    /// Draws the tree around a socket in a small box above everything else (PoB's
+    /// `ItemSlotHelper.DrawViewer`).
+    pub fn draw(&mut self, ctx: &egui::Context, rect: Rect, socket: u32) {
+        self.view.show_version(self.version);
+        self.view.poll_art(ctx);
+        let Some(layout) = self.view.layouts.get(self.version) else { return };
+        // A socket inside a cluster jewel has no place on the tree yet.
+        let Some(node) = layout.node(socket).filter(|n| n.in_spec) else { return };
+        let layer = egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("socket_viewer"));
+        let painter = ctx.layer_painter(layer);
+        painter.rect_filled(rect.expand(1.0), 0.0, Color32::WHITE);
+        let painter = painter.with_clip_rect(rect);
+        let view = View {
+            rect,
+            center: vec2(node.x as f32, node.y as f32),
+            zoom: pob_zoom(layout, rect, 17.0),
+        };
+        let scene = Scene {
+            layout,
+            art: self.view.art.get(self.version).filter(|a| a.ready()),
+            pictures: &self.view.pictures,
+            graph: self.graph,
+            spec: self.spec,
+            jewels: self.jewels,
+            radii: self.view.radii.get(self.version).copied().unwrap_or_default(),
+            preview: &HashSet::new(),
+            hovered: None,
+            heat: None,
+        };
+        scene.draw(&painter, &view, &|_| false);
+        // The cross on the socket.
+        let faint = Color32::from_white_alpha(51);
+        let centre = rect.center();
+        painter.rect_filled(Rect::from_center_size(centre, vec2(2.0, rect.height())), 0.0, faint);
+        painter.rect_filled(Rect::from_center_size(centre, vec2(rect.width(), 2.0)), 0.0, faint);
+    }
+}
+
+/// Our zoom for one of PoB's (`viewer.zoom`, 1.2 per step of the wheel): PoB fits a square 1.1 times the tree's
+/// smaller side in the view at 1.
+fn pob_zoom(layout: &TreeLayout, rect: Rect, zoom: f32) -> f32 {
+    let (x0, y0, x1, y1) = layout.bounds;
+    let size = ((x1 - x0).min(y1 - y0) * 1.1) as f32;
+    rect.width().min(rect.height()) / size * zoom
+}
+
+/// What's drawn of a build's tree, on the Tree tab or in the Items tab's small view.
+struct Scene<'a> {
+    layout: &'a TreeLayout,
+    /// `None` until the main sheets are loaded: nodes are then drawn as plain dots.
+    art: Option<&'a TreeArt>,
+    pictures: &'a TreeArt,
+    graph: &'a TreeGraph,
+    spec: &'a PassiveSpec,
+    jewels: &'a SocketJewels,
+    radii: &'static [JewelRadius],
+    /// The path a click would allocate.
+    preview: &'a HashSet<u32>,
+    hovered: Option<&'a TreeNode>,
+    heat: Option<&'a HeatMap>,
+}
+
+impl Scene<'_> {
+    fn state(&self, id: u32) -> NodeState {
+        if self.spec.alloc.contains(&id) {
+            NodeState::Allocated
+        } else if self.preview.contains(&id) {
+            NodeState::Path
+        } else {
+            NodeState::Unallocated
+        }
+    }
+
+    /// Paints back to front: group backgrounds, connectors, nodes with a yellow circle around
+    /// those that `matches` picks, then the jewels' rings.
+    fn draw(&self, painter: &egui::Painter, view: &View, matches: &dyn Fn(&TreeNode) -> bool) {
+        let Scene { layout, graph, .. } = *self;
+        painter.rect_filled(view.rect, 0.0, Color32::from_rgb(0x0b, 0x0a, 0x09));
+        let ascendancy = self.spec.ascendancy_id(graph).map(String::as_str);
+        draw_groups(painter, view, layout, self.art, ascendancy);
+        draw_connectors(painter, view, layout, &|id| self.state(id));
+        // With the pointer on a socket, the other passives take the colour of the radius they're in.
+        let socket = self.hovered.filter(|n| n.kind == NodeKind::JewelSocket);
+        for n in &layout.nodes {
+            let p = view.to_screen(n.x, n.y);
+            let r = hit_radius(n.kind) * view.zoom;
+            // Hidden nodes (proxies, cluster jewel sub-sockets) aren't drawn, as in PoB.
+            if !n.in_spec || !view.visible(p, r) {
+                continue;
+            }
+            let state = self.state(n.id);
+            let start = matches!(n.kind, NodeKind::ClassStart | NodeKind::AscendancyStart);
+            // With the heat map, unallocated nodes (but starts) take their power's colour.
+            let heat = self.heat.filter(|_| state != NodeState::Allocated && !start);
+            let frame_tint = socket
+                .filter(|s| s.id != n.id && !start)
+                .and_then(|s| radius_tint(graph, self.radii, s.id, self.jewels.get(&s.id), n.id));
+            let look = NodeLook {
+                state,
+                tint: heat.and_then(|h| h.colour(n.id)),
+                frame_tint: frame_tint.unwrap_or(Color32::WHITE),
+                jewel: self.jewels.get(&n.id).filter(|_| state == NodeState::Allocated),
+            };
+            draw_node(painter, view, n, self.art, look);
+            if let Some(jewel) = look.jewel {
+                draw_jewel(painter, view, self.pictures, n, jewel, look.frame_tint);
+            }
+            if matches(n) {
+                let yellow = Color32::from_rgb(0xff, 0xd8, 0x40);
+                painter.circle_stroke(p, r + 4.0, Stroke::new(3.0, yellow));
+            }
+            if self.hovered.is_some_and(|h| h.id == n.id) {
+                painter.circle_stroke(p, r + 2.0, Stroke::new(2.0, Color32::WHITE));
+            }
+        }
+        if let Some(s) = socket {
+            let jewel = self.jewels.get(&s.id);
+            draw_sizes(painter, view, self.pictures, self.radii, s, jewel);
+        }
+        for (id, jewel) in self.jewels {
+            if self.spec.alloc.contains(id)
+                && let Some(n) = layout.node(*id)
+            {
+                draw_ring(painter, view, self.pictures, layout, graph, n, jewel);
+            }
+        }
+    }
+}
+
+/// How a node is drawn: its allocation, the colours of its icon (the heat map's) and of its frame,
+/// and the jewel in it if it's an allocated socket.
+#[derive(Clone, Copy)]
+struct NodeLook<'a> {
+    state: NodeState,
+    tint: Option<Color32>,
+    frame_tint: Color32,
+    jewel: Option<&'a SocketJewel>,
 }
 
 /// A snapshot of the pan and zoom for one frame, used to convert tree positions to screen.
-struct View {
-    rect: Rect,
+pub struct View {
+    pub rect: Rect,
     center: Vec2,
-    zoom: f32,
+    pub zoom: f32,
 }
 
 impl View {
-    fn to_screen(&self, x: f64, y: f64) -> Pos2 {
+    pub fn to_screen(&self, x: f64, y: f64) -> Pos2 {
         self.rect.center() + (vec2(x as f32, y as f32) - self.center) * self.zoom
     }
 
@@ -876,7 +1064,7 @@ impl View {
     }
 
     /// Draws a sprite centred on a tree position, sized as PoB sizes it (see `ART_SCALE`).
-    fn draw_sprite(&self, painter: &egui::Painter, s: Sprite, x: f64, y: f64, tint: Color32) {
+    pub fn draw_sprite(&self, painter: &egui::Painter, s: Sprite, x: f64, y: f64, tint: Color32) {
         let half = vec2(s.width, s.height) * ART_SCALE * self.zoom;
         let c = self.to_screen(x, y);
         if self.visible(c, half.max_elem()) {
@@ -904,18 +1092,46 @@ impl View {
     }
 }
 
-/// Draws a node tooltip right away, beside the node and kept inside the tree view.
+/// The end of an allocated socket's tooltip: the distance PoB shows, and what a click does.
+fn socket_notes(distance: u32) -> String {
+    let mut text = String::new();
+    if distance > 0 {
+        text.push_str(&format!("\n^7Distance to start: {distance}\n"));
+    }
+    text.push_str("\n^x80A080Tip: Right click this socket to go to the items page and choose the jewel for this socket.");
+    text.push_str("\n^x80A080Tip: Hold Shift or Ctrl to hide this tooltip.");
+    text
+}
+
+/// Draws a node tooltip of plain lines with PoB colour codes.
+fn show_node_tooltip(ctx: &egui::Context, view: &View, n: &TreeNode, text: &str) {
+    let job = crate::text::job(text, 14.0);
+    let galley = ctx.fonts_mut(|f| f.layout_job(job.clone()));
+    let size = galley.size().min(vec2(420.0, f32::INFINITY)) + vec2(20.0, 16.0);
+    show_beside(ctx, view, n, Some(size), |ui| {
+        ui.set_max_width(420.0);
+        ui.label(job);
+    });
+}
+
+/// Draws a tooltip right away, beside a node and kept inside the tree view.
 ///
 /// PoB draws the hovered node's tooltip every frame: no delay, and it stays up while the mouse
 /// moves. egui's built-in tooltips wait for the pointer to rest, so we draw our own in a
-/// floating `Area`.
-fn show_node_tooltip(ctx: &egui::Context, view: &View, n: &TreeNode, radius: f32, text: &str) {
-    let job = crate::text::job(text, 14.0);
-    let galley = ctx.fonts_mut(|f| f.layout_job(job.clone()));
-    let pad = vec2(10.0, 8.0);
-    let size = galley.size().min(vec2(420.0, f32::INFINITY)) + pad * 2.0;
+/// floating `Area`. Without a `size`, the one it had in the last frame is used.
+fn show_beside(
+    ctx: &egui::Context,
+    view: &View,
+    n: &TreeNode,
+    size: Option<Vec2>,
+    contents: impl FnOnce(&mut egui::Ui),
+) {
+    // Its own id per node, so that another node's size isn't taken for this one's.
+    let id = egui::Id::unique(("tree_node_tooltip", n.id));
+    let size = size.or_else(|| ctx.memory(|m| m.area_rect(id)).map(|r| r.size()));
+    let size = size.unwrap_or(vec2(440.0, 300.0));
     let node = view.to_screen(n.x, n.y);
-    let r = radius * view.zoom + 8.0;
+    let r = hit_radius(n.kind) * view.zoom + 8.0;
     // To the right of the node; flip to the left if it would leave the view; keep inside
     // vertically.
     let mut pos = pos2(node.x + r, node.y - size.y / 2.0);
@@ -924,19 +1140,14 @@ fn show_node_tooltip(ctx: &egui::Context, view: &View, n: &TreeNode, radius: f32
     }
     pos.x = pos.x.max(view.rect.left());
     pos.y = pos.y.clamp(view.rect.top(), (view.rect.bottom() - size.y).max(view.rect.top()));
-    egui::Area::new(egui::Id::unique("tree_node_tooltip"))
-        .order(egui::Order::Tooltip)
-        .fixed_pos(pos)
-        .interactable(false)
-        .show(ctx, |ui| {
-            egui::Frame::popup(ui.style()).inner_margin(egui::Margin::symmetric(10, 8)).show(
-                ui,
-                |ui| {
-                    ui.set_max_width(420.0);
-                    ui.label(job);
-                },
-            );
-        });
+    egui::Area::new(id).order(egui::Order::Tooltip).fixed_pos(pos).interactable(false).show(
+        ctx,
+        |ui| {
+            egui::Frame::popup(ui.style())
+                .inner_margin(egui::Margin::symmetric(10, 8))
+                .show(ui, contents);
+        },
+    );
 }
 
 /// Converts a screen position to a tree position (the inverse of `View::to_screen`).
@@ -1046,9 +1257,9 @@ fn draw_node(
     view: &View,
     n: &TreeNode,
     art: Option<&TreeArt>,
-    state: NodeState,
-    heat_tint: Option<Color32>,
+    look: NodeLook<'_>,
 ) {
+    let state = look.state;
     let Some(art) = art else {
         let p = view.to_screen(n.x, n.y);
         let color =
@@ -1137,18 +1348,27 @@ fn draw_node(
         NodeKind::Mastery => {
             (art.sprite("masteryInactive", n.inactive_icon.as_deref().unwrap_or(icon)), None)
         }
+        // The frame is a socket's base picture, so the radius colours don't change it.
         NodeKind::JewelSocket => (
-            None,
             art.sprite(
                 "frame",
-                pick("JewelFrameAllocated", "JewelFrameCanAllocate", "JewelFrameUnallocated"),
+                if outer_frame(n, look.jewel) {
+                    pick(
+                        "JewelSocketAltActive",
+                        "JewelSocketAltCanAllocate",
+                        "JewelSocketAltNormal",
+                    )
+                } else {
+                    pick("JewelFrameAllocated", "JewelFrameCanAllocate", "JewelFrameUnallocated")
+                },
             ),
+            None,
         ),
         NodeKind::ClassStart => (art.sprite("startNode", "PSStartNodeBackgroundInactive"), None),
         NodeKind::AscendancyStart => (None, art.sprite(asc_cat, "AscendancyMiddle")),
     };
     // Unallocated masteries are dimmed, allocated ones shown at full brightness.
-    let tint = if let Some(t) = heat_tint {
+    let tint = if let Some(t) = look.tint {
         // PoB sets the heat map colour as the draw colour of the node's base art.
         t
     } else if n.kind == NodeKind::Mastery && !active {
@@ -1160,7 +1380,7 @@ fn draw_node(
         view.draw_sprite(painter, s, n.x, n.y, tint);
     }
     if let Some(s) = frame {
-        view.draw_sprite(painter, s, n.x, n.y, Color32::WHITE);
+        view.draw_sprite(painter, s, n.x, n.y, look.frame_tint);
     }
     if base.is_none() && frame.is_none() {
         let p = view.to_screen(n.x, n.y);

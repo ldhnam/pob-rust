@@ -154,3 +154,26 @@ fn share_codes() {
     let (_, back) = BuildFile::from_code(&ours, data()).unwrap();
     assert_eq!(back, from_xml);
 }
+
+/// The jewels in the tree's sockets are read, and written back when they change; an unchanged
+/// build keeps its `<Sockets>` as they were.
+#[test]
+fn socketed_jewels_are_written_back() {
+    let path = root().join("crates/pob-calc/tests/fixtures/builds/10-jewels-witch.xml");
+    let (mut file, mut build) = load(&path);
+    assert_eq!(build.tree.jewels.len(), 8);
+    assert_eq!(build.tree.jewels[&41263], 2);
+    let sockets = |xml: &str| {
+        let root = xml::parse(xml).unwrap();
+        root.child("Tree").unwrap().child("Spec").unwrap().child("Sockets").cloned().unwrap()
+    };
+    let saved = file.to_xml(&build, data());
+    assert_eq!(sockets(&saved), sockets(&std::fs::read_to_string(&path).unwrap()));
+
+    build.tree.jewels.remove(&41263);
+    build.tree.jewels.insert(6230, 5);
+    let saved = file.to_xml(&build, data());
+    let (_, again) = BuildFile::parse(&saved, data()).unwrap();
+    assert_eq!(again.tree.jewels, build.tree.jewels);
+    assert_eq!(sockets(&saved).elements().count(), 7);
+}

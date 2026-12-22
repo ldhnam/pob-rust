@@ -74,7 +74,8 @@ outputs that tests read. Fixtures go to `crates/<crate>/tests/fixtures/`, not `d
 - `crates/pob-modparser/src/generated/functions.rs`: ModParser's Lua functions, converted to Rust.
 
 `assets` copies the sprite sheets named in `tree/<version>/sprites.json` into
-`assets/tree/<version>/`.
+`assets/tree/<version>/`, and the pictures for jewels in sockets
+(`raw::JEWEL_PICTURES`) into `assets/tree/jewels/`.
 
 ## 4. Datasets
 
