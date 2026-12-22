@@ -298,7 +298,8 @@ pub(crate) fn weapon_cfg(skill: &ActiveSkill<'_>, main_hand: bool) -> Option<Mod
         return None;
     }
     let mut cfg = skill.cfg.clone();
-    cfg.flags |= flags.unwrap_or(ModFlags::empty());
+    // Not `cfg.flags`: that has the main hand's weapon type, which the off hand may not share.
+    cfg.flags = skill.mod_flags | flags.unwrap_or(ModFlags::empty());
     let cond = if main_hand { "MainHandAttack" } else { "OffHandAttack" };
     cfg.skill_cond.insert(Var::new(cond), true);
     Some(cfg)
@@ -692,9 +693,8 @@ fn costs(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<Strin
                         let m = costs.get_mut(mana_type.as_str()).unwrap();
                         m.total_cost -= moved_total;
                         m.base_cost = 0.0;
-                        if m.base_cost_raw.is_some() {
-                            m.base_cost_raw = Some(0.0);
-                        }
+                        // PoB sets it even for a cost that had none.
+                        m.base_cost_raw = Some(0.0);
                         m.final_base_cost = 0.0;
                         m.base_cost_no_mult = 0.0;
                     } else if (additional_life > 0.0 || hybrid_life > 0.0)
@@ -741,9 +741,7 @@ fn costs(env: &mut Env<'_>, skill: &mut ActiveSkill<'_>, tables: &BTreeMap<Strin
                             let o = costs.get_mut(other).unwrap();
                             o.total_cost -= moved;
                             o.base_cost = 0.0;
-                            if o.base_cost_raw.is_some() {
-                                o.base_cost_raw = Some(0.0);
-                            }
+                            o.base_cost_raw = Some(0.0);
                             o.final_base_cost = 0.0;
                             o.base_cost_no_mult = 0.0;
                         }

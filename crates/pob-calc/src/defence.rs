@@ -333,10 +333,8 @@ pub fn defence(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
 /// Attack and spell block, and their effective values against the enemy.
 fn block(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     let cap = misc(tables, "BlockChanceCap");
-    let mut out: Vec<(String, f64)> = Vec::new();
-    {
+    let attack: [(&str, f64); 5] = {
         let q = Q::player(env);
-        let enemy = Q::enemy(env);
         // A minion's parent (the player), while the minion is calculated.
         let parent = env.parent.as_deref();
         let mut block_max = q.sum(ModType::Base, &["BlockChanceMax"]).min(cap);
@@ -377,7 +375,7 @@ fn block(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         let block_from_party = party
             .and_then(|p| p.out("BlockChance"))
             .filter(|_| q.flag("BlockAttackChanceIsEqualToPartyMember"));
-        let (mut block, block_over_cap) = if let Some(p) = block_from_parent {
+        let (block, block_over_cap) = if let Some(p) = block_from_parent {
             (p.out("BlockChance").min(block_max), 0.0)
         } else if let Some(v) = block_from_party {
             (v.min(block_max), 0.0)
@@ -391,7 +389,27 @@ fn block(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         };
         let projectile =
             q.sum(ModType::Base, &["ProjectileBlockChance"]) * q.modv(&["BlockChance"]);
-        let mut projectile_block = (block + projectile).min(block_max);
+        let projectile_block = (block + projectile).min(block_max);
+        [
+            ("BlockChanceMax", block_max),
+            ("BlockChanceOverCap", block_over_cap),
+            ("ShieldBlockChance", shield_block),
+            ("BlockChance", block),
+            ("ProjectileBlockChance", projectile_block),
+        ]
+    };
+    // Saved before spell block is worked out: its mods can depend on attack block ("+1% Chance to
+    // Block Spell Damage per 5% Chance to Block Attack Damage").
+    for (name, value) in attack {
+        env.player.set(name, value);
+    }
+    let [block_max, block_over_cap, _, mut block, mut projectile_block] = attack.map(|(_, v)| v);
+    let mut out: Vec<(String, f64)> = Vec::new();
+    {
+        let q = Q::player(env);
+        let enemy = Q::enemy(env);
+        let inc = q.sum(ModType::Inc, &["BlockChance"]);
+        let more = q.more("BlockChance");
         let spell_max = if q.flag("SpellBlockChanceMaxIsBlockChanceMax") {
             block_max
         } else {
@@ -419,10 +437,7 @@ fn block(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
             spell_projectile = 0.0;
         }
         out.extend([
-            ("BlockChanceMax".to_string(), block_max),
-            ("BlockChanceOverCap".to_string(), block_over_cap),
             ("SpellBlockChanceOverCap".to_string(), spell_over_cap),
-            ("ShieldBlockChance".to_string(), shield_block),
             ("BlockChance".to_string(), block),
             ("ProjectileBlockChance".to_string(), projectile_block),
             ("SpellBlockChanceMax".to_string(), spell_max),

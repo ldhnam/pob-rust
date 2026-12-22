@@ -36,11 +36,7 @@ impl Misc<'_, '_> {
         if self.player { &mut self.env.enemy } else { &mut self.env.player }
     }
     fn calc_actor(&self) -> CalcActor<'_> {
-        if self.player {
-            CalcActor::for_env(self.env)
-        } else {
-            CalcActor::of(&self.env.enemy, &self.env.player)
-        }
+        if self.player { CalcActor::for_env(self.env) } else { CalcActor::enemy_for_env(self.env) }
     }
     /// A query result from the actor's mods (with the actor attached, for stat tags).
     fn with<T>(&self, f: impl FnOnce(&ModQuery<'_>) -> T) -> T {

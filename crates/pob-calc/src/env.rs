@@ -341,6 +341,8 @@ pub struct CalcActor<'e> {
     pub party: Option<&'e crate::party::Party>,
     /// The actor's equipped items.
     pub items: Option<&'e crate::items::ItemList>,
+    /// This is the enemy, so the player is on the other side (for tags with `actor = "player"`).
+    pub is_enemy: bool,
 }
 
 impl<'e> CalcActor<'e> {
@@ -354,6 +356,7 @@ impl<'e> CalcActor<'e> {
             reserving: &[],
             party: None,
             items: None,
+            is_enemy: false,
         };
         CalcActor { enemy: Some(Box::new(bare(enemy_db))), ..bare(db) }
     }
@@ -373,6 +376,7 @@ impl<'e> CalcActor<'e> {
             reserving: &a.reserving_skills,
             party: a.party.as_deref(),
             items: a.items.as_deref(),
+            is_enemy: false,
         };
         CalcActor {
             enemy: Some(Box::new(plain(enemy))),
@@ -385,6 +389,26 @@ impl<'e> CalcActor<'e> {
     /// with the player as its parent), linked to the enemy.
     pub fn for_env(env: &'e Env<'_>) -> CalcActor<'e> {
         CalcActor::linked(&env.player, &env.enemy, env.parent.as_deref())
+    }
+
+    /// The enemy of a calculation, linked to the current actor and through it to the player.
+    pub fn enemy_for_env(env: &'e Env<'_>) -> CalcActor<'e> {
+        let mut enemy = CalcActor::of(&env.enemy, &env.player);
+        enemy.is_enemy = true;
+        // While a minion is calculated, the player is its parent.
+        if let (Some(minion), Some(player)) = (&mut enemy.enemy, env.parent.as_deref()) {
+            minion.parent = Some(Box::new(CalcActor::of(player, &env.enemy)));
+        }
+        enemy
+    }
+
+    /// The player (PoB's `actor.player`): the actor itself, a minion's parent, or for the enemy
+    /// whoever that is on the other side.
+    fn player_link(&self) -> Option<&CalcActor<'e>> {
+        if self.is_enemy {
+            return self.enemy.as_deref()?.player_link();
+        }
+        Some(self.parent.as_deref().unwrap_or(self))
     }
 
     fn num(&self, stat: &str) -> Option<f64> {
@@ -405,6 +429,7 @@ impl pob_mods::Actor for CalcActor<'_> {
             ActorRef::Enemy => self.enemy.as_deref().map(|e| e as &dyn pob_mods::Actor),
             ActorRef::Parent => self.parent.as_deref().map(|p| p as &dyn pob_mods::Actor),
             ActorRef::PartyMembers => self.party.map(|p| p as &dyn pob_mods::Actor),
+            ActorRef::Player => self.player_link().map(|p| p as &dyn pob_mods::Actor),
             _ => None,
         }
     }

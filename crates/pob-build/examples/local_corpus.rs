@@ -100,7 +100,10 @@ fn main() {
             match spec {
                 Ok(spec) => {
                     allocated = spec.alloc.len();
-                    let dropped = build.tree.nodes.len() - allocated - spec.subgraph_nodes.len();
+                    // Loading can also add nodes (the class start), so look for each saved one.
+                    let kept =
+                        |id: &&u32| spec.alloc.contains(id) || spec.subgraph_nodes.contains(id);
+                    let dropped = build.tree.nodes.iter().filter(|id| !kept(id)).count();
                     if dropped > 0 {
                         notes.push(format!("{dropped} saved nodes didn't load"));
                     }

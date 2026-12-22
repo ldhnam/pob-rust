@@ -77,7 +77,7 @@ impl<'e> Q<'e> {
 
     /// The enemy's queries (its enemy is the player).
     pub(crate) fn enemy(env: &'e Env<'_>) -> Q<'e> {
-        Q::new(&env.enemy, &env.player)
+        Q { actor: CalcActor::enemy_for_env(env) }
     }
 
     /// A full query, for configs and the less common query kinds.

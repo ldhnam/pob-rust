@@ -304,6 +304,9 @@ pub struct ActiveSkill<'a> {
     pub minion_types: Option<SkillTypes>,
     /// Skill flags that are set (PoB keeps only true ones).
     pub flags: SkillFlags,
+    /// The skill's own flags (attack, melee, ...) without a weapon's (PoB's `skillModFlags`).
+    /// `cfg` has the first weapon's too.
+    pub mod_flags: ModFlags,
     pub weapon1_flags: Option<ModFlags>,
     pub weapon2_flags: Option<ModFlags>,
     pub skill_part: Option<usize>,
@@ -497,6 +500,7 @@ fn create_skill<'a>(
         skill_types,
         minion_types,
         flags,
+        mod_flags: ModFlags::empty(),
         weapon1_flags: None,
         weapon2_flags: None,
         skill_part: None,
@@ -876,6 +880,7 @@ pub fn build_active_skill_mod_list(
     let range =
         if flags.contains(SkillFlag::Melee) { ctx.melee_distance } else { ctx.projectile_distance };
     let weapon = skill.weapon1_flags.or(skill.weapon2_flags).unwrap_or(ModFlags::empty());
+    skill.mod_flags = mod_flags;
     skill.cfg = ModCfg {
         flags: mod_flags | weapon,
         keyword_flags: kw,

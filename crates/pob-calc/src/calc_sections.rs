@@ -208,7 +208,7 @@ fn mod_total(env: &Env<'_>, cell: &Cell, indices: &[usize]) -> Option<f64> {
         // actor links let mods read the other side's conditions and stats.
         let skill = env.main_skill.as_ref().filter(|_| entry.cfg.is_some());
         let player = CalcActor::of(&env.player, &env.enemy);
-        let enemy = CalcActor::of(&env.enemy, &env.player);
+        let enemy = CalcActor::enemy_for_env(env);
         let query = if entry.enemy {
             ModQuery::new(&env.enemy.mod_db).with_actor(&enemy)
         } else if let Some(skill) = skill {
