@@ -291,7 +291,23 @@ fn check(plan: &Plan) -> Result<()> {
         println!("   {:.0} s", step.elapsed().as_secs_f64());
     }
     println!("all checks passed in {:.0} s", start.elapsed().as_secs_f64());
+    warn_if_big(&root);
     Ok(())
+}
+
+/// Says so when `target/` has grown large. Cargo never deletes old builds: after another compiler,
+/// profile or dependency, everything built before stays there unused.
+fn warn_if_big(root: &Path) {
+    const LIMIT_GB: u64 = 25;
+    // Sizes in KB. Windows has no `du`; there the hint is left out.
+    let Ok(output) = Command::new("du").arg("-sk").arg(root.join("target")).output() else {
+        return;
+    };
+    let text = String::from_utf8_lossy(&output.stdout);
+    let size = text.split_whitespace().next().and_then(|kb| kb.parse::<u64>().ok());
+    if let Some(gb) = size.map(|kb| kb / 1_000_000).filter(|gb| *gb >= LIMIT_GB) {
+        println!("target/ takes {gb} GB: `cargo clean` frees it (the next build takes minutes)");
+    }
 }
 
 /// Compares the groups of [`CALC_FIXTURES`] with PoB at the same time. Every group runs to its

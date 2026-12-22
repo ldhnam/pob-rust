@@ -2933,6 +2933,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "shared-features",
  "thiserror 2.0.21",
 ]
 
@@ -3029,6 +3030,7 @@ name = "pob-lua-pattern"
 version = "0.1.0"
 dependencies = [
  "mlua",
+ "shared-features",
 ]
 
 [[package]]
@@ -3087,6 +3089,7 @@ dependencies = [
  "bitflags 2.13.2",
  "serde",
  "serde_json",
+ "shared-features",
 ]
 
 [[package]]
@@ -3613,6 +3616,28 @@ dependencies = [
  "cfg-if",
  "cpufeatures",
  "digest",
+]
+
+[[package]]
+name = "shared-features"
+version = "0.1.0"
+dependencies = [
+ "bitflags 2.13.2",
+ "crc32fast",
+ "either",
+ "flate2",
+ "lock_api",
+ "log",
+ "memchr",
+ "num-traits",
+ "parking_lot",
+ "proc-macro2",
+ "quote",
+ "serde",
+ "simd-adler32",
+ "smallvec",
+ "syn 3.0.10",
+ "unicode-ident",
 ]
 
 [[package]]

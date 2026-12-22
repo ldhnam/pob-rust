@@ -14,6 +14,10 @@
 //! - A step budget ([`MatchLimits::max_steps`]) stops pathological patterns, which would make
 //!   LuaJIT backtrack for a very long time. LuaJIT's recursion limit (200) is kept as is.
 
+// Not used by code: it keeps the dependencies' features the same in every build.
+#[cfg(not(target_arch = "wasm32"))]
+use shared_features as _;
+
 use std::borrow::Cow;
 
 /// LuaJIT's `LUA_MAXCAPTURES`.

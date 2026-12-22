@@ -1,4 +1,5 @@
-//! On-disk cache of oracle outputs, stored at `target/parity-cache/<commit>/<build-hash>.json`.
+//! On-disk cache of oracle outputs, stored at
+//! `target/parity-cache/<commit>-<version>/<build-hash>.json`.
 //!
 //! The *oracle* is the original Lua Path of Building (PoB), run headless to get reference numbers.
 //! A cache entry is keyed by the pinned PoB commit plus a hash of the oracle driver version and the
@@ -20,9 +21,10 @@ pub struct Cache {
 }
 
 impl Cache {
-    /// Points at `target/parity-cache/<commit>` (the directory is created on first write).
+    /// Points at `target/parity-cache/<commit>-<version>` (the directory is created on first write).
     pub fn new(commit: &str) -> Self {
-        Self { dir: pob_upstream::workspace_root().join("target/parity-cache").join(commit) }
+        let all = pob_upstream::workspace_root().join("target/parity-cache");
+        Self { dir: all.join(format!("{commit}-{ORACLE_VERSION}")) }
     }
 
     /// The cache file path for this build XML.
@@ -38,6 +40,12 @@ impl Cache {
 
     /// Stores `value` for this build and returns the file path it was written to.
     pub fn put(&self, xml: &str, value: &Json) -> Result<PathBuf> {
+        // The first entry for a new commit or version: nothing reads the older ones any more.
+        if !self.dir.exists()
+            && let Some(all) = self.dir.parent().filter(|all| all.exists())
+        {
+            std::fs::remove_dir_all(all).with_context(|| format!("clearing {}", all.display()))?;
+        }
         std::fs::create_dir_all(&self.dir)
             .with_context(|| format!("creating {}", self.dir.display()))?;
         let path = self.path_for(xml);

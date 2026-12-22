@@ -49,7 +49,11 @@ exception with its reason to `deny.toml`.
 The tests run with `cargo nextest` (install: `cargo install --locked cargo-nextest`), four at a time
 (`.config/nextest.toml`); `cargo test --workspace` works too. While working, test one crate
 (`cargo nextest run -p pob-calc`). Nextest skips doc tests; `pob-engine` has one (the API example),
-which `check` runs. Our crates build with `opt-level = 1` and without thin-local LTO in the dev
+which `check` runs. `tools/shared-features` makes `-p <crate>` and `--workspace` build the
+dependencies the same way, so switching between them compiles nothing twice; the test
+`every_crate_builds_the_same_dependencies` says what to add there after a new dependency. Cargo never
+deletes old builds: `check` says when `target/` passes 25 GB, and `cargo clean` empties it. Our crates
+build with `opt-level = 1` and without thin-local LTO in the dev
 profile (see `Cargo.toml`): the fixture tests stay fast and a rebuild after an edit stays small.
 
 Run part of the test suite:

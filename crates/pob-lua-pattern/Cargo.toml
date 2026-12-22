@@ -12,6 +12,7 @@ publish = false
 workspace = true
 
 [dependencies]
+shared-features = { workspace = true }
 
 [dev-dependencies]
 # Differential tests against real LuaJIT (tests/differential.rs).

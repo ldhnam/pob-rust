@@ -31,7 +31,7 @@ struct Cli {
 enum Command {
     /// Run PoB headless on builds and cache the computed outputs as JSON.
     ///
-    /// Outputs go to `target/parity-cache/<commit>/<build-hash>.json`.
+    /// Outputs go to `target/parity-cache/<commit>-<version>/<build-hash>.json`.
     Oracle {
         /// Compute the default "new build" and print it (not cached).
         #[arg(long, conflicts_with = "builds")]

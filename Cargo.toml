@@ -21,7 +21,7 @@ members = [
     "crates/pob-wasm",
     "tools/pob-export",
     "tools/parity",
-    "tools/xtask", "tools/pob-upstream",
+    "tools/xtask", "tools/pob-upstream", "tools/shared-features",
 ]
 default-members = [
     "crates/pob-lua-pattern",
@@ -62,6 +62,7 @@ pob-import = { path = "crates/pob-import" }
 pob-calc = { path = "crates/pob-calc" }
 pob-engine = { path = "crates/pob-engine" }
 pob-upstream = { path = "tools/pob-upstream" }
+shared-features = { path = "tools/shared-features" }
 pob-lua-host = { path = "tools/pob-lua-host" }
 aho-corasick = "1"
 anyhow = "1"
@@ -108,11 +109,16 @@ opt-level = 1
 # Without this, a small edit makes the compiler optimize many unchanged parts of the same crate
 # again ("thin-local LTO"). It more than halves the work of a rebuild after an edit in `pob-calc`.
 lto = "off"
+# Enough for file and line numbers in a panic. The full information is only for a debugger, and it
+# took much of the space in `target/`.
+debug = "line-tables-only"
 
 # Dependencies change rarely, so they get more optimization.
 [profile.dev.package."*"]
 opt-level = 2
+debug = false
 
 # Nearly every test loads the game data, so the loader gets the same as the dependencies.
 [profile.dev.package.pob-data]
 opt-level = 2
+debug = "line-tables-only"

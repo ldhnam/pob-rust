@@ -47,6 +47,7 @@ pob-rust/
 │   ├── parity/             # oracle: runs PoB headless and caches its computed stats
 │   ├── pob-lua-host/       # shared: boots PoB headless in an embedded LuaJIT (used by parity + pob-export)
 │   ├── pob-upstream/       # shared: reads upstream.toml, finds the local PoB clone
+│   ├── shared-features/    # empty: makes every cargo command build dependencies the same way
 │   └── xtask/              # `cargo xtask fetch-upstream`, `cargo xtask web`, `cargo xtask wasm` and `cargo xtask dist`
 ├── tests/corpus/           # build files used for parity testing
 ├── fuzz/                   # fuzz targets (separate workspace, nightly)

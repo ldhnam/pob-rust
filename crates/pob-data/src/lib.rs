@@ -9,6 +9,10 @@
 //! The `parse_*` functions only take JSON text, so they work anywhere. The `load_*` functions
 //! read files and sit behind the default `fs` feature, so the web build can turn it off.
 
+// Not used by code: it keeps the dependencies' features the same in every build.
+#[cfg(not(target_arch = "wasm32"))]
+use shared_features as _;
+
 mod game_data;
 pub mod raw;
 mod serde_util;

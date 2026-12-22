@@ -1,0 +1,37 @@
+[package]
+name = "shared-features"
+description = "Makes every cargo command of this repository build the dependencies the same way"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# See src/lib.rs. The web build always builds the same crates, so it doesn't need this.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+bitflags = { workspace = true, features = ["std"] }
+crc32fast = "1"
+either = { version = "1", features = ["use_std"] }
+flate2 = { workspace = true, features = ["default"] }
+lock_api = { version = "0.4", features = ["arc_lock"] }
+log = { version = "0.4", features = ["std"] }
+memchr = "2"
+num-traits = { version = "0.2", features = ["libm"] }
+parking_lot = { version = "0.12", features = ["arc_lock"] }
+serde = { workspace = true, features = ["alloc"] }
+simd-adler32 = "0.3"
+smallvec = { version = "1", features = ["const_new", "union"] }
+# Programs and derive macros both use it, which makes Cargo build it in a third way.
+unicode-ident = "1"
+
+# Cargo keeps the features of what runs during a build (here: under derive macros) apart, and only
+# looks at this list if there is a build script.
+[target.'cfg(not(target_arch = "wasm32"))'.build-dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "3", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
+
+# Nothing here is used by code; only the features count.
+[lints.cargo]
+unused_dependencies = "allow"

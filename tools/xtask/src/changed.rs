@@ -158,6 +158,31 @@ pub fn changed_files(root: &Path) -> Result<Vec<String>> {
 mod tests {
     use super::*;
 
+    /// `cargo test -p <crate>` must build the dependencies as `--workspace` does, or each has its
+    /// own copy of nearly everything. Add what is missing to `tools/shared-features/Cargo.toml`.
+    #[test]
+    fn every_crate_builds_the_same_dependencies() {
+        let features = |of: &[&str]| -> BTreeSet<String> {
+            let args = ["tree", "--offline", "-e", "normal,build,dev", "--prefix", "none"];
+            let output = Command::new(env!("CARGO"))
+                .args(args)
+                .args(["-f", "{p} {f}"])
+                .args(of)
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+            let text = String::from_utf8(output.stdout).unwrap();
+            // `(*)` marks a crate listed before.
+            text.lines().map(|l| l.trim_end_matches(" (*)").trim_end().to_string()).collect()
+        };
+        let all = features(&["--workspace"]);
+        for name in ["pob-calc", "pob-gui", "pob-cli", "pob-export", "parity", "xtask"] {
+            let own = features(&["-p", name]);
+            let other: Vec<_> = own.difference(&all).collect();
+            assert!(other.is_empty(), "{name} builds these with other features: {other:?}");
+        }
+    }
+
     fn plan(files: &[&str]) -> Plan {
         let known = ["item_enchant", "node_power", "modcache"].map(String::from).into();
         Plan::of(&files.iter().map(|f| (*f).to_string()).collect::<Vec<_>>(), &known)

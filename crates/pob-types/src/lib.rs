@@ -7,6 +7,10 @@
 //! ([`ModName`], [`StatKey`], [`Var`]). The flags, skill types and skill data keys are generated
 //! from Path of Building's Lua code and data (see [`generated`]), so don't edit them by hand.
 
+// Not used by code: it keeps the dependencies' features the same in every build.
+#[cfg(not(target_arch = "wasm32"))]
+use shared_features as _;
+
 pub mod generated;
 mod ids;
 mod intern;

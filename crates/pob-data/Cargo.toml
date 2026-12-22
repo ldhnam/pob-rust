@@ -17,6 +17,7 @@ default = ["fs"]
 fs = []
 
 [dependencies]
+shared-features = { workspace = true }
 # Unpacks the timeless jewel tables.
 flate2 = { workspace = true }
 # Pure-Rust xz decoder for the old passive tree bundle (works in the web build too).
@@ -28,4 +29,4 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 sha2 = { workspace = true }
-pob-types = { workspace = true }
+pob-types = { workspace = true, features = ["serde"] }
