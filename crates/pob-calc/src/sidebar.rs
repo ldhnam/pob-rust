@@ -102,20 +102,20 @@ impl Default for NumberFormat {
 /// What a display stat's functions see: the actor's outputs (PoB's `output` argument) and the
 /// few other values they read.
 pub struct Ctx<'e> {
-    actor: &'e Actor,
-    requirement_sources: &'e BTreeMap<String, String>,
+    pub(crate) actor: &'e Actor,
+    pub(crate) requirement_sources: &'e BTreeMap<String, String>,
     /// `data.misc.DotDpsCap`: the most damage over time the game deals per second.
-    dot_cap: f64,
+    pub(crate) dot_cap: f64,
 }
 
 impl Ctx<'_> {
     /// A number output, or `None` where PoB's would be nil.
-    fn get(&self, name: &str) -> Option<f64> {
+    pub(crate) fn get(&self, name: &str) -> Option<f64> {
         self.actor.get(name)
     }
 
     /// Lua's `(o.X or 0)`.
-    fn or0(&self, name: &str) -> f64 {
+    pub(crate) fn or0(&self, name: &str) -> f64 {
         self.get(name).unwrap_or(0.0)
     }
 
@@ -154,18 +154,18 @@ enum Suffix {
     MaxHit,
 }
 
-/// One entry of PoB's `displayStats` (fields it uses for comparisons and breakdowns are left
-/// out). An entry without a stat is a gap between groups.
+/// One entry of PoB's `displayStats` (the fields it uses for comparisons are in
+/// `compare.rs`; those for breakdowns are left out). An entry without a stat is a gap between groups.
 #[derive(Clone, Default)]
-struct DisplayStat {
-    stat: Option<&'static str>,
-    child: Option<&'static str>,
-    label: &'static str,
-    fmt: &'static str,
+pub(crate) struct DisplayStat {
+    pub(crate) stat: Option<&'static str>,
+    pub(crate) child: Option<&'static str>,
+    pub(crate) label: &'static str,
+    pub(crate) fmt: &'static str,
     color: Option<&'static str>,
-    flag: Option<&'static str>,
-    not_flag: Option<&'static str>,
-    cond: Option<Cond>,
+    pub(crate) flag: Option<&'static str>,
+    pub(crate) not_flag: Option<&'static str>,
+    pub(crate) cond: Option<Cond>,
     warn: Option<Warn>,
     warn_color: bool,
     suffix: Option<Suffix>,
@@ -173,8 +173,8 @@ struct DisplayStat {
     over_cap: Option<&'static str>,
     over_cap_cond: Option<Cond>,
     compact: bool,
-    pc: bool,
-    modv: bool,
+    pub(crate) pc: bool,
+    pub(crate) modv: bool,
     hide: bool,
 }
 
@@ -257,7 +257,7 @@ fn gap() -> DisplayStat {
 ///
 /// Where PoB's table gives an entry two `flag` keys, Lua keeps the last one, so the first is
 /// dropped here too (see docs/upstream-quirks.md, Q60).
-fn display_stats() -> Vec<DisplayStat> {
+pub(crate) fn display_stats() -> Vec<DisplayStat> {
     // Shared conditions. `|v, o| ...` closures that capture nothing turn into plain `fn`s.
     let untriggered: Cond = |v, o| v > 0.0 && o.or0("TriggerTime") == 0.0;
     let no_trigger_time: Cond = |_, o| o.get("TriggerTime").is_none();
@@ -689,7 +689,7 @@ pub(crate) fn power_format(stat: &str) -> (&'static str, f64) {
 }
 
 /// The minion's display stats (PoB's `minionDisplayStats`), in PoB's order.
-fn minion_display_stats() -> Vec<DisplayStat> {
+pub(crate) fn minion_display_stats() -> Vec<DisplayStat> {
     // `(o.X or 0) == 0` for each name.
     fn zero(o: &Ctx<'_>, names: &[&str]) -> bool {
         names.iter().all(|n| o.or0(n) == 0.0)
@@ -766,7 +766,7 @@ fn minion_display_stats() -> Vec<DisplayStat> {
 }
 
 /// PoB's `matchFlags`: the skill has the required flag and not the excluded one.
-fn match_flags(
+pub(crate) fn match_flags(
     flag: Option<&str>,
     not_flag: Option<&str>,
     flags: &std::collections::BTreeSet<String>,
@@ -775,12 +775,11 @@ fn match_flags(
 }
 
 /// Lua's `string.format("%" .. fmt, value)` for the formats display stats use: an optional
-/// `+`, an optional precision, `d` or `f`, then literal text (`%%` is a percent sign).
+/// `+` (or several, which mean the same), an optional precision, `d` or `f`, then literal text
+/// (`%%` is a percent sign).
 pub(crate) fn c_format(fmt: &str, value: f64) -> String {
-    let (plus, rest) = match fmt.strip_prefix('+') {
-        Some(r) => (true, r),
-        None => (false, fmt),
-    };
+    let rest = fmt.trim_start_matches('+');
+    let plus = rest.len() < fmt.len();
     let (precision, rest) = match rest.strip_prefix('.') {
         Some(r) => {
             let digits = r.chars().take_while(char::is_ascii_digit).count();
@@ -806,7 +805,7 @@ pub(crate) fn c_format(fmt: &str, value: f64) -> String {
 
 /// The part of `FormatStat` that drops trailing zeros: Lua's
 /// `valStr:match("^([%+%-]?%d+%.%d+)(%D*)$")`, then the number without trailing `0`s and `.`.
-fn trim_zeros(s: &str) -> String {
+pub(crate) fn trim_zeros(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut i = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
     let int_start = i;
@@ -917,6 +916,15 @@ fn insert_if_new(list: &mut Vec<String>, line: String) {
     }
 }
 
+/// `data.misc.DotDpsCap` (see [`Ctx`]).
+pub(crate) fn dot_dps_cap(tables: &BTreeMap<String, serde_json::Value>) -> f64 {
+    tables
+        .get("data_misc.json")
+        .and_then(|m| m.get("DotDpsCap"))
+        .and_then(serde_json::Value::as_f64)
+        .unwrap_or(35_791_394.0)
+}
+
 /// The sidebar for a calculated build: the main skill's note, the player's display stats and
 /// the warnings (PoB's `RefreshStatList`, without the passive point warnings, which need the
 /// tree: see [`point_warnings`]).
@@ -931,11 +939,7 @@ pub fn sidebar(
     if let Some(skill) = skill {
         push_info_message(&mut out, skill);
     }
-    let dot_cap = tables
-        .get("data_misc.json")
-        .and_then(|m| m.get("DotDpsCap"))
-        .and_then(serde_json::Value::as_f64)
-        .unwrap_or(35_791_394.0);
+    let dot_cap = dot_dps_cap(tables);
     // The main skill's minion comes first, under its own header.
     if let Some(minion) = &env.minion {
         out.lines.push(StatLine::header("^7Minion:"));
@@ -1211,6 +1215,7 @@ mod tests {
         assert_eq!(c_format("d%%", 150.0), "150%");
         assert_eq!(c_format("+d%%", -3.7), "-3%");
         assert_eq!(c_format("+d%%", 0.0), "+0%");
+        assert_eq!(c_format("++d%%", 3.0), "+3%");
         assert_eq!(c_format(".2fs", 0.5), "0.50s");
         assert_eq!(c_format(".0f", f64::INFINITY), "inf");
         assert_eq!(trim_zeros("1.20"), "1.2");

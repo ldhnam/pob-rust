@@ -1163,6 +1163,18 @@ Node power compares each calculation with the build's (`calcBase`):
   `clusterNodeMap`), unless granted, also gets `singleStat` with it added, at any depth, for
   the power report.
 
+### Stat comparisons in item tooltips (`AddStatComparesToTooltip`; Rust `compare`)
+
+- A line for each sidebar stat that differs by more than 0.001 between the build (`calcBase`) and
+  the calculation with the change, if its condition holds for either: the difference, in green
+  when better (some stats are better when lower) and red when worse, and for most stats
+  `new / old × 100 − 100` in percent when neither is 0. The minion's stats come first.
+- An item is put in each shown slot it fits (`repItem`), or taken out where it is equipped. The
+  slots are ordered by: empty first, then ones holding the same unique or the same kind of
+  non-unique item, then the highest full DPS, combined DPS and effective hit pool. A limited
+  unique equipped as often as allowed is compared only with its copies.
+- A flask or tincture is switched on, or off when it's on, even without a slot.
+
 ### Sort gems by DPS (`GemSelectControl`'s sort cache; Rust `gem_sort`)
 
 For a gem slot of a socket group:

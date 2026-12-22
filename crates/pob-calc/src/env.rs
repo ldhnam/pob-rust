@@ -118,8 +118,12 @@ pub struct CalcOverride {
     /// The effect an added mastery node takes, by node id (PoB adds a copy of the node with
     /// the effect's lines).
     pub mastery_effects: std::collections::BTreeMap<u32, u32>,
-    /// An item in place of a slot's (PoB's `repSlotName` and `repItem`).
-    pub rep_slot: Option<(String, pob_items::ParsedItem)>,
+    /// An item in place of a slot's, or `None` to empty the slot (PoB's `repSlotName` and
+    /// `repItem`).
+    pub rep_slot: Option<(String, Option<pob_items::ParsedItem>)>,
+    /// A flask or tincture switched on, or off if it's on (PoB's `toggleFlask` and
+    /// `toggleTincture`). It needn't be in a slot.
+    pub toggle_flask: Option<pob_items::ParsedItem>,
     /// The granted skills and explosion sources the socket groups were made from. PoB makes
     /// the groups for them only in its main calculation, so a calculation with an override
     /// keeps the build's groups: a node or item that grants a skill adds none.

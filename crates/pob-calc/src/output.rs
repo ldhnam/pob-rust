@@ -38,8 +38,8 @@ pub fn calculate_mode<'c>(build: &'c Build, ctx: &'c LoadContext<'_>, mode: Calc
 /// that don't calculate again (Saviour's Reflection's choice of skill) see what earlier
 /// calculations left.
 pub struct MiscCalculator<'c> {
-    build: &'c Build,
-    ctx: &'c LoadContext<'c>,
+    pub(crate) build: &'c Build,
+    pub(crate) ctx: &'c LoadContext<'c>,
     used_full_dps: bool,
     cache: crate::skill_cache::SharedCache<'c>,
     /// The first pass: the build without an override (PoB's `calcBase`), with its full DPS.

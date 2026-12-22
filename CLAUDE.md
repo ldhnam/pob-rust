@@ -21,8 +21,8 @@ Progress lives in `TASKS.md`:
   combined DPS and the full DPS, and the minion's) matches PoB, and so does every support gem's effect on a
   skill. The GUI shows it: the sidebar, the Configuration tab and the Calcs tab match PoB's text
   for those builds. `pob calc` and `parity compare` show it per build. The misc
-  calculator, node power, its report and the gem sort match too. Next: the rest of M7 (item
-  comparisons, the long tail). Formulas: `docs/11-calc-formulas.md`.
+  calculator, node power, its report, the gem sort and the item comparisons match too. Next: the
+  rest of M7 (passive and gem comparisons, the long tail). Formulas: `docs/11-calc-formulas.md`.
 
 ## Commands
 
@@ -150,7 +150,7 @@ reruns. So sort anything that comes from a hash order.
   skills, buffs, perform, defence, damage estimates, offence, and `build_output`; `calculate`
   runs it all, the main skill's minion, triggers, mirages, full DPS and the party tab's
   members included; `MiscCalculator` recalculates with overrides, for `power` (node power and
-  its report) and `gem_sort`; no timeless jewels so far).
+  its report), `gem_sort` and `compare` (item tooltips); no timeless jewels so far).
 
 ### Parity rules
 

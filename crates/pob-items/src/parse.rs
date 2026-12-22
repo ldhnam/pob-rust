@@ -1552,6 +1552,37 @@ impl Parser<'_> {
     }
 }
 
+impl ParsedItem {
+    /// PoB's `NormaliseQuality`, which it also runs on an item made from pasted text or added
+    /// to the build: weapons, armour, flasks and tinctures without a quality get 0, and those
+    /// under 20 that could still be crafted get 20. Call it before `build_mod_list`.
+    pub fn normalise_quality(&mut self, data: &ItemData) {
+        if let Some(base) = self.base_name.as_deref().and_then(|b| data.bases.get(b)) {
+            normalise_quality(self, base);
+        }
+    }
+}
+
+/// [`ParsedItem::normalise_quality`] for an item with this base.
+fn normalise_quality(it: &mut ParsedItem, b: &pob_data::raw::RawItemBase) {
+    if b.armour.is_none() && b.weapon.is_none() && b.flask.is_none() && b.tincture.is_none() {
+        return;
+    }
+    match it.quality {
+        None => it.quality = Some(0.0),
+        Some(q)
+            if it.unique_id.is_none()
+                && it.corrupted != Some(true)
+                && it.split != Some(true)
+                && it.mirrored != Some(true)
+                && q < 20.0 =>
+        {
+            it.quality = Some(20.0);
+        }
+        _ => {}
+    }
+}
+
 /// PoB's `round(val, dec)`.
 fn round_dec(v: f64, dec: i32) -> f64 {
     let p = 10f64.powi(dec);
@@ -2026,26 +2057,10 @@ impl Parser<'_> {
         (found.len() == lines.len()).then_some(found)
     }
 
-    /// PoB's `NormaliseQuality`: weapons, armour, flasks and tinctures default to 0 quality,
-    /// and to 20 when they could be crafted further.
+    /// [`ParsedItem::normalise_quality`] for the item being read.
     fn normalise_quality(&mut self) {
-        let Some(b) = self.base else { return };
-        if b.armour.is_none() && b.weapon.is_none() && b.flask.is_none() && b.tincture.is_none() {
-            return;
-        }
-        let it = &mut self.item;
-        match it.quality {
-            None => it.quality = Some(0.0),
-            Some(q)
-                if it.unique_id.is_none()
-                    && it.corrupted != Some(true)
-                    && it.split != Some(true)
-                    && it.mirrored != Some(true)
-                    && q < 20.0 =>
-            {
-                it.quality = Some(20.0);
-            }
-            _ => {}
+        if let Some(base) = self.base {
+            normalise_quality(&mut self.item, base);
         }
     }
 

@@ -33,16 +33,16 @@ use crate::tools::names;
 
 /// One item slot (PoB's `ItemSlotControl`).
 #[derive(Debug, Clone)]
-struct Slot {
-    name: String,
+pub(crate) struct Slot {
+    pub(crate) name: String,
     /// 1 or 2 for weapon slots and their abyssal sockets.
-    weapon_set: Option<u8>,
+    pub(crate) weapon_set: Option<u8>,
     /// For an abyssal socket: the slot of the item it is in.
-    parent: Option<String>,
+    pub(crate) parent: Option<String>,
     /// PoB's `slotNum`: the last number in the name (the first one if none ends it).
-    num: Option<usize>,
+    pub(crate) num: Option<usize>,
     /// For a jewel socket: the socket's node id.
-    node: Option<u32>,
+    pub(crate) node: Option<u32>,
 }
 
 /// PoB's base slots, in its order.
@@ -88,7 +88,7 @@ pub(crate) fn slot_num(name: &str) -> Option<usize> {
 
 /// PoB's `itemsTab.orderedSlots`: the equipment slots, then a "Jewel <node id>" slot for each
 /// jewel socket of the newest tree (`sockets`, in id order).
-fn ordered_slots(sockets: &[u32]) -> Vec<Slot> {
+pub(crate) fn ordered_slots(sockets: &[u32]) -> Vec<Slot> {
     let mut slots = Vec::new();
     let mut add = |name: String, weapon_set: Option<u8>, parent: Option<String>| {
         let num = slot_num(&name);
@@ -130,7 +130,7 @@ fn ordered_slots(sockets: &[u32]) -> Vec<Slot> {
 }
 
 /// The jewel sockets of a tree, in id order (every socket node, as PoB's items tab lists them).
-fn tree_sockets(tree: &pob_build::model::TreeData) -> Vec<u32> {
+pub(crate) fn tree_sockets(tree: &pob_build::model::TreeData) -> Vec<u32> {
     let mut sockets: Vec<u32> = tree
         .raw
         .nodes
@@ -157,7 +157,8 @@ pub struct Requirement {
 /// A flask or tincture in a flask slot.
 #[derive(Debug, Clone)]
 pub struct SlotFlask {
-    /// The slot's number: 3 for "Flask 3" (PoB's `env.itemSlotIndex` and `env.flaskSlotMap`).
+    /// The slot's number: 3 for "Flask 3" (PoB's `env.itemSlotIndex` and `env.flaskSlotMap`),
+    /// or 0 for one that a comparison switches on without a slot.
     pub slot: u32,
     pub item: ParsedItem,
     /// Switched on (PoB's `env.flasks[item]` or `env.tinctures[item]`). Mageblood switches on
@@ -347,10 +348,11 @@ pub fn equip_items(
     initial_nodes: &ModList,
     view: Option<&crate::tree::TreeView<'_>>,
     extra_funcs: Option<&ModList>,
-    rep: Option<&(String, ParsedItem)>,
+    calc_override: &crate::env::CalcOverride,
     energy_blade: bool,
 ) -> ItemSetup {
     let mut out = ItemSetup::default();
+    let rep = calc_override.rep_slot.as_ref();
     let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
     let tree_version = spec.map_or("", |s| s.tree_version.as_str());
     let set = build
@@ -373,7 +375,7 @@ pub fn equip_items(
         if let Some(socket) = slot.node {
             // A jewel socket counts when allocated; its item comes from the tree spec.
             let item = match rep {
-                Some((name, item)) if *name == slot.name => Some(item),
+                Some((name, item)) if *name == slot.name => item.as_ref(),
                 _ => spec
                     .and_then(|s| s.jewels.get(&socket))
                     .and_then(|id| build.items.items.get(id)),
@@ -412,7 +414,7 @@ pub fn equip_items(
         // A calculation's override puts its item in one slot; a two-handed weapon put in the
         // main hand empties the off hand (PoB's check for bows reads a variable that is still
         // nil there, so a bow never does).
-        if let Some((rep_name, rep_item)) = rep
+        if let Some((rep_name, Some(rep_item))) = rep
             && rep_name.starts_with("Weapon 1")
             && name.starts_with("Weapon 2")
             && matches!(
@@ -423,7 +425,7 @@ pub fn equip_items(
             continue;
         }
         let item = match rep {
-            Some((rep_name, rep_item)) if rep_name == name => Some(rep_item),
+            Some((rep_name, rep_item)) if rep_name == name => rep_item.as_ref(),
             _ => set
                 .and_then(|s| s.slots.get(name))
                 .filter(|d| d.item_id != 0)
@@ -634,7 +636,30 @@ pub fn equip_items(
             out.db.multipliers.insert(Var::new(&format!("Empty{color}SocketsInAnySlot")), *n);
         }
     }
+    if let Some(item) = &calc_override.toggle_flask {
+        toggle_flask(ctx, item, &mut out);
+    }
     out
+}
+
+/// Switches a flask or tincture on or off for a comparison. One without a slot is added; it has
+/// no neighbours and comes before the others, as in PoB.
+fn toggle_flask(ctx: &LoadContext<'_>, item: &ParsedItem, out: &mut ItemSetup) {
+    let list = if item_type(item) == "Tincture" { &mut out.tinctures } else { &mut out.flasks };
+    if let Some(f) = list.iter_mut().find(|f| item.id.is_some() && f.item.id == item.id) {
+        f.active = !f.active;
+        return;
+    }
+    let flask = ctx.items.bases.get(base_name(item)).and_then(|b| b.flask.as_ref());
+    let added = SlotFlask {
+        slot: 0,
+        item: item.clone(),
+        active: true,
+        life: flask.is_some_and(|f| f.life.is_some()),
+        mana: flask.is_some_and(|f| f.mana.is_some()),
+    };
+    // After any other flasks without a slot (there is only ever one), before the slots'.
+    list.insert(0, added);
 }
 
 /// An item as mod tags see it (`ItemCondition`): a wrapper, because Rust only lets a crate

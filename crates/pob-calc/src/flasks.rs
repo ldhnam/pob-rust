@@ -99,6 +99,10 @@ pub(crate) fn mageblood(env: &mut Env<'_>) {
     // PoB matches the base name, so "Hybrid Flask" covers every hybrid base.
     let magic_utility: Vec<usize> = (env.gear.flasks.iter().enumerate())
         .filter(|(_, f)| {
+            // Only flasks in a slot, not one a comparison switches on.
+            if f.slot == 0 {
+                return false;
+            }
             let base = f.item.base_name.as_deref().unwrap_or("");
             f.item.rarity == "MAGIC"
                 && !["Life Flask", "Mana Flask", "Hybrid Flask"].iter().any(|b| base.contains(b))
@@ -327,7 +331,7 @@ fn flask_mods(
     // The minion's copy (`(not onlyRecovery or checkNonRecoveryFlasksForMinions) and ...`).
     let to_minion = (!only_recovery || passes.check_minions) && fx.reaches_minion(f);
     // The Essence of Desolation belt mod: more effect for a magic flask with no flask next to it.
-    if magic && fx.effect_inc_magic_no_adjacent != 0.0 {
+    if magic && f.slot != 0 && fx.effect_inc_magic_no_adjacent != 0.0 {
         let adjacent =
             occupied.contains(&(f.slot.wrapping_sub(1))) || occupied.contains(&(f.slot + 1));
         if !adjacent {

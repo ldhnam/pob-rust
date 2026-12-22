@@ -887,7 +887,7 @@ fn init_env_with<'c>(
         &initial_nodes,
         view.as_ref(),
         extra_jewel_funcs,
-        calc_override.rep_slot.as_ref(),
+        calc_override,
         energy_blade,
     );
     db.add_list(std::mem::take(&mut gear.player_mods));

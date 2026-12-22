@@ -37,9 +37,9 @@ done. M6 (the calc engine) is in progress.
   the whole output table matches PoB. The formulas are in
   [11-calc-formulas.md](11-calc-formulas.md).
 
-**Not built yet:** timeless jewels, the item comparisons that use the misc calculator, and the
-party tab's screen (its saved members are calculated). The misc calculator, node power and the
-gem sort are built.
+**Not built yet:** timeless jewels, the stat comparisons in passive and gem tooltips, and the
+party tab's screen (its saved members are calculated). The misc calculator, node power, the gem
+sort and the item comparisons are built.
 
 Each doc says which parts are built and which are still planned.
 

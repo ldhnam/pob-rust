@@ -54,7 +54,7 @@ fn misc_calculator_matches_pob() {
         if let Some(raw) = case["item"].as_str() {
             let mut item = pob_items::parse_item(raw, None, false, &ctx.items);
             item.build_mod_list(&ctx.items);
-            ov.rep_slot = Some((case["slot"].as_str().unwrap().to_string(), item));
+            ov.rep_slot = Some((case["slot"].as_str().unwrap().to_string(), Some(item)));
         }
         let calculator = MiscCalculator::new(&build, &ctx);
         let env = calculator.calc(ov, true);

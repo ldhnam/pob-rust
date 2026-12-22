@@ -75,6 +75,7 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "calc_calculator", export: export_calc_calculator },
     Dataset { name: "node_power", export: export_node_power },
     Dataset { name: "gem_sort", export: export_gem_sort },
+    Dataset { name: "item_compare", export: export_item_compare },
 ];
 
 /// Where the ModParser conformance fixture goes (relative to the workspace root, not `data/`).
@@ -3925,6 +3926,84 @@ fn export_gem_sort(vm: &UpstreamVm) -> Result<ExportedFiles> {
     eprintln!("  gem sort fixture: {} cases", v["cases"].as_array().map_or(0, Vec::len));
     Ok(vec![("crates/pob-calc/tests/fixtures/gem_sort.json.gz".into(), v)])
 }
+
+/// The stat differences in PoB's item tooltips (`ItemsTab:AddItemStatDifferences`) for the
+/// items of some calc test builds and a few new ones, and which display stats PoB compares
+/// with a percentage or counts as better when lower.
+fn export_item_compare(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    set_build_files_from(vm, &["crates/pob-calc/tests/fixtures/builds"])?;
+    let raw: Table = vm.eval("item compare fixture", ITEM_COMPARE_LUA)?;
+    let v = json::table_to_json(&raw)?;
+    eprintln!("  item compare fixture: {} cases", v["cases"].as_array().map_or(0, Vec::len));
+    Ok(vec![("crates/pob-calc/tests/fixtures/item_compare.json.gz".into(), v)])
+}
+
+const ITEM_COMPARE_LUA: &str = r##"
+local wanted = { ["08-items-marauder.xml"] = true, ["09-items-shadow.xml"] = true,
+    ["10-jewels-witch.xml"] = true, ["11-flasks-ranger.xml"] = true,
+    ["31-zombies-flasks-witch.xml"] = true, ["63-block-suppress-duelist.xml"] = true,
+    ["66-full-dps-witch.xml"] = true }
+-- Items that aren't in the build.
+local newItems = {
+    "Rarity: RARE\nTest Bow\nImperial Bow\nImplicits: 0\nAdds 20 to 60 Physical Damage",
+    "Rarity: RARE\nTest Staff\nJudgement Staff\nImplicits: 0\n80% increased Spell Damage",
+    "Rarity: RARE\nTest Wand\nImbued Wand\nImplicits: 0\n60% increased Spell Damage",
+    "Rarity: RARE\nTest Shield\nTitanium Spirit Shield\nImplicits: 0\n+80 to maximum Life",
+    "Rarity: RARE\nTest Loop\nRuby Ring\nImplicits: 0\n+50 to maximum Life\n+20% to Fire Resistance",
+    "Rarity: RARE\nTest Charm\nLapis Amulet\nImplicits: 0\n+30 to Intelligence\n20% increased Spell Damage",
+    "Rarity: RARE\nTest Eye\nMurderous Eye Jewel\nImplicits: 0\n+30 to maximum Life",
+    "Rarity: RARE\nTest Gem\nCobalt Jewel\nImplicits: 0\n7% increased maximum Life",
+    "Rarity: UNIQUE\nGoldrim\nLeather Cap\nImplicits: 0\n+35% to all Elemental Resistances",
+    "Rarity: MAGIC\nChemist's Granite Flask of the Owl\nImplicits: 0",
+    "Rarity: NORMAL\nAshbark Tincture\nImplicits: 0",
+}
+-- The stat differences for an item. A flask's own "Effective flask stats" come first; they
+-- are left out.
+local function lines(tab, item, slot)
+    local tooltip = new("Tooltip"):Tooltip()
+    tab:AddItemStatDifferences(tooltip, item, item.base, slot)
+    local out, on = {}, not (item.base.flask or item.base.tincture)
+    for _, line in ipairs(tooltip.lines) do
+        if line.text:match("^%^7Activating") or line.text:match("^%^7Deactivating") then on = true end
+        if on then out[#out + 1] = line.text end
+    end
+    return out
+end
+local cases = {}
+for _, file in ipairs(BUILD_FILES) do
+    if wanted[file.name:match("([^/]+)$")] then
+        __mainObject__.main:SetMode("BUILD", false, file.name, file.xml, true)
+        runCallback("OnFrame")
+        local tab = build.itemsTab
+        for _, id in ipairs(tab.itemOrderList) do
+            cases[#cases + 1] = { file = file.name, id = id, lines = lines(tab, tab.items[id]) }
+        end
+        for _, raw in ipairs(newItems) do
+            local item = new("Item"):Item(raw)
+            item:NormaliseQuality()
+            item:BuildModList()
+            cases[#cases + 1] = { file = file.name, item = raw, lines = lines(tab, item) }
+        end
+        -- With the pointer on a slot, only that slot is compared.
+        for _, slot in ipairs(tab.orderedSlots) do
+            local item = tab.items[slot.selItemId]
+            if item and not slot.inactive and slot.slotName:match("^Ring") then
+                cases[#cases + 1] = { file = file.name, id = item.id, slot = slot.slotName, lines = lines(tab, item, slot) }
+            end
+        end
+    end
+end
+local function flags(list)
+    local out = {}
+    for _, s in ipairs(list) do
+        if s.stat then
+            out[#out + 1] = { stat = s.stat, percent = s.compPercent == true, lower = s.lowerIsBetter == true }
+        end
+    end
+    return out
+end
+return { cases = cases, player = flags(build.displayStats), minion = flags(build.minionDisplayStats) }
+"##;
 
 const GEM_SORT_LUA: &str = r##"
 -- (build file, socket group, gem slot, DPS field); a slot past the group's gems is the empty
