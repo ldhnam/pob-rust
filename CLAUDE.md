@@ -91,6 +91,7 @@ cargo run --release -p pob-modparser --example throughput -- 3 --min 50000
 cargo run -q -p pob-cli -- inspect build.xml          # summary; --json for the whole loaded build
 cargo run -q -p pob-cli -- decode <code> | ... encode # share code <-> XML (stdin when no file)
 cargo run -q -p pob-cli -- calc build.xml             # main stats; --json for the output tables
+cargo xtask dist                                      # archive with `pob` and its data in target/dist/
 cargo run --release -p parity -- compare [--diffs 10] <builds>   # our outputs vs PoB's, per build
 ```
 

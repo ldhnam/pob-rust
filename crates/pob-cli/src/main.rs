@@ -100,7 +100,13 @@ fn data_dir(flag: Option<PathBuf>) -> Result<PathBuf> {
 
 fn load_game(flag: Option<PathBuf>) -> Result<pob_data::GameData> {
     let dir = data_dir(flag)?;
-    pob_data::GameData::load(&dir).map_err(|e| anyhow::anyhow!("loading {}: {e}", dir.display()))
+    let game = pob_data::GameData::load(&dir)
+        .map_err(|e| anyhow::anyhow!("loading {}: {e}", dir.display()))?;
+    // The big timeless jewel tables the app downloaded (see `pob-gui/src/timeless.rs`).
+    if let Some(dirs) = directories::ProjectDirs::from("", "", "pob-rust") {
+        game.timeless_tables.add_dir(dirs.cache_dir().join("timeless"));
+    }
+    Ok(game)
 }
 
 fn main() -> Result<()> {
@@ -136,7 +142,7 @@ fn main() -> Result<()> {
             for table in &result.missing_tables {
                 eprintln!(
                     "warning: the numbers don't include the {} jewel; its table isn't here \
-                     (open the build in the app once, or run `cargo xtask fetch-upstream`)",
+                     (open the build in the app once to download it)",
                     table.name
                 );
             }

@@ -492,7 +492,9 @@ instead of as a wrong final number.
 
 - [x] **T8.1** ✅ 2026-12-22 Public API: a small crate, `pob-engine`, that takes a share code or build XML and returns the numbers (`Engine::calc`). The other crates stay internal and may change; this one is the stable surface. Done when: the CLI's `calc` uses it, its docs have a working example, and a test compares its results with PoB's fixture.
 - [x] **T8.2** ✅ 2026-12-22 wasm package: `pob-wasm` exposes `calc(build_code) -> JSON` to JavaScript, built by `cargo xtask wasm`. Done when: a Node script loads the package, calculates a test build and gets the same JSON as `pob calc --json`.
-- [ ] **T8.3** CLI release binaries: one archive per system (macOS, Linux, Windows) with the `pob` program and its game data. CI is off, so they are built locally. Done when: an unpacked archive calculates a build outside the repo.
+- [ ] 🚧 **T8.3** CLI release binaries: one archive per system (macOS, Linux, Windows) with the `pob` program and its game data. CI is off, so they are built locally. Done when: an unpacked archive calculates a build outside the repo.
+  - Progress 2026-12-22: `cargo xtask dist` packs the program, its data and the licences, and tries the archive outside the repo. The macOS (Apple silicon) one works. `pob calc` now also finds the timeless jewel tables the app downloaded.
+  - Left: Linux and Windows. Building them on a Mac needs a cross-linker (such as `zig` with `cargo-zigbuild`); GitHub's runners could do it too, but CI is off. The owner decides. Publishing waits for docs/10 §2.7.
 - [ ] **T8.4** Corpus ≥ 98% within tolerance. Needs player builds (see T7.6).
 - [ ] **T8.5** Faster builds and tests that use less CPU (requested 2026-12-22: the computer gets noisy). Measured that day on 12 cores: `cargo nextest` runs 222 tests in 17 s; `cargo xtask wasm --test` takes 70 s and 179 s of CPU time; builds and tests side by side brought the load to 23.
   - Measure first: `cargo build --timings` for the slowest crates, and the slowest tests in `cargo nextest`.

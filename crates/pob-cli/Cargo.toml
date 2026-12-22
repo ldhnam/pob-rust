@@ -17,6 +17,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow = { workspace = true }
 clap = { workspace = true }
+directories = { workspace = true }
 pob-build = { path = "../pob-build" }
 pob-engine = { workspace = true }
 pob-data = { workspace = true }

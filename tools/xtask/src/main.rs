@@ -4,18 +4,25 @@
 //! - `fetch-upstream`: clone the Lua Path of Building (PoB) into `upstream/PathOfBuilding/` if it
 //!   is missing, then check out the commit pinned in `upstream.toml` ([`fetch_upstream`]).
 //! - `web`: build the GUI for the browser into `target/web/` ([`build_web`]).
+//! - `dist`: pack the `pob` program and its game data into `target/dist/` ([`build_dist`]).
 //! - `wasm`: build the JavaScript package into `target/wasm/` ([`build_wasm`]).
 
 use std::path::Path;
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
+use sha2::{Digest, Sha256};
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("fetch-upstream") => fetch_upstream(),
         Some("web") => build_web(),
+        Some("dist") => build_dist(match args.get(1).map(String::as_str) {
+            Some("--target") => Some(args.get(2).context("--target needs a name")?),
+            Some(other) => bail!("unknown option `{other}`\n\n{USAGE}"),
+            None => None,
+        }),
         Some("wasm") => build_wasm(args.get(1).is_some_and(|a| a == "--test")),
         Some(other) => bail!("unknown command `{other}`\n\n{USAGE}"),
         None => {
@@ -33,6 +40,9 @@ commands:
                    and check out the commit pinned in upstream.toml
   web              build the GUI for the browser into target/web/
                    (serve it with: python3 -m http.server -d target/web 8080)
+  dist [--target <triple>]
+                   pack the `pob` program with its game data into target/dist/, for this system
+                   or another one (which needs its Rust target and a linker)
   wasm [--test]    build the JavaScript package into target/wasm/; --test also checks it
                    in Node against the native `pob` program";
 
@@ -181,6 +191,104 @@ fn build_wasm(test: bool) -> Result<()> {
         }
     }
     println!("done: {}", out.display());
+    Ok(())
+}
+
+/// Packs the `pob` program, the game data and the licences into one archive in `target/dist/`,
+/// with its SHA-256 next to it. An archive for this system is unpacked elsewhere and tried out.
+fn build_dist(target: Option<&String>) -> Result<()> {
+    let root = pob_upstream::workspace_root();
+    let host = host_target()?;
+    let target = target.unwrap_or(&host);
+    println!("building pob for {target} (release)");
+    let built = Command::new(env!("CARGO"))
+        .args(["build", "--release", "-p", "pob-cli", "--target", target])
+        .current_dir(&root)
+        .status()?;
+    if !built.success() {
+        bail!("the build failed (for another system: `rustup target add {target}` and a linker)");
+    }
+
+    let windows = target.contains("windows");
+    let program = if windows { "pob.exe" } else { "pob" };
+    let name = format!("pob-{}-{target}", env!("CARGO_PKG_VERSION"));
+    let dist = root.join("target/dist");
+    let folder = dist.join(&name);
+    // Start clean, so files from an earlier run don't end up in the archive.
+    if folder.exists() {
+        std::fs::remove_dir_all(&folder)?;
+    }
+    copy_dir(&root.join("data/poe1"), &folder.join("data/poe1"))?;
+    for file in ["LICENSE", "THIRD_PARTY.md"] {
+        std::fs::copy(root.join(file), folder.join(file))?;
+    }
+    std::fs::copy(
+        root.join("target").join(target).join("release").join(program),
+        folder.join(program),
+    )?;
+
+    let archive = format!("{name}.{}", if windows { "zip" } else { "tar.gz" });
+    println!("packing {archive}");
+    // `-a` picks the format from the file name (zip needs the `tar` of macOS or Windows).
+    run(Command::new("tar").args(["-a", "-cf", &archive, &name]).current_dir(&dist))?;
+
+    let bytes = std::fs::read(dist.join(&archive))?;
+    let hash: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+    std::fs::write(dist.join(format!("{archive}.sha256")), format!("{hash}  {archive}\n"))?;
+
+    if *target == host {
+        println!("trying it out");
+        let dir = std::env::temp_dir().join(format!("pob-dist-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let tried = try_archive(&root, &dist.join(&archive), &dir.join(&name).join(program), &dir);
+        std::fs::remove_dir_all(&dir)?;
+        tried?;
+    }
+    println!("done: {} ({} MB)", dist.join(&archive).display(), bytes.len() / 1_000_000);
+    Ok(())
+}
+
+/// Unpacks an archive in `dir`, outside the repository, and calculates a build with it.
+fn try_archive(root: &Path, archive: &Path, program: &Path, dir: &Path) -> Result<()> {
+    run(Command::new("tar").arg("-xf").arg(archive).current_dir(dir))?;
+    let build = root.join("tests/corpus/hand/02-cyclone-melee.xml");
+    let out = Command::new(program).arg("calc").arg(build).current_dir(dir).output()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    if !out.status.success() || !text.starts_with("Main skill: Cyclone") {
+        bail!("the packed program failed: {text}{}", String::from_utf8_lossy(&out.stderr));
+    }
+    Ok(())
+}
+
+/// This computer's target name, such as `aarch64-apple-darwin`, from `rustc -vV`.
+fn host_target() -> Result<String> {
+    let out = Command::new("rustc").arg("-vV").output().context("running rustc")?;
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .find_map(|l| l.strip_prefix("host: ").map(String::from))
+        .context("`rustc -vV` names no host")
+}
+
+fn copy_dir(from: &Path, to: &Path) -> Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let path = entry?.path();
+        let dest = to.join(path.file_name().expect("a folder entry has a name"));
+        if path.is_dir() {
+            copy_dir(&path, &dest)?;
+        } else {
+            std::fs::copy(&path, &dest)?;
+        }
+    }
+    Ok(())
+}
+
+/// Runs a command, failing if it exits with an error.
+fn run(command: &mut Command) -> Result<()> {
+    let status = command.status().with_context(|| format!("running {command:?}"))?;
+    if !status.success() {
+        bail!("{command:?} failed with {status}");
+    }
     Ok(())
 }
 

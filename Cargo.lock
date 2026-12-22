@@ -2915,6 +2915,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "directories",
  "pob-build",
  "pob-data",
  "pob-engine",
@@ -5082,6 +5083,7 @@ dependencies = [
  "anyhow",
  "pob-data",
  "pob-upstream",
+ "sha2",
 ]
 
 [[package]]

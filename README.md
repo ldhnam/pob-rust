@@ -49,6 +49,9 @@ println!("{:?} life", result.player.num("Life"));
 `pob-engine` is the public API; the other crates are internal and may change. Stats have PoB's
 output names.
 
+`cargo xtask dist` packs the `pob` command-line program with its game data into
+`target/dist/`; `pob calc build.xml --json` prints the same stats.
+
 In JavaScript, `cargo xtask wasm` builds a package into `target/wasm/` (it needs
 `wasm-bindgen-cli`, as the web app does):
 
