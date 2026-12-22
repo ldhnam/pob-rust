@@ -80,6 +80,7 @@ fn active_skills_match_pob() {
         misc: &game.tables["misc.json"],
         iron_mass: false,
         items: Some(&build.items),
+        equipped: None,
     };
     let actor = SkillActor { weapon_data1: WeaponData::unarmed(0), ..SkillActor::default() };
     // Skills with names cleaned as PoB has them after loading.

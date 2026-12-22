@@ -379,6 +379,8 @@ pub struct SkillContext<'d> {
     pub iron_mass: bool,
     /// The build's items and item sets, for minions with their own item set.
     pub items: Option<&'d pob_build::model::ItemsSection>,
+    /// The items the skill's actor has equipped, for mods with conditions on them.
+    pub equipped: Option<&'d crate::items::ItemList>,
 }
 
 fn names(types: &[String]) -> BTreeSet<String> {
@@ -661,7 +663,8 @@ pub fn build_active_skill_mod_list(
     actor: &SkillActor,
     skill: &mut ActiveSkill<'_>,
 ) {
-    let calc_actor = CalcActor::player(ctx.mod_db, ctx.enemy_db);
+    let calc_actor =
+        CalcActor { items: ctx.equipped, ..CalcActor::player(ctx.mod_db, ctx.enemy_db) };
     let ca = &calc_actor;
     let active = skill.effects[0].clone();
     let granted = active.skill;

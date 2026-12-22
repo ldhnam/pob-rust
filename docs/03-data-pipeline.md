@@ -65,6 +65,8 @@ outputs that tests read. Fixtures go to `crates/<crate>/tests/fixtures/`, not `d
 
 - `crates/pob-types/src/generated/flags.rs`: `ModFlags`, `KeywordFlags`, `SkillType`.
 - `crates/pob-mods/src/generated/precision.rs`: PoB's `data.highPrecisionMods`.
+- `crates/pob-items/src/generated/item_tags.rs`: special cases for finding "life" or "evasion"
+  modifiers on items (PoB's `data.itemTagSpecial` and `data.itemTagSpecialExclusionPattern`).
 - `crates/pob-modparser/src/generated/tables.rs`: ModParser's lookup tables (see
   [04](04-calc-engine.md) Part B).
 - `crates/pob-modparser/src/generated/functions.rs`: ModParser's Lua functions, converted to Rust.

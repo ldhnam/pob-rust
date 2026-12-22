@@ -41,6 +41,9 @@ pub struct Actor {
     /// The party tab's members, for the player (PoB's `player.partyMembers`): tags with
     /// `actor = "partyMembers"` read them. `Rc` shares the one copy the environment keeps.
     pub party: Option<std::rc::Rc<crate::party::Party>>,
+    /// The actor's equipped items, for tags with conditions on them ("if Corrupted"). `None`
+    /// for an actor that can't have any (the enemy).
+    pub items: Option<std::rc::Rc<crate::items::ItemList>>,
 }
 
 /// A skill that reserves life or mana and grants buffs: its buffs' names and what it reserves
@@ -330,6 +333,8 @@ pub struct CalcActor<'e> {
     pub reserving: &'e [ReservingSkill],
     /// The party tab's members, for the player.
     pub party: Option<&'e crate::party::Party>,
+    /// The actor's equipped items.
+    pub items: Option<&'e crate::items::ItemList>,
 }
 
 impl<'e> CalcActor<'e> {
@@ -342,6 +347,7 @@ impl<'e> CalcActor<'e> {
             parent: None,
             reserving: &[],
             party: None,
+            items: None,
         };
         CalcActor { enemy: Some(Box::new(bare(enemy_db))), ..bare(db) }
     }
@@ -360,6 +366,7 @@ impl<'e> CalcActor<'e> {
             parent: None,
             reserving: &a.reserving_skills,
             party: a.party.as_deref(),
+            items: a.items.as_deref(),
         };
         CalcActor {
             enemy: Some(Box::new(plain(enemy))),
@@ -394,6 +401,19 @@ impl pob_mods::Actor for CalcActor<'_> {
             ActorRef::PartyMembers => self.party.map(|p| p as &dyn pob_mods::Actor),
             _ => None,
         }
+    }
+
+    fn has_item_list(&self) -> bool {
+        self.items.is_some()
+    }
+
+    fn item(&self, slot: &str) -> Option<&dyn pob_mods::ItemView> {
+        self.items?.get(slot).map(|i| i as &dyn pob_mods::ItemView)
+    }
+
+    fn items(&self) -> Vec<(String, &dyn pob_mods::ItemView)> {
+        let list = self.items.into_iter().flatten();
+        list.map(|(slot, i)| (slot.clone(), i as &dyn pob_mods::ItemView)).collect()
     }
 
     fn output(&self, stat: StatKey) -> Option<f64> {

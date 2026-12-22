@@ -14,6 +14,7 @@
 //! the enemy is its parent and the player takes the enemy's place.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use pob_build::model::ConfigValue;
 use pob_data::raw::{RawModOrGroup, RawMonster};
@@ -46,7 +47,7 @@ pub struct Minion<'a> {
     pub weapons: SkillActor,
     /// Its items (PoB's `minion.itemList`): none unless it uses some of the player's. The rest
     /// of the player's item setup (`env.itemModDB`, the flasks) is the environment's and stays.
-    pub items: BTreeMap<String, ParsedItem>,
+    pub items: Rc<crate::items::ItemList>,
 }
 
 /// A mod with `Base` as source.
@@ -89,7 +90,7 @@ pub(crate) fn setup_minion<'a>(env: &mut Env<'a>, tables: &BTreeMap<String, Valu
         skills,
         main_skill_index,
         weapons,
-        items: BTreeMap::new(),
+        items: Rc::default(),
     };
     init_minion_mod_db(env, main, &mut minion, &spec, tables);
     env.minion = Some(minion);
@@ -119,7 +120,7 @@ pub(crate) fn life_pool_minion<'a>(
         skills: Vec::new(),
         main_skill_index: None,
         weapons: SkillActor::default(),
-        items: BTreeMap::new(),
+        items: Rc::default(),
     };
     init_minion_mod_db(env, summon, &mut minion, &spec, tables);
     let matching = |list: &pob_mods::ModList, with_player: bool| -> Vec<Mod> {
@@ -250,6 +251,7 @@ fn create_minion_skills<'a>(
         iron_mass: env.gear.iron_mass_mods.is_some(),
         // Minion skills don't summon minions of their own.
         items: None,
+        equipped: None,
     };
     let mut skills = Vec::new();
     for id in &ids {
@@ -434,7 +436,7 @@ fn init_minion_mod_db(
     db.add_list(main.extra_skill_mods.iter().cloned());
     if let Some(aegis) = &env.gear.aegis_mods {
         if let Some(item) = &env.gear.aegis_item {
-            minion.items.insert("Weapon 3".into(), item.clone());
+            Rc::make_mut(&mut minion.items).insert("Weapon 3".into(), item.clone());
         }
         db.add_list(aegis.iter().cloned());
     }
@@ -473,8 +475,9 @@ fn init_minion_mod_db(
     }
     for (name, item, mods) in minion_items(spec, items) {
         db.add_list(mods);
-        minion.items.insert(name, item.clone());
+        Rc::make_mut(&mut minion.items).insert(name, item.clone());
     }
+    minion.actor.items = Some(Rc::clone(&minion.items));
     let strength = player.sum(ModType::Base, &["StrengthAddedToMinions"]);
     if strength > 0.0 {
         let s = player.sum(ModType::Base, &["Str"]);

@@ -9,11 +9,13 @@
 //! mod lists and item stats ([`modlist`]).
 
 mod build;
+mod generated;
 pub mod item;
 mod lua;
 pub mod modlist;
 mod parse;
 pub mod range;
+mod view;
 
 pub use item::{ItemData, ModLine, ParsedItem};
 pub use modlist::ItemMods;

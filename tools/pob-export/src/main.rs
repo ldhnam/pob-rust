@@ -126,6 +126,18 @@ fn main() -> Result<()> {
             )?;
             let path = codegen::write_or_check(codegen::PRECISION_PATH, &precision, check)?;
             eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
+            let special: Table = data.get("itemTagSpecial").context("data.itemTagSpecial")?;
+            let excluded: Table = data
+                .get("itemTagSpecialExclusionPattern")
+                .context("data.itemTagSpecialExclusionPattern")?;
+            let item_tags = codegen::render_item_tags(
+                &json::table_to_json(&special)?,
+                &json::table_to_json(&excluded)?,
+                &pin.tag,
+                &pin.commit,
+            )?;
+            let path = codegen::write_or_check(codegen::ITEM_TAGS_PATH, &item_tags, check)?;
+            eprintln!("{} {}", if check { "up to date:" } else { "wrote" }, path.display());
             let (tables, arrays) = modparser_tables(&vm)?;
             let modparser = codegen::render_modparser(&tables, &arrays, &pin.tag, &pin.commit)?;
             let path = codegen::write_or_check(codegen::MODPARSER_PATH, &modparser, check)?;

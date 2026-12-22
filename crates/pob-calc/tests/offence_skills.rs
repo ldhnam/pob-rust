@@ -111,6 +111,7 @@ fn calc_skill_part<'g>(
             misc: &game.tables["misc.json"],
             iron_mass: false,
             items: Some(&build.items),
+            equipped: None,
         };
         // Like the exporter's `effectFor`: level 20, from the skill's gem when it has one (the
         // gem with the lowest id, as the exporter picks it).

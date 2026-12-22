@@ -491,6 +491,7 @@ pub(crate) fn skill_context<'e>(
         misc: &tables["misc.json"],
         iron_mass: env.gear.iron_mass_mods.is_some(),
         items: Some(&build.items),
+        equipped: env.player.items.as_deref(),
     }
 }
 
@@ -948,6 +949,7 @@ fn init_env_with<'c>(
     env.skill_data = Some(&ctx.skills);
     env.monsters = Some(&ctx.game.monsters);
     env.shared_stat_map = Some(&ctx.game.skill_stat_map);
+    env.player.items = Some(Rc::clone(&gear.items));
     env.gear = gear;
     // The skills from the socket groups: with an override, the groups the build made (see
     // `CalcOverride::base_groups`).

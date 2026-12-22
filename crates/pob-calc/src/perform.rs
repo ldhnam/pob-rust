@@ -225,7 +225,17 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
     env.player.set_bool("GuardSkillActive", guard.unwrap_or(false));
     guaranteed_chills(env, &skill_effects.guaranteed_chill);
     impale_stacks(env);
-    // TODO: Foulborn Choir of the Storm (mana from overcapped lightning resistance).
+    // Foulborn Choir of the Storm: mana from overcapped lightning resistance, now that the
+    // buffs are in. PoB works the resistances out on a stand-in for the player without items,
+    // so the mods that conversions add don't stay; only the outputs do.
+    if !grant_auras {
+        let mut stand_in = env.player.clone();
+        stand_in.items = None;
+        crate::defence::resistances(&mut stand_in, &env.enemy, tables);
+        env.player.output = stand_in.output;
+        life_and_mana(&mut env.player, &env.enemy, tables);
+        life_mana_reservation(&mut env.player, &env.enemy, &reserved, true, tables);
+    }
     crate::buffs::extra_auras(env);
     // PoB reads `AffectedByAuraMod` here, but its table of affected actors is never filled.
     // Buffs can grant keystones.

@@ -560,8 +560,9 @@ fn self_hits(env: &mut Env<'_>, skill: &ActiveSkill<'_>) {
     }
     {
         let q = SkillQ::new(env, &skill.mods);
-        // TODO: PoB reads `HasTrauma` from the skill's base mod list.
-        if q.flag(None, "HasTrauma") {
+        // PoB reads `HasTrauma` from the skill's own mods, below those it gained since.
+        let own = SkillQ::new(env, skill.mods.base.as_deref().unwrap_or(&skill.mods));
+        if own.flag(None, "HasTrauma") {
             let stacks = q.sum(ModType::Base, None, &["Multiplier:TraumaStacks"]).max(1.0);
             let per_trauma = q.sum(ModType::Base, None, &["TraumaSelfDamageTakenLife"]);
             taken.push(self_hit_damage(env, skill, "Physical", per_trauma * stacks));

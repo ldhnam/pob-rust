@@ -175,8 +175,8 @@ pub struct ItemSetup {
     /// PoB's `env.itemModDB`: the items' mods, conditions and multipliers.
     pub db: ModDb,
     /// PoB's `env.player.itemList`: the item counted in each slot (swap slots under their
-    /// main names).
-    pub items: BTreeMap<String, ParsedItem>,
+    /// main names). `Rc` shares the one list with the player ([`crate::env::Actor::items`]).
+    pub items: std::rc::Rc<ItemList>,
     /// Every flask in a flask slot, in slot order, switched on or not.
     pub flasks: Vec<SlotFlask>,
     /// Every tincture in a flask slot, in slot order, switched on or not.
@@ -307,6 +307,9 @@ pub(crate) fn src_list(item: &ParsedItem, num: Option<usize>) -> Vec<Mod> {
 fn is_socketed_in(m: &Mod) -> bool {
     m.tags.iter().any(|t| matches!(t, Tag::SocketedIn { .. }))
 }
+
+/// Equipped items by slot name (PoB's `actor.itemList`).
+pub type ItemList = BTreeMap<String, ParsedItem>;
 
 pub(crate) fn item_type(item: &ParsedItem) -> &str {
     item.item_type.as_deref().unwrap_or("")
@@ -567,7 +570,8 @@ pub fn equip_items(
             let distance = view.spec.spec.distance_to_class_start(&view.graph, socket);
             scale += f64::from(distance) * (inc / 100.0);
         }
-        out.items.insert(name.to_string(), item.clone());
+        // `make_mut` gives access to what an `Rc` holds (it would copy it if it were shared).
+        std::rc::Rc::make_mut(&mut out.items).insert(name.to_string(), item.clone());
         let src = src_list(&item, slot.num);
         if let Some(mods) = &item.mods {
             out.requirements.push(Requirement {
@@ -587,7 +591,7 @@ pub fn equip_items(
         if let Some(blade) = blade {
             // The weapon's own mods don't count, only its place, sockets and counts do.
             items.insert(name.to_string(), blade.clone());
-            out.items.insert(name.to_string(), blade);
+            std::rc::Rc::make_mut(&mut out.items).insert(name.to_string(), blade);
         } else {
             merge_item_mods(
                 &mut out,
@@ -662,36 +666,6 @@ fn toggle_flask(ctx: &LoadContext<'_>, item: &ParsedItem, out: &mut ItemSetup) {
     list.insert(0, added);
 }
 
-/// An item as mod tags see it (`ItemCondition`): a wrapper, because Rust only lets a crate
-/// implement another crate's trait for its own types.
-#[derive(Debug)]
-struct ItemRef(ParsedItem);
-
-impl pob_mods::ItemView for ItemRef {
-    fn name(&self) -> &str {
-        &self.0.name
-    }
-    fn rarity(&self) -> &str {
-        &self.0.rarity
-    }
-    fn item_type(&self) -> &str {
-        item_type(&self.0)
-    }
-    fn corrupted(&self) -> bool {
-        self.0.corrupted == Some(true)
-    }
-    fn shaper(&self) -> bool {
-        self.0.influences.iter().any(|i| i == "shaper")
-    }
-    fn elder(&self) -> bool {
-        self.0.influences.iter().any(|i| i == "elder")
-    }
-    fn find_modifier_substring(&self, _substring: &str, _slot: &str) -> bool {
-        // TODO: PoB's `Item:FindModifierSubstring` (with its special tag tables).
-        false
-    }
-}
-
 /// A jewel in a tree socket: The Adorned's multipliers, jewel limits, and the jewel's radius
 /// functions. Returns `false` when a jewel limit keeps it out.
 #[allow(clippy::too_many_arguments)]
@@ -764,7 +738,7 @@ fn socket_jewel(
     // their label names.
     if let Some(list) = extra_funcs {
         let cfg = pob_mods::ModCfg {
-            item: Some(std::sync::Arc::new(ItemRef(item.clone()))),
+            item: Some(std::sync::Arc::new(item.clone())),
             ..Default::default()
         };
         for v in ModQuery::new(list).list(Some(&cfg), &names(&["ExtraJewelFunc"])) {
