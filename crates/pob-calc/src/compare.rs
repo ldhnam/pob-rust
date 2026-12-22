@@ -5,7 +5,9 @@
 //! `ItemsTab:AddItemStatDifferences`: it swaps an item into each slot it fits (or takes it out,
 //! or switches a flask on or off) with the misc calculator and compares the result with the
 //! build. [`compare_node`] is the same for a passive (`PassiveTreeView:AddNodeTooltip`):
-//! allocating it, or unallocating it. Lines keep PoB's colour codes (`^7`, `^xRRGGBB`).
+//! allocating it, or unallocating it. [`compare_gem`] is a gem chosen in the picker, and
+//! [`BuildChange`] with [`compare_change`] what a click on a gem's box, a config option or
+//! another tree would do. Lines keep PoB's colour codes (`^7`, `^xRRGGBB`).
 //!
 //! Left out: PoB's "Effective flask stats" lines, and jewels that change which passives can be
 //! allocated (timeless, Intuitive Leap, Impossible Escape), for which PoB rebuilds the tree.
@@ -13,10 +15,11 @@
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
+use pob_build::model::{Build, ConfigValue, Gem, LoadContext};
 use pob_items::ParsedItem;
 use pob_tree::NodeKind;
 
-use crate::env::{CalcOverride, Env};
+use crate::env::{CalcOverride, Env, GemOverride};
 use crate::items::Slot;
 use crate::output::MiscCalculator;
 use crate::sidebar::colors::{NEGATIVE, POSITIVE};
@@ -351,6 +354,104 @@ pub fn compare_node(
         lines.push(format!("^7No changes from {verb} this node."));
     }
     lines
+}
+
+/// A gem picked for a socket group's slot, compared with the build (the gem picker's
+/// tooltip). `use_full_dps` adds the full DPS; PoB only does so when it sorts gems by it.
+pub fn compare_gem(
+    calc: &MiscCalculator<'_>,
+    gem: GemOverride,
+    use_full_dps: bool,
+    nf: &NumberFormat,
+) -> Vec<String> {
+    let env = calc.calc(CalcOverride { gem: Some(gem), ..CalcOverride::default() }, use_full_dps);
+    let header = "^7Selecting this gem will give you:";
+    compare_outputs(calc.ctx, &calc.base, &env, header, None, nf)
+}
+
+/// A change to the build that a control's tooltip compares: what a click on it would do.
+/// Places are counted from 0.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BuildChange {
+    /// A gem's enabled box clicked, by socket group and gem.
+    ToggleGem { group: usize, gem: usize },
+    /// A gem's quality set to 20.
+    GemQuality { group: usize, gem: usize },
+    /// A config option set to a value: a box ticked or unticked, or a list's choice.
+    Config { var: String, value: ConfigValue },
+    /// A group of custom modifiers switched on or off, by its place in the config set.
+    ToggleModGroup(usize),
+    /// Another passive tree chosen.
+    Tree(usize),
+}
+
+impl BuildChange {
+    /// A copy of the build with the change and the tooltip's header for it, or `None` when
+    /// the build has no such gem, group or tree.
+    pub fn apply(&self, build: &Build, ctx: &LoadContext<'_>) -> Option<(Build, &'static str)> {
+        let mut b = build.clone();
+        let header = match self {
+            BuildChange::ToggleGem { group, gem } => {
+                let gem = gem_mut(&mut b, *group, *gem)?;
+                gem.enabled = !gem.enabled;
+                if gem.enabled {
+                    "^7Enabling this gem will give you:"
+                } else {
+                    "^7Disabling this gem will give you:"
+                }
+            }
+            BuildChange::GemQuality { group, gem } => {
+                gem_mut(&mut b, *group, *gem)?.quality = Some(20.0);
+                "^7Setting to 20 quality will give you:"
+            }
+            BuildChange::Config { var, value } => {
+                let set = b.config.sets.get_mut(&b.config.active_config_set)?;
+                set.input.insert(var.clone(), value.clone());
+                b.rebuild_config(ctx);
+                if matches!(value, ConfigValue::Bool(_)) {
+                    "^7Toggling this option will give you:"
+                } else {
+                    "^7Selecting this option will give you:"
+                }
+            }
+            BuildChange::ToggleModGroup(index) => {
+                let set = b.config.sets.get_mut(&b.config.active_config_set)?;
+                let block = set.custom_mods.get_mut(*index)?;
+                block.enabled = !block.enabled;
+                let enabled = block.enabled;
+                b.rebuild_config(ctx);
+                if enabled {
+                    "^7Enabling this group will give you:"
+                } else {
+                    "^7Disabling this group will give you:"
+                }
+            }
+            BuildChange::Tree(index) => {
+                b.tree.specs.get(*index)?;
+                b.tree.active_spec = index + 1;
+                "^7Switching to this tree will give you:"
+            }
+        };
+        Some((b, header))
+    }
+}
+
+/// A gem of the active skill set.
+fn gem_mut(build: &mut Build, group: usize, gem: usize) -> Option<&mut Gem> {
+    let skills = &mut build.skills;
+    let set = skills.sets.iter_mut().find(|s| s.id == skills.active_skill_set)?;
+    set.groups.get_mut(group)?.gems.get_mut(gem)
+}
+
+/// The comparison lines for a changed copy of the build (from [`BuildChange::apply`]).
+pub fn compare_change<'c>(
+    calc: &MiscCalculator<'c>,
+    changed: &'c Build,
+    header: &str,
+    nf: &NumberFormat,
+) -> Vec<String> {
+    let env = calc.calc_build(changed, CalcOverride::default(), true);
+    compare_outputs(calc.ctx, &calc.base, &env, header, None, nf)
 }
 
 /// PoB's colour code for a rarity (`colorCodes[item.rarity]`).

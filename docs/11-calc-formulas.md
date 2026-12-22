@@ -1163,7 +1163,7 @@ Node power compares each calculation with the build's (`calcBase`):
   `clusterNodeMap`), unless granted, also gets `singleStat` with it added, at any depth, for
   the power report.
 
-### Stat comparisons in item and passive tooltips (`AddStatComparesToTooltip`; Rust `compare`)
+### Stat comparisons in tooltips (`AddStatComparesToTooltip`; Rust `compare`)
 
 - A line for each sidebar stat that differs by more than 0.001 between the build (`calcBase`) and
   the calculation with the change, if its condition holds for either: the difference, in green
@@ -1179,6 +1179,12 @@ Node power compares each calculation with the build's (`calcBase`):
   An allocated one is removed alone, then with the nodes that depend on it. The second list also
   shows each difference divided by the number of nodes ("per point"). A passive granted by an
   item is taken away, alone.
+- A gem in the picker is put in the slot as for the gem sort (below). Full DPS counts only when
+  the gems are sorted by it.
+- A gem's enabled box, its quality (raised to 20), a config option, a custom modifier group and
+  another tree are changed in the build itself, which is calculated and put back. We change a
+  copy. A config option's change also redoes the boss presets, which fill in other options'
+  placeholders.
 
 ### Sort gems by DPS (`GemSelectControl`'s sort cache; Rust `gem_sort`)
 

@@ -714,15 +714,23 @@ pub fn load_build(xml_text: &str, ctx: &LoadContext<'_>) -> Result<Build, BuildE
     if build.tree.specs.is_empty() {
         build.tree = TreeSection { active_spec: 1, specs: vec![new_spec(&ctx.latest_tree, ctx)] };
     }
-    // PoB's config tab builds its mod list when the active set is chosen; the options may
-    // change the set's placeholders and inputs (boss presets), which are kept.
-    if let Some(set) = build.config.sets.get_mut(&build.config.active_config_set) {
-        let pass = crate::config_mods::build_mod_list(set, build.level, ctx);
-        set.input = pass.input.clone();
-        set.placeholder = pass.placeholder.clone();
-        build.config_mods = pass;
-    }
+    // PoB's config tab builds its mod list when the active set is chosen.
+    build.rebuild_config(ctx);
     Ok(build)
+}
+
+impl Build {
+    /// Works out what the active config set's options add, after loading or after a change to
+    /// them. The options may change the set's placeholders and inputs (boss presets), which
+    /// are kept.
+    pub fn rebuild_config(&mut self, ctx: &LoadContext<'_>) {
+        if let Some(set) = self.config.sets.get_mut(&self.config.active_config_set) {
+            let pass = crate::config_mods::build_mod_list(set, self.level, ctx);
+            set.input = pass.input.clone();
+            set.placeholder = pass.placeholder.clone();
+            self.config_mods = pass;
+        }
+    }
 }
 
 /// `<Build>`: PoB's `buildMode:Load`.

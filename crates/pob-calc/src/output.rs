@@ -72,14 +72,26 @@ impl<'c> MiscCalculator<'c> {
 
     /// The build calculated with `calc_override`; `use_full_dps` (PoB's `useFullDPS ~=
     /// false`) adds the full DPS outputs.
-    pub fn calc(&self, mut calc_override: crate::env::CalcOverride, use_full_dps: bool) -> Env<'c> {
+    pub fn calc(&self, calc_override: crate::env::CalcOverride, use_full_dps: bool) -> Env<'c> {
+        self.calc_build(self.build, calc_override, use_full_dps)
+    }
+
+    /// [`Self::calc`] for a changed copy of the build. PoB has no override for a gem switched
+    /// off or a config option: it changes the build itself, calculates, and changes it back.
+    /// `changed` must live as long as the build, as the calculator's skill cache can keep what
+    /// was calculated from it.
+    pub fn calc_build(
+        &self,
+        changed: &'c Build,
+        mut calc_override: crate::env::CalcOverride,
+        use_full_dps: bool,
+    ) -> Env<'c> {
         // The socket groups stay the build's (PoB makes them in its main calculation only).
         if calc_override.base_groups.is_none() {
             calc_override.base_groups = Some(std::rc::Rc::clone(&self.base.granted_groups));
         }
         let ov = std::rc::Rc::new(calc_override);
-        let mut env =
-            crate::setup::init_env_override(self.build, self.ctx, CalcMode::Calculator, &ov);
+        let mut env = crate::setup::init_env_override(changed, self.ctx, CalcMode::Calculator, &ov);
         env.skill_cache = std::rc::Rc::clone(&self.cache);
         env.calculator_cache = std::rc::Rc::clone(&self.cache);
         crate::perform::perform(&mut env, &self.ctx.game.tables);
