@@ -703,6 +703,15 @@ pub fn tree_mods(
             }
         }
     }
+    // Giving an allocated mastery another effect adds it once more, so PoB counts it twice
+    // (see docs/upstream-quirks.md, Q86).
+    for id in
+        view.mastery_override.keys().filter(|id| view.allocated(**id) && !view.added.contains(id))
+    {
+        let name = view.graph.nodes.get(id).map(|n| n.name.clone());
+        out.masteries += 1;
+        *out.mastery_types.entry(name.unwrap_or_default()).or_default() += 1;
+    }
     for (node, tattoo) in &view.tattoos {
         // A conquered tattoo is only a tattoo as long as the jewel adds to it.
         let kept = view.conquered.get(node).is_none_or(|c| c.is_tattoo);

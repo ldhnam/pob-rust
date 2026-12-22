@@ -416,6 +416,25 @@ impl PassiveSpec {
         true
     }
 
+    /// The effects a mastery can be given: its options in the tree's order, without those another
+    /// mastery has (PoB's `OpenMasteryPopup`).
+    pub fn mastery_choices(&self, graph: &TreeGraph, id: u32) -> Vec<u32> {
+        let taken =
+            |effect: &u32| self.mastery_effects.iter().any(|(n, e)| e == effect && *n != id);
+        let options = graph.nodes.get(&id).map_or(&[][..], |n| &n.mastery_options);
+        options.iter().filter(|effect| !taken(effect)).copied().collect()
+    }
+
+    /// Gives a mastery an effect, and allocates it with its path if it isn't yet (PoB's
+    /// `SaveMasteryPopup`). Returns false if it can't be reached.
+    pub fn choose_mastery(&mut self, graph: &TreeGraph, id: u32, effect: u32) -> bool {
+        if !self.alloc.contains(&id) && !self.alloc_node(graph, id) {
+            return false;
+        }
+        self.mastery_effects.insert(id, effect);
+        true
+    }
+
     /// Deallocates the node, like PoB's `DeallocNode`, plus every node that only connected to
     /// a start node through it. Start nodes can't be deallocated.
     pub fn dealloc_node(&mut self, graph: &TreeGraph, id: u32) {

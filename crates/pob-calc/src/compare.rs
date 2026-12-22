@@ -381,6 +381,56 @@ pub fn compare_node(
     lines
 }
 
+/// The stat changes of giving a mastery an effect (a row's tooltip in PoB's mastery popup): for an
+/// allocated one the change from its effect now, else what allocating it gives, then the mastery
+/// with the path to it. `path` is as for [`compare_node`].
+pub fn compare_mastery(
+    calc: &MiscCalculator<'_>,
+    id: u32,
+    effect: u32,
+    path: Option<&[u32]>,
+    nf: &NumberFormat,
+) -> Vec<String> {
+    let (build, ctx) = (calc.build, calc.ctx);
+    let spec = build.tree.specs.get(build.tree.active_spec.saturating_sub(1));
+    let Some(spec) = spec else { return Vec::new() };
+    let Some(tree) = ctx.tree(&spec.tree_version) else { return Vec::new() };
+    let compare = |nodes: &[u32], header: &str, points: Option<f64>| {
+        let ov = CalcOverride {
+            add_nodes: nodes.iter().copied().collect(),
+            mastery_effects: [(id, effect)].into(),
+            ..CalcOverride::default()
+        };
+        compare_outputs(ctx, &calc.base, &calc.calc(ov, true), header, points, nf)
+    };
+    let allocated = spec.spec.alloc.contains(&id);
+    let mut lines;
+    if allocated {
+        lines = compare(&[id], "^7Reallocating this node will give you:", None);
+    } else {
+        lines = compare(&[id], "^7Allocating this node will give you:", None);
+        // The graph with the cluster jewels' passives, which the path can go through.
+        let view = crate::tree::TreeView::new(build, ctx, spec, &tree, &CalcOverride::default());
+        let paths;
+        let path = match path {
+            Some(path) => path,
+            None => {
+                paths = spec.spec.paths(&view.graph);
+                paths.path.get(&id).map_or(&[][..], Vec::as_slice)
+            }
+        };
+        if path.len() > 1 && !spec.spec.leap_held(&view.graph, id) {
+            let header = "^7Allocating this node and all nodes leading to it will give you:";
+            lines.extend(compare(path, header, Some(path.len() as f64)));
+        }
+    }
+    if lines.is_empty() {
+        let verb = if allocated { "unallocating" } else { "allocating" };
+        lines.push(format!("^7No changes from {verb} this node."));
+    }
+    lines
+}
+
 /// The stat changes in the tooltip of a cluster jewel's notable, from its passive in the tree data
 /// (PoB's `AppendAddedNotableTooltip`): the build with the notable allocated, without the jewel.
 pub fn compare_notable(calc: &MiscCalculator<'_>, name: &str, nf: &NumberFormat) -> Vec<String> {

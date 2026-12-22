@@ -26,6 +26,8 @@ pub enum CompareRequest {
     Choice { id: Option<u32>, item: String, choice: Choice },
     /// A passive allocated or unallocated, by node id.
     Node(u32),
+    /// A mastery given an effect, by their ids.
+    Mastery { node: u32, effect: u32 },
     /// What a jewel socket's tooltip says about the passives around it, by node id.
     Socket(u32),
     /// A gem of the picker in its slot, and whether to count the full DPS.
@@ -162,6 +164,9 @@ pub fn work_out(
                 compare_choice(&calculator, &item, choice, &nf)
             }
             CompareRequest::Node(id) => compare::compare_node(&calculator, *id, None, &nf),
+            CompareRequest::Mastery { node, effect } => {
+                compare::compare_mastery(&calculator, *node, *effect, None, &nf)
+            }
             CompareRequest::Socket(id) => compare::socket_lines(&calculator, *id),
             CompareRequest::Gem(gem, use_full_dps) => {
                 compare::compare_gem(&calculator, gem.clone(), *use_full_dps, &nf)

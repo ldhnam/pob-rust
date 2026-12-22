@@ -143,7 +143,7 @@ PoB saves a `PathOfBuilding` root element with children such as:
 - PoB's load filters are applied: the legacy alternate ascendancies and the `root` node are dropped.
 
 Jewel radii, Intuitive Leap, cluster jewel subgraphs, timeless jewels, tattoos and anointments
-all count in the calculation. **Planned:** choosing masteries, tattoos and Putrid Seed
+all count in the calculation. **Planned:** choosing tattoos and Putrid Seed
 passives on the tree.
 
 ## 5. Items (`pob-items`)

@@ -32,6 +32,7 @@ mod items_game;
 mod items_mods;
 mod items_parse;
 mod jewelfuncs;
+mod mastery_choices;
 mod modcache;
 mod modstore;
 mod node_compare;
@@ -98,6 +99,7 @@ pub const FIXTURES: &[Dataset] = fixtures![
     item_cluster,
     item_compare,
     node_compare,
+    mastery_choices,
     change_compare,
     tree_sockets,
 ];

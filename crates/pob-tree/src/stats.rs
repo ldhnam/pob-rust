@@ -17,6 +17,7 @@ use pob_types::{ModType, NodeId};
 
 use crate::NodeKind;
 use crate::layout::{is_legacy_alternate, node_kind};
+use crate::spec::{PassiveSpec, TreeGraph};
 
 /// What a node's stat lines parsed to.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -197,4 +198,41 @@ pub fn tree_node_stats(tree: &RawTree) -> BTreeMap<u32, NodeStats> {
 /// [`process_stats`] for that.
 pub fn mastery_effect_stats(effects: &BTreeMap<u32, Vec<String>>) -> BTreeMap<u32, NodeStats> {
     effects.iter().map(|(&id, lines)| (id, process_stats(id, lines, None))).collect()
+}
+
+/// What a mastery's tooltip says under its name, with PoB's colour codes: what `effect` gives or,
+/// without one, the effects to choose from (not those another mastery has).
+pub fn mastery_tooltip(
+    graph: &TreeGraph,
+    spec: &PassiveSpec,
+    id: u32,
+    effect: Option<u32>,
+) -> Vec<String> {
+    let lines = |effect: &u32| graph.mastery_effects.get(effect).cloned().unwrap_or_default();
+    if let Some(effect) = effect {
+        let mut out = process_stats(id, &lines(&effect), None).tooltip_lines();
+        if spec.alloc.contains(&id) {
+            out.push("^xA0A080Tip: Right click to select a different effect".to_string());
+        }
+        return out;
+    }
+    let options = graph.nodes.get(&id).map_or(&[][..], |n| &n.mastery_options);
+    if options.is_empty() {
+        return Vec::new();
+    }
+    // PoB reads the lines of all effects as one passive's.
+    let all: Vec<String> = options.iter().flat_map(lines).collect();
+    let mut all = process_stats(id, &all, None).tooltip_lines().into_iter();
+    let choices = spec.mastery_choices(graph, id);
+    let mut out = vec!["^7Available Mastery node options are:".to_string(), String::new()];
+    for (i, effect) in options.iter().enumerate() {
+        let own: Vec<String> = all.by_ref().take(lines(effect).len()).collect();
+        if choices.contains(effect) {
+            out.extend(own);
+            if i + 1 < options.len() {
+                out.push(String::new());
+            }
+        }
+    }
+    out
 }

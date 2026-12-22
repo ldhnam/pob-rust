@@ -26,9 +26,8 @@ Results are checked against the original PoB, which the project runs as a refere
 - PoB build files and share codes, both ways, and a CLI for them.
 
 **Not yet:**
-- Showing the passives a timeless jewel changed on the tree (the numbers count them), and the
-  timeless jewel search.
-- Choosing mastery effects and tattoos on the tree.
+- The timeless jewel search.
+- Choosing tattoos and runegrafts on the tree.
 - More than one item set, skill set or tree in the GUI.
 - The Party and Compare tabs.
 - Importing a character from a Path of Exile account.

@@ -48,6 +48,9 @@ pub struct TreeNode {
     pub icon: Option<String>,
     /// Sprite key for masteries' inactive icon.
     pub inactive_icon: Option<String>,
+    /// Sprite keys for an allocated mastery: its icon, and the picture behind it.
+    pub active_icon: Option<String>,
+    pub active_effect_image: Option<String>,
     pub is_blighted: bool,
     /// For a jewel socket that takes cluster jewels: the largest size (0 small, 1 medium, 2 large).
     pub expansion_size: Option<u32>,
@@ -148,6 +151,8 @@ impl TreeLayout {
                 ascendancy: raw.ascendancy_name.clone(),
                 icon: raw.icon.clone(),
                 inactive_icon: raw.inactive_icon.clone(),
+                active_icon: raw.active_icon.clone(),
+                active_effect_image: raw.active_effect_image.clone(),
                 is_blighted: raw.is_blighted == Some(true),
                 expansion_size: raw.expansion_jewel.as_ref().map(|e| e.size),
                 angle: *angle,
@@ -250,6 +255,8 @@ impl TreeLayout {
                     ascendancy: None,
                     icon: n.icon.clone(),
                     inactive_icon: None,
+                    active_icon: None,
+                    active_effect_image: None,
                     is_blighted: false,
                     expansion_size: raw.and_then(|r| r.expansion_jewel.as_ref()).map(|e| e.size),
                     angle: angles.get(n.orbit_index as usize).copied().unwrap_or(0.0),

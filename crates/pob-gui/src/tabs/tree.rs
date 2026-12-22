@@ -24,6 +24,7 @@ use super::tree_art::{Sprite, TreeArt};
 use super::tree_jewels::{
     SocketJewel, SocketJewels, draw_jewel, draw_ring, draw_sizes, outer_frame, radius_tint,
 };
+use super::tree_mastery::{self, MasteryResult};
 use pob_tree::timeless::NodeState as Passive;
 
 use crate::compare::{CompareRequest, Comparisons};
@@ -74,6 +75,8 @@ pub struct TreeView {
     manage_open: bool,
     /// Tree version picked in the Version drop-down, waiting for the convert popup.
     convert_to: Option<String>,
+    /// The mastery whose effect is being chosen in the popup.
+    mastery_popup: Option<u32>,
     /// "Show Node Power" check box: the heat map.
     pub node_power: bool,
     /// The heat map's stat (index into `pob_calc::power::power_stats()`) and depth limit choice
@@ -190,6 +193,7 @@ impl TreeView {
             message: None,
             manage_open: false,
             convert_to: None,
+            mastery_popup: None,
             node_power: false,
             heat_stat: 0,
             heat_depth: 0,
@@ -764,25 +768,58 @@ impl TreeView {
             .and_then(|v| v.parse::<u32>().ok())
             .and_then(|id| layout.index.get(&id).copied())
             .or(hovered);
+        // The mastery popup takes the pointer until it closes, as in PoB; its mastery stays
+        // marked with the path to it.
+        let choosing = self.mastery_popup.is_some();
+        let hovered = match self.mastery_popup {
+            Some(id) => layout.index.get(&id).copied(),
+            None => hovered,
+        };
         let hovered_id = hovered.map(|i| layout.nodes[i].id);
 
-        // Click: allocate the node (and the path to it), or deallocate an allocated node.
-        if response.clicked() {
+        // Click: allocate the node (and the path to it), or deallocate an allocated node. A
+        // mastery needs an effect first.
+        if response.clicked() && !choosing {
             if let Some(id) = hovered_id {
                 if spec.alloc.contains(&id) {
                     spec.dealloc_node(graph, id);
+                } else if graph.nodes.get(&id).is_some_and(|n| !n.mastery_options.is_empty()) {
+                    let reachable = Self::paths(&mut self.paths_cache, graph, spec);
+                    if reachable.path.contains_key(&id)
+                        && tree_mastery::has_choices(graph, spec, id)
+                    {
+                        self.mastery_popup = Some(id);
+                    }
                 } else {
                     spec.alloc_node(graph, id);
                 }
             }
         }
-        // PoB's way to choose the jewel: a right click on an allocated socket.
+        // PoB's way to choose the jewel, or another effect: a right click on an allocated socket or
+        // mastery.
         if response.secondary_clicked()
+            && !choosing
             && let Some(n) = hovered.map(|i| &layout.nodes[i])
-            && n.kind == NodeKind::JewelSocket
             && spec.alloc.contains(&n.id)
         {
-            action = Some(TreeAction::OpenSocket(n.id));
+            match n.kind {
+                NodeKind::JewelSocket => action = Some(TreeAction::OpenSocket(n.id)),
+                NodeKind::Mastery if tree_mastery::has_choices(graph, spec, n.id) => {
+                    self.mastery_popup = Some(n.id);
+                }
+                _ => {}
+            }
+        }
+        if let Some(id) = self.mastery_popup {
+            let shown = self.show_differences;
+            match tree_mastery::popup(ui.ctx(), graph, spec, id, compare, shown) {
+                MasteryResult::Open => {}
+                MasteryResult::Cancelled => self.mastery_popup = None,
+                MasteryResult::Chosen(effect) => {
+                    spec.choose_mastery(graph, id, effect);
+                    self.mastery_popup = None;
+                }
+            }
         }
         let paths = Self::paths(&mut self.paths_cache, graph, spec);
         // The hovered node's path, drawn highlighted as a preview of what a click would take.
@@ -796,13 +833,22 @@ impl TreeView {
         let art = self.art.get(&self.version).filter(|a| a.ready());
         let query = self.search.trim().to_lowercase();
         let matches = |n: &TreeNode| {
-            let (name, stats) = match self.passives.get(&n.id) {
-                Some(p) => (&p.name, &p.stats.lines),
-                None => (&n.name, &n.stats),
-            };
-            !query.is_empty()
-                && (name.to_lowercase().contains(&query)
-                    || stats.iter().any(|s| s.to_lowercase().contains(&query)))
+            if query.is_empty() {
+                return false;
+            }
+            let found = |text: &String| text.to_lowercase().contains(&query);
+            match self.passives.get(&n.id) {
+                Some(p) => found(&p.name) || p.stats.lines.iter().any(found),
+                // A mastery is found by its effect or, without one, by those it offers.
+                None if n.kind == NodeKind::Mastery => {
+                    let chosen = spec.mastery_effects.get(&n.id);
+                    let options = graph.nodes.get(&n.id).map_or(&[][..], |n| &n.mastery_options);
+                    let effects = chosen.map_or(options, std::slice::from_ref);
+                    let mut stats = effects.iter().filter_map(|e| graph.mastery_effects.get(e));
+                    found(&n.name) || stats.any(|lines| lines.iter().any(found))
+                }
+                None => found(&n.name) || n.stats.iter().any(found),
+            }
         };
         let scene = Scene {
             layout,
@@ -857,8 +903,15 @@ impl TreeView {
             let held = ui.input(|i| i.modifiers);
             held.ctrl || (held.shift && n.kind == NodeKind::JewelSocket)
         };
-        if let Some(n) = hovered.map(|i| &layout.nodes[i]).filter(|n| !hidden(n)) {
-            let mut text = tooltip(n, self.passives.get(&n.id));
+        if let Some(n) = hovered.map(|i| &layout.nodes[i]).filter(|n| !hidden(n) && !choosing) {
+            let mut text = match self.passives.get(&n.id) {
+                None if n.kind == NodeKind::Mastery => {
+                    let effect = spec.mastery_effects.get(&n.id).copied();
+                    let lines = pob_tree::stats::mastery_tooltip(graph, spec, n.id, effect);
+                    format!("^xFFD27F{}\n{}", n.name, lines.join("\n"))
+                }
+                passive => tooltip(n, passive),
+            };
             if n.kind == NodeKind::JewelSocket {
                 let distance = spec.distance_to_class_start(graph, n.id);
                 let jewel = jewels.get(&n.id).filter(|_| spec.alloc.contains(&n.id));
@@ -902,8 +955,10 @@ impl TreeView {
                     text.push_str("\n\n^8Click to deallocate");
                 }
             } else if let Some(d) = paths.dist.get(&n.id) {
+                let click =
+                    if n.kind == NodeKind::Mastery { "choose an effect" } else { "allocate" };
                 text.push_str(&format!(
-                    "\n\n^8Click to allocate ({d} point{})",
+                    "\n\n^8Click to {click} ({d} point{})",
                     if *d == 1 { "" } else { "s" }
                 ));
             } else {
@@ -921,6 +976,7 @@ impl TreeView {
             self.art.entry(version.to_string()).or_insert_with(|| TreeArt::load(version));
             self.fitted = false;
             self.paths_cache = None;
+            self.mastery_popup = None;
         }
     }
 
@@ -1056,6 +1112,19 @@ impl Scene<'_> {
                 view.draw_sprite(painter, s, n.x, n.y, Color32::WHITE);
             }
         }
+        // So does the one behind an allocated mastery; a runegraft brings its own.
+        for id in &self.spec.alloc {
+            let Some(n) = layout.node(*id).filter(|n| n.kind == NodeKind::Mastery) else {
+                continue;
+            };
+            let own = self.passives.get(id).and_then(|p| p.look.as_ref()?.effect.as_ref());
+            let find = |name: &String| self.art?.sprite("masteryActiveEffect", name);
+            let sprite =
+                own.and_then(find).or_else(|| n.active_effect_image.as_ref().and_then(find));
+            if let Some(s) = sprite {
+                view.draw_sprite(painter, s, n.x, n.y, Color32::WHITE);
+            }
+        }
         let abyss = |id: u32| self.passives.get(&id).is_some_and(|p| p.abyss);
         draw_connectors(painter, view, layout, &|id| self.state(id), &abyss);
         // With the pointer on a socket, the other passives take the colour of the radius they're in.
@@ -1081,6 +1150,7 @@ impl Scene<'_> {
                 tint: heat.and_then(|h| h.colour(n.id)),
                 frame_tint: frame_tint.unwrap_or(Color32::WHITE),
                 jewel: self.jewels.get(&n.id).filter(|_| state == NodeState::Allocated),
+                hovered: self.hovered.is_some_and(|h| h.id == n.id),
             };
             draw_node(painter, view, n, self.art, look);
             if let Some(jewel) = look.jewel {
@@ -1119,6 +1189,7 @@ struct NodeLook<'a> {
     tint: Option<Color32>,
     frame_tint: Color32,
     jewel: Option<&'a SocketJewel>,
+    hovered: bool,
 }
 
 /// A snapshot of the pan and zoom for one frame, used to convert tree positions to screen.
@@ -1432,7 +1503,17 @@ fn draw_node(
             ),
         ),
         NodeKind::Mastery => match &n.inactive_icon {
-            Some(icon) => (art.sprite("masteryInactive", icon), None),
+            Some(inactive) => {
+                let (category, icon) = if active {
+                    ("masteryActiveSelected", n.active_icon.as_ref().unwrap_or(inactive))
+                } else if look.hovered {
+                    ("masteryConnected", inactive)
+                } else {
+                    ("masteryInactive", inactive)
+                };
+                let own = own_look.and_then(|l| art.sprite(category, &l.icon));
+                (own.or_else(|| art.sprite(category, icon)), None)
+            }
             // The picture in the middle of a cluster jewel's ring; it can't be allocated.
             None => (art.sprite("mastery", icon), None),
         },
@@ -1476,15 +1557,8 @@ fn draw_node(
         _ => None,
     };
     let frame = abyss_frame.and_then(|name| look.legion_art?.sprite("frame", name)).or(frame);
-    // Unallocated masteries are dimmed, allocated ones shown at full brightness.
-    let tint = if let Some(t) = look.tint {
-        // PoB sets the heat map colour as the draw colour of the node's base art.
-        t
-    } else if n.kind == NodeKind::Mastery && !active && n.inactive_icon.is_some() {
-        Color32::from_gray(150)
-    } else {
-        Color32::WHITE
-    };
+    // PoB sets the heat map colour as the draw colour of the node's base art.
+    let tint = look.tint.unwrap_or(Color32::WHITE);
     if let Some(s) = base {
         view.draw_sprite(painter, s, n.x, n.y, tint);
     }
@@ -1500,9 +1574,7 @@ fn draw_node(
         );
     }
     // These kinds have no "allocated" art, so a gold ring marks them as allocated.
-    if active
-        && matches!(n.kind, NodeKind::ClassStart | NodeKind::AscendancyStart | NodeKind::Mastery)
-    {
+    if active && matches!(n.kind, NodeKind::ClassStart | NodeKind::AscendancyStart) {
         let p = view.to_screen(n.x, n.y);
         painter.circle_stroke(
             p,
@@ -1547,6 +1619,8 @@ fn node_at(layout: &TreeLayout, x: f64, y: f64) -> Option<usize> {
         .iter()
         .enumerate()
         .filter(|(_, n)| n.in_spec)
+        // A mastery without effects, as in a cluster jewel's ring, is only a picture.
+        .filter(|(_, n)| n.kind != NodeKind::Mastery || n.inactive_icon.is_some())
         .map(|(i, n)| (i, (n.x - x).powi(2) + (n.y - y).powi(2), hit_radius(n.kind) as f64))
         .filter(|(_, d2, r)| *d2 <= r * r)
         .min_by(|a, b| a.1.total_cmp(&b.1))
