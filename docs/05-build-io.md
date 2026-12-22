@@ -143,8 +143,10 @@ PoB saves a `PathOfBuilding` root element with children such as:
 - PoB's load filters are applied: the legacy alternate ascendancies and the `root` node are dropped.
 
 Jewel radii, Intuitive Leap, cluster jewel subgraphs, timeless jewels, tattoos and anointments
-all count in the calculation. **Planned:** choosing tattoos and Putrid Seed
-passives on the tree.
+all count in the calculation. A Putrid Seed's passives are built like a cluster
+jewel's ring, from hidden nodes of the tree data. Builds saved before PoB's
+`clusterHashFormatVersion` 2 have other numbers for some sockets in the rings
+(`PassiveSpec::convert_cluster_graphs`). **Planned:** choosing tattoos on the tree.
 
 ## 5. Items (`pob-items`)
 

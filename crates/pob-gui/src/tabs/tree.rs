@@ -232,20 +232,28 @@ impl TreeView {
         }
     }
 
-    /// Adds the passives of the build's cluster jewels to the tree of `version`.
+    /// Adds the passives of the build's cluster jewels and Putrid Seed to the tree of `version`.
     pub fn set_clusters(&mut self, version: &str, tree: &RawTree, rings: &[Subgraph]) {
         let layout = self.layouts.get(version).filter(|_| !rings.is_empty());
         self.cluster_layout = layout.map(|l| (version.to_string(), l.with_subgraphs(tree, rings)));
+        if rings.iter().any(|r| r.grown) {
+            self.load_legion_art();
+        }
         self.paths_cache = None;
     }
 
     /// Sets the passives that tattoos and timeless jewels changed, and starts loading the pictures
     /// for the jewels' when the first one comes up.
     pub fn set_passives(&mut self, passives: Passives) {
-        if self.legion_art.is_none() && passives.values().any(|p| !p.is_tattoo) {
-            self.legion_art = Some(TreeArt::load(pob_data::raw::LEGION_ART));
+        if passives.values().any(|p| !p.is_tattoo) {
+            self.load_legion_art();
         }
         self.passives = passives;
+    }
+
+    /// Starts loading the pictures that timeless jewels and Putrid Seeds need, the first time.
+    fn load_legion_art(&mut self) {
+        self.legion_art.get_or_insert_with(|| TreeArt::load(pob_data::raw::LEGION_ART));
     }
 
     /// Shows a note over the tree.
@@ -1350,7 +1358,8 @@ fn draw_groups(
 /// Draws the connections between nodes: straight lines, or arcs along an orbit, as in PoB.
 ///
 /// Colours: gold between allocated nodes, dim when either end is unallocated, blue on the
-/// hover preview path; green between two passives an abyss jewel changed. `state` is a trait object (`&dyn Fn`), so any closure that maps a node
+/// hover preview path; green between two passives an abyss jewel changed, and PoB's
+/// colours for what a Putrid Seed grows. `state` is a trait object (`&dyn Fn`), so any closure that maps a node
 /// id to its state can be passed in.
 fn draw_connectors(
     painter: &egui::Painter,
@@ -1364,6 +1373,8 @@ fn draw_connectors(
         let (na, nb) = (&layout.nodes[a], &layout.nodes[b]);
         let (bright, dim) = if abyss(na.id) && abyss(nb.id) {
             (Color32::from_rgb(0x84, 0xb8, 0x20), Color32::from_rgb(0x38, 0x42, 0x1c))
+        } else if na.is_grown || nb.is_grown {
+            (Color32::from_rgb(0xd8, 0xa0, 0x20), Color32::from_rgb(0x58, 0x50, 0x18))
         } else {
             (Color32::from_rgb(0xd8, 0xb8, 0x6a), Color32::from_rgb(0x5c, 0x50, 0x3c))
         };
@@ -1556,6 +1567,15 @@ fn draw_node(
         )),
         _ => None,
     };
+    // So do the notables a Putrid Seed grows.
+    let grown_frame = (n.is_grown && n.kind == NodeKind::Notable).then(|| {
+        pick(
+            "BlightNotableFrameAllocated",
+            "BlightNotableFrameCanAllocate",
+            "BlightNotableFrameUnallocated",
+        )
+    });
+    let abyss_frame = abyss_frame.or(grown_frame);
     let frame = abyss_frame.and_then(|name| look.legion_art?.sprite("frame", name)).or(frame);
     // PoB sets the heat map colour as the draw colour of the node's base art.
     let tint = look.tint.unwrap_or(Color32::WHITE);

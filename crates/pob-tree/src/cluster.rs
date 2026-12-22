@@ -11,8 +11,13 @@
 //! adds the rings to the allocatable graph. [`PassiveSpec::build_cluster_graphs`] does both and
 //! re-allocates saved cluster nodes.
 //!
-//! Not ported: PoB's migration of cluster node ids saved by old versions, account import
-//! matching, and Putrid Seed (Blightcore) subgraphs.
+//! A *Putrid Seed* in a large socket grows passives too, but fixed ones: hidden *proxy* nodes of the
+//! tree around the socket, four of which allocate the notables the jewel is anointed with.
+//!
+//! Before its version 2 of these ids, PoB numbered some ring nodes by another position.
+//! [`PassiveSpec::convert_cluster_graphs`] loads a build saved that way.
+//!
+//! Not ported: matching the rings of an imported account.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -57,6 +62,8 @@ pub struct ClusterJewels {
     pub notable_sort_order: HashMap<String, f64>,
     /// Proxy node id → size index → orbit offset of the cluster's first position.
     pub orbit_offsets: HashMap<u32, HashMap<u32, u32>>,
+    /// Putrid Seed: node id → which of the jewel's added notables it allocates, from 1.
+    pub grown_notables: HashMap<u32, usize>,
 }
 
 impl ClusterJewels {
@@ -119,11 +126,17 @@ impl ClusterJewels {
                 .collect();
             orbit_offsets.insert(proxy, map);
         }
-        ClusterJewels { jewels, notable_sort_order, orbit_offsets }
+        let grown_notables = v["blightcoreNotableIndex"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(id, n)| Some((id.parse().ok()?, n.as_u64()? as usize)))
+            .collect();
+        ClusterJewels { jewels, notable_sort_order, orbit_offsets, grown_notables }
     }
 }
 
-/// A socketed cluster jewel, as the tree needs it (the jewel's `jewelData` fields and base).
+/// A socketed cluster jewel or Putrid Seed, as the tree needs it (the jewel's `jewelData` fields and base).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ClusterJewelData {
     /// The jewel's base name, e.g. "Large Cluster Jewel".
@@ -143,6 +156,9 @@ pub struct ClusterJewelData {
     pub inc_effect: Option<f64>,
     /// PoB's `clusterJewelValid`: only valid jewels grow a subgraph.
     pub valid: bool,
+    /// For a Putrid Seed, the notables it is anointed with, in lower case (PoB's
+    /// `blightcoreNotables`); the other fields are for cluster jewels.
+    pub grows: Option<Vec<String>>,
 }
 
 /// A node of a cluster subgraph.
@@ -163,15 +179,17 @@ pub struct SubgraphNode {
     pub mods: NodeStats,
 }
 
-/// The ring of nodes one cluster jewel adds.
+/// The nodes one jewel adds: a cluster jewel's ring, or what a Putrid Seed grows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Subgraph {
-    /// PoB's subgraph id (the base id of its nodes).
+    /// PoB's subgraph id: the base id of a ring's nodes, or the socket for a Putrid Seed.
     pub id: u32,
     /// The socket holding the jewel.
     pub parent_socket: u32,
-    /// The node linked to the socket.
-    pub entrance: u32,
+    /// The nodes linked to the socket: one for a ring.
+    pub entrances: Vec<u32>,
+    /// Grown by a Putrid Seed. These nodes keep their own groups of the tree.
+    pub grown: bool,
     pub group_x: f64,
     pub group_y: f64,
     pub nodes: Vec<SubgraphNode>,
@@ -295,6 +313,29 @@ pub fn cluster_node_map(tree: &RawTree) -> BTreeMap<String, u32> {
     map
 }
 
+/// A notable by its lowercase name (PoB's `tree.notableMap`). Some names appear on several
+/// nodes; PoB prefers one in a group (on the tree) and takes the others only when no node has
+/// the name yet (cluster jewel notables have no group).
+pub fn notable_by_name(tree: &RawTree, name: &str) -> Option<u32> {
+    let mut found: Option<(u32, bool)> = None;
+    for (key, raw) in &tree.nodes {
+        let Ok(id) = key.parse::<u32>() else { continue };
+        if crate::layout::node_kind(raw) != NodeKind::Notable
+            || raw.ascendancy_name.is_some()
+            || raw.name.as_deref().map(str::to_lowercase).as_deref() != Some(name)
+        {
+            continue;
+        }
+        let in_group = raw.group.is_some();
+        match found {
+            None => found = Some((id, in_group)),
+            Some((_, false)) if in_group => found = Some((id, true)),
+            _ => {}
+        }
+    }
+    found.map(|(id, _)| id)
+}
+
 /// A cluster jewel notable or keystone by its name, as in [`cluster_node_map`].
 pub fn cluster_passive<'t>(
     tree: &'t RawTree,
@@ -350,6 +391,25 @@ impl<'a> TreeInfo<'a> {
         })
     }
 
+    /// The group whose sockets old builds used for a ring smaller than its socket (PoB's
+    /// `BuildLegacyProxyGroup`): it went down through the nested groups to that size.
+    fn old_proxy_group(&self, group: u32, socket_size: u32, ring_size: u32) -> u32 {
+        let (mut group, mut size) = (group, socket_size);
+        // PoB stops after four steps, in case the data goes round in circles.
+        for _ in 0..4 {
+            if ring_size >= size {
+                break;
+            }
+            let socket = self.cluster_socket(group, 1).or_else(|| self.cluster_socket(group, 0));
+            let inner = socket.and_then(|id| self.node(id)?.expansion_jewel.as_ref());
+            let Some(inner) = inner else { break };
+            let proxy = inner.proxy.parse().ok().and_then(|id| self.node(id)?.group);
+            let Some(next) = proxy else { break };
+            (group, size) = (next, inner.size);
+        }
+        group
+    }
+
     /// A node's position on its group's orbit (PoB's `ProcessNode`).
     fn position(&self, gx: f64, gy: f64, orbit: u32, index: u32) -> (f64, f64) {
         let count = self.skills_per_orbit.get(orbit as usize).copied().unwrap_or(1) as usize;
@@ -372,8 +432,49 @@ struct Draft {
     template_index: Option<u32>,
 }
 
-/// Builds the subgraphs of every allocated large socket holding a valid cluster jewel, and of
-/// the sockets inside them (when allocated, or listed in `pending` saved allocations).
+/// What decides which sockets grow something: the jewels, and the allocated nodes.
+struct Sockets<'a> {
+    alloc: &'a BTreeSet<u32>,
+    /// Saved allocations of nodes that don't exist yet.
+    pending: &'a [u32],
+    jewels: &'a BTreeMap<u32, ClusterJewelData>,
+    /// Only while a build with old node numbers is loaded.
+    old: Option<OldNumbers>,
+}
+
+/// The nodes whose number changed (PoB's `legacyClusterNodeMap` and its reverse).
+#[derive(Default)]
+struct OldNumbers {
+    /// Sockets with any jewel in the saved build.
+    filled: BTreeSet<u32>,
+    to_new: BTreeMap<u32, u32>,
+    to_old: BTreeMap<u32, u32>,
+}
+
+impl OldNumbers {
+    fn add(&mut self, old: u32, new: u32) {
+        self.to_new.insert(old, new);
+        self.to_old.insert(new, old);
+    }
+}
+
+impl Sockets<'_> {
+    fn taken(&self, socket: u32) -> bool {
+        self.alloc.contains(&socket) || self.pending.contains(&socket)
+    }
+
+    /// The jewel in a socket; in a build with old numbers it can be under the socket's old one
+    /// (PoB's `GetSocketedJewel`).
+    fn jewel(&self, socket: u32) -> Option<&ClusterJewelData> {
+        let old = self.old.as_ref().filter(|old| !old.filled.contains(&socket));
+        let saved = old.and_then(|old| old.to_old.get(&socket)).unwrap_or(&socket);
+        self.jewels.get(saved)
+    }
+}
+
+/// Builds the subgraphs of every allocated large socket holding a valid cluster jewel or a Putrid
+/// Seed, and of the sockets inside the rings (when allocated, or listed in `pending` saved
+/// allocations).
 ///
 /// `jewels` maps a socket node id to its jewel.
 pub fn build_subgraphs(
@@ -383,31 +484,102 @@ pub fn build_subgraphs(
     pending: &[u32],
     jewels: &BTreeMap<u32, ClusterJewelData>,
 ) -> Vec<Subgraph> {
+    build_all(tree, defs, &mut Sockets { alloc, pending, jewels, old: None })
+}
+
+fn build_all(tree: &RawTree, defs: &ClusterJewels, sockets: &mut Sockets<'_>) -> Vec<Subgraph> {
     let info = TreeInfo::new(tree);
     let mut out = Vec::new();
-    let mut sockets: Vec<u32> = jewels.keys().copied().collect();
-    sockets.sort_unstable();
-    for socket in sockets {
-        let Some(node) = info.node(socket) else { continue };
-        let Some(ej) = &node.expansion_jewel else { continue };
-        let Some(jewel) = jewels.get(&socket) else { continue };
-        if ej.size == 2 && ej.parent.is_none() && alloc.contains(&socket) && jewel.valid {
-            build_one(&info, defs, socket, jewel, 0x10000, alloc, pending, jewels, &mut out);
+    // The jewels are a map, so this goes by socket id.
+    for (&socket, jewel) in sockets.jewels {
+        let Some(node) = info.node(socket).filter(|_| sockets.alloc.contains(&socket)) else {
+            continue;
+        };
+        let large =
+            node.expansion_jewel.as_ref().is_some_and(|e| e.size == 2 && e.parent.is_none());
+        if let Some(notables) = &jewel.grows {
+            out.extend(grow_putrid_seed(&info, defs, socket, notables));
+        } else if large && jewel.valid {
+            build_one(&info, defs, socket, jewel, 0x10000, sockets, &mut out);
         }
     }
     out
 }
 
-#[allow(clippy::too_many_arguments)]
+/// The passives a Putrid Seed grows around its socket (PoB's `BuildBlightcoreSubgraph`). They are
+/// nodes of the tree data that share a `proxyKey`; `None` for a socket that has none.
+fn grow_putrid_seed(
+    info: &TreeInfo<'_>,
+    defs: &ClusterJewels,
+    socket: u32,
+    notables: &[String],
+) -> Option<Subgraph> {
+    let links = |id: u32| {
+        let raw = info.node(id);
+        let ids = raw.into_iter().flat_map(|n| n.out.iter().chain(&n.in_nodes));
+        ids.filter_map(|o| o.parse::<u32>().ok())
+    };
+    let key =
+        |id: u32| info.node(id)?.proxy_key.as_deref().filter(|key| key.starts_with("Blightcore"));
+    let own = links(socket).find_map(key)?;
+    let mut ids: Vec<u32> = info.tree.nodes.keys().filter_map(|id| id.parse().ok()).collect();
+    ids.retain(|id| key(*id) == Some(own));
+    ids.sort_unstable();
+    let mut nodes = Vec::new();
+    for &id in &ids {
+        let raw = info.node(id)?;
+        // A node without an anointed notable stays a "Mycelial Growth".
+        let anointed = defs.grown_notables.get(&id).and_then(|n| notables.get(n.checked_sub(1)?));
+        let notable = anointed.and_then(|name| notable_by_name(info.tree, name));
+        let notable = notable.and_then(|id| info.node(id));
+        let name = notable.unwrap_or(raw).name.clone().unwrap_or_default();
+        let stats =
+            if notable.is_some() { vec![format!("Allocates {name}")] } else { raw.stats.clone() };
+        let mods = process_stats(id, &stats, None);
+        let group = info.tree.groups.get(&raw.group?.to_string())?;
+        let (orbit, orbit_index) = (raw.orbit.unwrap_or(0), raw.orbit_index.unwrap_or(0));
+        let (x, y) = info.position(group.x, group.y, orbit, orbit_index);
+        let mut linked: Vec<u32> =
+            links(id).filter(|other| *other == socket || ids.contains(other)).collect();
+        linked.sort_unstable();
+        linked.dedup();
+        nodes.push(SubgraphNode {
+            id,
+            kind: crate::layout::node_kind(raw),
+            name,
+            stats: mods.lines.clone(),
+            icon: notable.unwrap_or(raw).icon.clone(),
+            orbit,
+            orbit_index,
+            x,
+            y,
+            linked,
+            mods,
+        });
+    }
+    let entrances = nodes.iter().filter(|n| n.linked.contains(&socket)).map(|n| n.id).collect();
+    let raw = info.node(socket)?;
+    let group = info.tree.groups.get(&raw.group?.to_string())?;
+    let (group_x, group_y) =
+        info.position(group.x, group.y, raw.orbit.unwrap_or(0), raw.orbit_index.unwrap_or(0));
+    Some(Subgraph {
+        id: socket,
+        parent_socket: socket,
+        entrances,
+        grown: true,
+        group_x,
+        group_y,
+        nodes,
+    })
+}
+
 fn build_one(
     info: &TreeInfo<'_>,
     defs: &ClusterJewels,
     parent_socket: u32,
     jewel: &ClusterJewelData,
     base_id: u32,
-    alloc: &BTreeSet<u32>,
-    pending: &[u32],
-    jewels: &BTreeMap<u32, ClusterJewelData>,
+    sockets: &mut Sockets<'_>,
     out: &mut Vec<Subgraph>,
 ) {
     let Some(def) = defs.jewels.get(&jewel.base) else { return };
@@ -487,7 +659,8 @@ fn build_one(
         out.push(Subgraph {
             id: node_id,
             parent_socket,
-            entrance,
+            entrances: vec![entrance],
+            grown: false,
             group_x: gx,
             group_y: gy,
             nodes,
@@ -547,7 +720,8 @@ fn build_one(
         });
     }
     let mut used: BTreeMap<u32, usize> = BTreeMap::new(); // template index → draft index
-    let mut sub_sockets: Vec<u32> = Vec::new();
+    // The sockets with their expansion index.
+    let mut sub_sockets: Vec<(u32, u32)> = Vec::new();
     let mut make_socket = |drafts: &mut Vec<Draft>,
                            used: &mut BTreeMap<u32, usize>,
                            index: u32,
@@ -566,7 +740,7 @@ fn build_one(
             orbit_index: index,
             template_index: Some(index),
         });
-        sub_sockets.push(sid);
+        sub_sockets.push((sid, jewel_index));
         true
     };
     if def.size == "Large" && socket_count == 1 {
@@ -637,6 +811,15 @@ fn build_one(
             template_index: Some(index),
         });
     }
+    // Old builds have the sockets of a smaller ring under other ids.
+    if let Some(old) = &mut sockets.old {
+        let group = info.old_proxy_group(proxy_group, ej.size, def.size_index);
+        for (new, index) in &sub_sockets {
+            if let Some(id) = info.cluster_socket(group, *index) {
+                old.add(id, *new);
+            }
+        }
+    }
     let Some(&entrance_draft) = used.get(&0) else { return };
     let entrance = drafts[entrance_draft].id;
     // From cluster template positions to the tree's orbit positions.
@@ -657,6 +840,27 @@ fn build_one(
             );
         }
     }
+    if let Some(old) = &mut sockets.old {
+        // PoB used to turn the ring by the proxy node's own position.
+        let slots = info.skills_per_orbit.get(proxy.orbit.unwrap_or(0) as usize).copied();
+        let slots = slots.unwrap_or(1);
+        let total = def.total_indicies;
+        let turn = translate_orbit_index(proxy.orbit_index.unwrap_or(0), slots, total);
+        let mut old_ids = BTreeMap::new();
+        let mut new_ids = BTreeMap::new();
+        for (template, draft) in &used {
+            let draft = &drafts[*draft];
+            old_ids
+                .insert(translate_orbit_index((template + turn) % total, total, slots), draft.id);
+            let place = translate_orbit_index(draft.orbit_index, skills_per_orbit, total);
+            new_ids.insert(translate_orbit_index(place, total, slots), draft.id);
+        }
+        for (place, id) in old_ids {
+            if let Some(new) = new_ids.get(&place).filter(|new| **new != id) {
+                old.add(id, *new);
+            }
+        }
+    }
     let order: Vec<u32> =
         (0..def.total_indicies).filter_map(|i| used.get(&i).map(|&d| drafts[d].id)).collect();
     finish(drafts, entrance, order, def.size != "Small", out);
@@ -664,19 +868,16 @@ fn build_one(
 
     // Smaller jewels in this ring's sockets. Linking a child's entrance also adds it to this
     // ring's socket node, as PoB's `linkNodes` does.
-    for sid in sub_sockets {
-        let (Some(j), true) = (jewels.get(&sid), alloc.contains(&sid) || pending.contains(&sid))
-        else {
-            continue;
-        };
-        if j.valid {
-            let before = out.len();
-            build_one(info, defs, sid, j, id, alloc, pending, jewels, out);
-            if out.len() > before {
-                let child_entrance = out[before].entrance;
-                if let Some(n) = out[this].nodes.iter_mut().find(|n| n.id == sid) {
-                    n.linked.push(child_entrance);
-                }
+    for (sid, _) in sub_sockets {
+        // Cloned, as building the ring changes `sockets`.
+        let jewel = sockets.jewel(sid).filter(|j| j.valid && sockets.taken(sid)).cloned();
+        let Some(jewel) = jewel else { continue };
+        let before = out.len();
+        build_one(info, defs, sid, &jewel, id, sockets, out);
+        if out.len() > before {
+            let child_entrance = out[before].entrances[0];
+            if let Some(n) = out[this].nodes.iter_mut().find(|n| n.id == sid) {
+                n.linked.push(child_entrance);
             }
         }
     }
@@ -704,10 +905,11 @@ impl TreeGraph {
             }
         }
         for sg in subgraphs {
-            if let Some(socket) = graph.nodes.get_mut(&sg.parent_socket)
-                && !socket.linked.contains(&sg.entrance)
-            {
-                socket.linked.push(sg.entrance);
+            let Some(socket) = graph.nodes.get_mut(&sg.parent_socket) else { continue };
+            for entrance in &sg.entrances {
+                if !socket.linked.contains(entrance) {
+                    socket.linked.push(*entrance);
+                }
             }
         }
         graph
@@ -727,6 +929,31 @@ impl PassiveSpec {
         defs: &ClusterJewels,
         jewels: &BTreeMap<u32, ClusterJewelData>,
     ) -> (TreeGraph, Vec<Subgraph>) {
+        self.rebuild(base, tree, defs, jewels, None)
+    }
+
+    /// [`Self::build_cluster_graphs`] for a build saved with old node numbers (before
+    /// `clusterHashFormatVersion` 2): allocated nodes and jewels in the rings move to their new
+    /// numbers. `items` has the item id of the jewel in each socket.
+    pub fn convert_cluster_graphs(
+        &mut self,
+        base: &TreeGraph,
+        tree: &RawTree,
+        defs: &ClusterJewels,
+        jewels: &BTreeMap<u32, ClusterJewelData>,
+        items: &mut BTreeMap<u32, u32>,
+    ) -> (TreeGraph, Vec<Subgraph>) {
+        self.rebuild(base, tree, defs, jewels, Some(items))
+    }
+
+    fn rebuild(
+        &mut self,
+        base: &TreeGraph,
+        tree: &RawTree,
+        defs: &ClusterJewels,
+        jewels: &BTreeMap<u32, ClusterJewelData>,
+        old_items: Option<&mut BTreeMap<u32, u32>>,
+    ) -> (TreeGraph, Vec<Subgraph>) {
         // Allocated nodes that aren't base tree nodes belong to old subgraphs.
         let old: Vec<u32> =
             self.alloc.iter().copied().filter(|id| !base.nodes.contains_key(id)).collect();
@@ -736,8 +963,21 @@ impl PassiveSpec {
                 self.subgraph_nodes.push(id);
             }
         }
-        let subgraphs = build_subgraphs(tree, defs, &self.alloc, &self.subgraph_nodes, jewels);
+        let mut sockets = Sockets {
+            alloc: &self.alloc,
+            pending: &self.subgraph_nodes,
+            jewels,
+            old: old_items.as_ref().map(|items| OldNumbers {
+                filled: items.keys().copied().collect(),
+                ..OldNumbers::default()
+            }),
+        };
+        let subgraphs = build_all(tree, defs, &mut sockets);
+        let numbers = sockets.old;
         let graph = base.with_subgraphs(&subgraphs);
+        if let (Some(items), Some(numbers)) = (old_items, numbers) {
+            self.renumber(&graph, &numbers.to_new, items);
+        }
         for id in std::mem::take(&mut self.subgraph_nodes) {
             if graph.nodes.contains_key(&id) {
                 self.alloc.insert(id);
@@ -745,5 +985,29 @@ impl PassiveSpec {
         }
         self.refresh(&graph);
         (graph, subgraphs)
+    }
+
+    /// Moves allocated nodes and jewels to their new numbers (PoB's `ApplyLegacyClusterNodeRemap`).
+    fn renumber(
+        &mut self,
+        graph: &TreeGraph,
+        to_new: &BTreeMap<u32, u32>,
+        items: &mut BTreeMap<u32, u32>,
+    ) {
+        let new = |id: u32| {
+            to_new.get(&id).copied().filter(|new| graph.nodes.contains_key(new)).unwrap_or(id)
+        };
+        for id in &mut self.subgraph_nodes {
+            *id = new(*id);
+        }
+        // An old socket id can be a node of the tree itself, which isn't kept aside.
+        for (&old, &id) in to_new {
+            if old != id && graph.nodes.contains_key(&id) && self.alloc.remove(&old) {
+                self.subgraph_nodes.push(id);
+            }
+        }
+        *items = std::mem::take(items).into_iter().map(|(id, item)| (new(id), item)).collect();
+        let jewels = std::mem::take(&mut self.jewels);
+        self.jewels = jewels.into_iter().map(|(id, jewel)| (new(id), jewel)).collect();
     }
 }

@@ -746,27 +746,9 @@ pub fn plain_tree_mods(view: &TreeView<'_>) -> TreeMods {
     tree_mods(view, &[], &BTreeSet::new(), &BTreeSet::new())
 }
 
-/// A notable by its lowercase name (PoB's `tree.notableMap`). Some names appear on several
-/// nodes; PoB prefers one in a group (on the tree) and takes the others only when no node has
-/// the name yet (cluster jewel notables have no group).
+/// A notable by its lowercase name ([`pob_tree::notable_by_name`]).
 pub fn notable_by_name(tree: &TreeData, name: &str) -> Option<u32> {
-    let mut found: Option<(u32, bool)> = None;
-    for (key, raw) in &tree.raw.nodes {
-        let Ok(id) = key.parse::<u32>() else { continue };
-        if pob_tree::layout::node_kind(raw) != NodeKind::Notable
-            || raw.ascendancy_name.is_some()
-            || raw.name.as_deref().map(str::to_lowercase).as_deref() != Some(name)
-        {
-            continue;
-        }
-        let in_group = raw.group.is_some();
-        match found {
-            None => found = Some((id, in_group)),
-            Some((_, false)) if in_group => found = Some((id, true)),
-            _ => {}
-        }
-    }
-    found.map(|(id, _)| id)
+    pob_tree::notable_by_name(&tree.raw, name)
 }
 
 /// An ascendancy node by its lowercase name (PoB's `tree.ascendancyMap`): ascendancy notables,

@@ -177,3 +177,20 @@ fn socketed_jewels_are_written_back() {
     assert_eq!(again.tree.jewels, build.tree.jewels);
     assert_eq!(sockets(&saved).elements().count(), 7);
 }
+
+/// PoB numbers cluster jewel passives by the file's `clusterHashFormatVersion`, and takes a file
+/// without it for an old one.
+#[test]
+fn the_cluster_number_version_is_saved() {
+    let dir = root().join("crates/pob-calc/tests/fixtures/builds");
+    let (mut file, mut build) = load(&dir.join("94-old-cluster-numbers-marauder.xml"));
+    assert!(build.tree.old_cluster_numbers);
+    // Not converted yet: the file has to stay an old one.
+    assert!(!file.to_xml(&build, data()).contains("clusterHashFormatVersion"));
+    build.tree.old_cluster_numbers = false;
+    assert!(file.to_xml(&build, data()).contains("clusterHashFormatVersion=\"2\""));
+
+    let new = BuildData::default();
+    let xml = BuildFile::new_empty().to_xml(&new, data());
+    assert!(xml.contains("clusterHashFormatVersion=\"2\""));
+}

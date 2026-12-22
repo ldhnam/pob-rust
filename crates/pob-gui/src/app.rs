@@ -361,7 +361,7 @@ impl App {
             tabs::tree_jewels::read_jewels(ctx, &version, &data.tree.jewels, &data.items);
         // Load the saved node list the way PoB does (`ImportFromNodeList`): masteries need a
         // selected effect, and ids not in this tree are kept aside as cluster jewel nodes.
-        let spec = match self.graphs.get(&version) {
+        let mut spec = match self.graphs.get(&version) {
             Some(graph) => PassiveSpec::from_node_list(
                 graph,
                 ClassChoice::Ids { class_id: data.tree.class_id, ascend_id: data.tree.ascend_id },
@@ -373,6 +373,19 @@ impl App {
             .unwrap_or_default(),
             None => PassiveSpec::default(),
         };
+        // Files of old PoB versions have other numbers for some sockets in cluster jewels' rings.
+        let mut jewels = data.tree.jewels;
+        if let (true, Some(graph), Some(tree)) = (
+            data.tree.old_cluster_numbers,
+            self.graphs.get(&version),
+            self.data.trees.get(&version),
+        ) {
+            let clusters = self.socket_jewels.iter();
+            let clusters = clusters.filter_map(|(s, j)| Some((*s, j.cluster.clone()?))).collect();
+            spec.convert_cluster_graphs(graph, tree, &ctx.clusters, &clusters, &mut jewels);
+            self.socket_jewels =
+                tabs::tree_jewels::read_jewels(ctx, &version, &jewels, &data.items);
+        }
         self.build = Build {
             tree_version: version,
             spec,
@@ -380,11 +393,7 @@ impl App {
             notes: data.notes,
             skills: data.skills,
             main_socket_group: data.main_socket_group.saturating_sub(1),
-            items: tabs::items::BuildItems {
-                items: data.items,
-                set: data.item_set,
-                jewels: data.tree.jewels,
-            },
+            items: tabs::items::BuildItems { items: data.items, set: data.item_set, jewels },
             config: data.config,
         };
         self.file = file;
@@ -427,8 +436,8 @@ impl App {
         }
     }
 
-    /// Builds the passives of the cluster jewels in allocated sockets again when they changed: a
-    /// jewel was put in, taken out or edited, or its socket was allocated or unallocated. Passives
+    /// Builds the passives that cluster jewels and Putrid Seeds in allocated sockets add again when
+    /// they changed: a jewel was put in, taken out or edited, or its socket was allocated or unallocated. Passives
     /// of a jewel that is still there stay allocated (PoB's `BuildClusterJewelGraphs`).
     fn update_clusters(&mut self) {
         let spec = &self.build.spec;
@@ -495,6 +504,7 @@ impl App {
                     .chain(&self.build.spec.subgraph_nodes)
                     .copied()
                     .collect(),
+                old_cluster_numbers: false,
                 mastery_effects: self.build.spec.mastery_effects.clone(),
                 jewels: self.build.items.jewels.clone(),
                 url,

@@ -13,8 +13,8 @@ use pob_items::{ItemData, load_item};
 use pob_modparser::conformance::same_mods;
 use pob_modparser::mods_from_json;
 use pob_tree::{
-    ClusterJewelData, ClusterJewels, ConnectorShape, NodeKind, PassiveSpec, Subgraph, TreeGraph,
-    TreeLayout,
+    ClassChoice, ClusterJewelData, ClusterJewels, ConnectorShape, NodeKind, PassiveSpec, Subgraph,
+    TreeGraph, TreeLayout,
 };
 use serde_json::Value;
 
@@ -40,6 +40,13 @@ fn cluster_data(text: &str, data: &ItemData) -> ClusterJewelData {
         nothingness_count: num("clusterJewelNothingnessCount"),
         added_mods: jd.cluster_jewel_added_mods.clone().unwrap_or_default(),
         inc_effect: v.get("clusterJewelIncEffect").and_then(Value::as_f64),
+        grows: jd.blightcore_notables.map(|names| {
+            let text = |n: &pob_mods::ListValue| match n {
+                pob_mods::ListValue::Str(name) => name.to_string(),
+                other => panic!("{other:?}"),
+            };
+            names.iter().map(text).collect()
+        }),
         valid: truthy("clusterJewelValid"),
     }
 }
@@ -83,7 +90,8 @@ fn compare_subgraphs(ours: &[Subgraph], pob: &Value, what: &str, failures: &mut 
             sg.parent_socket as u64 == p["parentSocket"].as_u64().unwrap(),
             failures,
         );
-        f("entrance", sg.entrance as u64 == p["entrance"].as_u64().unwrap(), failures);
+        f("entrances", sg.entrances == ids(&p["entrances"]), failures);
+        f("kind", sg.grown == p["grown"].as_bool().unwrap(), failures);
         f("group position", (sg.group_x - p["groupX"].as_f64().unwrap()).abs() < 1e-9, failures);
         let pn = p["nodes"].as_array().unwrap();
         if sg.nodes.len() != pn.len() {
@@ -136,18 +144,23 @@ fn compare_subgraphs(ours: &[Subgraph], pob: &Value, what: &str, failures: &mut 
 fn compare_layout(layout: &TreeLayout, pob: &Value, what: &str, failures: &mut Vec<String>) {
     for sg in pob.as_array().unwrap() {
         let key = sg["key"].as_u64().unwrap() as u32;
-        let group = &layout.groups[&key];
-        let (x, y) = (sg["groupX"].as_f64().unwrap(), sg["groupY"].as_f64().unwrap());
-        if !group.is_cluster || (group.x - x).hypot(group.y - y) > 1e-9 {
-            failures.push(format!("{what} ring {key}: {group:?}, pob {x}, {y}"));
-        }
-        // PoB lists orbit 0 only for a mastery, and its number changes nothing.
-        let orbits = |list: &[u32]| list.iter().copied().filter(|o| *o > 0).collect::<Vec<_>>();
-        if orbits(&group.orbits) != orbits(&ids(&sg["orbits"])) {
-            failures.push(format!(
-                "{what} ring {key}: orbits {:?}, pob {}",
-                group.orbits, sg["orbits"]
-            ));
+        // What a Putrid Seed grows has no background.
+        if sg["grown"] == false {
+            let group = &layout.groups[&key];
+            let (x, y) = (sg["groupX"].as_f64().unwrap(), sg["groupY"].as_f64().unwrap());
+            if !group.is_cluster || (group.x - x).hypot(group.y - y) > 1e-9 {
+                failures.push(format!("{what} ring {key}: {group:?}, pob {x}, {y}"));
+            }
+            // PoB lists orbit 0 only for a mastery, and its number changes nothing.
+            let orbits = |list: &[u32]| list.iter().copied().filter(|o| *o > 0).collect::<Vec<_>>();
+            if orbits(&group.orbits) != orbits(&ids(&sg["orbits"])) {
+                failures.push(format!(
+                    "{what} ring {key}: orbits {:?}, pob {}",
+                    group.orbits, sg["orbits"]
+                ));
+            }
+        } else if layout.groups.contains_key(&key) {
+            failures.push(format!("{what}: a background for {key}"));
         }
         for n in sg["nodes"].as_array().unwrap() {
             let ours = layout.node(n["id"].as_u64().unwrap() as u32).unwrap();
@@ -160,16 +173,12 @@ fn compare_layout(layout: &TreeLayout, pob: &Value, what: &str, failures: &mut V
     let edge = |&(a, b): &(usize, usize)| {
         let (n, m) = (&layout.nodes[a], &layout.nodes[b]);
         let arc = matches!(layout.connector(a, b), ConnectorShape::Arc { .. });
-        (n.id.min(m.id), n.id.max(m.id), arc, n.group.max(m.group))
+        let own = n.is_grown || m.is_grown || n.group.max(m.group) >= 0x10000;
+        (n.id.min(m.id), n.id.max(m.id), arc, own)
     };
-    // Only the rings' own: they have the highest group ids.
-    let mut ours: Vec<(u32, u32, bool)> = layout
-        .edges
-        .iter()
-        .map(edge)
-        .filter(|e| e.3 >= 0x10000)
-        .map(|(a, b, arc, _)| (a, b, arc))
-        .collect();
+    // Only the jewels' own: rings have the highest group ids.
+    let mut ours: Vec<(u32, u32, bool)> =
+        layout.edges.iter().map(edge).filter(|e| e.3).map(|(a, b, arc, _)| (a, b, arc)).collect();
     let line = |l: &Value| {
         let id = |k: &str| l[k].as_u64().unwrap() as u32;
         (id("a"), id("b"), l["arc"].as_bool().unwrap())
@@ -181,6 +190,12 @@ fn compare_layout(layout: &TreeLayout, pob: &Value, what: &str, failures: &mut V
     if ours != theirs {
         failures.push(format!("{what}: connections {ours:?}\n      pob {theirs:?}"));
     }
+}
+
+/// A map with node ids as keys; Lua's empty table is exported as an empty list.
+fn by_node(v: &Value) -> BTreeMap<u32, u32> {
+    let entries = v.as_object().into_iter().flatten();
+    entries.map(|(k, item)| (k.parse().unwrap(), item.as_u64().unwrap() as u32)).collect()
 }
 
 #[test]
@@ -196,6 +211,7 @@ fn cluster_subgraphs_match_pob() {
     let base = TreeGraph::from_raw(tree);
     let layout = TreeLayout::from_raw(tree);
     let mut failures = Vec::new();
+    let mut moved = 0;
     let scenarios = fixture["scenarios"].as_array().unwrap();
     for sc in scenarios {
         let what = sc["label"].as_str().unwrap();
@@ -254,10 +270,47 @@ fn cluster_subgraphs_match_pob() {
                 ids(&sc["allocatedAfter"])
             ));
         }
+        // The same build loaded from a file with old node numbers.
+        for (i, old) in sc["old"].as_array().into_iter().flatten().enumerate() {
+            let what = format!("{what}, old numbers {i}");
+            // The items are told apart by id; the jewel texts are listed by today's sockets.
+            let mut items = by_node(&old["jewels"]);
+            let texts = by_node(&sc["old"][0]["jewels"]);
+            let jewel = |item: &u32| {
+                let socket = texts.iter().find(|(_, i)| *i == item).unwrap().0;
+                jewels[socket].clone()
+            };
+            let clusters = items.iter().map(|(socket, item)| (*socket, jewel(item))).collect();
+            let class =
+                ClassChoice::Ids { class_id: sc["class"].as_u64().unwrap() as u8, ascend_id: 0 };
+            let none = BTreeMap::new();
+            let mut spec = PassiveSpec::from_node_list(
+                &base,
+                class,
+                0,
+                &ids(&old["nodes"]),
+                &none,
+                BTreeMap::new(),
+            )
+            .unwrap();
+            let (_, rings) = spec.convert_cluster_graphs(&base, tree, &defs, &clusters, &mut items);
+            compare_subgraphs(&rings, &old["subgraphs"], &what, &mut failures);
+            let alloc: Vec<u32> = spec.alloc.iter().copied().collect();
+            if alloc != ids(&old["allocated"]) {
+                failures
+                    .push(format!("{what}: allocated {alloc:?}\n      pob {}", old["allocated"]));
+            }
+            if items != by_node(&old["jewelsAfter"]) {
+                failures
+                    .push(format!("{what}: jewels {items:?}\n      pob {}", old["jewelsAfter"]));
+            }
+            moved += usize::from(old["nodes"] != old["allocated"]);
+        }
         if spec.encode_url(&graph) != sc["url"].as_str().unwrap() {
             failures.push(format!("{what}: url {} vs {}", spec.encode_url(&graph), sc["url"]));
         }
     }
+    println!("{} scenarios, {moved} builds with changed numbers", scenarios.len());
     for f in failures.iter().take(25) {
         eprintln!("{f}");
     }

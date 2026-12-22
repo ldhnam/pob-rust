@@ -52,6 +52,8 @@ pub struct TreeNode {
     pub active_icon: Option<String>,
     pub active_effect_image: Option<String>,
     pub is_blighted: bool,
+    /// Grown by a Putrid Seed, which has its own frame for notables.
+    pub is_grown: bool,
     /// For a jewel socket that takes cluster jewels: the largest size (0 small, 1 medium, 2 large).
     pub expansion_size: Option<u32>,
     /// Angle on its orbit (radians, clockwise from straight up), like PoB's `node.angle`.
@@ -154,6 +156,7 @@ impl TreeLayout {
                 active_icon: raw.active_icon.clone(),
                 active_effect_image: raw.active_effect_image.clone(),
                 is_blighted: raw.is_blighted == Some(true),
+                is_grown: false,
                 expansion_size: raw.expansion_jewel.as_ref().map(|e| e.size),
                 angle: *angle,
                 in_spec: raw.is_proxy != Some(true)
@@ -236,7 +239,10 @@ impl TreeLayout {
                 is_proxy: false,
                 is_cluster: true,
             };
-            out.groups.insert(sg.id, group);
+            // What a Putrid Seed grows stays in groups of the tree, without a background.
+            if !sg.grown {
+                out.groups.insert(sg.id, group);
+            }
             for n in &sg.nodes {
                 let count = skills_per_orbit.get(n.orbit as usize).copied().unwrap_or(1.0);
                 let angles = calc_orbit_angles(count as usize);
@@ -247,7 +253,7 @@ impl TreeLayout {
                     kind: n.kind,
                     x: n.x,
                     y: n.y,
-                    group: sg.id,
+                    group: raw.and_then(|r| r.group).filter(|_| sg.grown).unwrap_or(sg.id),
                     orbit: n.orbit,
                     stats: n.stats.clone(),
                     reminder_text: Vec::new(),
@@ -258,6 +264,7 @@ impl TreeLayout {
                     active_icon: None,
                     active_effect_image: None,
                     is_blighted: false,
+                    is_grown: sg.grown,
                     expansion_size: raw.and_then(|r| r.expansion_jewel.as_ref()).map(|e| e.size),
                     angle: angles.get(n.orbit_index as usize).copied().unwrap_or(0.0),
                     in_spec: true,

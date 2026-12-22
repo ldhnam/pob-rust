@@ -882,10 +882,18 @@ pub fn timeless_jewel(socket: u32, item: &ParsedItem) -> Option<pob_tree::timele
     })
 }
 
-/// The tree's view of a cluster jewel item (its `jewelData`), if it is one.
+/// The tree's view of a cluster jewel or Putrid Seed (its `jewelData`), if the item is one.
 pub fn cluster_jewel_data(item: &ParsedItem) -> Option<ClusterJewelData> {
     let jd = item.mods.as_ref()?.jewel_data.as_ref()?;
     let v = &jd.values;
+    if let Some(notables) = &jd.blightcore_notables {
+        let names = notables.iter().filter_map(|n| match n {
+            pob_mods::ListValue::Str(name) => Some(name.to_string()),
+            _ => None,
+        });
+        let grows = Some(names.collect());
+        return Some(ClusterJewelData { grows, valid: true, ..ClusterJewelData::default() });
+    }
     if !item.is_cluster_jewel {
         return None;
     }
@@ -902,6 +910,7 @@ pub fn cluster_jewel_data(item: &ParsedItem) -> Option<ClusterJewelData> {
         nothingness_count: num("clusterJewelNothingnessCount"),
         added_mods: jd.cluster_jewel_added_mods.clone().unwrap_or_default(),
         inc_effect: v.get("clusterJewelIncEffect").and_then(Value::as_f64),
+        grows: None,
         valid: truthy("clusterJewelValid"),
     })
 }
@@ -1012,13 +1021,19 @@ fn load_spec(
     if tree.raw.alternate_ascendancies.is_empty() {
         out.secondary_ascend_unset = true;
     }
-    // `PostLoad`: build the cluster jewel subgraphs and allocate their saved nodes.
+    // `PostLoad`: build the jewels' subgraphs and allocate their saved nodes. Files saved before PoB
+    // noted how it numbers those nodes have the old numbers.
+    let old_numbers = tonumber(node.attr("clusterHashFormatVersion"))
+        .map_or(node.attr("nodes").is_some(), |version| version < 2.0);
     let clusters: BTreeMap<u32, ClusterJewelData> = out
         .jewels
         .iter()
         .filter_map(|(s, id)| Some((*s, cluster_jewel_data(items.items.get(id)?)?)))
         .collect();
-    if !clusters.is_empty() {
+    if !clusters.is_empty() && old_numbers {
+        let (defs, items) = (&ctx.clusters, &mut out.jewels);
+        out.spec.convert_cluster_graphs(graph, &tree.raw, defs, &clusters, items);
+    } else if !clusters.is_empty() {
         out.spec.build_cluster_graphs(graph, &tree.raw, &ctx.clusters, &clusters);
     }
     Ok(out)

@@ -19,7 +19,7 @@ pub fn export(vm: &UpstreamVm) -> Result<ExportedFiles> {
 
 const NODE_COMPARE_LUA: &str = r##"
 local wanted = { ["06-passives-witch.xml"] = true, ["07-passives-duelist.xml"] = true,
-    ["10-jewels-witch.xml"] = true, ["12-granted-witch.xml"] = true,
+    ["10-jewels-witch.xml"] = true, ["12-granted-witch.xml"] = true, ["93-putrid-seed-witch.xml"] = true,
     ["31-zombies-flasks-witch.xml"] = true, ["66-full-dps-witch.xml"] = true }
 -- The builds, and one again with another anoint, a passive whose loss shows in the stats.
 local files = {}

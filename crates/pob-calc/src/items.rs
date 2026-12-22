@@ -411,12 +411,13 @@ pub fn equip_items(
     }
     disable_items(build, &slots, initial_nodes, &mut items);
     // Slots whose item can take more anoints (PoB's `itemWarnings.missingAnointWarning`). A
-    // swap slot's label is its main slot's name.
+    // swap slot's label is its main slot's name, a tree socket's just "Socket".
     for slot in &slots {
         if let Some(item) = items.get(&slot.name) {
             let missing = item.missing_anoints(&ctx.items);
             if missing > 0 {
-                let mut label = slot.name.trim_end_matches(" Swap").to_string();
+                let own = slot.name.trim_end_matches(" Swap");
+                let mut label = if own.starts_with("Jewel ") { "Socket" } else { own }.to_string();
                 if missing > 1 {
                     label = format!("{label} ({missing} missing)");
                 }

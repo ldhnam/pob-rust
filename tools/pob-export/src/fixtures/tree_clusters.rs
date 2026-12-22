@@ -1,6 +1,8 @@
 //! Cluster jewel subgraphs on the latest tree: cluster jewels of every size with various node,
 //! socket and notable counts (plus nested and keystone clusters), socketed and built by PoB's
-//! `BuildClusterJewelGraphs`. Records every subgraph node and an allocation inside them.
+//! `BuildClusterJewelGraphs`. Records every subgraph node and an allocation inside them, and what
+//! PoB makes of the same build saved with its old node numbers. Also Putrid Seeds, which grow
+//! passives of the tree around their socket.
 
 use anyhow::Result;
 use mlua::Table;
@@ -76,6 +78,11 @@ local function dumpSubgraphs()
     local out = {}
     for key, sg in pairs(spec.subGraphs) do
         local nodes = {}
+        -- A Putrid Seed's nodes come in no fixed order.
+        if sg.entranceNodes then table.sort(sg.nodes, function(a, b) return a.id < b.id end) end
+        local entrances = {}
+        for i, n in ipairs(sg.entranceNodes or { sg.entranceNode }) do entrances[i] = n.id end
+        table.sort(entrances)
         for i, n in ipairs(sg.nodes) do
             local linked = {}
             for _, o in ipairs(n.linked or {}) do linked[#linked + 1] = o.id end
@@ -97,7 +104,7 @@ local function dumpSubgraphs()
                 lines[#lines + 1] = { a = a, b = b, arc = c.type ~= "LineConnector" }
             end
         end
-        out[#out + 1] = { key = key, parentSocket = sg.parentSocket.id, entrance = sg.entranceNode.id,
+        out[#out + 1] = { key = key, parentSocket = sg.parentSocket.id, entrances = entrances, grown = sg.entranceNodes ~= nil,
             orbits = orbits, lines = lines,
             groupX = sg.group.x, groupY = sg.group.y, nodes = nodes }
     end
@@ -110,9 +117,53 @@ local function allocated()
     return ids
 end
 
+-- The numbers that change when a build is loaded with old ones, old to new.
+local changed
+local remap = spec.ApplyLegacyClusterNodeRemap
+spec.ApplyLegacyClusterNodeRemap = function(self)
+    changed = copyTable(self.legacyClusterNodeMap)
+    return remap(self)
+end
+-- Loads the nodes and jewels as a file saved with old numbers has them.
+local function loadOld(class, nodes, jewels)
+    spec.jewels = {}
+    spec:BuildClusterJewelGraphs()
+    spec.jewels = copyTable(jewels)
+    spec:ImportFromNodeList(nil, class, 0, 0, nodes, {}, {})
+    spec.clusterHashFormatVersion = 1
+    spec:BuildClusterJewelGraphs()
+    local after, before = {}, {}
+    for id, item in pairs(spec.jewels) do after[tostring(id)] = item end
+    for id, item in pairs(jewels) do before[tostring(id)] = item end
+    return { nodes = nodes, jewels = before, allocated = allocated(), jewelsAfter = after, subgraphs = dumpSubgraphs() }
+end
+-- The build as it is, read as old numbers, then with the numbers it would have had.
+local function oldNumbers(class)
+    -- With every passive of the rings allocated, so each one's number counts.
+    for _, sg in pairs(spec.subGraphs) do
+        for _, n in ipairs(sg.nodes) do
+            if n.type ~= "Mastery" then spec:AllocNode(spec.nodes[n.id]) end
+        end
+    end
+    local nodes, jewels = allocated(), copyTable(spec.jewels)
+    local out = { loadOld(class, nodes, jewels) }
+    local toOld = {}
+    for old, new in pairs(changed) do toOld[new] = old end
+    local oldNodes, oldJewels, differs = {}, {}, false
+    for i, id in ipairs(nodes) do
+        oldNodes[i] = toOld[id] or id
+        differs = differs or oldNodes[i] ~= id
+    end
+    for id, item in pairs(jewels) do oldJewels[toOld[id] or id] = item end
+    table.sort(oldNodes)
+    if differs then out[2] = loadOld(class, oldNodes, oldJewels) end
+    return out
+end
+
 local scenarios = {}
-local function scenario(label, class, items)
+local function scenario(label, class, items, socketId)
     local socket = largeSocket(class)
+    if socketId then socket = spec.nodes[socketId] end
     spec:AllocNode(spec.nodes[socket.id])
     local jewelTexts = {}
     -- items[1] goes in the large socket; later items fill sub-sockets as they appear.
@@ -153,6 +204,7 @@ local function scenario(label, class, items)
     end
     sc.allocatedAfter = allocated()
     sc.url = spec:EncodeURL()
+    if items[1]:match("Cluster Jewel") then sc.old = oldNumbers(class) end
     scenarios[#scenarios + 1] = sc
 end
 
@@ -183,6 +235,23 @@ scenario("keystone", 6, { clusterText(L, ls[5], 8, 2, {}), clusterText(M, ms[3],
     "Rarity: RARE\nTest Cluster\nSmall Cluster Jewel\nItem Level: 84\nImplicits: 0\nAdds " .. cj.keystones[1] })
 scenario("added mods and effect", 4, { clusterText(L, ls[6], 10, 0, notables(150, 2),
     { "Added Small Passive Skills also grant: +5 to Strength", "Added Small Passive Skills have 25% increased Effect" }) })
+-- Smaller jewels than the socket: PoB numbered their sockets and passives differently.
+for i = 1, 2 do
+    scenario("medium in large " .. i, i, { clusterText(M, ms[i], 6, 1, notables(20 * i, 2)), clusterText(S, ss[i], 3, 0, notables(80 + i, 1)) })
+    scenario("small in large " .. i, i + 2, { clusterText(S, ss[i + 2], 3, 0, notables(90 + i, 1)) })
+    scenario("small in medium " .. i, i + 4, { clusterText(L, ls[i], 12, 2, {}), clusterText(S, ss[i], 2, 0, notables(100 + i, 1)) })
+end
+-- A Putrid Seed in every large socket, with no notable to four of them (one more than once).
+local anoints = { "Constitution", "Whispers of Doom", "Heart of Ice", "Constitution" }
+local large = {}
+for id in pairs(tree.blightcoreLayouts) do large[#large + 1] = id end
+table.sort(large)
+for i, id in ipairs(large) do
+    local lines = { "Rarity: UNIQUE", "Putrid Seed", "Mycelium Core", "Implicits: " .. (i - 1) % 5 }
+    for n = 1, (i - 1) % 5 do lines[#lines + 1] = "{enchant}1 Added Passive Skill is " .. anoints[n] end
+    scenario("putrid seed " .. i, i - 1, { table.concat(lines, "\n") }, id)
+end
+spec.ApplyLegacyClusterNodeRemap = nil
 
 pairs = realPairs
 spec.jewels = {}

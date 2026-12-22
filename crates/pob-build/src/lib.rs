@@ -70,6 +70,9 @@ pub struct TreeSpecData {
     pub secondary_ascend_id: u8,
     /// Allocated node ids (as PoB saves them: start nodes included).
     pub nodes: Vec<u32>,
+    /// The nodes and jewels of cluster jewels have the numbers old versions of PoB gave them (see
+    /// `PassiveSpec::convert_cluster_graphs`).
+    pub old_cluster_numbers: bool,
     /// Selected effect id of each mastery node, by node id.
     pub mastery_effects: BTreeMap<u32, u32>,
     /// The item id of the jewel in each socket, by the socket's node id.
@@ -153,6 +156,10 @@ impl BuildFile {
                     .split(',')
                     .filter_map(|n| n.trim().parse().ok())
                     .collect(),
+                old_cluster_numbers: spec
+                    .attr("clusterHashFormatVersion")
+                    .and_then(|v| v.trim().parse::<f64>().ok())
+                    .map_or(spec.attr("nodes").is_some(), |version| version < 2.0),
                 mastery_effects: parse_mastery_effects(
                     spec.attr("masteryEffects").unwrap_or_default(),
                 ),
@@ -231,6 +238,10 @@ impl BuildFile {
         spec.set_attr("classId", t.class_id.to_string());
         spec.set_attr("ascendClassId", t.ascend_id.to_string());
         spec.set_attr("secondaryAscendClassId", t.secondary_ascend_id.to_string());
+        if !t.old_cluster_numbers {
+            // Without it, PoB takes the numbers for old ones.
+            spec.set_attr("clusterHashFormatVersion", "2");
+        }
         let mut nodes = t.nodes.clone();
         nodes.sort_unstable();
         spec.set_attr("nodes", nodes.iter().map(u32::to_string).collect::<Vec<_>>().join(","));
