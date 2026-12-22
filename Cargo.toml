@@ -79,6 +79,7 @@ bitflags = "2"
 clap = { version = "4", features = ["derive"] }
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 rmp-serde = "1"
+rustc-hash = "2"
 quick-xml = "0.42"
 ureq = "3"
 mlua = { version = "0.12", features = ["luajit", "vendored", "error-send"] }
@@ -120,5 +121,23 @@ debug = false
 
 # Nearly every test loads the game data, so the loader gets the same as the dependencies.
 [profile.dev.package.pob-data]
+opt-level = 2
+debug = "line-tables-only"
+
+# Every calculation runs through these, and they change rarely: more optimization makes the tests
+# faster and costs a rebuild little.
+[profile.dev.package.pob-types]
+opt-level = 2
+debug = "line-tables-only"
+
+[profile.dev.package.pob-mods]
+opt-level = 2
+debug = "line-tables-only"
+
+[profile.dev.package.pob-lua-pattern]
+opt-level = 2
+debug = "line-tables-only"
+
+[profile.dev.package.pob-tree]
 opt-level = 2
 debug = "line-tables-only"

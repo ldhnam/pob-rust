@@ -10,10 +10,11 @@
 //! same order. Tags are evaluated against the whole view, as PoB evaluates them against the
 //! store the query started on.
 
-use std::collections::HashMap;
 use std::ops::ControlFlow;
 
+// Quicker than the standard hash; the keys are small numbers (interned names).
 use pob_types::{KeywordFlags, ModFlags, ModName, ModType, StatKey, Var};
+use rustc_hash::FxHashMap as HashMap;
 
 use crate::precision::{high_precision, round};
 use crate::{Actor, GemLookup, Mod, ModCfg, ModDb, ModList, ModValue};
@@ -250,7 +251,7 @@ impl<'a> ModQuery<'a> {
         let (flags, kw, source) = Self::filters(cfg);
         let mut total = 1.0;
         for layer in &self.layers {
-            let mut limits = layer.uses_global_limits().then(GlobalLimits::new);
+            let mut limits = layer.uses_global_limits().then(GlobalLimits::default);
             let mut result = 1.0;
             // PoB declares this once per layer, so the precision carries over between names.
             let mut precision: Option<u32> = None;
@@ -424,7 +425,7 @@ impl<'a> ModQuery<'a> {
 
     /// One empty global-limit table per layer, or `None` for layers that don't use them.
     fn fresh_limits(&self) -> Vec<Option<GlobalLimits>> {
-        self.layers.iter().map(|l| l.uses_global_limits().then(GlobalLimits::new)).collect()
+        self.layers.iter().map(|l| l.uses_global_limits().then(GlobalLimits::default)).collect()
     }
 }
 

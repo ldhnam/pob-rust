@@ -14,8 +14,11 @@
 //! a variable name); those are interned on first use like any other key.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::sync::{OnceLock, RwLock};
+
+// A `HashMap` with a quicker hash than the standard one, which guards against keys chosen to
+// collide. These keys are PoB's names.
+use rustc_hash::FxHashMap as HashMap;
 
 /// One key type's table: id → string, and string → id.
 ///

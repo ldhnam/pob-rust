@@ -262,15 +262,15 @@ fn eval_mod_matches_upstream() {
             Some("ModList") => {
                 let mut l = ModList::new();
                 l.add_list(mods);
-                l.conditions = conditions;
-                l.multipliers = multipliers;
+                l.conditions = conditions.into_iter().collect();
+                l.multipliers = multipliers.into_iter().collect();
                 MockStore::List(l)
             }
             _ => {
                 let mut d = ModDb::new();
                 d.add_list(mods);
-                d.conditions = conditions;
-                d.multipliers = multipliers;
+                d.conditions = conditions.into_iter().collect();
+                d.multipliers = multipliers.into_iter().collect();
                 MockStore::Db(d)
             }
         };

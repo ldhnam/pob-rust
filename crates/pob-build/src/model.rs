@@ -52,6 +52,8 @@ pub struct LoadContext<'a> {
 pub struct TreeData {
     pub raw: RawTree,
     pub graph: TreeGraph,
+    /// The tree's jewel sockets, in order (`sockets::tree_sockets`).
+    pub sockets: Vec<u32>,
     node_stats: pob_tree::NodeStatsTable,
     conquered: Recent<Conquered>,
     clusters: Recent<ClusterGraph>,
@@ -101,6 +103,7 @@ pub type Conquered = BTreeMap<u32, pob_tree::timeless::NodeState>;
 impl TreeData {
     pub fn new(raw: RawTree) -> TreeData {
         TreeData {
+            sockets: crate::sockets::tree_sockets(&raw),
             graph: TreeGraph::from_raw(&raw),
             node_stats: pob_tree::NodeStatsTable::new(&raw),
             raw,

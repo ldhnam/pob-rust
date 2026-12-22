@@ -10,9 +10,9 @@
 //! fall through to the parent (replace, convert) hand the mod back when this store had no
 //! match, and [`replace_mod_chain`] / [`convert_mod_chain`] walk a child-to-parent list.
 
-use std::collections::HashMap;
-
+// Quicker than the standard hash; the keys are small numbers (interned names).
 use pob_types::{KeywordFlags, ModFlags, ModName, ModType, SkillTypes, StatKey, Var};
+use rustc_hash::FxHashMap as HashMap;
 
 use crate::{Mod, ModValue, Tag};
 

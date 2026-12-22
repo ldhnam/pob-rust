@@ -4,10 +4,11 @@
 //! (its `data.highPrecisionMods` table, generated into this crate). [`high_precision`] looks
 //! a mod up in that table and [`round`] rounds the same way PoB does.
 
-use std::collections::HashMap;
 use std::sync::OnceLock;
 
+// Quicker than the standard hash; the keys are small numbers (interned names).
 use pob_types::{ModName, ModType};
+use rustc_hash::FxHashMap as HashMap;
 
 pub use crate::generated::precision::DEFAULT_HIGH_PRECISION;
 use crate::generated::precision::HIGH_PRECISION_MODS;
