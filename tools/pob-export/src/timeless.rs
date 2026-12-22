@@ -24,14 +24,26 @@ const TIMELESS_DIR: &str = "Data/TimelessJewelData";
 const BUNDLED: [&str; 5] = ["2", "3", "4", "5", "6"];
 
 const TIMELESS_LUA: &str = r#"
-local legion = LoadModule("Data/TimelessJewelData/LegionPassives")
+-- The loaded tree's copy: PoB names the abyss jewels' extra stats while loading a tree.
+local legion = main:LoadTree(latestTreeVersion).legion
 local out = { additions = {}, nodes = {}, nodeIndex = {}, localToGlobal = {}, seeds = {}, names = {} }
 local function passive(p)
     local stats = {}
     for key, s in pairs(p.stats) do
         stats[key] = { fmt = s.fmt, index = s.index, min = s.min, max = s.max }
     end
-    return { id = p.id, sd = p.sd, sortedStats = p.sortedStats, stats = stats }
+    -- For the fallback weights of the timeless jewel search: a line per stat, with a roll of 100
+    -- (`buildStatModLists` in PoB's `TreeTab.lua`).
+    local statLines
+    if #p.sortedStats > 1 then
+        statLines = {}
+        for i, statKey in ipairs(p.sortedStats) do
+            local values = {}
+            for key in pairs(p.stats) do values[key] = key == statKey and 100 or 0 end
+            statLines[i] = data.describeStats(values, "stat_descriptions")[1] or ""
+        end
+    end
+    return { id = p.id, sd = p.sd, sortedStats = p.sortedStats, stats = stats, statLines = statLines }
 end
 for i, a in ipairs(legion.additions) do
     out.additions[i] = passive(a)

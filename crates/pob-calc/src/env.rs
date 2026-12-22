@@ -125,6 +125,9 @@ pub struct CalcOverride {
     /// The effect an added mastery node takes, by node id (PoB adds a copy of the node with
     /// the effect's lines).
     pub mastery_effects: std::collections::BTreeMap<u32, u32>,
+    /// The mods of one more passive that isn't on the tree (the timeless jewel search weighs
+    /// what a jewel can give with it).
+    pub extra_passive: Vec<pob_mods::Mod>,
     /// An item in place of a slot's, or `None` to empty the slot (PoB's `repSlotName` and
     /// `repItem`).
     pub rep_slot: Option<(String, Option<pob_items::ParsedItem>)>,

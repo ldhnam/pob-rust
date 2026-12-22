@@ -674,128 +674,129 @@
     },
     {
       "id": "abyss_murderous_notable_1",
-      "name": "Notable 1",
+      "name": "Life",
       "sd": ["+(21-30) to maximum Life"],
       "sortedStats": ["base_maximum_life"],
       "stats": {"base_maximum_life":{"fmt":"d","index":1,"max":30,"min":21}}
     },
     {
       "id": "abyss_murderous_notable_2",
-      "name": "Notable 2",
+      "name": "Strength",
       "sd": ["+(12-16) to Strength"],
       "sortedStats": ["additional_strength"],
       "stats": {"additional_strength":{"fmt":"d","index":1,"max":16,"min":12}}
     },
     {
       "id": "abyss_murderous_notable_3",
-      "name": "Notable 3",
+      "name": "All Attributes",
       "sd": ["+(6-8) to all Attributes"],
       "sortedStats": ["additional_all_attributes"],
       "stats": {"additional_all_attributes":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
       "id": "abyss_murderous_notable_4",
-      "name": "Notable 4",
+      "name": "Fire Resistance",
       "sd": ["+(12-15)% to Fire Resistance"],
       "sortedStats": ["base_fire_damage_resistance_%"],
       "stats": {"base_fire_damage_resistance_%":{"fmt":"d","index":1,"max":15,"min":12}}
     },
     {
       "id": "abyss_murderous_notable_5",
-      "name": "Notable 5",
+      "name": "Elemental Resistances",
       "sd": ["+(6-8)% to all Elemental Resistances"],
       "sortedStats": ["base_resist_all_elements_%"],
       "stats": {"base_resist_all_elements_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
       "id": "abyss_murderous_notable_6",
-      "name": "Notable 6",
+      "name": "Attack Speed",
       "sd": ["(3-5)% increased Attack Speed"],
       "sortedStats": ["attack_speed_+%"],
       "stats": {"attack_speed_+%":{"fmt":"d","index":1,"max":5,"min":3}}
     },
     {
       "id": "abyss_murderous_notable_7",
-      "name": "Notable 7",
+      "name": "Life Regeneration",
       "sd": ["Regenerate (9-16) Life per second"],
       "sortedStats": ["base_life_regeneration_rate_per_minute"],
       "stats": {"base_life_regeneration_rate_per_minute":{"fmt":"g","index":1,"max":16,"min":9}}
     },
     {
       "id": "abyss_murderous_notable_8",
-      "name": "Notable 8",
+      "name": "Taunt chance with Attacks",
       "sd": ["(3-8)% chance to Taunt Enemies on Hit with Attacks"],
       "sortedStats": ["attacks_chance_to_taunt_on_hit_%"],
       "stats": {"attacks_chance_to_taunt_on_hit_%":{"fmt":"d","index":1,"max":8,"min":3}}
     },
     {
       "id": "abyss_murderous_notable_9",
-      "name": "Notable 9",
+      "name": "Ignite Avoid",
       "sd": ["(31-40)% chance to Avoid being Ignited"],
       "sortedStats": ["base_avoid_ignite_%"],
       "stats": {"base_avoid_ignite_%":{"fmt":"d","index":1,"max":40,"min":31}}
     },
     {
       "id": "abyss_murderous_notable_10",
-      "name": "Notable 10",
+      "name": "Stun Avoid",
       "sd": ["(21-30)% chance to Avoid being Stunned"],
       "sortedStats": ["base_avoid_stun_%"],
       "stats": {"base_avoid_stun_%":{"fmt":"d","index":1,"max":30,"min":21}}
     },
     {
       "id": "abyss_murderous_notable_11",
-      "name": "Notable 11",
+      "name": "Armour",
       "sd": ["+(61-100) to Armour"],
       "sortedStats": ["base_physical_damage_reduction_rating"],
       "stats": {"base_physical_damage_reduction_rating":{"fmt":"d","index":1,"max":100,"min":61}}
     },
     {
       "id": "abyss_murderous_notable_12",
-      "name": "Notable 12",
+      "name": "Impale Effect",
       "sd": ["(3-5)% increased Impale Effect"],
       "sortedStats": ["impale_debuff_effect_+%"],
       "stats": {"impale_debuff_effect_+%":{"fmt":"d","index":1,"max":5,"min":3}}
     },
     {
       "id": "abyss_murderous_notable_13",
-      "name": "Notable 13",
+      "name": "Damage if Killed Recently",
       "sd": ["(15-20)% increased Damage if you've Killed Recently"],
       "sortedStats": ["damage_+%_if_enemy_killed_recently"],
       "stats": {"damage_+%_if_enemy_killed_recently":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
       "id": "abyss_murderous_notable_14",
-      "name": "Notable 14",
+      "name": "Life Regeneration while Moving",
       "sd": ["Regenerate (0.5-1)% of Life per second while moving"],
       "sortedStats": ["life_regeneration_rate_per_minute_%_while_moving"],
       "stats": {"life_regeneration_rate_per_minute_%_while_moving":{"fmt":"g","index":1,"max":1,"min":0.5}}
     },
     {
       "id": "abyss_murderous_notable_15",
-      "name": "Notable 15",
+      "name": "Attack Block if Hit Recently",
       "sd": ["+(3-4)% Chance to Block Attack Damage if you were Damaged by a Hit Recently"],
       "sortedStats": ["block_chance_on_damage_taken_%"],
       "stats": {"block_chance_on_damage_taken_%":{"fmt":"d","index":1,"max":4,"min":3}}
     },
     {
       "id": "abyss_murderous_notable_16",
-      "name": "Notable 16",
+      "name": "Damage over Time Taken by Maimed Enemies",
       "sd": ["Enemies Maimed by you take (4-5)% increased Damage Over Time"],
       "sortedStats": ["enemies_you_maim_have_damage_taken_over_time_+%"],
       "stats": {"enemies_you_maim_have_damage_taken_over_time_+%":{"fmt":"d","index":1,"max":5,"min":4}}
     },
     {
       "id": "abyss_murderous_notable_17",
-      "name": "Notable 17",
+      "name": "Stun Duration against Intimidated Enemies",
       "sd": ["Enemies Intimidated by you have 10% increased duration of stuns against them"],
       "sortedStats": ["enemies_you_intimidate_have_stun_duration_on_self_+%"],
       "stats": {"enemies_you_intimidate_have_stun_duration_on_self_+%":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
       "id": "abyss_murderous_notable_18",
-      "name": "Notable 18",
+      "name": "(5-6) to (7-8) Added Physical Damage with Dagger Attacks",
       "sd": ["(5-6) to (7-8) Added Physical Damage with Dagger Attacks"],
       "sortedStats": ["attack_minimum_added_physical_damage_with_daggers","attack_maximum_added_physical_damage_with_daggers"],
+      "statLines": ["100 to 0 Added Physical Damage with Dagger Attacks","0 to 100 Added Physical Damage with Dagger Attacks"],
       "stats": {
         "attack_maximum_added_physical_damage_with_daggers": {"fmt":"d","index":2,"max":8,"min":7},
         "attack_minimum_added_physical_damage_with_daggers": {"fmt":"d","index":1,"max":6,"min":5}
@@ -803,9 +804,10 @@
     },
     {
       "id": "abyss_murderous_notable_19",
-      "name": "Notable 19",
+      "name": "(5-6) to (7-8) Added Physical Damage with Claw Attacks",
       "sd": ["(5-6) to (7-8) Added Physical Damage with Claw Attacks"],
       "sortedStats": ["attack_minimum_added_physical_damage_with_claws","attack_maximum_added_physical_damage_with_claws"],
+      "statLines": ["100 to 0 Added Physical Damage with Claw Attacks","0 to 100 Added Physical Damage with Claw Attacks"],
       "stats": {
         "attack_maximum_added_physical_damage_with_claws": {"fmt":"d","index":2,"max":8,"min":7},
         "attack_minimum_added_physical_damage_with_claws": {"fmt":"d","index":1,"max":6,"min":5}
@@ -813,9 +815,10 @@
     },
     {
       "id": "abyss_murderous_notable_20",
-      "name": "Notable 20",
+      "name": "(5-6) to (7-8) Added Physical Damage with Sword Attacks",
       "sd": ["(5-6) to (7-8) Added Physical Damage with Sword Attacks"],
       "sortedStats": ["attack_minimum_added_physical_damage_with_swords","attack_maximum_added_physical_damage_with_swords"],
+      "statLines": ["100 to 0 Added Physical Damage with Sword Attacks","0 to 100 Added Physical Damage with Sword Attacks"],
       "stats": {
         "attack_maximum_added_physical_damage_with_swords": {"fmt":"d","index":2,"max":8,"min":7},
         "attack_minimum_added_physical_damage_with_swords": {"fmt":"d","index":1,"max":6,"min":5}
@@ -823,9 +826,10 @@
     },
     {
       "id": "abyss_murderous_notable_21",
-      "name": "Notable 21",
+      "name": "(5-6) to (7-8) Added Physical Damage with Axe Attacks",
       "sd": ["(5-6) to (7-8) Added Physical Damage with Axe Attacks"],
       "sortedStats": ["attack_minimum_added_physical_damage_with_axes","attack_maximum_added_physical_damage_with_axes"],
+      "statLines": ["100 to 0 Added Physical Damage with Axe Attacks","0 to 100 Added Physical Damage with Axe Attacks"],
       "stats": {
         "attack_maximum_added_physical_damage_with_axes": {"fmt":"d","index":2,"max":8,"min":7},
         "attack_minimum_added_physical_damage_with_axes": {"fmt":"d","index":1,"max":6,"min":5}
@@ -833,9 +837,13 @@
     },
     {
       "id": "abyss_murderous_notable_22",
-      "name": "Notable 22",
+      "name": "(5-6) to (7-8) Added Physical Damage with Mace or Sceptre Attacks",
       "sd": ["(5-6) to (7-8) Added Physical Damage with Mace or Sceptre Attacks"],
       "sortedStats": ["attack_minimum_added_physical_damage_with_maces","attack_maximum_added_physical_damage_with_maces"],
+      "statLines": [
+        "100 to 0 Added Physical Damage with Mace or Sceptre Attacks",
+        "0 to 100 Added Physical Damage with Mace or Sceptre Attacks"
+      ],
       "stats": {
         "attack_maximum_added_physical_damage_with_maces": {"fmt":"d","index":2,"max":8,"min":7},
         "attack_minimum_added_physical_damage_with_maces": {"fmt":"d","index":1,"max":6,"min":5}
@@ -843,9 +851,10 @@
     },
     {
       "id": "abyss_murderous_notable_23",
-      "name": "Notable 23",
+      "name": "(5-6) to (7-8) Added Physical Damage with Staff Attacks",
       "sd": ["(5-6) to (7-8) Added Physical Damage with Staff Attacks"],
       "sortedStats": ["attack_minimum_added_physical_damage_with_staves","attack_maximum_added_physical_damage_with_staves"],
+      "statLines": ["100 to 0 Added Physical Damage with Staff Attacks","0 to 100 Added Physical Damage with Staff Attacks"],
       "stats": {
         "attack_maximum_added_physical_damage_with_staves": {"fmt":"d","index":2,"max":8,"min":7},
         "attack_minimum_added_physical_damage_with_staves": {"fmt":"d","index":1,"max":6,"min":5}
@@ -853,9 +862,10 @@
     },
     {
       "id": "abyss_murderous_notable_24",
-      "name": "Notable 24",
+      "name": "(1-4) to (33-35) Added Lightning Damage with Dagger Attacks",
       "sd": ["(1-4) to (33-35) Added Lightning Damage with Dagger Attacks"],
       "sortedStats": ["attack_minimum_added_lightning_damage_with_daggers","attack_maximum_added_lightning_damage_with_daggers"],
+      "statLines": ["100 to 0 Added Lightning Damage with Dagger Attacks","0 to 100 Added Lightning Damage with Dagger Attacks"],
       "stats": {
         "attack_maximum_added_lightning_damage_with_daggers": {"fmt":"d","index":2,"max":35,"min":33},
         "attack_minimum_added_lightning_damage_with_daggers": {"fmt":"d","index":1,"max":4,"min":1}
@@ -863,9 +873,10 @@
     },
     {
       "id": "abyss_murderous_notable_25",
-      "name": "Notable 25",
+      "name": "(1-4) to (33-35) Added Lightning Damage with Claw Attacks",
       "sd": ["(1-4) to (33-35) Added Lightning Damage with Claw Attacks"],
       "sortedStats": ["attack_minimum_added_lightning_damage_with_claws","attack_maximum_added_lightning_damage_with_claws"],
+      "statLines": ["100 to 0 Added Lightning Damage with Claw Attacks","0 to 100 Added Lightning Damage with Claw Attacks"],
       "stats": {
         "attack_maximum_added_lightning_damage_with_claws": {"fmt":"d","index":2,"max":35,"min":33},
         "attack_minimum_added_lightning_damage_with_claws": {"fmt":"d","index":1,"max":4,"min":1}
@@ -873,9 +884,10 @@
     },
     {
       "id": "abyss_murderous_notable_26",
-      "name": "Notable 26",
+      "name": "(1-4) to (33-35) Added Lightning Damage with Sword Attacks",
       "sd": ["(1-4) to (33-35) Added Lightning Damage with Sword Attacks"],
       "sortedStats": ["attack_minimum_added_lightning_damage_with_swords","attack_maximum_added_lightning_damage_with_swords"],
+      "statLines": ["100 to 0 Added Lightning Damage with Sword Attacks","0 to 100 Added Lightning Damage with Sword Attacks"],
       "stats": {
         "attack_maximum_added_lightning_damage_with_swords": {"fmt":"d","index":2,"max":35,"min":33},
         "attack_minimum_added_lightning_damage_with_swords": {"fmt":"d","index":1,"max":4,"min":1}
@@ -883,9 +895,10 @@
     },
     {
       "id": "abyss_murderous_notable_27",
-      "name": "Notable 27",
+      "name": "(1-4) to (33-35) Added Lightning Damage with Axe Attacks",
       "sd": ["(1-4) to (33-35) Added Lightning Damage with Axe Attacks"],
       "sortedStats": ["attack_minimum_added_lightning_damage_with_axes","attack_maximum_added_lightning_damage_with_axes"],
+      "statLines": ["100 to 0 Added Lightning Damage with Axe Attacks","0 to 100 Added Lightning Damage with Axe Attacks"],
       "stats": {
         "attack_maximum_added_lightning_damage_with_axes": {"fmt":"d","index":2,"max":35,"min":33},
         "attack_minimum_added_lightning_damage_with_axes": {"fmt":"d","index":1,"max":4,"min":1}
@@ -893,9 +906,13 @@
     },
     {
       "id": "abyss_murderous_notable_28",
-      "name": "Notable 28",
+      "name": "(1-4) to (33-35) Added Lightning Damage with Mace or Sceptre Attacks",
       "sd": ["(1-4) to (33-35) Added Lightning Damage with Mace or Sceptre Attacks"],
       "sortedStats": ["attack_minimum_added_lightning_damage_with_maces","attack_maximum_added_lightning_damage_with_maces"],
+      "statLines": [
+        "100 to 0 Added Lightning Damage with Mace or Sceptre Attacks",
+        "0 to 100 Added Lightning Damage with Mace or Sceptre Attacks"
+      ],
       "stats": {
         "attack_maximum_added_lightning_damage_with_maces": {"fmt":"d","index":2,"max":35,"min":33},
         "attack_minimum_added_lightning_damage_with_maces": {"fmt":"d","index":1,"max":4,"min":1}
@@ -903,9 +920,10 @@
     },
     {
       "id": "abyss_murderous_notable_29",
-      "name": "Notable 29",
+      "name": "(1-4) to (33-35) Added Lightning Damage with Staff Attacks",
       "sd": ["(1-4) to (33-35) Added Lightning Damage with Staff Attacks"],
       "sortedStats": ["attack_minimum_added_lightning_damage_with_staves","attack_maximum_added_lightning_damage_with_staves"],
+      "statLines": ["100 to 0 Added Lightning Damage with Staff Attacks","0 to 100 Added Lightning Damage with Staff Attacks"],
       "stats": {
         "attack_maximum_added_lightning_damage_with_staves": {"fmt":"d","index":2,"max":35,"min":33},
         "attack_minimum_added_lightning_damage_with_staves": {"fmt":"d","index":1,"max":4,"min":1}
@@ -913,9 +931,10 @@
     },
     {
       "id": "abyss_murderous_notable_30",
-      "name": "Notable 30",
+      "name": "(12-13) to (20-22) Added Fire Damage with Dagger Attacks",
       "sd": ["(12-13) to (20-22) Added Fire Damage with Dagger Attacks"],
       "sortedStats": ["attack_minimum_added_fire_damage_with_daggers","attack_maximum_added_fire_damage_with_daggers"],
+      "statLines": ["100 to 0 Added Fire Damage with Dagger Attacks","0 to 100 Added Fire Damage with Dagger Attacks"],
       "stats": {
         "attack_maximum_added_fire_damage_with_daggers": {"fmt":"d","index":2,"max":22,"min":20},
         "attack_minimum_added_fire_damage_with_daggers": {"fmt":"d","index":1,"max":13,"min":12}
@@ -923,9 +942,10 @@
     },
     {
       "id": "abyss_murderous_notable_31",
-      "name": "Notable 31",
+      "name": "(12-13) to (20-22) Added Fire Damage with Claw Attacks",
       "sd": ["(12-13) to (20-22) Added Fire Damage with Claw Attacks"],
       "sortedStats": ["attack_minimum_added_fire_damage_with_claws","attack_maximum_added_fire_damage_with_claws"],
+      "statLines": ["100 to 0 Added Fire Damage with Claw Attacks","0 to 100 Added Fire Damage with Claw Attacks"],
       "stats": {
         "attack_maximum_added_fire_damage_with_claws": {"fmt":"d","index":2,"max":22,"min":20},
         "attack_minimum_added_fire_damage_with_claws": {"fmt":"d","index":1,"max":13,"min":12}
@@ -933,9 +953,10 @@
     },
     {
       "id": "abyss_murderous_notable_32",
-      "name": "Notable 32",
+      "name": "(12-13) to (20-22) Added Fire Damage with Sword Attacks",
       "sd": ["(12-13) to (20-22) Added Fire Damage with Sword Attacks"],
       "sortedStats": ["attack_minimum_added_fire_damage_with_swords","attack_maximum_added_fire_damage_with_swords"],
+      "statLines": ["100 to 0 Added Fire Damage with Sword Attacks","0 to 100 Added Fire Damage with Sword Attacks"],
       "stats": {
         "attack_maximum_added_fire_damage_with_swords": {"fmt":"d","index":2,"max":22,"min":20},
         "attack_minimum_added_fire_damage_with_swords": {"fmt":"d","index":1,"max":13,"min":12}
@@ -943,9 +964,10 @@
     },
     {
       "id": "abyss_murderous_notable_33",
-      "name": "Notable 33",
+      "name": "(12-13) to (20-22) Added Fire Damage with Axe Attacks",
       "sd": ["(12-13) to (20-22) Added Fire Damage with Axe Attacks"],
       "sortedStats": ["attack_minimum_added_fire_damage_with_axes","attack_maximum_added_fire_damage_with_axes"],
+      "statLines": ["100 to 0 Added Fire Damage with Axe Attacks","0 to 100 Added Fire Damage with Axe Attacks"],
       "stats": {
         "attack_maximum_added_fire_damage_with_axes": {"fmt":"d","index":2,"max":22,"min":20},
         "attack_minimum_added_fire_damage_with_axes": {"fmt":"d","index":1,"max":13,"min":12}
@@ -953,9 +975,13 @@
     },
     {
       "id": "abyss_murderous_notable_34",
-      "name": "Notable 34",
+      "name": "(12-13) to (20-22) Added Fire Damage with Mace or Sceptre Attacks",
       "sd": ["(12-13) to (20-22) Added Fire Damage with Mace or Sceptre Attacks"],
       "sortedStats": ["attack_minimum_added_fire_damage_with_maces","attack_maximum_added_fire_damage_with_maces"],
+      "statLines": [
+        "100 to 0 Added Fire Damage with Mace or Sceptre Attacks",
+        "0 to 100 Added Fire Damage with Mace or Sceptre Attacks"
+      ],
       "stats": {
         "attack_maximum_added_fire_damage_with_maces": {"fmt":"d","index":2,"max":22,"min":20},
         "attack_minimum_added_fire_damage_with_maces": {"fmt":"d","index":1,"max":13,"min":12}
@@ -963,9 +989,10 @@
     },
     {
       "id": "abyss_murderous_notable_35",
-      "name": "Notable 35",
+      "name": "(12-13) to (20-22) Added Fire Damage with Staff Attacks",
       "sd": ["(12-13) to (20-22) Added Fire Damage with Staff Attacks"],
       "sortedStats": ["attack_minimum_added_fire_damage_with_staves","attack_maximum_added_fire_damage_with_staves"],
+      "statLines": ["100 to 0 Added Fire Damage with Staff Attacks","0 to 100 Added Fire Damage with Staff Attacks"],
       "stats": {
         "attack_maximum_added_fire_damage_with_staves": {"fmt":"d","index":2,"max":22,"min":20},
         "attack_minimum_added_fire_damage_with_staves": {"fmt":"d","index":1,"max":13,"min":12}
@@ -973,9 +1000,10 @@
     },
     {
       "id": "abyss_murderous_notable_36",
-      "name": "Notable 36",
+      "name": "(10-11) to (17-20) Added Cold Damage with Dagger Attacks",
       "sd": ["(10-11) to (17-20) Added Cold Damage with Dagger Attacks"],
       "sortedStats": ["attack_minimum_added_cold_damage_with_daggers","attack_maximum_added_cold_damage_with_daggers"],
+      "statLines": ["100 to 0 Added Cold Damage with Dagger Attacks","0 to 100 Added Cold Damage with Dagger Attacks"],
       "stats": {
         "attack_maximum_added_cold_damage_with_daggers": {"fmt":"d","index":2,"max":20,"min":17},
         "attack_minimum_added_cold_damage_with_daggers": {"fmt":"d","index":1,"max":11,"min":10}
@@ -983,9 +1011,10 @@
     },
     {
       "id": "abyss_murderous_notable_37",
-      "name": "Notable 37",
+      "name": "(10-11) to (17-20) Added Cold Damage with Claw Attacks",
       "sd": ["(10-11) to (17-20) Added Cold Damage with Claw Attacks"],
       "sortedStats": ["attack_minimum_added_cold_damage_with_claws","attack_maximum_added_cold_damage_with_claws"],
+      "statLines": ["100 to 0 Added Cold Damage with Claw Attacks","0 to 100 Added Cold Damage with Claw Attacks"],
       "stats": {
         "attack_maximum_added_cold_damage_with_claws": {"fmt":"d","index":2,"max":20,"min":17},
         "attack_minimum_added_cold_damage_with_claws": {"fmt":"d","index":1,"max":11,"min":10}
@@ -993,9 +1022,10 @@
     },
     {
       "id": "abyss_murderous_notable_38",
-      "name": "Notable 38",
+      "name": "(10-11) to (17-20) Added Cold Damage with Sword Attacks",
       "sd": ["(10-11) to (17-20) Added Cold Damage with Sword Attacks"],
       "sortedStats": ["attack_minimum_added_cold_damage_with_swords","attack_maximum_added_cold_damage_with_swords"],
+      "statLines": ["100 to 0 Added Cold Damage with Sword Attacks","0 to 100 Added Cold Damage with Sword Attacks"],
       "stats": {
         "attack_maximum_added_cold_damage_with_swords": {"fmt":"d","index":2,"max":20,"min":17},
         "attack_minimum_added_cold_damage_with_swords": {"fmt":"d","index":1,"max":11,"min":10}
@@ -1003,9 +1033,10 @@
     },
     {
       "id": "abyss_murderous_notable_39",
-      "name": "Notable 39",
+      "name": "(10-11) to (17-20) Added Cold Damage with Axe Attacks",
       "sd": ["(10-11) to (17-20) Added Cold Damage with Axe Attacks"],
       "sortedStats": ["attack_minimum_added_cold_damage_with_axes","attack_maximum_added_cold_damage_with_axes"],
+      "statLines": ["100 to 0 Added Cold Damage with Axe Attacks","0 to 100 Added Cold Damage with Axe Attacks"],
       "stats": {
         "attack_maximum_added_cold_damage_with_axes": {"fmt":"d","index":2,"max":20,"min":17},
         "attack_minimum_added_cold_damage_with_axes": {"fmt":"d","index":1,"max":11,"min":10}
@@ -1013,9 +1044,13 @@
     },
     {
       "id": "abyss_murderous_notable_40",
-      "name": "Notable 40",
+      "name": "(10-11) to (17-20) Added Cold Damage with Mace or Sceptre Attacks",
       "sd": ["(10-11) to (17-20) Added Cold Damage with Mace or Sceptre Attacks"],
       "sortedStats": ["attack_minimum_added_cold_damage_with_maces","attack_maximum_added_cold_damage_with_maces"],
+      "statLines": [
+        "100 to 0 Added Cold Damage with Mace or Sceptre Attacks",
+        "0 to 100 Added Cold Damage with Mace or Sceptre Attacks"
+      ],
       "stats": {
         "attack_maximum_added_cold_damage_with_maces": {"fmt":"d","index":2,"max":20,"min":17},
         "attack_minimum_added_cold_damage_with_maces": {"fmt":"d","index":1,"max":11,"min":10}
@@ -1023,9 +1058,10 @@
     },
     {
       "id": "abyss_murderous_notable_41",
-      "name": "Notable 41",
+      "name": "(10-11) to (17-20) Added Cold Damage with Staff Attacks",
       "sd": ["(10-11) to (17-20) Added Cold Damage with Staff Attacks"],
       "sortedStats": ["attack_minimum_added_cold_damage_with_staves","attack_maximum_added_cold_damage_with_staves"],
+      "statLines": ["100 to 0 Added Cold Damage with Staff Attacks","0 to 100 Added Cold Damage with Staff Attacks"],
       "stats": {
         "attack_maximum_added_cold_damage_with_staves": {"fmt":"d","index":2,"max":20,"min":17},
         "attack_minimum_added_cold_damage_with_staves": {"fmt":"d","index":1,"max":11,"min":10}
@@ -1033,9 +1069,10 @@
     },
     {
       "id": "abyss_murderous_notable_42",
-      "name": "Notable 42",
+      "name": "(10-11) to (17-20) Added Chaos Damage with Dagger Attacks",
       "sd": ["(10-11) to (17-20) Added Chaos Damage with Dagger Attacks"],
       "sortedStats": ["attack_minimum_added_chaos_damage_with_daggers","attack_maximum_added_chaos_damage_with_daggers"],
+      "statLines": ["100 to 0 Added Chaos Damage with Dagger Attacks","0 to 100 Added Chaos Damage with Dagger Attacks"],
       "stats": {
         "attack_maximum_added_chaos_damage_with_daggers": {"fmt":"d","index":2,"max":20,"min":17},
         "attack_minimum_added_chaos_damage_with_daggers": {"fmt":"d","index":1,"max":11,"min":10}
@@ -1043,9 +1080,10 @@
     },
     {
       "id": "abyss_murderous_notable_43",
-      "name": "Notable 43",
+      "name": "(10-11) to (17-20) Added Chaos Damage with Claw Attacks",
       "sd": ["(10-11) to (17-20) Added Chaos Damage with Claw Attacks"],
       "sortedStats": ["attack_minimum_added_chaos_damage_with_claws","attack_maximum_added_chaos_damage_with_claws"],
+      "statLines": ["100 to 0 Added Chaos Damage with Claw Attacks","0 to 100 Added Chaos Damage with Claw Attacks"],
       "stats": {
         "attack_maximum_added_chaos_damage_with_claws": {"fmt":"d","index":2,"max":20,"min":17},
         "attack_minimum_added_chaos_damage_with_claws": {"fmt":"d","index":1,"max":11,"min":10}
@@ -1053,16 +1091,17 @@
     },
     {
       "id": "abyss_murderous_notable_44",
-      "name": "Notable 44",
+      "name": "Cooldown Recovery Rate",
       "sd": ["3% increased Cooldown Recovery Rate"],
       "sortedStats": ["base_cooldown_speed_+%"],
       "stats": {"base_cooldown_speed_+%":{"fmt":"d","index":1,"max":3,"min":3}}
     },
     {
       "id": "abyss_murderous_notable_45",
-      "name": "Notable 45",
+      "name": "Adds (6-7) to (13-16) Fire Damage to Attacks",
       "sd": ["Adds (6-7) to (13-16) Fire Damage to Attacks"],
       "sortedStats": ["attack_minimum_added_fire_damage","attack_maximum_added_fire_damage"],
+      "statLines": ["Adds 100 to 0 Fire Damage to Attacks","Adds 0 to 100 Fire Damage to Attacks"],
       "stats": {
         "attack_maximum_added_fire_damage": {"fmt":"d","index":2,"max":16,"min":13},
         "attack_minimum_added_fire_damage": {"fmt":"d","index":1,"max":7,"min":6}
@@ -1070,9 +1109,10 @@
     },
     {
       "id": "abyss_murderous_notable_46",
-      "name": "Notable 46",
+      "name": "Adds (6-7) to (11-13) Cold Damage to Attacks",
       "sd": ["Adds (6-7) to (11-13) Cold Damage to Attacks"],
       "sortedStats": ["attack_minimum_added_cold_damage","attack_maximum_added_cold_damage"],
+      "statLines": ["Adds 100 to 0 Cold Damage to Attacks","Adds 0 to 100 Cold Damage to Attacks"],
       "stats": {
         "attack_maximum_added_cold_damage": {"fmt":"d","index":2,"max":13,"min":11},
         "attack_minimum_added_cold_damage": {"fmt":"d","index":1,"max":7,"min":6}
@@ -1080,9 +1120,10 @@
     },
     {
       "id": "abyss_murderous_notable_47",
-      "name": "Notable 47",
+      "name": "Adds (1-2) to (25-27) Lightning Damage to Attacks",
       "sd": ["Adds (1-2) to (25-27) Lightning Damage to Attacks"],
       "sortedStats": ["attack_minimum_added_lightning_damage","attack_maximum_added_lightning_damage"],
+      "statLines": ["Adds 100 to 0 Lightning Damage to Attacks","Adds 0 to 100 Lightning Damage to Attacks"],
       "stats": {
         "attack_maximum_added_lightning_damage": {"fmt":"d","index":2,"max":27,"min":25},
         "attack_minimum_added_lightning_damage": {"fmt":"d","index":1,"max":2,"min":1}
@@ -1090,9 +1131,10 @@
     },
     {
       "id": "abyss_murderous_notable_48",
-      "name": "Notable 48",
+      "name": "Adds (2-3) to (4-5) Physical Damage to Attacks",
       "sd": ["Adds (2-3) to (4-5) Physical Damage to Attacks"],
       "sortedStats": ["attack_minimum_added_physical_damage","attack_maximum_added_physical_damage"],
+      "statLines": ["Adds 100 to 0 Physical Damage to Attacks","Adds 0 to 100 Physical Damage to Attacks"],
       "stats": {
         "attack_maximum_added_physical_damage": {"fmt":"d","index":2,"max":5,"min":4},
         "attack_minimum_added_physical_damage": {"fmt":"d","index":1,"max":3,"min":2}
@@ -1100,9 +1142,10 @@
     },
     {
       "id": "abyss_murderous_notable_49",
-      "name": "Notable 49",
+      "name": "Adds (8-9) to (14-17) Chaos Damage to Attacks",
       "sd": ["Adds (8-9) to (14-17) Chaos Damage to Attacks"],
       "sortedStats": ["attack_minimum_added_chaos_damage","attack_maximum_added_chaos_damage"],
+      "statLines": ["Adds 100 to 0 Chaos Damage to Attacks","Adds 0 to 100 Chaos Damage to Attacks"],
       "stats": {
         "attack_maximum_added_chaos_damage": {"fmt":"d","index":2,"max":17,"min":14},
         "attack_minimum_added_chaos_damage": {"fmt":"d","index":1,"max":9,"min":8}
@@ -1110,212 +1153,213 @@
     },
     {
       "id": "abyss_murderous_notable_50",
-      "name": "Notable 50",
+      "name": "Damage over Time while Dual Wielding",
       "sd": ["(8-10)% increased Damage over Time while Dual Wielding"],
       "sortedStats": ["damage_over_time_+%_while_dual_wielding"],
       "stats": {"damage_over_time_+%_while_dual_wielding":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
       "id": "abyss_murderous_notable_51",
-      "name": "Notable 51",
+      "name": "Damage over Time with a Two Handed Weapon",
       "sd": ["(8-10)% increased Damage over Time while wielding a Two Handed Weapon"],
       "sortedStats": ["damage_over_time_+%_while_wielding_two_handed_weapon"],
       "stats": {"damage_over_time_+%_while_wielding_two_handed_weapon":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
       "id": "abyss_murderous_notable_52",
-      "name": "Notable 52",
+      "name": "Damage over Time while Holding a Shield",
       "sd": ["(8-10)% increased Damage over Time while holding a Shield"],
       "sortedStats": ["damage_over_time_+%_while_holding_a_shield"],
       "stats": {"damage_over_time_+%_while_holding_a_shield":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
       "id": "abyss_searching_notable_1",
-      "name": "Notable 1",
+      "name": "Life",
       "sd": ["+(21-30) to maximum Life"],
       "sortedStats": ["base_maximum_life"],
       "stats": {"base_maximum_life":{"fmt":"d","index":1,"max":30,"min":21}}
     },
     {
       "id": "abyss_searching_notable_2",
-      "name": "Notable 2",
+      "name": "Cold Ailment Effect",
       "sd": ["10% increased Effect of Cold Ailments"],
       "sortedStats": ["cold_ailment_effect_+%"],
       "stats": {"cold_ailment_effect_+%":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
       "id": "abyss_searching_notable_3",
-      "name": "Notable 3",
+      "name": "Dexterity",
       "sd": ["+(12-16) to Dexterity"],
       "sortedStats": ["additional_dexterity"],
       "stats": {"additional_dexterity":{"fmt":"d","index":1,"max":16,"min":12}}
     },
     {
       "id": "abyss_searching_notable_4",
-      "name": "Notable 4",
+      "name": "All Attributes",
       "sd": ["+(6-8) to all Attributes"],
       "sortedStats": ["additional_all_attributes"],
       "stats": {"additional_all_attributes":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
       "id": "abyss_searching_notable_5",
-      "name": "Notable 5",
+      "name": "Cold Resistance",
       "sd": ["+(12-15)% to Cold Resistance"],
       "sortedStats": ["base_cold_damage_resistance_%"],
       "stats": {"base_cold_damage_resistance_%":{"fmt":"d","index":1,"max":15,"min":12}}
     },
     {
       "id": "abyss_searching_notable_6",
-      "name": "Notable 6",
+      "name": "Elemental Resistances",
       "sd": ["+(6-8)% to all Elemental Resistances"],
       "sortedStats": ["base_resist_all_elements_%"],
       "stats": {"base_resist_all_elements_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
       "id": "abyss_searching_notable_7",
-      "name": "Notable 7",
+      "name": "Attack Speed",
       "sd": ["(3-5)% increased Attack Speed"],
       "sortedStats": ["attack_speed_+%"],
       "stats": {"attack_speed_+%":{"fmt":"d","index":1,"max":5,"min":3}}
     },
     {
       "id": "abyss_searching_notable_8",
-      "name": "Notable 8",
+      "name": "Critical Strike Chance",
       "sd": ["(8-12)% increased Critical Strike Chance"],
       "sortedStats": ["critical_strike_chance_+%"],
       "stats": {"critical_strike_chance_+%":{"fmt":"d","index":1,"max":12,"min":8}}
     },
     {
       "id": "abyss_searching_notable_9",
-      "name": "Notable 9",
+      "name": "Critical Strike Multiplier",
       "sd": ["+(4-8)% to Critical Strike Multiplier"],
       "sortedStats": ["base_critical_strike_multiplier_+"],
       "stats": {"base_critical_strike_multiplier_+":{"fmt":"d","index":1,"max":8,"min":4}}
     },
     {
       "id": "abyss_searching_notable_10",
-      "name": "Notable 10",
+      "name": "Damage over Time while Dual Wielding",
       "sd": ["(10-18)% increased Damage over Time while Dual Wielding"],
       "sortedStats": ["damage_over_time_+%_while_dual_wielding"],
       "stats": {"damage_over_time_+%_while_dual_wielding":{"fmt":"d","index":1,"max":18,"min":10}}
     },
     {
       "id": "abyss_searching_notable_11",
-      "name": "Notable 11",
+      "name": "Damage over Time with a Two Handed Weapon",
       "sd": ["(10-18)% increased Damage over Time while wielding a Two Handed Weapon"],
       "sortedStats": ["damage_over_time_+%_while_wielding_two_handed_weapon"],
       "stats": {"damage_over_time_+%_while_wielding_two_handed_weapon":{"fmt":"d","index":1,"max":18,"min":10}}
     },
     {
       "id": "abyss_searching_notable_12",
-      "name": "Notable 12",
+      "name": "Damage over Time while Holding a Shield",
       "sd": ["(10-18)% increased Damage over Time while holding a Shield"],
       "sortedStats": ["damage_over_time_+%_while_holding_a_shield"],
       "stats": {"damage_over_time_+%_while_holding_a_shield":{"fmt":"d","index":1,"max":18,"min":10}}
     },
     {
       "id": "abyss_searching_notable_13",
-      "name": "Notable 13",
+      "name": "Blind chance with Attacks",
       "sd": ["(3-6)% chance to Blind Enemies on Hit with Attacks"],
       "sortedStats": ["attacks_chance_to_blind_on_hit_%"],
       "stats": {"attacks_chance_to_blind_on_hit_%":{"fmt":"d","index":1,"max":6,"min":3}}
     },
     {
       "id": "abyss_searching_notable_14",
-      "name": "Notable 14",
+      "name": "Freeze Avoid",
       "sd": ["(31-40)% chance to Avoid being Frozen"],
       "sortedStats": ["base_avoid_freeze_%"],
       "stats": {"base_avoid_freeze_%":{"fmt":"d","index":1,"max":40,"min":31}}
     },
     {
       "id": "abyss_searching_notable_15",
-      "name": "Notable 15",
+      "name": "Bleed Avoid",
       "sd": ["(31-40)% chance to Avoid Bleeding"],
       "sortedStats": ["base_avoid_bleed_%"],
       "stats": {"base_avoid_bleed_%":{"fmt":"d","index":1,"max":40,"min":31}}
     },
     {
       "id": "abyss_searching_notable_16",
-      "name": "Notable 16",
+      "name": "Accuracy",
       "sd": ["+(31-120) to Accuracy Rating"],
       "sortedStats": ["accuracy_rating"],
       "stats": {"accuracy_rating":{"fmt":"d","index":1,"max":120,"min":31}}
     },
     {
       "id": "abyss_searching_notable_17",
-      "name": "Notable 17",
+      "name": "Evasion",
       "sd": ["+(36-100) to Evasion Rating"],
       "sortedStats": ["base_evasion_rating"],
       "stats": {"base_evasion_rating":{"fmt":"d","index":1,"max":100,"min":36}}
     },
     {
       "id": "abyss_searching_notable_18",
-      "name": "Notable 18",
+      "name": "Cooldown Recovery Rate",
       "sd": ["2% increased Cooldown Recovery Rate"],
       "sortedStats": ["base_cooldown_speed_+%"],
       "stats": {"base_cooldown_speed_+%":{"fmt":"d","index":1,"max":2,"min":2}}
     },
     {
       "id": "abyss_searching_notable_19",
-      "name": "Notable 19",
+      "name": "Physical Damage Reduction if not Hit Recently",
       "sd": ["2% additional Physical Damage Reduction if you weren't Damaged by a Hit Recently"],
       "sortedStats": ["additional_physical_damage_reduction_%_if_not_damaged_by_a_hit_recently"],
       "stats": {"additional_physical_damage_reduction_%_if_not_damaged_by_a_hit_recently":{"fmt":"d","index":1,"max":2,"min":2}}
     },
     {
       "id": "abyss_searching_notable_20",
-      "name": "Notable 20",
+      "name": "Movement Speed if Not Hit Recently",
       "sd": ["3% increased Movement Speed if you haven't taken Damage Recently"],
       "sortedStats": ["movement_speed_+%_if_have_not_taken_damage_recently"],
       "stats": {"movement_speed_+%_if_have_not_taken_damage_recently":{"fmt":"d","index":1,"max":3,"min":3}}
     },
     {
       "id": "abyss_searching_notable_21",
-      "name": "Notable 21",
+      "name": "Critical Strike Multiplier if Killed Recently",
       "sd": ["+(8-10)% to Critical Strike Multiplier if you've Killed Recently"],
       "sortedStats": ["critical_strike_multiplier_+_if_enemy_killed_recently"],
       "stats": {"critical_strike_multiplier_+_if_enemy_killed_recently":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
       "id": "abyss_searching_notable_22",
-      "name": "Notable 22",
+      "name": "Evasion Rating while Moving",
       "sd": ["(20-30)% increased Evasion Rating while moving"],
       "sortedStats": ["evasion_rating_+%_while_moving"],
       "stats": {"evasion_rating_+%_while_moving":{"fmt":"d","index":1,"max":30,"min":20}}
     },
     {
       "id": "abyss_searching_notable_23",
-      "name": "Notable 23",
+      "name": "Attack Speed if Crit Recently",
       "sd": ["(4-6)% increased Attack Speed if you've dealt a Critical Strike Recently"],
       "sortedStats": ["attack_speed_+%_if_have_crit_recently"],
       "stats": {"attack_speed_+%_if_have_crit_recently":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
       "id": "abyss_searching_notable_24",
-      "name": "Notable 24",
+      "name": "Critical Strike Chance if Not Crit Recently",
       "sd": ["(20-30)% increased Critical Strike Chance if you haven't dealt a Critical Strike Recently"],
       "sortedStats": ["critical_strike_chance_+%_if_have_not_crit_recently"],
       "stats": {"critical_strike_chance_+%_if_have_not_crit_recently":{"fmt":"d","index":1,"max":30,"min":20}}
     },
     {
       "id": "abyss_searching_notable_25",
-      "name": "Notable 25",
+      "name": "Phasing on Kill",
       "sd": ["5% chance to gain Phasing for 4 seconds on Kill"],
       "sortedStats": ["phasing_for_4_seconds_on_kill_%"],
       "stats": {"phasing_for_4_seconds_on_kill_%":{"fmt":"d","index":1,"max":5,"min":5}}
     },
     {
       "id": "abyss_searching_notable_26",
-      "name": "Notable 26",
+      "name": "Reduced Critical Strike Chance for Blinded Enemies",
       "sd": ["Enemies Blinded by you have (15-20)% reduced Critical Strike Chance"],
       "sortedStats": ["enemies_you_blind_have_critical_strike_chance_+%"],
       "stats": {"enemies_you_blind_have_critical_strike_chance_+%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
       "id": "abyss_searching_notable_27",
-      "name": "Notable 27",
+      "name": "Adds (6-7) to (13-16) Fire Damage to Attacks",
       "sd": ["Adds (6-7) to (13-16) Fire Damage to Attacks"],
       "sortedStats": ["attack_minimum_added_fire_damage","attack_maximum_added_fire_damage"],
+      "statLines": ["Adds 100 to 0 Fire Damage to Attacks","Adds 0 to 100 Fire Damage to Attacks"],
       "stats": {
         "attack_maximum_added_fire_damage": {"fmt":"d","index":2,"max":16,"min":13},
         "attack_minimum_added_fire_damage": {"fmt":"d","index":1,"max":7,"min":6}
@@ -1323,9 +1367,10 @@
     },
     {
       "id": "abyss_searching_notable_28",
-      "name": "Notable 28",
+      "name": "Adds (6-7) to (11-13) Cold Damage to Attacks",
       "sd": ["Adds (6-7) to (11-13) Cold Damage to Attacks"],
       "sortedStats": ["attack_minimum_added_cold_damage","attack_maximum_added_cold_damage"],
+      "statLines": ["Adds 100 to 0 Cold Damage to Attacks","Adds 0 to 100 Cold Damage to Attacks"],
       "stats": {
         "attack_maximum_added_cold_damage": {"fmt":"d","index":2,"max":13,"min":11},
         "attack_minimum_added_cold_damage": {"fmt":"d","index":1,"max":7,"min":6}
@@ -1333,9 +1378,10 @@
     },
     {
       "id": "abyss_searching_notable_29",
-      "name": "Notable 29",
+      "name": "Adds (1-2) to (25-27) Lightning Damage to Attacks",
       "sd": ["Adds (1-2) to (25-27) Lightning Damage to Attacks"],
       "sortedStats": ["attack_minimum_added_lightning_damage","attack_maximum_added_lightning_damage"],
+      "statLines": ["Adds 100 to 0 Lightning Damage to Attacks","Adds 0 to 100 Lightning Damage to Attacks"],
       "stats": {
         "attack_maximum_added_lightning_damage": {"fmt":"d","index":2,"max":27,"min":25},
         "attack_minimum_added_lightning_damage": {"fmt":"d","index":1,"max":2,"min":1}
@@ -1343,9 +1389,10 @@
     },
     {
       "id": "abyss_searching_notable_30",
-      "name": "Notable 30",
+      "name": "Adds (2-3) to (4-5) Physical Damage to Attacks",
       "sd": ["Adds (2-3) to (4-5) Physical Damage to Attacks"],
       "sortedStats": ["attack_minimum_added_physical_damage","attack_maximum_added_physical_damage"],
+      "statLines": ["Adds 100 to 0 Physical Damage to Attacks","Adds 0 to 100 Physical Damage to Attacks"],
       "stats": {
         "attack_maximum_added_physical_damage": {"fmt":"d","index":2,"max":5,"min":4},
         "attack_minimum_added_physical_damage": {"fmt":"d","index":1,"max":3,"min":2}
@@ -1353,9 +1400,10 @@
     },
     {
       "id": "abyss_searching_notable_31",
-      "name": "Notable 31",
+      "name": "Adds (8-9) to (14-17) Chaos Damage to Attacks",
       "sd": ["Adds (8-9) to (14-17) Chaos Damage to Attacks"],
       "sortedStats": ["attack_minimum_added_chaos_damage","attack_maximum_added_chaos_damage"],
+      "statLines": ["Adds 100 to 0 Chaos Damage to Attacks","Adds 0 to 100 Chaos Damage to Attacks"],
       "stats": {
         "attack_maximum_added_chaos_damage": {"fmt":"d","index":2,"max":17,"min":14},
         "attack_minimum_added_chaos_damage": {"fmt":"d","index":1,"max":9,"min":8}
@@ -1363,9 +1411,10 @@
     },
     {
       "id": "abyss_searching_notable_32",
-      "name": "Notable 32",
+      "name": "4 to (5-6) Added Physical Damage with Wand Attacks",
       "sd": ["4 to (5-6) Added Physical Damage with Wand Attacks"],
       "sortedStats": ["attack_minimum_added_physical_damage_with_wands","attack_maximum_added_physical_damage_with_wands"],
+      "statLines": ["100 to 0 Added Physical Damage with Wand Attacks","0 to 100 Added Physical Damage with Wand Attacks"],
       "stats": {
         "attack_maximum_added_physical_damage_with_wands": {"fmt":"d","index":2,"max":6,"min":5},
         "attack_minimum_added_physical_damage_with_wands": {"fmt":"d","index":1,"max":4,"min":4}
@@ -1373,9 +1422,10 @@
     },
     {
       "id": "abyss_searching_notable_33",
-      "name": "Notable 33",
+      "name": "4 to (5-6) Added Physical Damage with Bow Attacks",
       "sd": ["4 to (5-6) Added Physical Damage with Bow Attacks"],
       "sortedStats": ["attack_minimum_added_physical_damage_with_bow","attack_maximum_added_physical_damage_with_bow"],
+      "statLines": ["100 to 0 Added Physical Damage with Bow Attacks","0 to 100 Added Physical Damage with Bow Attacks"],
       "stats": {
         "attack_maximum_added_physical_damage_with_bow": {"fmt":"d","index":2,"max":6,"min":5},
         "attack_minimum_added_physical_damage_with_bow": {"fmt":"d","index":1,"max":4,"min":4}
@@ -1383,9 +1433,10 @@
     },
     {
       "id": "abyss_searching_notable_34",
-      "name": "Notable 34",
+      "name": "(1-3) to (28-30) Added Lightning Damage with Wand Attacks",
       "sd": ["(1-3) to (28-30) Added Lightning Damage with Wand Attacks"],
       "sortedStats": ["attack_minimum_added_lightning_damage_with_wand","attack_maximum_added_lightning_damage_with_wand"],
+      "statLines": ["100 to 0 Added Lightning Damage with Wand Attacks","0 to 100 Added Lightning Damage with Wand Attacks"],
       "stats": {
         "attack_maximum_added_lightning_damage_with_wand": {"fmt":"d","index":2,"max":30,"min":28},
         "attack_minimum_added_lightning_damage_with_wand": {"fmt":"d","index":1,"max":3,"min":1}
@@ -1393,9 +1444,10 @@
     },
     {
       "id": "abyss_searching_notable_35",
-      "name": "Notable 35",
+      "name": "(1-3) to (28-30) Added Lightning Damage with Bow Attacks",
       "sd": ["(1-3) to (28-30) Added Lightning Damage with Bow Attacks"],
       "sortedStats": ["attack_minimum_added_lightning_damage_with_bows","attack_maximum_added_lightning_damage_with_bows"],
+      "statLines": ["100 to 0 Added Lightning Damage with Bow Attacks","0 to 100 Added Lightning Damage with Bow Attacks"],
       "stats": {
         "attack_maximum_added_lightning_damage_with_bows": {"fmt":"d","index":2,"max":30,"min":28},
         "attack_minimum_added_lightning_damage_with_bows": {"fmt":"d","index":1,"max":3,"min":1}
@@ -1403,9 +1455,10 @@
     },
     {
       "id": "abyss_searching_notable_36",
-      "name": "Notable 36",
+      "name": "(9-11) to (16-19) Added Fire Damage with Wand Attacks",
       "sd": ["(9-11) to (16-19) Added Fire Damage with Wand Attacks"],
       "sortedStats": ["attack_minimum_added_fire_damage_with_wand","attack_maximum_added_fire_damage_with_wand"],
+      "statLines": ["100 to 0 Added Fire Damage with Wand Attacks","0 to 100 Added Fire Damage with Wand Attacks"],
       "stats": {
         "attack_maximum_added_fire_damage_with_wand": {"fmt":"d","index":2,"max":19,"min":16},
         "attack_minimum_added_fire_damage_with_wand": {"fmt":"d","index":1,"max":11,"min":9}
@@ -1413,9 +1466,10 @@
     },
     {
       "id": "abyss_searching_notable_37",
-      "name": "Notable 37",
+      "name": "(9-11) to (16-19) Added Fire Damage with Bow Attacks",
       "sd": ["(9-11) to (16-19) Added Fire Damage with Bow Attacks"],
       "sortedStats": ["attack_minimum_added_fire_damage_with_bow","attack_maximum_added_fire_damage_with_bow"],
+      "statLines": ["100 to 0 Added Fire Damage with Bow Attacks","0 to 100 Added Fire Damage with Bow Attacks"],
       "stats": {
         "attack_maximum_added_fire_damage_with_bow": {"fmt":"d","index":2,"max":19,"min":16},
         "attack_minimum_added_fire_damage_with_bow": {"fmt":"d","index":1,"max":11,"min":9}
@@ -1423,9 +1477,10 @@
     },
     {
       "id": "abyss_searching_notable_38",
-      "name": "Notable 38",
+      "name": "(8-9) to (14-16) Added Cold Damage with Wand Attacks",
       "sd": ["(8-9) to (14-16) Added Cold Damage with Wand Attacks"],
       "sortedStats": ["attack_minimum_added_cold_damage_with_wand","attack_maximum_added_cold_damage_with_wand"],
+      "statLines": ["100 to 0 Added Cold Damage with Wand Attacks","0 to 100 Added Cold Damage with Wand Attacks"],
       "stats": {
         "attack_maximum_added_cold_damage_with_wand": {"fmt":"d","index":2,"max":16,"min":14},
         "attack_minimum_added_cold_damage_with_wand": {"fmt":"d","index":1,"max":9,"min":8}
@@ -1433,9 +1488,10 @@
     },
     {
       "id": "abyss_searching_notable_39",
-      "name": "Notable 39",
+      "name": "(8-9) to (14-16) Added Cold Damage with Bow Attacks",
       "sd": ["(8-9) to (14-16) Added Cold Damage with Bow Attacks"],
       "sortedStats": ["attack_minimum_added_cold_damage_with_bows","attack_maximum_added_cold_damage_with_bows"],
+      "statLines": ["100 to 0 Added Cold Damage with Bow Attacks","0 to 100 Added Cold Damage with Bow Attacks"],
       "stats": {
         "attack_maximum_added_cold_damage_with_bows": {"fmt":"d","index":2,"max":16,"min":14},
         "attack_minimum_added_cold_damage_with_bows": {"fmt":"d","index":1,"max":9,"min":8}
@@ -1443,9 +1499,10 @@
     },
     {
       "id": "abyss_searching_notable_40",
-      "name": "Notable 40",
+      "name": "(8-9) to (14-16) Added Chaos Damage with Bow Attacks",
       "sd": ["(8-9) to (14-16) Added Chaos Damage with Bow Attacks"],
       "sortedStats": ["attack_minimum_added_chaos_damage_with_bows","attack_maximum_added_chaos_damage_with_bows"],
+      "statLines": ["100 to 0 Added Chaos Damage with Bow Attacks","0 to 100 Added Chaos Damage with Bow Attacks"],
       "stats": {
         "attack_maximum_added_chaos_damage_with_bows": {"fmt":"d","index":2,"max":16,"min":14},
         "attack_minimum_added_chaos_damage_with_bows": {"fmt":"d","index":1,"max":9,"min":8}
@@ -1453,163 +1510,164 @@
     },
     {
       "id": "abyss_searching_notable_41",
-      "name": "Notable 41",
+      "name": "Cooldown Recovery Rate",
       "sd": ["3% increased Cooldown Recovery Rate"],
       "sortedStats": ["base_cooldown_speed_+%"],
       "stats": {"base_cooldown_speed_+%":{"fmt":"d","index":1,"max":3,"min":3}}
     },
     {
       "id": "abyss_searching_notable_42",
-      "name": "Notable 42",
+      "name": "Damage over Time while Dual Wielding",
       "sd": ["(8-10)% increased Damage over Time while Dual Wielding"],
       "sortedStats": ["damage_over_time_+%_while_dual_wielding"],
       "stats": {"damage_over_time_+%_while_dual_wielding":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
       "id": "abyss_searching_notable_43",
-      "name": "Notable 43",
+      "name": "Damage over Time with a Two Handed Weapon",
       "sd": ["(8-10)% increased Damage over Time while wielding a Two Handed Weapon"],
       "sortedStats": ["damage_over_time_+%_while_wielding_two_handed_weapon"],
       "stats": {"damage_over_time_+%_while_wielding_two_handed_weapon":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
       "id": "abyss_searching_notable_44",
-      "name": "Notable 44",
+      "name": "Damage over Time while Holding a Shield",
       "sd": ["(8-10)% increased Damage over Time while holding a Shield"],
       "sortedStats": ["damage_over_time_+%_while_holding_a_shield"],
       "stats": {"damage_over_time_+%_while_holding_a_shield":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
       "id": "abyss_hypnotic_notable_1",
-      "name": "Notable 1",
+      "name": "Mana",
       "sd": ["+(21-30) to maximum Mana"],
       "sortedStats": ["base_maximum_mana"],
       "stats": {"base_maximum_mana":{"fmt":"d","index":1,"max":30,"min":21}}
     },
     {
       "id": "abyss_hypnotic_notable_2",
-      "name": "Notable 2",
+      "name": "Lightning Ailment Effect",
       "sd": ["(10-15)% increased Effect of Lightning Ailments"],
       "sortedStats": ["lightning_ailment_effect_+%"],
       "stats": {"lightning_ailment_effect_+%":{"fmt":"d","index":1,"max":15,"min":10}}
     },
     {
       "id": "abyss_hypnotic_notable_3",
-      "name": "Notable 3",
+      "name": "Intelligence",
       "sd": ["+(12-16) to Intelligence"],
       "sortedStats": ["additional_intelligence"],
       "stats": {"additional_intelligence":{"fmt":"d","index":1,"max":16,"min":12}}
     },
     {
       "id": "abyss_hypnotic_notable_4",
-      "name": "Notable 4",
+      "name": "All Attributes",
       "sd": ["+(6-8) to all Attributes"],
       "sortedStats": ["additional_all_attributes"],
       "stats": {"additional_all_attributes":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
       "id": "abyss_hypnotic_notable_5",
-      "name": "Notable 5",
+      "name": "Lightning Resistance",
       "sd": ["+(12-15)% to Lightning Resistance"],
       "sortedStats": ["base_lightning_damage_resistance_%"],
       "stats": {"base_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":15,"min":12}}
     },
     {
       "id": "abyss_hypnotic_notable_6",
-      "name": "Notable 6",
+      "name": "Elemental Resistances",
       "sd": ["+(6-8)% to all Elemental Resistances"],
       "sortedStats": ["base_resist_all_elements_%"],
       "stats": {"base_resist_all_elements_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
       "id": "abyss_hypnotic_notable_7",
-      "name": "Notable 7",
+      "name": "Cast Speed",
       "sd": ["(2-4)% increased Cast Speed"],
       "sortedStats": ["base_cast_speed_+%"],
       "stats": {"base_cast_speed_+%":{"fmt":"d","index":1,"max":4,"min":2}}
     },
     {
       "id": "abyss_hypnotic_notable_8",
-      "name": "Notable 8",
+      "name": "Mana Regeneration",
       "sd": ["Regenerate (1.1-3) Mana per second"],
       "sortedStats": ["base_mana_regeneration_rate_per_minute"],
       "stats": {"base_mana_regeneration_rate_per_minute":{"fmt":"g","index":1,"max":3,"min":1.1}}
     },
     {
       "id": "abyss_hypnotic_notable_9",
-      "name": "Notable 9",
+      "name": "Hinder chance with Spells",
       "sd": ["(3-8)% chance to Hinder Enemies on Hit with Spells"],
       "sortedStats": ["spells_chance_to_hinder_on_hit_%"],
       "stats": {"spells_chance_to_hinder_on_hit_%":{"fmt":"d","index":1,"max":8,"min":3}}
     },
     {
       "id": "abyss_hypnotic_notable_10",
-      "name": "Notable 10",
+      "name": "Shock Avoid",
       "sd": ["(31-40)% chance to Avoid being Shocked"],
       "sortedStats": ["base_avoid_shock_%"],
       "stats": {"base_avoid_shock_%":{"fmt":"d","index":1,"max":40,"min":31}}
     },
     {
       "id": "abyss_hypnotic_notable_11",
-      "name": "Notable 11",
+      "name": "Damage Recoup as Mana",
       "sd": ["2% of Damage taken Recouped as Mana"],
       "sortedStats": ["damage_taken_goes_to_mana_%"],
       "stats": {"damage_taken_goes_to_mana_%":{"fmt":"d","index":1,"max":2,"min":2}}
     },
     {
       "id": "abyss_hypnotic_notable_12",
-      "name": "Notable 12",
+      "name": "Spell Block if Hit Recently",
       "sd": ["+(3-4)% Chance to Block Spell Damage if you were Damaged by a Hit Recently"],
       "sortedStats": ["chance_to_block_spells_%_if_damaged_by_a_hit_recently"],
       "stats": {"chance_to_block_spells_%_if_damaged_by_a_hit_recently":{"fmt":"d","index":1,"max":4,"min":3}}
     },
     {
       "id": "abyss_hypnotic_notable_13",
-      "name": "Notable 13",
+      "name": "Elemental Penetration if Not Killed Recently",
       "sd": ["Damage Penetrates 2% Elemental Resistances if you haven't Killed Recently"],
       "sortedStats": ["damage_penetrates_%_elemental_resistance_if_enemy_not_killed_recently"],
       "stats": {"damage_penetrates_%_elemental_resistance_if_enemy_not_killed_recently":{"fmt":"d","index":1,"max":2,"min":2}}
     },
     {
       "id": "abyss_hypnotic_notable_14",
-      "name": "Notable 14",
+      "name": "Mana Regeneration while Moving",
       "sd": ["(20-25)% increased Mana Regeneration Rate while moving"],
       "sortedStats": ["mana_regeneration_rate_+%_while_moving"],
       "stats": {"mana_regeneration_rate_+%_while_moving":{"fmt":"d","index":1,"max":25,"min":20}}
     },
     {
       "id": "abyss_hypnotic_notable_15",
-      "name": "Notable 15",
+      "name": "Cast Speed if Crit Recently",
       "sd": ["(5-7)% increased Cast Speed if you've dealt a Critical Strike Recently"],
       "sortedStats": ["cast_speed_+%_if_have_crit_recently"],
       "stats": {"cast_speed_+%_if_have_crit_recently":{"fmt":"d","index":1,"max":7,"min":5}}
     },
     {
       "id": "abyss_hypnotic_notable_16",
-      "name": "Notable 16",
+      "name": "Reduced Curse Effect on Consecrated Ground",
       "sd": ["(10-15)% reduced Effect of Curses on you while on Consecrated Ground"],
       "sortedStats": ["curse_effect_on_self_+%_while_on_consecrated_ground"],
       "stats": {"curse_effect_on_self_+%_while_on_consecrated_ground":{"fmt":"d","index":1,"max":15,"min":10}}
     },
     {
       "id": "abyss_hypnotic_notable_17",
-      "name": "Notable 17",
+      "name": "Reduced Life Regeneration for Hindered Enemies",
       "sd": ["Enemies Hindered by you have (15-20)% reduced Life Regeneration rate"],
       "sortedStats": ["enemies_you_hinder_have_life_regeneration_rate_+%"],
       "stats": {"enemies_you_hinder_have_life_regeneration_rate_+%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
       "id": "abyss_hypnotic_notable_18",
-      "name": "Notable 18",
+      "name": "Reduced Resistances for Withered Enemies",
       "sd": ["Enemies Withered by you have -2% to all Resistances"],
       "sortedStats": ["enemies_you_wither_have_all_resistances_%"],
       "stats": {"enemies_you_wither_have_all_resistances_%":{"fmt":"d","index":1,"max":-2,"min":-2}}
     },
     {
       "id": "abyss_hypnotic_notable_19",
-      "name": "Notable 19",
+      "name": "(13-16) to (18-21) Added Spell Fire Damage while Dual Wielding",
       "sd": ["(13-16) to (18-21) Added Spell Fire Damage while Dual Wielding"],
       "sortedStats": ["spell_minimum_added_fire_damage_while_dual_wielding","spell_maximum_added_fire_damage_while_dual_wielding"],
+      "statLines": ["100 to 0 Added Spell Fire Damage while Dual Wielding","0 to 100 Added Spell Fire Damage while Dual Wielding"],
       "stats": {
         "spell_maximum_added_fire_damage_while_dual_wielding": {"fmt":"d","index":2,"max":21,"min":18},
         "spell_minimum_added_fire_damage_while_dual_wielding": {"fmt":"d","index":1,"max":16,"min":13}
@@ -1617,9 +1675,10 @@
     },
     {
       "id": "abyss_hypnotic_notable_20",
-      "name": "Notable 20",
+      "name": "(12-14) to (17-19) Added Spell Cold Damage while Dual Wielding",
       "sd": ["(12-14) to (17-19) Added Spell Cold Damage while Dual Wielding"],
       "sortedStats": ["spell_minimum_added_cold_damage_while_dual_wielding","spell_maximum_added_cold_damage_while_dual_wielding"],
+      "statLines": ["100 to 0 Added Spell Cold Damage while Dual Wielding","0 to 100 Added Spell Cold Damage while Dual Wielding"],
       "stats": {
         "spell_maximum_added_cold_damage_while_dual_wielding": {"fmt":"d","index":2,"max":19,"min":17},
         "spell_minimum_added_cold_damage_while_dual_wielding": {"fmt":"d","index":1,"max":14,"min":12}
@@ -1627,11 +1686,15 @@
     },
     {
       "id": "abyss_hypnotic_notable_21",
-      "name": "Notable 21",
+      "name": "(1-4) to (29-34) Added Spell Lightning Damage while Dual Wielding",
       "sd": ["(1-4) to (29-34) Added Spell Lightning Damage while Dual Wielding"],
       "sortedStats": [
         "spell_minimum_added_lightning_damage_while_dual_wielding",
         "spell_maximum_added_lightning_damage_while_dual_wielding"
+      ],
+      "statLines": [
+        "100 to 0 Added Spell Lightning Damage while Dual Wielding",
+        "0 to 100 Added Spell Lightning Damage while Dual Wielding"
       ],
       "stats": {
         "spell_maximum_added_lightning_damage_while_dual_wielding": {"fmt":"d","index":2,"max":34,"min":29},
@@ -1640,11 +1703,15 @@
     },
     {
       "id": "abyss_hypnotic_notable_22",
-      "name": "Notable 22",
+      "name": "(9-12) to (14-17) Added Spell Physical Damage while Dual Wielding",
       "sd": ["(9-12) to (14-17) Added Spell Physical Damage while Dual Wielding"],
       "sortedStats": [
         "spell_minimum_added_physical_damage_while_dual_wielding",
         "spell_maximum_added_physical_damage_while_dual_wielding"
+      ],
+      "statLines": [
+        "100 to 0 Added Spell Physical Damage while Dual Wielding",
+        "0 to 100 Added Spell Physical Damage while Dual Wielding"
       ],
       "stats": {
         "spell_maximum_added_physical_damage_while_dual_wielding": {"fmt":"d","index":2,"max":17,"min":14},
@@ -1653,9 +1720,10 @@
     },
     {
       "id": "abyss_hypnotic_notable_23",
-      "name": "Notable 23",
+      "name": "(9-12) to (14-17) Added Spell Chaos Damage while Dual Wielding",
       "sd": ["(9-12) to (14-17) Added Spell Chaos Damage while Dual Wielding"],
       "sortedStats": ["spell_minimum_added_chaos_damage_while_dual_wielding","spell_maximum_added_chaos_damage_while_dual_wielding"],
+      "statLines": ["100 to 0 Added Spell Chaos Damage while Dual Wielding","0 to 100 Added Spell Chaos Damage while Dual Wielding"],
       "stats": {
         "spell_maximum_added_chaos_damage_while_dual_wielding": {"fmt":"d","index":2,"max":17,"min":14},
         "spell_minimum_added_chaos_damage_while_dual_wielding": {"fmt":"d","index":1,"max":12,"min":9}
@@ -1663,11 +1731,15 @@
     },
     {
       "id": "abyss_hypnotic_notable_24",
-      "name": "Notable 24",
+      "name": "(13-16) to (18-21) Added Spell Fire Damage while wielding a Two Handed Weapon",
       "sd": ["(13-16) to (18-21) Added Spell Fire Damage while wielding a Two Handed Weapon"],
       "sortedStats": [
         "spell_minimum_added_fire_damage_while_wielding_two_handed_weapon",
         "spell_maximum_added_fire_damage_while_wielding_two_handed_weapon"
+      ],
+      "statLines": [
+        "100 to 0 Added Spell Fire Damage while wielding a Two Handed Weapon",
+        "0 to 100 Added Spell Fire Damage while wielding a Two Handed Weapon"
       ],
       "stats": {
         "spell_maximum_added_fire_damage_while_wielding_two_handed_weapon": {"fmt":"d","index":2,"max":21,"min":18},
@@ -1676,11 +1748,15 @@
     },
     {
       "id": "abyss_hypnotic_notable_25",
-      "name": "Notable 25",
+      "name": "(12-14) to (17-19) Added Spell Cold Damage while wielding a Two Handed Weapon",
       "sd": ["(12-14) to (17-19) Added Spell Cold Damage while wielding a Two Handed Weapon"],
       "sortedStats": [
         "spell_minimum_added_cold_damage_while_wielding_two_handed_weapon",
         "spell_maximum_added_cold_damage_while_wielding_two_handed_weapon"
+      ],
+      "statLines": [
+        "100 to 0 Added Spell Cold Damage while wielding a Two Handed Weapon",
+        "0 to 100 Added Spell Cold Damage while wielding a Two Handed Weapon"
       ],
       "stats": {
         "spell_maximum_added_cold_damage_while_wielding_two_handed_weapon": {"fmt":"d","index":2,"max":19,"min":17},
@@ -1689,11 +1765,15 @@
     },
     {
       "id": "abyss_hypnotic_notable_26",
-      "name": "Notable 26",
+      "name": "(1-4) to (29-34) Added Spell Lightning Damage while wielding a Two Handed Weapon",
       "sd": ["(1-4) to (29-34) Added Spell Lightning Damage while wielding a Two Handed Weapon"],
       "sortedStats": [
         "spell_minimum_added_lightning_damage_while_wielding_two_handed_weapon",
         "spell_maximum_added_lightning_damage_while_wielding_two_handed_weapon"
+      ],
+      "statLines": [
+        "100 to 0 Added Spell Lightning Damage while wielding a Two Handed Weapon",
+        "0 to 100 Added Spell Lightning Damage while wielding a Two Handed Weapon"
       ],
       "stats": {
         "spell_maximum_added_lightning_damage_while_wielding_two_handed_weapon": {"fmt":"d","index":2,"max":34,"min":29},
@@ -1702,11 +1782,15 @@
     },
     {
       "id": "abyss_hypnotic_notable_27",
-      "name": "Notable 27",
+      "name": "(9-12) to (14-17) Added Spell Physical Damage while wielding a Two Handed Weapon",
       "sd": ["(9-12) to (14-17) Added Spell Physical Damage while wielding a Two Handed Weapon"],
       "sortedStats": [
         "spell_minimum_added_physical_damage_while_wielding_two_handed_weapon",
         "spell_maximum_added_physical_damage_while_wielding_two_handed_weapon"
+      ],
+      "statLines": [
+        "100 to 0 Added Spell Physical Damage while wielding a Two Handed Weapon",
+        "0 to 100 Added Spell Physical Damage while wielding a Two Handed Weapon"
       ],
       "stats": {
         "spell_maximum_added_physical_damage_while_wielding_two_handed_weapon": {"fmt":"d","index":2,"max":17,"min":14},
@@ -1715,11 +1799,15 @@
     },
     {
       "id": "abyss_hypnotic_notable_28",
-      "name": "Notable 28",
+      "name": "(9-12) to (14-17) Added Spell Chaos Damage while wielding a Two Handed Weapon",
       "sd": ["(9-12) to (14-17) Added Spell Chaos Damage while wielding a Two Handed Weapon"],
       "sortedStats": [
         "spell_minimum_added_chaos_damage_while_wielding_two_handed_weapon",
         "spell_maximum_added_chaos_damage_while_wielding_two_handed_weapon"
+      ],
+      "statLines": [
+        "100 to 0 Added Spell Chaos Damage while wielding a Two Handed Weapon",
+        "0 to 100 Added Spell Chaos Damage while wielding a Two Handed Weapon"
       ],
       "stats": {
         "spell_maximum_added_chaos_damage_while_wielding_two_handed_weapon": {"fmt":"d","index":2,"max":17,"min":14},
@@ -1728,11 +1816,15 @@
     },
     {
       "id": "abyss_hypnotic_notable_29",
-      "name": "Notable 29",
+      "name": "(13-16) to (18-21) Added Spell Fire Damage while holding a Shield",
       "sd": ["(13-16) to (18-21) Added Spell Fire Damage while holding a Shield"],
       "sortedStats": [
         "spell_minimum_added_fire_damage_while_holding_a_shield",
         "spell_maximum_added_fire_damage_while_holding_a_shield"
+      ],
+      "statLines": [
+        "100 to 0 Added Spell Fire Damage while holding a Shield",
+        "0 to 100 Added Spell Fire Damage while holding a Shield"
       ],
       "stats": {
         "spell_maximum_added_fire_damage_while_holding_a_shield": {"fmt":"d","index":2,"max":21,"min":18},
@@ -1741,11 +1833,15 @@
     },
     {
       "id": "abyss_hypnotic_notable_30",
-      "name": "Notable 30",
+      "name": "(12-14) to (17-19) Added Spell Cold Damage while holding a Shield",
       "sd": ["(12-14) to (17-19) Added Spell Cold Damage while holding a Shield"],
       "sortedStats": [
         "spell_minimum_added_cold_damage_while_holding_a_shield",
         "spell_maximum_added_cold_damage_while_holding_a_shield"
+      ],
+      "statLines": [
+        "100 to 0 Added Spell Cold Damage while holding a Shield",
+        "0 to 100 Added Spell Cold Damage while holding a Shield"
       ],
       "stats": {
         "spell_maximum_added_cold_damage_while_holding_a_shield": {"fmt":"d","index":2,"max":19,"min":17},
@@ -1754,11 +1850,15 @@
     },
     {
       "id": "abyss_hypnotic_notable_31",
-      "name": "Notable 31",
+      "name": "(1-4) to (29-34) Added Spell Lightning Damage while holding a Shield",
       "sd": ["(1-4) to (29-34) Added Spell Lightning Damage while holding a Shield"],
       "sortedStats": [
         "spell_minimum_added_lightning_damage_while_holding_a_shield",
         "spell_maximum_added_lightning_damage_while_holding_a_shield"
+      ],
+      "statLines": [
+        "100 to 0 Added Spell Lightning Damage while holding a Shield",
+        "0 to 100 Added Spell Lightning Damage while holding a Shield"
       ],
       "stats": {
         "spell_maximum_added_lightning_damage_while_holding_a_shield": {"fmt":"d","index":2,"max":34,"min":29},
@@ -1767,11 +1867,15 @@
     },
     {
       "id": "abyss_hypnotic_notable_32",
-      "name": "Notable 32",
+      "name": "(9-12) to (14-17) Added Spell Physical Damage while holding a Shield",
       "sd": ["(9-12) to (14-17) Added Spell Physical Damage while holding a Shield"],
       "sortedStats": [
         "spell_minimum_added_physical_damage_while_holding_a_shield",
         "spell_maximum_added_physical_damage_while_holding_a_shield"
+      ],
+      "statLines": [
+        "100 to 0 Added Spell Physical Damage while holding a Shield",
+        "0 to 100 Added Spell Physical Damage while holding a Shield"
       ],
       "stats": {
         "spell_maximum_added_physical_damage_while_holding_a_shield": {"fmt":"d","index":2,"max":17,"min":14},
@@ -1780,11 +1884,15 @@
     },
     {
       "id": "abyss_hypnotic_notable_33",
-      "name": "Notable 33",
+      "name": "(9-12) to (14-17) Added Spell Chaos Damage while holding a Shield",
       "sd": ["(9-12) to (14-17) Added Spell Chaos Damage while holding a Shield"],
       "sortedStats": [
         "spell_minimum_added_chaos_damage_while_holding_a_shield",
         "spell_maximum_added_chaos_damage_while_holding_a_shield"
+      ],
+      "statLines": [
+        "100 to 0 Added Spell Chaos Damage while holding a Shield",
+        "0 to 100 Added Spell Chaos Damage while holding a Shield"
       ],
       "stats": {
         "spell_maximum_added_chaos_damage_while_holding_a_shield": {"fmt":"d","index":2,"max":17,"min":14},
@@ -1793,9 +1901,10 @@
     },
     {
       "id": "abyss_hypnotic_notable_34",
-      "name": "Notable 34",
+      "name": "Adds (9-12) to (14-17) Fire Damage to Spells",
       "sd": ["Adds (9-12) to (14-17) Fire Damage to Spells"],
       "sortedStats": ["spell_minimum_added_fire_damage","spell_maximum_added_fire_damage"],
+      "statLines": ["Adds 100 to 0 Fire Damage to Spells","Adds 0 to 100 Fire Damage to Spells"],
       "stats": {
         "spell_maximum_added_fire_damage": {"fmt":"d","index":2,"max":17,"min":14},
         "spell_minimum_added_fire_damage": {"fmt":"d","index":1,"max":12,"min":9}
@@ -1803,9 +1912,10 @@
     },
     {
       "id": "abyss_hypnotic_notable_35",
-      "name": "Notable 35",
+      "name": "Adds (8-11) to (13-16) Cold Damage to Spells",
       "sd": ["Adds (8-11) to (13-16) Cold Damage to Spells"],
       "sortedStats": ["spell_minimum_added_cold_damage","spell_maximum_added_cold_damage"],
+      "statLines": ["Adds 100 to 0 Cold Damage to Spells","Adds 0 to 100 Cold Damage to Spells"],
       "stats": {
         "spell_maximum_added_cold_damage": {"fmt":"d","index":2,"max":16,"min":13},
         "spell_minimum_added_cold_damage": {"fmt":"d","index":1,"max":11,"min":8}
@@ -1813,9 +1923,10 @@
     },
     {
       "id": "abyss_hypnotic_notable_36",
-      "name": "Notable 36",
+      "name": "Adds (1-3) to (22-27) Lightning Damage to Spells",
       "sd": ["Adds (1-3) to (22-27) Lightning Damage to Spells"],
       "sortedStats": ["spell_minimum_added_lightning_damage","spell_maximum_added_lightning_damage"],
+      "statLines": ["Adds 100 to 0 Lightning Damage to Spells","Adds 0 to 100 Lightning Damage to Spells"],
       "stats": {
         "spell_maximum_added_lightning_damage": {"fmt":"d","index":2,"max":27,"min":22},
         "spell_minimum_added_lightning_damage": {"fmt":"d","index":1,"max":3,"min":1}
@@ -1823,9 +1934,10 @@
     },
     {
       "id": "abyss_hypnotic_notable_37",
-      "name": "Notable 37",
+      "name": "Adds (4-7) to (10-13) Physical Damage to Spells",
       "sd": ["Adds (4-7) to (10-13) Physical Damage to Spells"],
       "sortedStats": ["spell_minimum_added_physical_damage","spell_maximum_added_physical_damage"],
+      "statLines": ["Adds 100 to 0 Physical Damage to Spells","Adds 0 to 100 Physical Damage to Spells"],
       "stats": {
         "spell_maximum_added_physical_damage": {"fmt":"d","index":2,"max":13,"min":10},
         "spell_minimum_added_physical_damage": {"fmt":"d","index":1,"max":7,"min":4}
@@ -1833,9 +1945,10 @@
     },
     {
       "id": "abyss_hypnotic_notable_38",
-      "name": "Notable 38",
+      "name": "Adds (4-7) to (10-13) Chaos Damage to Spells",
       "sd": ["Adds (4-7) to (10-13) Chaos Damage to Spells"],
       "sortedStats": ["spell_minimum_added_chaos_damage","spell_maximum_added_chaos_damage"],
+      "statLines": ["Adds 100 to 0 Chaos Damage to Spells","Adds 0 to 100 Chaos Damage to Spells"],
       "stats": {
         "spell_maximum_added_chaos_damage": {"fmt":"d","index":2,"max":13,"min":10},
         "spell_minimum_added_chaos_damage": {"fmt":"d","index":1,"max":7,"min":4}
@@ -1843,182 +1956,182 @@
     },
     {
       "id": "abyss_hypnotic_notable_39",
-      "name": "Notable 39",
+      "name": "Cooldown Recovery Rate",
       "sd": ["3% increased Cooldown Recovery Rate"],
       "sortedStats": ["base_cooldown_speed_+%"],
       "stats": {"base_cooldown_speed_+%":{"fmt":"d","index":1,"max":3,"min":3}}
     },
     {
       "id": "abyss_hypnotic_notable_40",
-      "name": "Notable 40",
+      "name": "Damage over Time while Dual Wielding",
       "sd": ["(8-10)% increased Damage over Time while Dual Wielding"],
       "sortedStats": ["damage_over_time_+%_while_dual_wielding"],
       "stats": {"damage_over_time_+%_while_dual_wielding":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
       "id": "abyss_hypnotic_notable_41",
-      "name": "Notable 41",
+      "name": "Damage over Time with a Two Handed Weapon",
       "sd": ["(8-10)% increased Damage over Time while wielding a Two Handed Weapon"],
       "sortedStats": ["damage_over_time_+%_while_wielding_two_handed_weapon"],
       "stats": {"damage_over_time_+%_while_wielding_two_handed_weapon":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
       "id": "abyss_hypnotic_notable_42",
-      "name": "Notable 42",
+      "name": "Damage over Time while Holding a Shield",
       "sd": ["(8-10)% increased Damage over Time while holding a Shield"],
       "sortedStats": ["damage_over_time_+%_while_holding_a_shield"],
       "stats": {"damage_over_time_+%_while_holding_a_shield":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
       "id": "abyss_ghastly_notable_1",
-      "name": "Notable 1",
+      "name": "Intelligence",
       "sd": ["+(12-16) to Intelligence"],
       "sortedStats": ["additional_intelligence"],
       "stats": {"additional_intelligence":{"fmt":"d","index":1,"max":16,"min":12}}
     },
     {
       "id": "abyss_ghastly_notable_2",
-      "name": "Notable 2",
+      "name": "All Attributes",
       "sd": ["+(6-8) to all Attributes"],
       "sortedStats": ["additional_all_attributes"],
       "stats": {"additional_all_attributes":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
       "id": "abyss_ghastly_notable_3",
-      "name": "Notable 3",
+      "name": "Chaos Resistance",
       "sd": ["+(5-7)% to Chaos Resistance"],
       "sortedStats": ["base_chaos_damage_resistance_%"],
       "stats": {"base_chaos_damage_resistance_%":{"fmt":"d","index":1,"max":7,"min":5}}
     },
     {
       "id": "abyss_ghastly_notable_4",
-      "name": "Notable 4",
+      "name": "Minion Life Regeneration",
       "sd": ["Minions Regenerate (22-40) Life per second"],
       "sortedStats": ["minion_life_regeneration_rate_per_second"],
       "stats": {"minion_life_regeneration_rate_per_second":{"fmt":"d","index":1,"max":40,"min":22}}
     },
     {
       "id": "abyss_ghastly_notable_5",
-      "name": "Notable 5",
+      "name": "Energy Shield Regeneration",
       "sd": ["Regenerate (9-16) Energy Shield per second"],
       "sortedStats": ["energy_shield_regeneration_rate_per_second"],
       "stats": {"energy_shield_regeneration_rate_per_second":{"fmt":"d","index":1,"max":16,"min":9}}
     },
     {
       "id": "abyss_ghastly_notable_6",
-      "name": "Notable 6",
+      "name": "Minion Blind Chance",
       "sd": ["Minions have (3-5)% chance to Blind on Hit with Attacks"],
       "sortedStats": ["minion_attacks_chance_to_blind_on_hit_%"],
       "stats": {"minion_attacks_chance_to_blind_on_hit_%":{"fmt":"d","index":1,"max":5,"min":3}}
     },
     {
       "id": "abyss_ghastly_notable_7",
-      "name": "Notable 7",
+      "name": "Minion Taunt Chance",
       "sd": ["Minions have (3-5)% chance to Taunt on Hit with Attacks"],
       "sortedStats": ["minion_attacks_chance_to_taunt_on_hit_%"],
       "stats": {"minion_attacks_chance_to_taunt_on_hit_%":{"fmt":"d","index":1,"max":5,"min":3}}
     },
     {
       "id": "abyss_ghastly_notable_8",
-      "name": "Notable 8",
+      "name": "Minion Hinder Chance",
       "sd": ["Minions have (3-5)% chance to Hinder Enemies on Hit with Spells"],
       "sortedStats": ["minion_spells_chance_to_hinder_on_hit_%"],
       "stats": {"minion_spells_chance_to_hinder_on_hit_%":{"fmt":"d","index":1,"max":5,"min":3}}
     },
     {
       "id": "abyss_ghastly_notable_9",
-      "name": "Notable 9",
+      "name": "Minion Poison Chance",
       "sd": ["Minions have 10% chance to Poison Enemies on Hit"],
       "sortedStats": ["minions_chance_to_poison_on_hit_%"],
       "stats": {"minions_chance_to_poison_on_hit_%":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
       "id": "abyss_ghastly_notable_10",
-      "name": "Notable 10",
+      "name": "Minion Ignite Chance",
       "sd": ["Minions have 10% chance to Ignite"],
       "sortedStats": ["minion_chance_to_ignite_%"],
       "stats": {"minion_chance_to_ignite_%":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
       "id": "abyss_ghastly_notable_11",
-      "name": "Notable 11",
+      "name": "Minion Bleed Chance",
       "sd": ["Minions have 10% chance to cause Bleeding with Attacks"],
       "sortedStats": ["minion_bleed_on_hit_with_attacks_%"],
       "stats": {"minion_bleed_on_hit_with_attacks_%":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
       "id": "abyss_ghastly_notable_12",
-      "name": "Notable 12",
+      "name": "Poison Avoid",
       "sd": ["(31-40)% chance to Avoid being Poisoned"],
       "sortedStats": ["base_avoid_poison_%"],
       "stats": {"base_avoid_poison_%":{"fmt":"d","index":1,"max":40,"min":31}}
     },
     {
       "id": "abyss_ghastly_notable_13",
-      "name": "Notable 13",
+      "name": "Minion Life Regeneration",
       "sd": ["Minions Regenerate (0.4-0.8)% of Life per second"],
       "sortedStats": ["minion_life_regeneration_rate_per_minute_%"],
       "stats": {"minion_life_regeneration_rate_per_minute_%":{"fmt":"g","index":1,"max":0.8,"min":0.4}}
     },
     {
       "id": "abyss_ghastly_notable_14",
-      "name": "Notable 14",
+      "name": "Minion Life Leech",
       "sd": ["Minions Leech (0.3-0.5)% of Damage as Life"],
       "sortedStats": ["minion_life_leech_from_any_damage_permyriad"],
       "stats": {"minion_life_leech_from_any_damage_permyriad":{"fmt":"g","index":1,"max":0.5,"min":0.3}}
     },
     {
       "id": "abyss_ghastly_notable_15",
-      "name": "Notable 15",
+      "name": "Minion Movement Speed",
       "sd": ["Minions have (6-10)% increased Movement Speed"],
       "sortedStats": ["minion_movement_speed_+%"],
       "stats": {"minion_movement_speed_+%":{"fmt":"d","index":1,"max":10,"min":6}}
     },
     {
       "id": "abyss_ghastly_notable_16",
-      "name": "Notable 16",
+      "name": "Minion Life",
       "sd": ["Minions have (6-10)% increased maximum Life"],
       "sortedStats": ["minion_maximum_life_+%"],
       "stats": {"minion_maximum_life_+%":{"fmt":"d","index":1,"max":10,"min":6}}
     },
     {
       "id": "abyss_ghastly_notable_17",
-      "name": "Notable 17",
+      "name": "Minion Elemental Resistances",
       "sd": ["Minions have +(6-10)% to all Elemental Resistances"],
       "sortedStats": ["minion_elemental_resistance_%"],
       "stats": {"minion_elemental_resistance_%":{"fmt":"d","index":1,"max":10,"min":6}}
     },
     {
       "id": "abyss_ghastly_notable_18",
-      "name": "Notable 18",
+      "name": "Minion Chaos Resistance",
       "sd": ["Minions have +(7-11)% to Chaos Resistance"],
       "sortedStats": ["minion_chaos_resistance_%"],
       "stats": {"minion_chaos_resistance_%":{"fmt":"d","index":1,"max":11,"min":7}}
     },
     {
       "id": "abyss_ghastly_notable_19",
-      "name": "Notable 19",
+      "name": "Curse Effect",
       "sd": ["2% increased Effect of your Curses"],
       "sortedStats": ["curse_effect_+%"],
       "stats": {"curse_effect_+%":{"fmt":"d","index":1,"max":2,"min":2}}
     },
     {
       "id": "abyss_ghastly_notable_20",
-      "name": "Notable 20",
+      "name": "Cast Speed if a Minion was Killed Recently",
       "sd": ["(6-8)% increased Cast Speed if a Minion has been Killed Recently"],
       "sortedStats": ["cast_speed_+%_if_player_minion_has_been_killed_recently"],
       "stats": {"cast_speed_+%_if_player_minion_has_been_killed_recently":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
       "id": "abyss_ghastly_notable_21",
-      "name": "Notable 21",
+      "name": "Minion Damage if a Minion Skill was Used Recently",
       "sd": ["Minions deal (10-15)% increased Damage if you've used a Minion Skill Recently"],
       "sortedStats": ["minion_damage_+%_if_have_used_a_minion_skill_recently"],
       "stats": {"minion_damage_+%_if_have_used_a_minion_skill_recently":{"fmt":"d","index":1,"max":15,"min":10}}
     },
     {
       "id": "abyss_ghastly_notable_22",
-      "name": "Notable 22",
+      "name": "Minion Attack and Cast Speed if Killed Recently",
       "sd": ["Minions have (6-8)% increased Attack and Cast Speed if you or your Minions have Killed Recently"],
       "sortedStats": ["minion_attack_and_cast_speed_+%_if_you_or_minions_have_killed_enemy_recently"],
       "stats": {
@@ -2027,9 +2140,10 @@
     },
     {
       "id": "abyss_ghastly_notable_23",
-      "name": "Notable 23",
+      "name": "Minions deal (15-18) to (21-24) additional Fire Damage",
       "sd": ["Minions deal (15-18) to (21-24) additional Fire Damage"],
       "sortedStats": ["minion_global_minimum_added_fire_damage","minion_global_maximum_added_fire_damage"],
+      "statLines": ["Minions deal 100 to 0 additional Fire Damage","Minions deal 0 to 100 additional Fire Damage"],
       "stats": {
         "minion_global_maximum_added_fire_damage": {"fmt":"d","index":2,"max":24,"min":21},
         "minion_global_minimum_added_fire_damage": {"fmt":"d","index":1,"max":18,"min":15}
@@ -2037,9 +2151,10 @@
     },
     {
       "id": "abyss_ghastly_notable_24",
-      "name": "Notable 24",
+      "name": "Minions deal (15-18) to (21-24) additional Cold Damage",
       "sd": ["Minions deal (15-18) to (21-24) additional Cold Damage"],
       "sortedStats": ["minion_global_minimum_added_cold_damage","minion_global_maximum_added_cold_damage"],
+      "statLines": ["Minions deal 100 to 0 additional Cold Damage","Minions deal 0 to 100 additional Cold Damage"],
       "stats": {
         "minion_global_maximum_added_cold_damage": {"fmt":"d","index":2,"max":24,"min":21},
         "minion_global_minimum_added_cold_damage": {"fmt":"d","index":1,"max":18,"min":15}
@@ -2047,9 +2162,10 @@
     },
     {
       "id": "abyss_ghastly_notable_25",
-      "name": "Notable 25",
+      "name": "Minions deal (1-3) to (33-39) additional Lightning Damage",
       "sd": ["Minions deal (1-3) to (33-39) additional Lightning Damage"],
       "sortedStats": ["minion_global_minimum_added_lightning_damage","minion_global_maximum_added_lightning_damage"],
+      "statLines": ["Minions deal 100 to 0 additional Lightning Damage","Minions deal 0 to 100 additional Lightning Damage"],
       "stats": {
         "minion_global_maximum_added_lightning_damage": {"fmt":"d","index":2,"max":39,"min":33},
         "minion_global_minimum_added_lightning_damage": {"fmt":"d","index":1,"max":3,"min":1}
@@ -2057,9 +2173,10 @@
     },
     {
       "id": "abyss_ghastly_notable_26",
-      "name": "Notable 26",
+      "name": "Minions deal (9-12) to (15-18) additional Physical Damage",
       "sd": ["Minions deal (9-12) to (15-18) additional Physical Damage"],
       "sortedStats": ["minion_global_minimum_added_physical_damage","minion_global_maximum_added_physical_damage"],
+      "statLines": ["Minions deal 100 to 0 additional Physical Damage","Minions deal 0 to 100 additional Physical Damage"],
       "stats": {
         "minion_global_maximum_added_physical_damage": {"fmt":"d","index":2,"max":18,"min":15},
         "minion_global_minimum_added_physical_damage": {"fmt":"d","index":1,"max":12,"min":9}
@@ -2067,9 +2184,10 @@
     },
     {
       "id": "abyss_ghastly_notable_27",
-      "name": "Notable 27",
+      "name": "Minions deal (9-12) to (15-18) additional Chaos Damage",
       "sd": ["Minions deal (9-12) to (15-18) additional Chaos Damage"],
       "sortedStats": ["minion_global_minimum_added_chaos_damage","minion_global_maximum_added_chaos_damage"],
+      "statLines": ["Minions deal 100 to 0 additional Chaos Damage","Minions deal 0 to 100 additional Chaos Damage"],
       "stats": {
         "minion_global_maximum_added_chaos_damage": {"fmt":"d","index":2,"max":18,"min":15},
         "minion_global_minimum_added_chaos_damage": {"fmt":"d","index":1,"max":12,"min":9}
@@ -2077,413 +2195,413 @@
     },
     {
       "id": "abyss_ghastly_notable_28",
-      "name": "Notable 28",
+      "name": "Cooldown Recovery Rate",
       "sd": ["3% increased Cooldown Recovery Rate"],
       "sortedStats": ["base_cooldown_speed_+%"],
       "stats": {"base_cooldown_speed_+%":{"fmt":"d","index":1,"max":3,"min":3}}
     },
     {
       "id": "abyss_special_notable_1",
-      "name": "Notable 1",
+      "name": "Accuracy",
       "sd": ["+(31-120) to Accuracy Rating"],
       "sortedStats": ["accuracy_rating"],
       "stats": {"accuracy_rating":{"fmt":"d","index":1,"max":120,"min":31}}
     },
     {
       "id": "abyss_special_notable_2",
-      "name": "Notable 2",
+      "name": "All Attributes",
       "sd": ["+(6-8) to all Attributes"],
       "sortedStats": ["additional_all_attributes"],
       "stats": {"additional_all_attributes":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
       "id": "abyss_special_notable_3",
-      "name": "Notable 3",
+      "name": "Dexterity",
       "sd": ["+(12-16) to Dexterity"],
       "sortedStats": ["additional_dexterity"],
       "stats": {"additional_dexterity":{"fmt":"d","index":1,"max":16,"min":12}}
     },
     {
       "id": "abyss_special_notable_4",
-      "name": "Notable 4",
+      "name": "Intelligence",
       "sd": ["+(12-16) to Intelligence"],
       "sortedStats": ["additional_intelligence"],
       "stats": {"additional_intelligence":{"fmt":"d","index":1,"max":16,"min":12}}
     },
     {
       "id": "abyss_special_notable_5",
-      "name": "Notable 5",
+      "name": "Physical Damage Reduction if not Hit Recently",
       "sd": ["2% additional Physical Damage Reduction if you weren't Damaged by a Hit Recently"],
       "sortedStats": ["additional_physical_damage_reduction_%_if_not_damaged_by_a_hit_recently"],
       "stats": {"additional_physical_damage_reduction_%_if_not_damaged_by_a_hit_recently":{"fmt":"d","index":1,"max":2,"min":2}}
     },
     {
       "id": "abyss_special_notable_6",
-      "name": "Notable 6",
+      "name": "Strength",
       "sd": ["+(12-16) to Strength"],
       "sortedStats": ["additional_strength"],
       "stats": {"additional_strength":{"fmt":"d","index":1,"max":16,"min":12}}
     },
     {
       "id": "abyss_special_notable_7",
-      "name": "Notable 7",
+      "name": "Attack Speed",
       "sd": ["(3-5)% increased Attack Speed"],
       "sortedStats": ["attack_speed_+%"],
       "stats": {"attack_speed_+%":{"fmt":"d","index":1,"max":5,"min":3}}
     },
     {
       "id": "abyss_special_notable_8",
-      "name": "Notable 8",
+      "name": "Attack Speed if Crit Recently",
       "sd": ["(4-6)% increased Attack Speed if you've dealt a Critical Strike Recently"],
       "sortedStats": ["attack_speed_+%_if_have_crit_recently"],
       "stats": {"attack_speed_+%_if_have_crit_recently":{"fmt":"d","index":1,"max":6,"min":4}}
     },
     {
       "id": "abyss_special_notable_9",
-      "name": "Notable 9",
+      "name": "Blind chance with Attacks",
       "sd": ["(3-6)% chance to Blind Enemies on Hit with Attacks"],
       "sortedStats": ["attacks_chance_to_blind_on_hit_%"],
       "stats": {"attacks_chance_to_blind_on_hit_%":{"fmt":"d","index":1,"max":6,"min":3}}
     },
     {
       "id": "abyss_special_notable_10",
-      "name": "Notable 10",
+      "name": "Taunt chance with Attacks",
       "sd": ["(3-8)% chance to Taunt Enemies on Hit with Attacks"],
       "sortedStats": ["attacks_chance_to_taunt_on_hit_%"],
       "stats": {"attacks_chance_to_taunt_on_hit_%":{"fmt":"d","index":1,"max":8,"min":3}}
     },
     {
       "id": "abyss_special_notable_11",
-      "name": "Notable 11",
+      "name": "Bleed Avoid",
       "sd": ["(31-40)% chance to Avoid Bleeding"],
       "sortedStats": ["base_avoid_bleed_%"],
       "stats": {"base_avoid_bleed_%":{"fmt":"d","index":1,"max":40,"min":31}}
     },
     {
       "id": "abyss_special_notable_12",
-      "name": "Notable 12",
+      "name": "Freeze Avoid",
       "sd": ["(31-40)% chance to Avoid being Frozen"],
       "sortedStats": ["base_avoid_freeze_%"],
       "stats": {"base_avoid_freeze_%":{"fmt":"d","index":1,"max":40,"min":31}}
     },
     {
       "id": "abyss_special_notable_13",
-      "name": "Notable 13",
+      "name": "Ignite Avoid",
       "sd": ["(31-40)% chance to Avoid being Ignited"],
       "sortedStats": ["base_avoid_ignite_%"],
       "stats": {"base_avoid_ignite_%":{"fmt":"d","index":1,"max":40,"min":31}}
     },
     {
       "id": "abyss_special_notable_14",
-      "name": "Notable 14",
+      "name": "Poison Avoid",
       "sd": ["(31-40)% chance to Avoid being Poisoned"],
       "sortedStats": ["base_avoid_poison_%"],
       "stats": {"base_avoid_poison_%":{"fmt":"d","index":1,"max":40,"min":31}}
     },
     {
       "id": "abyss_special_notable_15",
-      "name": "Notable 15",
+      "name": "Shock Avoid",
       "sd": ["(31-40)% chance to Avoid being Shocked"],
       "sortedStats": ["base_avoid_shock_%"],
       "stats": {"base_avoid_shock_%":{"fmt":"d","index":1,"max":40,"min":31}}
     },
     {
       "id": "abyss_special_notable_16",
-      "name": "Notable 16",
+      "name": "Stun Avoid",
       "sd": ["(21-30)% chance to Avoid being Stunned"],
       "sortedStats": ["base_avoid_stun_%"],
       "stats": {"base_avoid_stun_%":{"fmt":"d","index":1,"max":30,"min":21}}
     },
     {
       "id": "abyss_special_notable_17",
-      "name": "Notable 17",
+      "name": "Cast Speed",
       "sd": ["(2-4)% increased Cast Speed"],
       "sortedStats": ["base_cast_speed_+%"],
       "stats": {"base_cast_speed_+%":{"fmt":"d","index":1,"max":4,"min":2}}
     },
     {
       "id": "abyss_special_notable_18",
-      "name": "Notable 18",
+      "name": "Chaos Resistance",
       "sd": ["+(5-7)% to Chaos Resistance"],
       "sortedStats": ["base_chaos_damage_resistance_%"],
       "stats": {"base_chaos_damage_resistance_%":{"fmt":"d","index":1,"max":7,"min":5}}
     },
     {
       "id": "abyss_special_notable_19",
-      "name": "Notable 19",
+      "name": "Cold Resistance",
       "sd": ["+(12-15)% to Cold Resistance"],
       "sortedStats": ["base_cold_damage_resistance_%"],
       "stats": {"base_cold_damage_resistance_%":{"fmt":"d","index":1,"max":15,"min":12}}
     },
     {
       "id": "abyss_special_notable_20",
-      "name": "Notable 20",
+      "name": "Cooldown Recovery Rate",
       "sd": ["3% increased Cooldown Recovery Rate"],
       "sortedStats": ["base_cooldown_speed_+%"],
       "stats": {"base_cooldown_speed_+%":{"fmt":"d","index":1,"max":3,"min":3}}
     },
     {
       "id": "abyss_special_notable_21",
-      "name": "Notable 21",
+      "name": "Critical Strike Multiplier",
       "sd": ["+(4-8)% to Critical Strike Multiplier"],
       "sortedStats": ["base_critical_strike_multiplier_+"],
       "stats": {"base_critical_strike_multiplier_+":{"fmt":"d","index":1,"max":8,"min":4}}
     },
     {
       "id": "abyss_special_notable_22",
-      "name": "Notable 22",
+      "name": "Evasion",
       "sd": ["+(36-100) to Evasion Rating"],
       "sortedStats": ["base_evasion_rating"],
       "stats": {"base_evasion_rating":{"fmt":"d","index":1,"max":100,"min":36}}
     },
     {
       "id": "abyss_special_notable_23",
-      "name": "Notable 23",
+      "name": "Fire Resistance",
       "sd": ["+(12-15)% to Fire Resistance"],
       "sortedStats": ["base_fire_damage_resistance_%"],
       "stats": {"base_fire_damage_resistance_%":{"fmt":"d","index":1,"max":15,"min":12}}
     },
     {
       "id": "abyss_special_notable_24",
-      "name": "Notable 24",
+      "name": "Life Regeneration",
       "sd": ["Regenerate (9-16) Life per second"],
       "sortedStats": ["base_life_regeneration_rate_per_minute"],
       "stats": {"base_life_regeneration_rate_per_minute":{"fmt":"g","index":1,"max":16,"min":9}}
     },
     {
       "id": "abyss_special_notable_25",
-      "name": "Notable 25",
+      "name": "Lightning Resistance",
       "sd": ["+(12-15)% to Lightning Resistance"],
       "sortedStats": ["base_lightning_damage_resistance_%"],
       "stats": {"base_lightning_damage_resistance_%":{"fmt":"d","index":1,"max":15,"min":12}}
     },
     {
       "id": "abyss_special_notable_26",
-      "name": "Notable 26",
+      "name": "Mana Regeneration",
       "sd": ["Regenerate (1.1-3) Mana per second"],
       "sortedStats": ["base_mana_regeneration_rate_per_minute"],
       "stats": {"base_mana_regeneration_rate_per_minute":{"fmt":"g","index":1,"max":3,"min":1.1}}
     },
     {
       "id": "abyss_special_notable_27",
-      "name": "Notable 27",
+      "name": "Life",
       "sd": ["+(21-30) to maximum Life"],
       "sortedStats": ["base_maximum_life"],
       "stats": {"base_maximum_life":{"fmt":"d","index":1,"max":30,"min":21}}
     },
     {
       "id": "abyss_special_notable_28",
-      "name": "Notable 28",
+      "name": "Mana",
       "sd": ["+(21-30) to maximum Mana"],
       "sortedStats": ["base_maximum_mana"],
       "stats": {"base_maximum_mana":{"fmt":"d","index":1,"max":30,"min":21}}
     },
     {
       "id": "abyss_special_notable_29",
-      "name": "Notable 29",
+      "name": "Armour",
       "sd": ["+(61-100) to Armour"],
       "sortedStats": ["base_physical_damage_reduction_rating"],
       "stats": {"base_physical_damage_reduction_rating":{"fmt":"d","index":1,"max":100,"min":61}}
     },
     {
       "id": "abyss_special_notable_30",
-      "name": "Notable 30",
+      "name": "Elemental Resistances",
       "sd": ["+(6-8)% to all Elemental Resistances"],
       "sortedStats": ["base_resist_all_elements_%"],
       "stats": {"base_resist_all_elements_%":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
       "id": "abyss_special_notable_31",
-      "name": "Notable 31",
+      "name": "Attack Block if Hit Recently",
       "sd": ["+(3-4)% Chance to Block Attack Damage if you were Damaged by a Hit Recently"],
       "sortedStats": ["block_chance_on_damage_taken_%"],
       "stats": {"block_chance_on_damage_taken_%":{"fmt":"d","index":1,"max":4,"min":3}}
     },
     {
       "id": "abyss_special_notable_32",
-      "name": "Notable 32",
+      "name": "Cast Speed if Crit Recently",
       "sd": ["(5-7)% increased Cast Speed if you've dealt a Critical Strike Recently"],
       "sortedStats": ["cast_speed_+%_if_have_crit_recently"],
       "stats": {"cast_speed_+%_if_have_crit_recently":{"fmt":"d","index":1,"max":7,"min":5}}
     },
     {
       "id": "abyss_special_notable_33",
-      "name": "Notable 33",
+      "name": "Cast Speed if a Minion was Killed Recently",
       "sd": ["(6-8)% increased Cast Speed if a Minion has been Killed Recently"],
       "sortedStats": ["cast_speed_+%_if_player_minion_has_been_killed_recently"],
       "stats": {"cast_speed_+%_if_player_minion_has_been_killed_recently":{"fmt":"d","index":1,"max":8,"min":6}}
     },
     {
       "id": "abyss_special_notable_34",
-      "name": "Notable 34",
+      "name": "Spell Block if Hit Recently",
       "sd": ["+(3-4)% Chance to Block Spell Damage if you were Damaged by a Hit Recently"],
       "sortedStats": ["chance_to_block_spells_%_if_damaged_by_a_hit_recently"],
       "stats": {"chance_to_block_spells_%_if_damaged_by_a_hit_recently":{"fmt":"d","index":1,"max":4,"min":3}}
     },
     {
       "id": "abyss_special_notable_35",
-      "name": "Notable 35",
+      "name": "Cold Ailment Effect",
       "sd": ["10% increased Effect of Cold Ailments"],
       "sortedStats": ["cold_ailment_effect_+%"],
       "stats": {"cold_ailment_effect_+%":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
       "id": "abyss_special_notable_36",
-      "name": "Notable 36",
+      "name": "Critical Strike Chance",
       "sd": ["(8-12)% increased Critical Strike Chance"],
       "sortedStats": ["critical_strike_chance_+%"],
       "stats": {"critical_strike_chance_+%":{"fmt":"d","index":1,"max":12,"min":8}}
     },
     {
       "id": "abyss_special_notable_37",
-      "name": "Notable 37",
+      "name": "Critical Strike Chance if Not Crit Recently",
       "sd": ["(20-30)% increased Critical Strike Chance if you haven't dealt a Critical Strike Recently"],
       "sortedStats": ["critical_strike_chance_+%_if_have_not_crit_recently"],
       "stats": {"critical_strike_chance_+%_if_have_not_crit_recently":{"fmt":"d","index":1,"max":30,"min":20}}
     },
     {
       "id": "abyss_special_notable_38",
-      "name": "Notable 38",
+      "name": "Critical Strike Multiplier if Killed Recently",
       "sd": ["+(8-10)% to Critical Strike Multiplier if you've Killed Recently"],
       "sortedStats": ["critical_strike_multiplier_+_if_enemy_killed_recently"],
       "stats": {"critical_strike_multiplier_+_if_enemy_killed_recently":{"fmt":"d","index":1,"max":10,"min":8}}
     },
     {
       "id": "abyss_special_notable_39",
-      "name": "Notable 39",
+      "name": "Curse Effect",
       "sd": ["2% increased Effect of your Curses"],
       "sortedStats": ["curse_effect_+%"],
       "stats": {"curse_effect_+%":{"fmt":"d","index":1,"max":2,"min":2}}
     },
     {
       "id": "abyss_special_notable_40",
-      "name": "Notable 40",
+      "name": "Reduced Curse Effect on Consecrated Ground",
       "sd": ["(10-15)% reduced Effect of Curses on you while on Consecrated Ground"],
       "sortedStats": ["curse_effect_on_self_+%_while_on_consecrated_ground"],
       "stats": {"curse_effect_on_self_+%_while_on_consecrated_ground":{"fmt":"d","index":1,"max":15,"min":10}}
     },
     {
       "id": "abyss_special_notable_41",
-      "name": "Notable 41",
+      "name": "Damage if Killed Recently",
       "sd": ["(15-20)% increased Damage if you've Killed Recently"],
       "sortedStats": ["damage_+%_if_enemy_killed_recently"],
       "stats": {"damage_+%_if_enemy_killed_recently":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
       "id": "abyss_special_notable_42",
-      "name": "Notable 42",
+      "name": "Damage over Time while Dual Wielding",
       "sd": ["(10-18)% increased Damage over Time while Dual Wielding"],
       "sortedStats": ["damage_over_time_+%_while_dual_wielding"],
       "stats": {"damage_over_time_+%_while_dual_wielding":{"fmt":"d","index":1,"max":18,"min":10}}
     },
     {
       "id": "abyss_special_notable_43",
-      "name": "Notable 43",
+      "name": "Damage over Time while Holding a Shield",
       "sd": ["(10-18)% increased Damage over Time while holding a Shield"],
       "sortedStats": ["damage_over_time_+%_while_holding_a_shield"],
       "stats": {"damage_over_time_+%_while_holding_a_shield":{"fmt":"d","index":1,"max":18,"min":10}}
     },
     {
       "id": "abyss_special_notable_44",
-      "name": "Notable 44",
+      "name": "Damage over Time with a Two Handed Weapon",
       "sd": ["(10-18)% increased Damage over Time while wielding a Two Handed Weapon"],
       "sortedStats": ["damage_over_time_+%_while_wielding_two_handed_weapon"],
       "stats": {"damage_over_time_+%_while_wielding_two_handed_weapon":{"fmt":"d","index":1,"max":18,"min":10}}
     },
     {
       "id": "abyss_special_notable_45",
-      "name": "Notable 45",
+      "name": "Elemental Penetration if Not Killed Recently",
       "sd": ["Damage Penetrates 2% Elemental Resistances if you haven't Killed Recently"],
       "sortedStats": ["damage_penetrates_%_elemental_resistance_if_enemy_not_killed_recently"],
       "stats": {"damage_penetrates_%_elemental_resistance_if_enemy_not_killed_recently":{"fmt":"d","index":1,"max":2,"min":2}}
     },
     {
       "id": "abyss_special_notable_46",
-      "name": "Notable 46",
+      "name": "Damage Recoup as Mana",
       "sd": ["2% of Damage taken Recouped as Mana"],
       "sortedStats": ["damage_taken_goes_to_mana_%"],
       "stats": {"damage_taken_goes_to_mana_%":{"fmt":"d","index":1,"max":2,"min":2}}
     },
     {
       "id": "abyss_special_notable_47",
-      "name": "Notable 47",
+      "name": "Reduced Critical Strike Chance for Blinded Enemies",
       "sd": ["Enemies Blinded by you have (15-20)% reduced Critical Strike Chance"],
       "sortedStats": ["enemies_you_blind_have_critical_strike_chance_+%"],
       "stats": {"enemies_you_blind_have_critical_strike_chance_+%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
       "id": "abyss_special_notable_48",
-      "name": "Notable 48",
+      "name": "Reduced Life Regeneration for Hindered Enemies",
       "sd": ["Enemies Hindered by you have (15-20)% reduced Life Regeneration rate"],
       "sortedStats": ["enemies_you_hinder_have_life_regeneration_rate_+%"],
       "stats": {"enemies_you_hinder_have_life_regeneration_rate_+%":{"fmt":"d","index":1,"max":20,"min":15}}
     },
     {
       "id": "abyss_special_notable_49",
-      "name": "Notable 49",
+      "name": "Stun Duration against Intimidated Enemies",
       "sd": ["Enemies Intimidated by you have 10% increased duration of stuns against them"],
       "sortedStats": ["enemies_you_intimidate_have_stun_duration_on_self_+%"],
       "stats": {"enemies_you_intimidate_have_stun_duration_on_self_+%":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
       "id": "abyss_special_notable_50",
-      "name": "Notable 50",
+      "name": "Damage over Time Taken by Maimed Enemies",
       "sd": ["Enemies Maimed by you take (4-5)% increased Damage Over Time"],
       "sortedStats": ["enemies_you_maim_have_damage_taken_over_time_+%"],
       "stats": {"enemies_you_maim_have_damage_taken_over_time_+%":{"fmt":"d","index":1,"max":5,"min":4}}
     },
     {
       "id": "abyss_special_notable_51",
-      "name": "Notable 51",
+      "name": "Reduced Resistances for Withered Enemies",
       "sd": ["Enemies Withered by you have -2% to all Resistances"],
       "sortedStats": ["enemies_you_wither_have_all_resistances_%"],
       "stats": {"enemies_you_wither_have_all_resistances_%":{"fmt":"d","index":1,"max":-2,"min":-2}}
     },
     {
       "id": "abyss_special_notable_52",
-      "name": "Notable 52",
+      "name": "Energy Shield Regeneration",
       "sd": ["Regenerate (9-16) Energy Shield per second"],
       "sortedStats": ["energy_shield_regeneration_rate_per_second"],
       "stats": {"energy_shield_regeneration_rate_per_second":{"fmt":"d","index":1,"max":16,"min":9}}
     },
     {
       "id": "abyss_special_notable_53",
-      "name": "Notable 53",
+      "name": "Evasion Rating while Moving",
       "sd": ["(20-30)% increased Evasion Rating while moving"],
       "sortedStats": ["evasion_rating_+%_while_moving"],
       "stats": {"evasion_rating_+%_while_moving":{"fmt":"d","index":1,"max":30,"min":20}}
     },
     {
       "id": "abyss_special_notable_54",
-      "name": "Notable 54",
+      "name": "Impale Effect",
       "sd": ["(3-5)% increased Impale Effect"],
       "sortedStats": ["impale_debuff_effect_+%"],
       "stats": {"impale_debuff_effect_+%":{"fmt":"d","index":1,"max":5,"min":3}}
     },
     {
       "id": "abyss_special_notable_55",
-      "name": "Notable 55",
+      "name": "Life Regeneration while Moving",
       "sd": ["Regenerate (0.5-1)% of Life per second while moving"],
       "sortedStats": ["life_regeneration_rate_per_minute_%_while_moving"],
       "stats": {"life_regeneration_rate_per_minute_%_while_moving":{"fmt":"g","index":1,"max":1,"min":0.5}}
     },
     {
       "id": "abyss_special_notable_56",
-      "name": "Notable 56",
+      "name": "Lightning Ailment Effect",
       "sd": ["(10-15)% increased Effect of Lightning Ailments"],
       "sortedStats": ["lightning_ailment_effect_+%"],
       "stats": {"lightning_ailment_effect_+%":{"fmt":"d","index":1,"max":15,"min":10}}
     },
     {
       "id": "abyss_special_notable_57",
-      "name": "Notable 57",
+      "name": "Mana Regeneration while Moving",
       "sd": ["(20-25)% increased Mana Regeneration Rate while moving"],
       "sortedStats": ["mana_regeneration_rate_+%_while_moving"],
       "stats": {"mana_regeneration_rate_+%_while_moving":{"fmt":"d","index":1,"max":25,"min":20}}
     },
     {
       "id": "abyss_special_notable_58",
-      "name": "Notable 58",
+      "name": "Minion Attack and Cast Speed if Killed Recently",
       "sd": ["Minions have (6-8)% increased Attack and Cast Speed if you or your Minions have Killed Recently"],
       "sortedStats": ["minion_attack_and_cast_speed_+%_if_you_or_minions_have_killed_enemy_recently"],
       "stats": {
@@ -2492,119 +2610,119 @@
     },
     {
       "id": "abyss_special_notable_59",
-      "name": "Notable 59",
+      "name": "Minion Blind Chance",
       "sd": ["Minions have (3-5)% chance to Blind on Hit with Attacks"],
       "sortedStats": ["minion_attacks_chance_to_blind_on_hit_%"],
       "stats": {"minion_attacks_chance_to_blind_on_hit_%":{"fmt":"d","index":1,"max":5,"min":3}}
     },
     {
       "id": "abyss_special_notable_60",
-      "name": "Notable 60",
+      "name": "Minion Taunt Chance",
       "sd": ["Minions have (3-5)% chance to Taunt on Hit with Attacks"],
       "sortedStats": ["minion_attacks_chance_to_taunt_on_hit_%"],
       "stats": {"minion_attacks_chance_to_taunt_on_hit_%":{"fmt":"d","index":1,"max":5,"min":3}}
     },
     {
       "id": "abyss_special_notable_61",
-      "name": "Notable 61",
+      "name": "Minion Bleed Chance",
       "sd": ["Minions have 10% chance to cause Bleeding with Attacks"],
       "sortedStats": ["minion_bleed_on_hit_with_attacks_%"],
       "stats": {"minion_bleed_on_hit_with_attacks_%":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
       "id": "abyss_special_notable_62",
-      "name": "Notable 62",
+      "name": "Minion Ignite Chance",
       "sd": ["Minions have 10% chance to Ignite"],
       "sortedStats": ["minion_chance_to_ignite_%"],
       "stats": {"minion_chance_to_ignite_%":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
       "id": "abyss_special_notable_63",
-      "name": "Notable 63",
+      "name": "Minion Chaos Resistance",
       "sd": ["Minions have +(7-11)% to Chaos Resistance"],
       "sortedStats": ["minion_chaos_resistance_%"],
       "stats": {"minion_chaos_resistance_%":{"fmt":"d","index":1,"max":11,"min":7}}
     },
     {
       "id": "abyss_special_notable_64",
-      "name": "Notable 64",
+      "name": "Minion Damage if a Minion Skill was Used Recently",
       "sd": ["Minions deal (10-15)% increased Damage if you've used a Minion Skill Recently"],
       "sortedStats": ["minion_damage_+%_if_have_used_a_minion_skill_recently"],
       "stats": {"minion_damage_+%_if_have_used_a_minion_skill_recently":{"fmt":"d","index":1,"max":15,"min":10}}
     },
     {
       "id": "abyss_special_notable_65",
-      "name": "Notable 65",
+      "name": "Minion Elemental Resistances",
       "sd": ["Minions have +(6-10)% to all Elemental Resistances"],
       "sortedStats": ["minion_elemental_resistance_%"],
       "stats": {"minion_elemental_resistance_%":{"fmt":"d","index":1,"max":10,"min":6}}
     },
     {
       "id": "abyss_special_notable_66",
-      "name": "Notable 66",
+      "name": "Minion Life Leech",
       "sd": ["Minions Leech (0.3-0.5)% of Damage as Life"],
       "sortedStats": ["minion_life_leech_from_any_damage_permyriad"],
       "stats": {"minion_life_leech_from_any_damage_permyriad":{"fmt":"g","index":1,"max":0.5,"min":0.3}}
     },
     {
       "id": "abyss_special_notable_67",
-      "name": "Notable 67",
+      "name": "Minion Life Regeneration",
       "sd": ["Minions Regenerate (0.4-0.8)% of Life per second"],
       "sortedStats": ["minion_life_regeneration_rate_per_minute_%"],
       "stats": {"minion_life_regeneration_rate_per_minute_%":{"fmt":"g","index":1,"max":0.8,"min":0.4}}
     },
     {
       "id": "abyss_special_notable_68",
-      "name": "Notable 68",
+      "name": "Minion Life Regeneration",
       "sd": ["Minions Regenerate (22-40) Life per second"],
       "sortedStats": ["minion_life_regeneration_rate_per_second"],
       "stats": {"minion_life_regeneration_rate_per_second":{"fmt":"d","index":1,"max":40,"min":22}}
     },
     {
       "id": "abyss_special_notable_69",
-      "name": "Notable 69",
+      "name": "Minion Life",
       "sd": ["Minions have (6-10)% increased maximum Life"],
       "sortedStats": ["minion_maximum_life_+%"],
       "stats": {"minion_maximum_life_+%":{"fmt":"d","index":1,"max":10,"min":6}}
     },
     {
       "id": "abyss_special_notable_70",
-      "name": "Notable 70",
+      "name": "Minion Movement Speed",
       "sd": ["Minions have (6-10)% increased Movement Speed"],
       "sortedStats": ["minion_movement_speed_+%"],
       "stats": {"minion_movement_speed_+%":{"fmt":"d","index":1,"max":10,"min":6}}
     },
     {
       "id": "abyss_special_notable_71",
-      "name": "Notable 71",
+      "name": "Minion Hinder Chance",
       "sd": ["Minions have (3-5)% chance to Hinder Enemies on Hit with Spells"],
       "sortedStats": ["minion_spells_chance_to_hinder_on_hit_%"],
       "stats": {"minion_spells_chance_to_hinder_on_hit_%":{"fmt":"d","index":1,"max":5,"min":3}}
     },
     {
       "id": "abyss_special_notable_72",
-      "name": "Notable 72",
+      "name": "Minion Poison Chance",
       "sd": ["Minions have 10% chance to Poison Enemies on Hit"],
       "sortedStats": ["minions_chance_to_poison_on_hit_%"],
       "stats": {"minions_chance_to_poison_on_hit_%":{"fmt":"d","index":1,"max":10,"min":10}}
     },
     {
       "id": "abyss_special_notable_73",
-      "name": "Notable 73",
+      "name": "Movement Speed if Not Hit Recently",
       "sd": ["3% increased Movement Speed if you haven't taken Damage Recently"],
       "sortedStats": ["movement_speed_+%_if_have_not_taken_damage_recently"],
       "stats": {"movement_speed_+%_if_have_not_taken_damage_recently":{"fmt":"d","index":1,"max":3,"min":3}}
     },
     {
       "id": "abyss_special_notable_74",
-      "name": "Notable 74",
+      "name": "Phasing on Kill",
       "sd": ["5% chance to gain Phasing for 4 seconds on Kill"],
       "sortedStats": ["phasing_for_4_seconds_on_kill_%"],
       "stats": {"phasing_for_4_seconds_on_kill_%":{"fmt":"d","index":1,"max":5,"min":5}}
     },
     {
       "id": "abyss_special_notable_75",
-      "name": "Notable 75",
+      "name": "Hinder chance with Spells",
       "sd": ["(3-8)% chance to Hinder Enemies on Hit with Spells"],
       "sortedStats": ["spells_chance_to_hinder_on_hit_%"],
       "stats": {"spells_chance_to_hinder_on_hit_%":{"fmt":"d","index":1,"max":8,"min":3}}
@@ -5928,6 +6046,7 @@
       "name": "Ritual of Immolation",
       "sd": ["(25-35)% increased Fire Damage","Damage Penetrates (2-4)% Fire Resistance"],
       "sortedStats": ["fire_damage_+%","base_reduce_enemy_fire_resistance_%"],
+      "statLines": ["100% increased Fire Damage","Damage Penetrates 100% Fire Resistance"],
       "stats": {
         "base_reduce_enemy_fire_resistance_%": {"fmt":"d","index":2,"max":4,"min":2},
         "fire_damage_+%": {"fmt":"d","index":1,"max":35,"min":25}
@@ -5940,6 +6059,7 @@
       "name": "Revitalising Flames",
       "sd": ["(25-35)% increased Fire Damage","0.2% of Fire Damage Leeched as Life"],
       "sortedStats": ["fire_damage_+%","base_life_leech_from_fire_damage_permyriad"],
+      "statLines": ["100% increased Fire Damage","1% of Fire Damage Leeched as Life"],
       "stats": {
         "base_life_leech_from_fire_damage_permyriad": {"fmt":"g","index":2,"max":0.2,"min":0.2},
         "fire_damage_+%": {"fmt":"d","index":1,"max":35,"min":25}
@@ -5952,6 +6072,7 @@
       "name": "Flesh to Flames",
       "sd": ["(25-35)% increased Fire Damage","10% of Physical Damage Converted to Fire Damage"],
       "sortedStats": ["fire_damage_+%","base_physical_damage_%_to_convert_to_fire"],
+      "statLines": ["100% increased Fire Damage","100% of Physical Damage Converted to Fire Damage"],
       "stats": {
         "base_physical_damage_%_to_convert_to_fire": {"fmt":"d","index":2,"max":10,"min":10},
         "fire_damage_+%": {"fmt":"d","index":1,"max":35,"min":25}
@@ -5964,6 +6085,7 @@
       "name": "Ritual of Stillness",
       "sd": ["(25-35)% increased Cold Damage","Damage Penetrates (2-4)% Cold Resistance"],
       "sortedStats": ["cold_damage_+%","base_reduce_enemy_cold_resistance_%"],
+      "statLines": ["100% increased Cold Damage","Damage Penetrates 100% Cold Resistance"],
       "stats": {
         "base_reduce_enemy_cold_resistance_%": {"fmt":"d","index":2,"max":4,"min":2},
         "cold_damage_+%": {"fmt":"d","index":1,"max":35,"min":25}
@@ -5976,6 +6098,7 @@
       "name": "Revitalising Frost",
       "sd": ["(25-35)% increased Cold Damage","0.2% of Cold Damage Leeched as Life"],
       "sortedStats": ["cold_damage_+%","base_life_leech_from_cold_damage_permyriad"],
+      "statLines": ["100% increased Cold Damage","1% of Cold Damage Leeched as Life"],
       "stats": {
         "base_life_leech_from_cold_damage_permyriad": {"fmt":"g","index":2,"max":0.2,"min":0.2},
         "cold_damage_+%": {"fmt":"d","index":1,"max":35,"min":25}
@@ -5988,6 +6111,7 @@
       "name": "Flesh to Frost",
       "sd": ["(25-35)% increased Cold Damage","10% of Physical Damage Converted to Cold Damage"],
       "sortedStats": ["cold_damage_+%","base_physical_damage_%_to_convert_to_cold"],
+      "statLines": ["100% increased Cold Damage","100% of Physical Damage Converted to Cold Damage"],
       "stats": {
         "base_physical_damage_%_to_convert_to_cold": {"fmt":"d","index":2,"max":10,"min":10},
         "cold_damage_+%": {"fmt":"d","index":1,"max":35,"min":25}
@@ -6000,6 +6124,7 @@
       "name": "Ritual of Thunder",
       "sd": ["(25-35)% increased Lightning Damage","Damage Penetrates (2-4)% Lightning Resistance"],
       "sortedStats": ["lightning_damage_+%","base_reduce_enemy_lightning_resistance_%"],
+      "statLines": ["100% increased Lightning Damage","Damage Penetrates 100% Lightning Resistance"],
       "stats": {
         "base_reduce_enemy_lightning_resistance_%": {"fmt":"d","index":2,"max":4,"min":2},
         "lightning_damage_+%": {"fmt":"d","index":1,"max":35,"min":25}
@@ -6012,6 +6137,7 @@
       "name": "Revitalising Lightning",
       "sd": ["(25-35)% increased Lightning Damage","0.2% of Lightning Damage Leeched as Life"],
       "sortedStats": ["lightning_damage_+%","base_life_leech_from_lightning_damage_permyriad"],
+      "statLines": ["100% increased Lightning Damage","1% of Lightning Damage Leeched as Life"],
       "stats": {
         "base_life_leech_from_lightning_damage_permyriad": {"fmt":"g","index":2,"max":0.2,"min":0.2},
         "lightning_damage_+%": {"fmt":"d","index":1,"max":35,"min":25}
@@ -6024,6 +6150,7 @@
       "name": "Flesh to Lightning",
       "sd": ["(25-35)% increased Lightning Damage","10% of Physical Damage Converted to Lightning Damage"],
       "sortedStats": ["lightning_damage_+%","base_physical_damage_%_to_convert_to_lightning"],
+      "statLines": ["100% increased Lightning Damage","100% of Physical Damage Converted to Lightning Damage"],
       "stats": {
         "base_physical_damage_%_to_convert_to_lightning": {"fmt":"d","index":2,"max":10,"min":10},
         "lightning_damage_+%": {"fmt":"d","index":1,"max":35,"min":25}
@@ -6036,6 +6163,7 @@
       "name": "Ritual of Might",
       "sd": ["(2-4)% chance to deal Double Damage","(25-35)% increased Physical Damage"],
       "sortedStats": ["chance_to_deal_double_damage_%","physical_damage_+%"],
+      "statLines": ["100% chance to deal Double Damage","100% increased Global Physical Damage"],
       "stats": {
         "chance_to_deal_double_damage_%": {"fmt":"d","index":2,"max":4,"min":2},
         "physical_damage_+%": {"fmt":"d","index":1,"max":35,"min":25}
@@ -6048,6 +6176,7 @@
       "name": "Revitalising Winds",
       "sd": ["0.2% of Physical Damage Leeched as Life","(25-35)% increased Physical Damage"],
       "sortedStats": ["base_life_leech_from_physical_damage_permyriad","physical_damage_+%"],
+      "statLines": ["1% of Physical Damage Leeched as Life","100% increased Global Physical Damage"],
       "stats": {
         "base_life_leech_from_physical_damage_permyriad": {"fmt":"g","index":2,"max":0.2,"min":0.2},
         "physical_damage_+%": {"fmt":"d","index":1,"max":35,"min":25}
@@ -6060,6 +6189,7 @@
       "name": "Bloody Savagery",
       "sd": ["Bleeding you inflict deals Damage 10% Faster","(25-35)% increased Physical Damage"],
       "sortedStats": ["faster_bleed_%","physical_damage_+%"],
+      "statLines": ["Bleeding you inflict deals Damage 100% Faster","100% increased Global Physical Damage"],
       "stats": {
         "faster_bleed_%": {"fmt":"d","index":2,"max":10,"min":10},
         "physical_damage_+%": {"fmt":"d","index":1,"max":35,"min":25}
@@ -6072,6 +6202,7 @@
       "name": "Ritual of Shadows",
       "sd": ["(25-35)% increased Chaos Damage","25% chance to inflict Withered for 2 seconds on Hit"],
       "sortedStats": ["chaos_damage_+%","withered_on_hit_for_2_seconds_%_chance"],
+      "statLines": ["100% increased Chaos Damage","Inflict Withered for 2 seconds on Hit"],
       "stats": {
         "chaos_damage_+%": {"fmt":"d","index":1,"max":35,"min":25},
         "withered_on_hit_for_2_seconds_%_chance": {"fmt":"d","index":2,"max":25,"min":25}
@@ -6084,6 +6215,7 @@
       "name": "Revitalising Darkness",
       "sd": ["(25-35)% increased Chaos Damage","0.2% of Chaos Damage Leeched as Life"],
       "sortedStats": ["chaos_damage_+%","base_life_leech_from_chaos_damage_permyriad"],
+      "statLines": ["100% increased Chaos Damage","1% of Chaos Damage Leeched as Life"],
       "stats": {
         "base_life_leech_from_chaos_damage_permyriad": {"fmt":"g","index":2,"max":0.2,"min":0.2},
         "chaos_damage_+%": {"fmt":"d","index":1,"max":35,"min":25}
@@ -6096,6 +6228,7 @@
       "name": "Thaumaturgical Aptitude",
       "sd": ["(25-35)% increased Spell Damage","(35-50)% increased Spell Critical Strike Chance"],
       "sortedStats": ["spell_damage_+%","spell_critical_strike_chance_+%"],
+      "statLines": ["100% increased Spell Damage","100% increased Spell Critical Strike Chance"],
       "stats": {
         "spell_critical_strike_chance_+%": {"fmt":"d","index":2,"max":50,"min":35},
         "spell_damage_+%": {"fmt":"d","index":1,"max":35,"min":25}
@@ -6108,6 +6241,7 @@
       "name": "Hierarchy",
       "sd": ["Minions have (15-20)% increased maximum Life","Minions deal (25-35)% increased Damage"],
       "sortedStats": ["minion_maximum_life_+%","minion_damage_+%"],
+      "statLines": ["Minions have 100% increased maximum Life","Minions deal 100% increased Damage"],
       "stats": {
         "minion_damage_+%": {"fmt":"d","index":1,"max":35,"min":25},
         "minion_maximum_life_+%": {"fmt":"d","index":2,"max":20,"min":15}
@@ -6120,6 +6254,7 @@
       "name": "Exquisite Pain",
       "sd": ["(25-35)% increased Damage over Time","(7-11)% increased Skill Effect Duration"],
       "sortedStats": ["damage_over_time_+%","skill_effect_duration_+%"],
+      "statLines": ["100% increased Damage over Time","100% increased Skill Effect Duration"],
       "stats": {
         "damage_over_time_+%": {"fmt":"d","index":1,"max":35,"min":25},
         "skill_effect_duration_+%": {"fmt":"d","index":2,"max":11,"min":7}
@@ -6132,6 +6267,7 @@
       "name": "Ritual of Flesh",
       "sd": ["(6-10)% increased maximum Life","Regenerate (0.7-1.2)% of Life per second"],
       "sortedStats": ["maximum_life_+%","life_regeneration_rate_per_minute_%"],
+      "statLines": ["100% increased maximum Life","Regenerate 1.67% of Life per second"],
       "stats": {
         "life_regeneration_rate_per_minute_%": {"fmt":"g","index":2,"max":1.2,"min":0.7},
         "maximum_life_+%": {"fmt":"d","index":1,"max":10,"min":6}
@@ -6144,6 +6280,7 @@
       "name": "Flesh Worship",
       "sd": ["(6-10)% increased maximum Life","0.4% of Attack Damage Leeched as Life"],
       "sortedStats": ["maximum_life_+%","base_life_leech_from_attack_damage_permyriad"],
+      "statLines": ["100% increased maximum Life","1% of Attack Damage Leeched as Life"],
       "stats": {
         "base_life_leech_from_attack_damage_permyriad": {"fmt":"g","index":2,"max":0.4,"min":0.4},
         "maximum_life_+%": {"fmt":"d","index":1,"max":10,"min":6}
@@ -6156,6 +6293,7 @@
       "name": "Ritual of Memory",
       "sd": ["(17-23)% increased maximum Mana","(15-25)% increased Mana Regeneration Rate"],
       "sortedStats": ["maximum_mana_+%","mana_regeneration_rate_+%"],
+      "statLines": ["100% increased maximum Mana","100% increased Mana Regeneration Rate"],
       "stats": {
         "mana_regeneration_rate_+%": {"fmt":"d","index":2,"max":25,"min":15},
         "maximum_mana_+%": {"fmt":"d","index":1,"max":23,"min":17}
@@ -6168,6 +6306,7 @@
       "name": "Automaton Studies",
       "sd": ["(30-40)% increased Armour","(3-4)% additional Physical Damage Reduction"],
       "sortedStats": ["physical_damage_reduction_rating_+%","base_additional_physical_damage_reduction_%"],
+      "statLines": ["100% increased Armour","100% additional Physical Damage Reduction"],
       "stats": {
         "base_additional_physical_damage_reduction_%": {"fmt":"d","index":2,"max":4,"min":3},
         "physical_damage_reduction_rating_+%": {"fmt":"d","index":1,"max":40,"min":30}
@@ -6180,6 +6319,7 @@
       "name": "Construct Studies",
       "sd": ["(30-40)% increased Evasion Rating","(5-7)% chance to Blind Enemies on Hit"],
       "sortedStats": ["evasion_rating_+%","global_chance_to_blind_on_hit_%"],
+      "statLines": ["100% increased Evasion Rating","100% Global chance to Blind Enemies on hit"],
       "stats": {
         "evasion_rating_+%": {"fmt":"d","index":1,"max":40,"min":30},
         "global_chance_to_blind_on_hit_%": {"fmt":"d","index":2,"max":7,"min":5}
@@ -6192,6 +6332,7 @@
       "name": "Energy Flow Studies",
       "sd": ["(8-12)% increased maximum Energy Shield","(10-15)% increased Energy Shield Recharge Rate"],
       "sortedStats": ["maximum_energy_shield_+%","energy_shield_recharge_rate_+%"],
+      "statLines": ["100% increased maximum Energy Shield","100% increased Energy Shield Recharge Rate"],
       "stats": {
         "energy_shield_recharge_rate_+%": {"fmt":"d","index":2,"max":15,"min":10},
         "maximum_energy_shield_+%": {"fmt":"d","index":1,"max":12,"min":8}
@@ -6204,6 +6345,7 @@
       "name": "Soul Worship",
       "sd": ["(8-12)% increased maximum Energy Shield","0.3% of Spell Damage Leeched as Energy Shield"],
       "sortedStats": ["maximum_energy_shield_+%","base_energy_shield_leech_from_spell_damage_permyriad"],
+      "statLines": ["100% increased maximum Energy Shield","1% of Spell Damage Leeched as Energy Shield"],
       "stats": {
         "base_energy_shield_leech_from_spell_damage_permyriad": {"fmt":"g","index":2,"max":0.3,"min":0.3},
         "maximum_energy_shield_+%": {"fmt":"d","index":1,"max":12,"min":8}
@@ -6216,6 +6358,7 @@
       "name": "Blood-Quenched Bulwark",
       "sd": ["(6-10) Life gained when you Block","+8% Chance to Block Attack Damage"],
       "sortedStats": ["life_gained_on_block","additional_block_%"],
+      "statLines": ["100 Life gained when you Block","+100% Chance to Block Attack Damage"],
       "stats": {
         "additional_block_%": {"fmt":"d","index":1,"max":8,"min":8},
         "life_gained_on_block": {"fmt":"d","index":2,"max":10,"min":6}
@@ -6228,6 +6371,7 @@
       "name": "Thaumaturgical Protection",
       "sd": ["8% Chance to Block Spell Damage","(20-30)% increased Defences from Equipped Shield"],
       "sortedStats": ["base_spell_block_%","shield_armour_+%"],
+      "statLines": ["100% Chance to Block Spell Damage","100% increased Defences from Equipped Shield"],
       "stats": {
         "base_spell_block_%": {"fmt":"d","index":1,"max":8,"min":8},
         "shield_armour_+%": {"fmt":"d","index":2,"max":30,"min":20}
@@ -6240,6 +6384,7 @@
       "name": "Jungle Paths",
       "sd": ["(8-10)% chance to Avoid Elemental Ailments","(8-10)% chance to Avoid being Stunned"],
       "sortedStats": ["avoid_all_elemental_status_%","base_avoid_stun_%"],
+      "statLines": ["100% chance to Avoid Elemental Ailments","100% chance to Avoid being Stunned"],
       "stats": {
         "avoid_all_elemental_status_%": {"fmt":"d","index":1,"max":10,"min":8},
         "base_avoid_stun_%": {"fmt":"d","index":2,"max":10,"min":8}
@@ -6252,6 +6397,7 @@
       "name": "Temple Paths",
       "sd": ["+6% chance to Suppress Spell Damage","+(8-10)% to all Elemental Resistances"],
       "sortedStats": ["base_spell_suppression_chance_%","base_resist_all_elements_%"],
+      "statLines": ["+100% chance to Suppress Spell Damage","+100% to all Elemental Resistances"],
       "stats": {
         "base_resist_all_elements_%": {"fmt":"d","index":2,"max":10,"min":8},
         "base_spell_suppression_chance_%": {"fmt":"d","index":1,"max":6,"min":6}
@@ -6264,6 +6410,7 @@
       "name": "Commanding Presence",
       "sd": ["20% increased Area of Effect of Aura Skills","(7-10)% increased effect of Non-Curse Auras from your Skills"],
       "sortedStats": ["base_aura_area_of_effect_+%","non_curse_aura_effect_+%"],
+      "statLines": ["100% increased Area of Effect of Aura Skills","100% increased effect of Non-Curse Auras from your Skills"],
       "stats": {
         "base_aura_area_of_effect_+%": {"fmt":"d","index":2,"max":20,"min":20},
         "non_curse_aura_effect_+%": {"fmt":"d","index":1,"max":10,"min":7}
@@ -6276,6 +6423,7 @@
       "name": "Ancient Hex",
       "sd": ["(4-6)% increased Effect of your Curses","Curse Skills have 20% increased Skill Effect Duration"],
       "sortedStats": ["curse_effect_+%","curse_skill_effect_duration_+%"],
+      "statLines": ["100% increased Effect of your Curses","Curse Skills have 100% increased Skill Effect Duration"],
       "stats": {
         "curse_effect_+%": {"fmt":"d","index":1,"max":6,"min":4},
         "curse_skill_effect_duration_+%": {"fmt":"d","index":2,"max":20,"min":20}
@@ -6288,6 +6436,7 @@
       "name": "Cult of Fire",
       "sd": ["+1% to maximum Fire Resistance","+(20-30)% to Fire Resistance"],
       "sortedStats": ["base_maximum_fire_damage_resistance_%","base_fire_damage_resistance_%"],
+      "statLines": ["+100% to maximum Fire Resistance","+100% to Fire Resistance"],
       "stats": {
         "base_fire_damage_resistance_%": {"fmt":"d","index":1,"max":30,"min":20},
         "base_maximum_fire_damage_resistance_%": {"fmt":"d","index":2,"max":1,"min":1}
@@ -6300,6 +6449,7 @@
       "name": "Cult of Ice",
       "sd": ["+1% to maximum Cold Resistance","+(20-30)% to Cold Resistance"],
       "sortedStats": ["base_maximum_cold_damage_resistance_%","base_cold_damage_resistance_%"],
+      "statLines": ["+100% to maximum Cold Resistance","+100% to Cold Resistance"],
       "stats": {
         "base_cold_damage_resistance_%": {"fmt":"d","index":1,"max":30,"min":20},
         "base_maximum_cold_damage_resistance_%": {"fmt":"d","index":2,"max":1,"min":1}
@@ -6312,6 +6462,7 @@
       "name": "Cult of Lightning",
       "sd": ["+1% to maximum Lightning Resistance","+(20-30)% to Lightning Resistance"],
       "sortedStats": ["base_maximum_lightning_damage_resistance_%","base_lightning_damage_resistance_%"],
+      "statLines": ["+100% to maximum Lightning Resistance","+100% to Lightning Resistance"],
       "stats": {
         "base_lightning_damage_resistance_%": {"fmt":"d","index":1,"max":30,"min":20},
         "base_maximum_lightning_damage_resistance_%": {"fmt":"d","index":2,"max":1,"min":1}
@@ -6324,6 +6475,7 @@
       "name": "Cult of Chaos",
       "sd": ["+1% to maximum Chaos Resistance","+(13-19)% to Chaos Resistance"],
       "sortedStats": ["base_maximum_chaos_damage_resistance_%","base_chaos_damage_resistance_%"],
+      "statLines": ["+100% to maximum Chaos Resistance","+100% to Chaos Resistance"],
       "stats": {
         "base_chaos_damage_resistance_%": {"fmt":"d","index":1,"max":19,"min":13},
         "base_maximum_chaos_damage_resistance_%": {"fmt":"d","index":2,"max":1,"min":1}
@@ -6941,6 +7093,7 @@
       "name": "Geofri's End",
       "sd": ["50% increased Damage with Bleeding","Bleeding you inflict deals Damage 10% Faster"],
       "sortedStats": ["bleeding_damage_+%","faster_bleed_%"],
+      "statLines": ["100% increased Damage with Bleeding","Bleeding you inflict deals Damage 100% Faster"],
       "stats": {
         "bleeding_damage_+%": {"fmt":"d","index":1,"max":50,"min":50},
         "faster_bleed_%": {"fmt":"d","index":2,"max":10,"min":10}
@@ -7088,6 +7241,7 @@
       "name": "Warding Flasks",
       "sd": ["10% increased Flask Effect Duration","20% increased Ward during any Flask Effect"],
       "sortedStats": ["flask_duration_+%","ward_+%_during_any_flask_effect"],
+      "statLines": ["100% increased Flask Effect Duration","100% increased Ward during any Flask Effect"],
       "stats": {
         "flask_duration_+%": {"fmt":"d","index":2,"max":10,"min":10},
         "ward_+%_during_any_flask_effect": {"fmt":"d","index":1,"max":20,"min":20}
@@ -7100,6 +7254,7 @@
       "name": "Starlight Swig",
       "sd": ["10% increased Flask Charges gained","10% chance for Ward to be Restored when you Use a Flask"],
       "sortedStats": ["charges_gained_+%","ward_%_chance_to_restore_on_flask_use"],
+      "statLines": ["100% increased Flask Charges gained","100% chance for Ward to be Restored when you Use a Flask"],
       "stats": {
         "charges_gained_+%": {"fmt":"d","index":2,"max":10,"min":10},
         "ward_%_chance_to_restore_on_flask_use": {"fmt":"d","index":1,"max":10,"min":10}
@@ -7112,6 +7267,7 @@
       "name": "Enduring Sigil",
       "sd": ["20% increased Endurance Charge Duration","Gain 1 Endurance Charge when Ward Breaks"],
       "sortedStats": ["endurance_charge_duration_+%","gain_x_endurance_charge_when_ward_breaks"],
+      "statLines": ["100% increased Endurance Charge Duration","Gain 100 Endurance Charges when Ward Breaks"],
       "stats": {
         "endurance_charge_duration_+%": {"fmt":"d","index":2,"max":20,"min":20},
         "gain_x_endurance_charge_when_ward_breaks": {"fmt":"d","index":1,"max":1,"min":1}
@@ -7124,6 +7280,7 @@
       "name": "Powering Sigil",
       "sd": ["20% increased Power Charge Duration","Gain 1 Power Charge when Ward Breaks"],
       "sortedStats": ["power_charge_duration_+%","gain_x_power_charge_when_ward_breaks"],
+      "statLines": ["100% increased Power Charge Duration","Gain 100 Power Charges when Ward Breaks"],
       "stats": {
         "gain_x_power_charge_when_ward_breaks": {"fmt":"d","index":1,"max":1,"min":1},
         "power_charge_duration_+%": {"fmt":"d","index":2,"max":20,"min":20}
@@ -7136,6 +7293,7 @@
       "name": "Frenzying Sigil",
       "sd": ["20% increased Frenzy Charge Duration","Gain 1 Frenzy Charge when Ward Breaks"],
       "sortedStats": ["base_frenzy_charge_duration_+%","gain_x_frenzy_charge_when_ward_breaks"],
+      "statLines": ["100% increased Frenzy Charge Duration","Gain 100 Frenzy Charges when Ward Breaks"],
       "stats": {
         "base_frenzy_charge_duration_+%": {"fmt":"d","index":2,"max":20,"min":20},
         "gain_x_frenzy_charge_when_ward_breaks": {"fmt":"d","index":1,"max":1,"min":1}
@@ -7148,6 +7306,7 @@
       "name": "Fortified Ward",
       "sd": ["15% faster Restoration of Ward","30% increased Armour while you have Unbroken Ward"],
       "sortedStats": ["ward_delay_recovery_+%","armour_+%_while_you_have_unbroken_ward"],
+      "statLines": ["100% faster Restoration of Ward","100% increased Armour while you have Unbroken Ward"],
       "stats": {
         "armour_+%_while_you_have_unbroken_ward": {"fmt":"d","index":1,"max":30,"min":30},
         "ward_delay_recovery_+%": {"fmt":"d","index":2,"max":15,"min":15}
@@ -7160,6 +7319,7 @@
       "name": "Elusive Ward",
       "sd": ["15% faster Restoration of Ward","30% increased Evasion Rating while you have Unbroken Ward"],
       "sortedStats": ["ward_delay_recovery_+%","evasion_rating_+%_while_you_have_unbroken_ward"],
+      "statLines": ["100% faster Restoration of Ward","100% increased Evasion Rating while you have Unbroken Ward"],
       "stats": {
         "evasion_rating_+%_while_you_have_unbroken_ward": {"fmt":"d","index":1,"max":30,"min":30},
         "ward_delay_recovery_+%": {"fmt":"d","index":2,"max":15,"min":15}
@@ -7199,6 +7359,7 @@
       "name": "Persisting Drive",
       "sd": ["15% faster Restoration of Ward","30% increased Damage while you have Unbroken Ward"],
       "sortedStats": ["ward_delay_recovery_+%","damage_+%_while_you_have_unbroken_ward"],
+      "statLines": ["100% faster Restoration of Ward","100% increased Damage while you have Unbroken Ward"],
       "stats": {
         "damage_+%_while_you_have_unbroken_ward": {"fmt":"d","index":1,"max":30,"min":30},
         "ward_delay_recovery_+%": {"fmt":"d","index":2,"max":15,"min":15}
@@ -7211,6 +7372,7 @@
       "name": "Shattered Piercing ",
       "sd": ["15% increased Elemental Damage","Damage Penetrates 8% Elemental Resistances while your Ward is Broken"],
       "sortedStats": ["elemental_damage_+%","damage_penetrates_%_elemental_resistance_while_you_have_broken_ward"],
+      "statLines": ["100% increased Elemental Damage","Damage Penetrates 100% Elemental Resistances while your Ward is Broken"],
       "stats": {
         "damage_penetrates_%_elemental_resistance_while_you_have_broken_ward": {"fmt":"d","index":1,"max":8,"min":8},
         "elemental_damage_+%": {"fmt":"d","index":2,"max":15,"min":15}
@@ -7226,6 +7388,10 @@
         "12% increased effect of Non-Curse Auras from your skills while your Ward is Broken"
       ],
       "sortedStats": ["base_aura_area_of_effect_+%","non_curse_aura_effect_+%_while_you_have_broken_ward"],
+      "statLines": [
+        "100% increased Area of Effect of Aura Skills",
+        "100% increased effect of Non-Curse Auras from your skills while your Ward is Broken"
+      ],
       "stats": {
         "base_aura_area_of_effect_+%": {"fmt":"d","index":2,"max":8,"min":8},
         "non_curse_aura_effect_+%_while_you_have_broken_ward": {"fmt":"d","index":1,"max":12,"min":12}
@@ -7238,6 +7404,7 @@
       "name": "Mage's Ward",
       "sd": ["5% Chance to Block Spell Damage","10% chance to Restore Ward when you Block"],
       "sortedStats": ["base_spell_block_%","restore_ward_on_block_%"],
+      "statLines": ["100% Chance to Block Spell Damage","100% chance to Restore Ward when you Block"],
       "stats": {
         "base_spell_block_%": {"fmt":"d","index":2,"max":5,"min":5},
         "restore_ward_on_block_%": {"fmt":"d","index":1,"max":10,"min":10}
@@ -7250,6 +7417,7 @@
       "name": "Warrior's Ward",
       "sd": ["5% Chance to Block Attack Damage","10% chance to Restore Ward when you Block"],
       "sortedStats": ["monster_base_block_%","restore_ward_on_block_%"],
+      "statLines": ["100% Chance to Block Attack Damage","100% chance to Restore Ward when you Block"],
       "stats": {
         "monster_base_block_%": {"fmt":"d","index":2,"max":5,"min":5},
         "restore_ward_on_block_%": {"fmt":"d","index":1,"max":10,"min":10}
@@ -7271,6 +7439,7 @@
       "name": "Pure Faith",
       "sd": ["12% increased Ward","+8% to Chaos Resistance"],
       "sortedStats": ["ward_+%","base_chaos_damage_resistance_%"],
+      "statLines": ["100% increased Ward","+100% to Chaos Resistance"],
       "stats": {
         "base_chaos_damage_resistance_%": {"fmt":"d","index":2,"max":8,"min":8},
         "ward_+%": {"fmt":"d","index":1,"max":12,"min":12}
@@ -7283,6 +7452,7 @@
       "name": "Magic Faith",
       "sd": ["12% increased Ward","8% increased maximum Energy Shield"],
       "sortedStats": ["ward_+%","maximum_energy_shield_+%"],
+      "statLines": ["100% increased Ward","100% increased maximum Energy Shield"],
       "stats": {
         "maximum_energy_shield_+%": {"fmt":"d","index":2,"max":8,"min":8},
         "ward_+%": {"fmt":"d","index":1,"max":12,"min":12}
@@ -7295,6 +7465,7 @@
       "name": "Guile Faith",
       "sd": ["12% increased Ward","16% increased Evasion Rating"],
       "sortedStats": ["ward_+%","evasion_rating_+%"],
+      "statLines": ["100% increased Ward","100% increased Evasion Rating"],
       "stats": {"evasion_rating_+%":{"fmt":"d","index":2,"max":16,"min":16},"ward_+%":{"fmt":"d","index":1,"max":12,"min":12}}
     },
     {
@@ -7304,6 +7475,7 @@
       "name": "Resolute Faith",
       "sd": ["12% increased Ward","16% increased Armour"],
       "sortedStats": ["ward_+%","physical_damage_reduction_rating_+%"],
+      "statLines": ["100% increased Ward","100% increased Armour"],
       "stats": {
         "physical_damage_reduction_rating_+%": {"fmt":"d","index":2,"max":16,"min":16},
         "ward_+%": {"fmt":"d","index":1,"max":12,"min":12}
@@ -7316,6 +7488,7 @@
       "name": "Starsoaked Time",
       "sd": ["20% faster Restoration of Ward","20% faster start of Energy Shield Recharge"],
       "sortedStats": ["ward_delay_recovery_+%","energy_shield_delay_-%"],
+      "statLines": ["100% faster Restoration of Ward","100% faster start of Energy Shield Recharge"],
       "stats": {
         "energy_shield_delay_-%": {"fmt":"d","index":2,"max":20,"min":20},
         "ward_delay_recovery_+%": {"fmt":"d","index":1,"max":20,"min":20}
@@ -7328,6 +7501,7 @@
       "name": "Etched Runes",
       "sd": ["12% increased Ward","20% increased Ward from Equipped Armour Items"],
       "sortedStats": ["ward_+%","ward_from_armour_item_+%"],
+      "statLines": ["100% increased Ward","100% increased Ward from Equipped Armour Items"],
       "stats": {
         "ward_+%": {"fmt":"d","index":1,"max":12,"min":12},
         "ward_from_armour_item_+%": {"fmt":"d","index":2,"max":20,"min":20}
@@ -7340,6 +7514,7 @@
       "name": "Cleansing Runes",
       "sd": ["Remove a random Damaging Ailment when Ward is Restored"],
       "sortedStats": ["remove_random_damaging_ailment_when_ward_restores","self_damaging_ailment_duration_+%"],
+      "statLines": ["Remove a random Damaging Ailment when Ward is Restored",""],
       "stats": {
         "remove_random_damaging_ailment_when_ward_restores": {"fmt":"d","index":1,"max":1,"min":1},
         "self_damaging_ailment_duration_+%": {"index":2,"max":-25,"min":-25}
@@ -7352,6 +7527,7 @@
       "name": "Regenerative Runes",
       "sd": ["10% increased Flask Effect Duration","Iron Flasks applied to you have 20% increased Effect"],
       "sortedStats": ["flask_duration_+%","iron_flask_effect_+%"],
+      "statLines": ["100% increased Flask Effect Duration","Iron Flasks applied to you have 100% increased Effect"],
       "stats": {
         "flask_duration_+%": {"fmt":"d","index":2,"max":10,"min":10},
         "iron_flask_effect_+%": {"fmt":"d","index":1,"max":20,"min":20}
@@ -8800,6 +8976,7 @@
       "name": "Minion Attack and Cast Speed",
       "sd": ["Minions have (2-3)% increased Attack Speed","Minions have (2-3)% increased Cast Speed"],
       "sortedStats": ["minion_attack_speed_+%","minion_cast_speed_+%"],
+      "statLines": ["Minions have 100% increased Attack Speed","Minions have 100% increased Cast Speed"],
       "stats": {
         "minion_attack_speed_+%": {"fmt":"d","index":1,"max":3,"min":2},
         "minion_cast_speed_+%": {"fmt":"d","index":2,"max":3,"min":2}
@@ -9118,6 +9295,7 @@
       "name": "Minion Attack and Cast Speed",
       "sd": ["Minions have (2-3)% increased Attack Speed","Minions have (2-3)% increased Cast Speed"],
       "sortedStats": ["minion_attack_speed_+%","minion_cast_speed_+%"],
+      "statLines": ["Minions have 100% increased Attack Speed","Minions have 100% increased Cast Speed"],
       "stats": {
         "minion_attack_speed_+%": {"fmt":"d","index":1,"max":3,"min":2},
         "minion_cast_speed_+%": {"fmt":"d","index":2,"max":3,"min":2}

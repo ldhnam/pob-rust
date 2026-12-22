@@ -83,6 +83,10 @@ pub struct LegionPassive {
     pub sd: Vec<String>,
     /// The stats' keys in the game's order.
     pub sorted_stats: Vec<String>,
+    /// With several stats: a line for each on its own, with a roll of 100. The timeless jewel
+    /// search weighs the stats with them.
+    #[serde(default)]
+    pub stat_lines: Vec<String>,
     pub stats: BTreeMap<String, LegionStat>,
 }
 

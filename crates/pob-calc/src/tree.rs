@@ -98,6 +98,8 @@ pub struct TreeView<'t> {
     removed: BTreeSet<u32>,
     /// The override's mastery effects for added mastery nodes.
     mastery_override: BTreeMap<u32, u32>,
+    /// The override's passive that isn't on the tree.
+    extra_passive: Vec<Mod>,
 }
 
 impl<'t> TreeView<'t> {
@@ -170,6 +172,7 @@ impl<'t> TreeView<'t> {
             added,
             removed,
             mastery_override,
+            extra_passive: calc_override.extra_passive.clone(),
         }
     }
 
@@ -536,11 +539,17 @@ fn node_mod_list(
     }
     let conquered = view.conquered.contains_key(&id);
     let node = JewelNode { id, node_type: kind, mods: &base, is_tattoo, conquered };
-    let mut list = base.clone();
+    with_effects(&node, allocated, radius)
+}
+
+/// A node's mods with what radius jewels and its own mods do to them.
+fn with_effects(node: &JewelNode<'_>, allocated: bool, radius: &[Running<'_>]) -> Vec<Mod> {
+    let (id, kind, base) = (node.id, node.node_type, node.mods);
+    let mut list = base.to_vec();
     // First pass: jewels that change the nodes in their radius ("Other").
     for r in radius {
         if r.rad.kind == "Other" && r.rad.nodes.contains(&id) && kind != "Mastery" {
-            run(r, Some(&node), &mut list);
+            run(r, Some(node), &mut list);
         }
     }
     let mut ml = ModList::new();
@@ -576,7 +585,7 @@ fn node_mod_list(
             _ => false,
         };
         if kind_matches && r.rad.nodes.contains(&id) && kind != "Mastery" {
-            run(r, Some(&node), &mut list);
+            run(r, Some(node), &mut list);
         }
     }
     let mut ml = ModList::new();
@@ -739,6 +748,15 @@ pub fn tree_mods(
     for id in view.alloc.iter().chain(granted_only) {
         let mods = node_mod_list(view, *id, true, &running);
         node_grants(*id, &mods, &mut out);
+        out.mods.extend(mods);
+    }
+    if !view.extra_passive.is_empty() {
+        // Not a node of the tree, so no jewel has it in its radius.
+        let id = u32::MAX;
+        let mods = &view.extra_passive;
+        let node = JewelNode { id, node_type: "", mods, is_tattoo: false, conquered: false };
+        let mods = with_effects(&node, true, &running);
+        node_grants(id, &mods, &mut out);
         out.mods.extend(mods);
     }
     // Unallocated nodes near conversion and threshold jewels: only the jewels see them.

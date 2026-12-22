@@ -42,6 +42,7 @@ mod offence_skills;
 mod offence_supports;
 mod skill_stats;
 mod skills_gems;
+mod timeless_search;
 mod tree_clusters;
 mod tree_jewels;
 mod tree_masteries;
@@ -100,6 +101,7 @@ pub const FIXTURES: &[Dataset] = fixtures![
     item_compare,
     node_compare,
     mastery_choices,
+    timeless_search,
     change_compare,
     tree_sockets,
 ];

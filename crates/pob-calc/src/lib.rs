@@ -50,6 +50,7 @@ pub mod sidebar;
 pub mod skill_cache;
 pub mod skill_stats;
 pub mod skills;
+pub mod timeless_search;
 mod tools;
 pub mod tree;
 mod triggers;

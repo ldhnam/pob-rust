@@ -371,7 +371,7 @@ impl Conquering<'_> {
 
 /// PoB's `replaceHelperFunc`: puts a roll in a stat line, in place of its range (`(7-12)`), or
 /// of the fixed number for stats without one.
-fn roll_line(line: &str, key: &str, stat: &LegionStat, roll: Option<f64>) -> String {
+pub fn roll_line(line: &str, key: &str, stat: &LegionStat, roll: Option<f64>) -> String {
     let Some(mut value) = roll else { return line.to_string() };
     if stat.fmt.as_deref() == Some("g") {
         if key.contains("per_minute") {
