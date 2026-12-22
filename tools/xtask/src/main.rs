@@ -216,18 +216,21 @@ fn build_wasm(test: bool) -> Result<()> {
 }
 
 /// The fixtures `check --fixtures` compares with what PoB gives now. Each group is one process
-/// with its own PoB, which uses one core, so the four run side by side. The groups take about as
-/// long as each other (measured 2026-12-23; the exporter prints each one's time): put a new fixture in the shortest one.
-/// `item_craft` is left out, as it takes 40 s alone: check it when its script changes.
-const CALC_FIXTURES: [&str; 4] = [
-    "timeless_search,change_compare,item_crucible",
-    "calc_setup,item_corrupt,item_sort,item_db,timeless,mastery_choices",
-    "calc_output,item_choices,item_implicit,node_power,item_cluster,tree_jewels",
-    "item_added,timeless_nodes,node_compare,tree_sockets,gem_sort,item_compare,item_edit,item_enchant,calc_calculator",
+/// with its own PoB, which uses one core and over 2 GB of memory, and they run side by side. The
+/// groups take about as long as each other (measured 2026-12-23; the exporter prints each one's
+/// time): put a new fixture in the shortest one. `item_craft` is left out, as it takes 40 s alone:
+/// check it when its script changes.
+const CALC_FIXTURES: [&str; 6] = [
+    "timeless_search,mastery_choices",
+    "calc_setup,item_choices,calc_calculator",
+    "calc_output,item_implicit,item_cluster",
+    "item_corrupt,change_compare",
+    "gem_sort,node_compare,item_compare,item_sort,tree_sockets",
+    "node_power,item_added,timeless_nodes,item_edit,item_enchant,item_crucible,item_db,tree_jewels,timeless",
 ];
 
-/// Runs the checks to pass before a commit, one after another. They use four cores and a low
-/// priority, so the computer stays quiet and usable; set `CARGO_BUILD_JOBS` for more.
+/// Runs the checks to pass before a commit, one after another. They run at a low
+/// priority, so other programs stay usable.
 fn check(plan: &Plan) -> Result<()> {
     let root = pob_upstream::workspace_root();
     let wasm = "wasm32-unknown-unknown";
@@ -260,7 +263,6 @@ fn check(plan: &Plan) -> Result<()> {
         // Only the build; `check_fixtures` runs it.
         steps.push(("exporter build", vec!["build", "-q", "--release", "-p", "pob-export"]));
     }
-    let jobs = std::env::var("CARGO_BUILD_JOBS").unwrap_or_else(|_| "4".into());
     let start = Instant::now();
     for (name, args) in &steps {
         println!("== {name}");
@@ -276,7 +278,6 @@ fn check(plan: &Plan) -> Result<()> {
         command
             .args(args)
             .current_dir(&root)
-            .env("CARGO_BUILD_JOBS", &jobs)
             // Tests run next to each other already, so many threads inside each only compete. Two
             // still test the code that runs in parallel.
             .env("RAYON_NUM_THREADS", "2");

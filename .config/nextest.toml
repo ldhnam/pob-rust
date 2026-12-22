@@ -1,11 +1,10 @@
 # Settings for `cargo nextest`.
 #
-# Several tests start threads of their own, so one test per core made them compete: the suite took
-# as long as with four at a time, used more CPU and made the computer noisy.
+# Several tests start threads of their own, so fewer tests than the computer's 12 cores run at a time.
 [profile.default]
-test-threads = 4
+test-threads = 8
 
-# The slowest tests first. Started last, one of them runs alone while three cores wait.
+# The slowest tests first. Started last, one of them runs alone while the other cores wait.
 [[profile.default.overrides]]
 filter = '''
 binary(change_compare) + binary(node_compare) + binary(item_craft) + binary(item_sort)

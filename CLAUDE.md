@@ -25,13 +25,12 @@ Progress lives in `TASKS.md`:
 
 ## Commands
 
-The commit gate, one check at a time on four cores (the owner's computer gets noisy, so don't run
-heavy jobs side by side):
+The commit gate, one check at a time:
 
 ```sh
 cargo xtask check --changed    # before a commit: what the files changed since origin/main can affect
 cargo xtask check              # fmt, clippy, tests, doc tests, cargo deny, wasm, codegen: about 30 s
-cargo xtask check --fixtures   # the same, and the fixtures against PoB, in four processes
+cargo xtask check --fixtures   # the same, and the fixtures against PoB, in six processes
 ```
 
 It stops at the first check that fails. Don't pipe it into `head` or `grep` without
@@ -46,7 +45,7 @@ nothing there that another one uses: that goes in `fixture_shared.rs`.
 list). A new advisory can fail the check without any change here: update the crate, or add an
 exception with its reason to `deny.toml`.
 
-The tests run with `cargo nextest` (install: `cargo install --locked cargo-nextest`), four at a time
+The tests run with `cargo nextest` (install: `cargo install --locked cargo-nextest`), eight at a time
 (`.config/nextest.toml`); `cargo test --workspace` works too. While working, test one crate
 (`cargo nextest run -p pob-calc`). Nextest skips doc tests; `pob-engine` has one (the API example),
 which `check` runs. `tools/shared-features` makes `-p <crate>` and `--workspace` build the
@@ -196,7 +195,7 @@ reruns. So sort anything that comes from a hash order.
 ## Conventions
 
 - **Speed matters.** The owner waits for every run, so keep the work loop short, without skipping
-  checks or using more than four cores:
+  checks:
   - While working, run only the one or two tests for what you're changing, or its one dataset
     (`export --only <name>`).
   - Run `check --changed` once, before merging; it adds the PoB comparison by itself when an
