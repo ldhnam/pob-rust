@@ -148,7 +148,8 @@ clones a *base env*, so `Env` must be `Clone + Send`.
 
 *Interning* stores each string once in a global table and hands out a small `u32` id. `ModName`,
 `StatKey` and `Var` each have their own table (`pob-types`, thread-safe, works on wasm).
-Interned strings are never freed, so only parser and calc names are interned, never raw user text.
+Each thread keeps its own copy of the entries it has used, so parallel calculations don't wait for
+each other on the table's lock. Interned strings are never freed, so only parser and calc names are interned, never raw user text.
 
 ## 5. Errors
 

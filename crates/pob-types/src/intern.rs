@@ -13,6 +13,7 @@
 //! text, file names). PoB also builds keys at runtime by joining strings (`"Multiplier:"` plus
 //! a variable name); those are interned on first use like any other key.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{OnceLock, RwLock};
 
@@ -27,9 +28,23 @@ pub struct Interner {
     names: Vec<&'static str>,
 }
 
+/// One thread's copy of the entries it has used.
+///
+/// Even a read lock makes threads wait for each other, because taking it writes to memory they
+/// share. An entry never changes once made, so each thread remembers the ones it has seen and
+/// asks the shared table only the first time.
+#[derive(Default)]
+struct LocalCopy {
+    ids: HashMap<&'static str, u32>,
+    names: Vec<&'static str>,
+}
+
+/// `RefCell` lets us change the copy through a shared reference; each thread has its own.
+type Local = std::thread::LocalKey<RefCell<LocalCopy>>;
+
 impl Interner {
-    fn intern(table: &RwLock<Interner>, s: &str) -> u32 {
-        if let Some(id) = Self::lookup(table, s) {
+    fn intern(table: &RwLock<Interner>, local: &'static Local, s: &str) -> u32 {
+        if let Some(id) = Self::lookup(table, local, s) {
             return id;
         }
         // A lock is "poisoned" when a thread panicked while holding it. Nothing in here can
@@ -46,12 +61,29 @@ impl Interner {
         id
     }
 
-    fn lookup(table: &RwLock<Interner>, s: &str) -> Option<u32> {
-        table.read().unwrap_or_else(|e| e.into_inner()).ids.get(s).copied()
+    fn lookup(table: &RwLock<Interner>, local: &'static Local, s: &str) -> Option<u32> {
+        local.with_borrow_mut(|l| {
+            if let Some(&id) = l.ids.get(s) {
+                return Some(id);
+            }
+            let t = table.read().unwrap_or_else(|e| e.into_inner());
+            // The table's own `&'static str` is the key to keep, not the caller's `s`.
+            let (&name, &id) = t.ids.get_key_value(s)?;
+            l.ids.insert(name, id);
+            Some(id)
+        })
     }
 
-    fn name(table: &RwLock<Interner>, id: u32) -> &'static str {
-        table.read().unwrap_or_else(|e| e.into_inner()).names[id as usize]
+    fn name(table: &RwLock<Interner>, local: &'static Local, id: u32) -> &'static str {
+        local.with_borrow_mut(|l| {
+            if let Some(&name) = l.names.get(id as usize) {
+                return name;
+            }
+            // Ids are handed out in order, so catching up is copying the end of the list.
+            let t = table.read().unwrap_or_else(|e| e.into_inner());
+            l.names.extend_from_slice(&t.names[l.names.len()..]);
+            l.names[id as usize]
+        })
     }
 
     fn len(table: &RwLock<Interner>) -> usize {
@@ -79,19 +111,27 @@ macro_rules! interned_key {
                 TABLE.get_or_init(Default::default)
             }
 
+            // Likewise one per type, and per thread.
+            fn local() -> &'static Local {
+                thread_local! {
+                    static LOCAL: RefCell<LocalCopy> = RefCell::default();
+                }
+                &LOCAL
+            }
+
             /// Interns `s`, returning its key (the same key every time for the same string).
             pub fn new(s: &str) -> Self {
-                Self(Interner::intern(Self::table(), s))
+                Self(Interner::intern(Self::table(), Self::local(), s))
             }
 
             /// The key for `s` if it has been interned, without interning it.
             pub fn get(s: &str) -> Option<Self> {
-                Interner::lookup(Self::table(), s).map(Self)
+                Interner::lookup(Self::table(), Self::local(), s).map(Self)
             }
 
             /// The interned string.
             pub fn as_str(self) -> &'static str {
-                Interner::name(Self::table(), self.0)
+                Interner::name(Self::table(), Self::local(), self.0)
             }
 
             /// Dense index of this key (0, 1, 2, ... in interning order).
