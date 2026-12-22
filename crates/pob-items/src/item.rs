@@ -40,6 +40,10 @@ pub struct AffixInfo {
     pub lines: Vec<String>,
     pub stat_order: Vec<f64>,
     pub mod_tags: Vec<String>,
+    /// An item has at most one affix of a group.
+    pub group: String,
+    /// Tags the item gets from this affix, which other affixes' spawn weights can use.
+    pub tags: Vec<String>,
     /// Spawn weights: `weight_val[i]` applies to items with tag `weight_key[i]` (first match).
     pub weight_key: Vec<String>,
     pub weight_val: Vec<f64>,
@@ -67,6 +71,8 @@ impl AffixInfo {
             lines: strings("lines"),
             stat_order: numbers("statOrder"),
             mod_tags: strings("modTags"),
+            group: a["group"].as_str().unwrap_or_default().to_string(),
+            tags: strings("tags"),
             weight_key: strings("weightKey"),
             weight_val: numbers("weightVal"),
             weight_multiplier_key: strings("weightMultiplierKey"),
@@ -81,6 +87,8 @@ pub struct RareLikeUnique {
     pub prefix_limit: f64,
     pub suffix_limit: f64,
     pub ignore_mod_type: bool,
+    /// It can have several affixes of one group.
+    pub allow_duplicate_groups: bool,
     /// When the allowed affixes are one of PoB's `data.itemMods` tables, its name.
     pub affix_table: Option<String>,
     /// Otherwise the allowed affixes, by mod id.
@@ -92,7 +100,8 @@ pub struct RareLikeUnique {
 /// A cluster jewel base's limits (PoB's `data.clusterJewels.jewels[base]`).
 #[derive(Debug, Clone, Default)]
 pub struct ClusterJewelInfo {
-    pub skills: BTreeSet<String>,
+    /// The enchants to choose from: skill id → the tag its affixes roll with.
+    pub skills: BTreeMap<String, String>,
     pub min_nodes: f64,
     pub max_nodes: f64,
 }
@@ -166,6 +175,8 @@ impl ItemData {
                             lines: a.lines.clone(),
                             stat_order: a.stat_order.clone(),
                             mod_tags: a.mod_tags.clone(),
+                            group: a.group.clone(),
+                            tags: a.tags.clone(),
                             weight_key: a.weight_key.clone(),
                             weight_val: a.weight_val.clone(),
                             weight_multiplier_key: a.weight_multiplier_key.clone(),
@@ -200,6 +211,7 @@ impl ItemData {
                     prefix_limit: r["prefixLimit"].as_f64().unwrap_or(0.0),
                     suffix_limit: r["suffixLimit"].as_f64().unwrap_or(0.0),
                     ignore_mod_type: r["ignoreModType"].as_bool().unwrap_or(false),
+                    allow_duplicate_groups: r["allowDuplicateGroups"].as_bool().unwrap_or(false),
                     affix_table: r["affixTable"].as_str().map(String::from),
                     affixes,
                     valid_base_tags,
@@ -226,7 +238,9 @@ impl ItemData {
                         .as_object()
                         .into_iter()
                         .flatten()
-                        .map(|(k, _)| k.clone())
+                        .map(|(k, s)| {
+                            (k.clone(), s["tag"].as_str().unwrap_or_default().to_string())
+                        })
                         .collect(),
                     min_nodes: j["minNodes"].as_f64().unwrap_or(0.0),
                     max_nodes: j["maxNodes"].as_f64().unwrap_or(0.0),

@@ -63,6 +63,7 @@ pub const DATASETS: &[Dataset] = &[
     Dataset { name: "items_game", export: export_items_game },
     Dataset { name: "items_mods", export: export_items_mods },
     Dataset { name: "item_db", export: export_item_db },
+    Dataset { name: "item_craft", export: export_item_craft },
     Dataset { name: "tree_clusters", export: export_tree_clusters },
     Dataset { name: "skills_gems", export: export_skills_gems },
     Dataset { name: "build_load", export: export_build_load },
@@ -337,8 +338,8 @@ end)()"#;
 
 /// `data.rareLikeUniques`. An affix table that is one of PoB's `data.itemMods` tables is
 /// written as that table's name (`affixTable`); others are written out with what item parsing
-/// needs (affix name, type, lines, stat order, spawn weights, tags). Valid bases are written as
-/// their tag lists.
+/// and crafting need (affix name, type, level, group, lines, stat order, spawn weights, tags).
+/// Valid bases are written as their tag lists.
 const RARE_LIKE_UNIQUES_LUA: &str = r#"(function()
     local t = {}
     for title, d in pairs(data.rareLikeUniques) do
@@ -356,7 +357,8 @@ const RARE_LIKE_UNIQUES_LUA: &str = r#"(function()
                 affixes[id] = { affix = mod.affix or "", type = mod.type, lines = lines,
                     statOrder = mod.statOrder, weightKey = mod.weightKey, weightVal = mod.weightVal,
                     weightMultiplierKey = mod.weightMultiplierKey,
-                    weightMultiplierVal = mod.weightMultiplierVal, modTags = mod.modTags }
+                    weightMultiplierVal = mod.weightMultiplierVal, modTags = mod.modTags,
+                    level = mod.level, group = mod.group, tags = mod.tags }
             end
             entry.affixes = affixes
         end
@@ -2769,6 +2771,169 @@ for _, name in ipairs({ "unique", "rare" }) do
         for mode = 1, 3 do run({ search = search, searchMode = mode, obtainable = 2 }) end
     end
     run({ slot = 9, type = 3, requirement = 4, search = "resist" })
+end
+return out
+"##;
+
+/// Crafting (the "Craft item..." popup and the affix boxes, `ItemsTab:UpdateAffixControl`):
+/// the new item for every base, what every affix place offers for each kind of base (also with
+/// influences, for cluster jewel types and for uniques crafted like rares), and the item after
+/// choosing affixes with the sliders at different places.
+fn export_item_craft(vm: &UpstreamVm) -> Result<ExportedFiles> {
+    let raw: Table = vm.eval("item crafting fixture", ITEM_CRAFT_LUA)?;
+    let v = json::table_to_json(&raw)?;
+    eprintln!("  item crafting fixture: {} cases", v["cases"].as_array().map_or(0, Vec::len));
+    Ok(vec![("crates/pob-items/tests/fixtures/item_craft.json.gz".into(), v)])
+}
+
+const ITEM_CRAFT_LUA: &str = r##"
+newBuild()
+local tab = build.itemsTab
+-- Only the screen needs the tooltip, and making it is slow.
+tab.UpdateDisplayItemTooltip = function() end
+local out = { types = data.itemBaseTypeList, bases = {}, groups = {}, lists = {}, cases = {} }
+for ty, list in pairs(data.itemBaseLists) do
+    out.bases[ty] = {}
+    for i, b in ipairs(list) do out.bases[ty][i] = b.name end
+end
+-- Most lists and rows come back many times, so each is written once and used by its place.
+local places = { groups = {}, lists = {} }
+local function place(kind, key, value)
+    if not places[kind][key] then
+        table.insert(out[kind], value)
+        places[kind][key] = #out[kind]
+    end
+    return places[kind][key]
+end
+local function listsNow()
+    local lists = {}
+    for i = 1, tab.displayItem.affixLimit do
+        local rows = {}
+        for r, g in ipairs(tab.controls["displayItemAffix" .. i].list) do
+            if g ~= "None" then
+                local mods = table.concat(g.modList, ",")
+                local key = g.label .. "|" .. mods .. "|" .. tostring(g.haveRange ~= nil)
+                rows[r - 1] = place("groups", key, { label = g.label, mods = mods, range = g.haveRange ~= nil })
+            end
+        end
+        lists[i] = place("lists", table.concat(rows, ","), rows)
+    end
+    return lists
+end
+local n = 0
+-- Chooses an affix in each of the first `count` places and records the item. With `label`, only
+-- the row with that text is chosen, with the slider at `at`.
+local function craft(case, count, label, at)
+    n = n + 1
+    local item = tab.displayItem
+    case.raw = item:BuildRaw()
+    case.lists = listsNow()
+    case.picks = {}
+    for i = 1, math.min(count, item.affixLimit) do
+        local drop = tab.controls["displayItemAffix" .. i]
+        local rows = #drop.list - 1
+        if rows > 0 then
+            local row = (n * 7 + i * 13) % rows + 1
+            local value = ((n + i * 3) % 11) / 10
+            if label then
+                row, value = nil, at
+                for r = 2, #drop.list do
+                    if drop.list[r].label == label then row = r - 1 end
+                end
+            end
+            if row then
+                drop.slider.val = value
+                drop.selIndex = row + 1
+                drop.selFunc(drop.selIndex, drop.list[drop.selIndex])
+                local affix = item[drop.outputTable][drop.outputIndex]
+                case.picks[#case.picks + 1] = { place = i, row = row, value = value,
+                    id = affix.modId, range = affix.range, slider = drop.slider.val }
+            end
+        end
+    end
+    case.crafted = item:BuildRaw()
+    case.after = listsNow()
+    out.cases[#out.cases + 1] = case
+end
+-- "Craft item..." with the popup's own controls.
+local function create(ty, index, rarity)
+    tab:CraftItem()
+    local c = main.popups[1].controls
+    c.rarity.selIndex = rarity
+    c.title.buf = ""
+    c.type.selIndex = ty
+    c.base.list = data.itemBaseLists[data.itemBaseTypeList[ty]]
+    c.base.selIndex = index
+    c.save.onClick()
+    return c.base.list[index].name
+end
+out.new = {}
+local seen = {}
+for ty, typeName in ipairs(data.itemBaseTypeList) do
+    for index, b in ipairs(data.itemBaseLists[typeName]) do
+        out.new[#out.new + 1] = { base = create(ty, index, 1), raw = tab.displayItem:BuildRaw() }
+        local tags = {}
+        for tag, on in pairs(b.base.tags) do if on then tags[#tags + 1] = tag end end
+        table.sort(tags)
+        local key = typeName .. table.concat(tags, ",")
+        if not seen[key] then
+            seen[key] = true
+            for rarity = 2, 3 do
+                local base = create(ty, index, rarity)
+                if tab.displayItem.crafted and not tab.displayItem.clusterJewel then
+                    craft({ base = base, rarity = rarity }, 6)
+                end
+            end
+        end
+        if index == 1 and tab.displayItem.canBeInfluenced then
+            for _, influence in ipairs(itemLib.influenceInfo.default) do
+                local base = create(ty, index, 3)
+                local item = tab.displayItem
+                item[influence.key] = true
+                item:Craft()
+                tab:UpdateAffixControls()
+                craft({ base = base, rarity = 3, influence = influence.key }, 3)
+            end
+        end
+        if tab.displayItem.clusterJewel then
+            local skills = {}
+            for id in pairs(tab.displayItem.clusterJewel.skills) do skills[#skills + 1] = id end
+            table.sort(skills)
+            for _, id in ipairs(skills) do
+                local base = create(ty, index, 3)
+                tab.displayItem.clusterJewelSkill = id
+                tab:CraftClusterJewel()
+                craft({ base = base, rarity = 3, skill = id }, 4)
+            end
+        end
+    end
+end
+-- The one mod with two tiers that PoB's slider doesn't turn around (quirk Q79).
+local exposure = "Exposure you inflict applies an extra -#% to the affected Resistance"
+for ty, typeName in ipairs(data.itemBaseTypeList) do
+    if typeName == "Jewel: Charm" then
+        for index in ipairs(data.itemBaseLists[typeName]) do
+            for _, at in ipairs({ 0.2, 0.8 }) do
+                craft({ base = create(ty, index, 2), rarity = 2 }, 6, exposure, at)
+            end
+        end
+    end
+end
+-- Uniques crafted like rares.
+for _, list in pairs(data.uniques) do
+    for _, raw in ipairs(list) do
+        local title = raw:match("^%s*([^\n]+)")
+        if title and data.rareLikeUniques[title:lower()] then seen[#seen + 1] = raw end
+    end
+end
+table.sort(seen)
+for _, raw in ipairs(seen) do
+    local text = new("Item"):Item("Rarity: UNIQUE\n" .. raw):BuildRaw()
+    tab:SetDisplayItem(new("Item"):Item(text))
+    if tab.displayItem.crafted then
+        tab:UpdateAffixControls()
+        craft({ unique = tab.displayItem.title }, 6)
+    end
 end
 return out
 "##;

@@ -7,11 +7,11 @@
 //! item text ([`ParsedItem`]), [`ParsedItem::build_raw`] writes it back, and
 //! [`ParsedItem::build_mod_list`] (or [`load_item`] for both steps) turns its mod lines into
 //! mod lists and item stats ([`modlist`]). [`ParsedItem::craft`] writes an item's lines from
-//! its chosen affixes, and [`db`] is the item browser: PoB's uniques and rare templates with
-//! its filters.
+//! its chosen affixes ([`craft`] also has new items and which affixes they can get), and
+//! [`db`] is the item browser: PoB's uniques and rare templates with its filters.
 
 mod build;
-mod craft;
+pub mod craft;
 pub mod db;
 mod generated;
 pub mod item;
@@ -19,6 +19,7 @@ mod lua;
 pub mod modlist;
 mod parse;
 pub mod range;
+mod spawn;
 mod view;
 
 pub use item::{ItemData, ModLine, ParsedItem};
@@ -60,6 +61,17 @@ pub enum Rarity {
 }
 
 impl Rarity {
+    /// The name in item text, e.g. `RARE`.
+    pub fn key(self) -> &'static str {
+        match self {
+            Rarity::Normal => "NORMAL",
+            Rarity::Magic => "MAGIC",
+            Rarity::Rare => "RARE",
+            Rarity::Unique => "UNIQUE",
+            Rarity::Relic => "RELIC",
+        }
+    }
+
     /// Parses a rarity name, ignoring case and surrounding spaces (e.g. `" Rare"`).
     pub fn parse(s: &str) -> Option<Rarity> {
         Some(match s.trim().to_ascii_uppercase().as_str() {

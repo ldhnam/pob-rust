@@ -40,7 +40,7 @@
     "mods/veiled.json": {"bytes":173187,"sha256":"e6543d11791c4e84dcf00802d8c150e7fc023af83e5ef387210da0b12334906e"},
     "mods/watchers_eye.json": {"bytes":68914,"sha256":"ffc3dd991d545c3bf26030a7a53bd141ec467ecfd2ce4edda279d7b4dbf55893"},
     "pantheons.json": {"bytes":6628,"sha256":"e6b204fedb2c54d4bc3bb189a41a007c36c456d1debc4fbfc9255cfcc3596921"},
-    "rare_like_uniques.json": {"bytes":821024,"sha256":"d8933559ee770d2f0cec072f0cca402472d5b2501228dbb3a0c6f970d363f9e8"},
+    "rare_like_uniques.json": {"bytes":959491,"sha256":"1f316a6a1808a678dca8c26ac1988efd074094d4e0b7c803944c655ae7c8f6d0"},
     "rares.json": {"bytes":39689,"sha256":"de83eef65e371345977ba7307ce5784086cc6e5506bdb6849a2b814e92c419b2"},
     "skill_stat_map.json": {"bytes":129170,"sha256":"da46e4115e534b049cea908561f9d13f12d80b87ecf8340bc505e16be0d48bd6"},
     "skills/act_dex.json": {"bytes":2243160,"sha256":"fbc0685289a659fa0fb927ad404dc9cb84d526e96993217c485af190e89235a5"},

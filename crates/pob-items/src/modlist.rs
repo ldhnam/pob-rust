@@ -1039,7 +1039,7 @@ impl ParsedItem {
             }
             let skill =
                 jd.values.get("clusterJewelSkill").and_then(Value::as_str).map(String::from);
-            if skill.as_ref().is_some_and(|s| !cj.skills.contains(s)) {
+            if skill.as_ref().is_some_and(|s| !cj.skills.contains_key(s)) {
                 jd.values.remove("clusterJewelSkill");
             }
             if self.cluster_jewel_skill.is_none() {

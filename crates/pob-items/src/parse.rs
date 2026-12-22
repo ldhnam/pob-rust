@@ -20,6 +20,7 @@ use crate::item::{
 };
 use crate::lua::{cap, gmatch_all, gsub_fn, gsub_str, lfind, lfind_pos, lmatch, lmatch1, tonumber};
 use crate::range::{Range, apply_range};
+use crate::spawn::{INFLUENCES, SpawnRules};
 
 /// PoB's colour code names; a `Rarity:` line is accepted when its upper-cased word is one.
 const COLOR_CODES: &[&str] = &[
@@ -80,19 +81,6 @@ const COLOR_CODES: &[&str] = &[
     "VESTIGIAL",
     "INTANGIBILITY",
     "MEMORY",
-];
-
-/// Influences: (key, the `<display> Item` line that sets it). The first six are PoB's
-/// "default" influences.
-const INFLUENCES: &[(&str, &str)] = &[
-    ("shaper", "Shaper Item"),
-    ("elder", "Elder Item"),
-    ("adjudicator", "Warlord Item"),
-    ("basilisk", "Hunter Item"),
-    ("crusader", "Crusader Item"),
-    ("eyrie", "Redeemer Item"),
-    ("cleansing", "Searing Exarch Item"),
-    ("tangle", "Eater of Worlds Item"),
 ];
 
 const CATALYSTS: &[&str] = &[
@@ -256,109 +244,6 @@ impl<'d> Parser<'d> {
     fn affix_by_name(&self, name: &str) -> Option<String> {
         let map = self.affix_map()?;
         map.iter().filter(|(_, a)| a.affix == name).map(|(id, _)| id).min().cloned()
-    }
-
-    /// PoB's `GetModSpawnWeight`: how often the mod rolls on this item (0 = never).
-    fn spawn_weight(
-        &self,
-        m: &AffixInfo,
-        include: &BTreeSet<&str>,
-        exclude: &BTreeSet<&str>,
-        base_tags: Option<&BTreeSet<String>>,
-    ) -> f64 {
-        let Some(base) = self.base else { return 0.0 };
-        let it = &self.item;
-        let own_tags: BTreeSet<String> =
-            base.tags.iter().filter(|(_, on)| **on).map(|(t, _)| t.clone()).collect();
-        let tags = base_tags.unwrap_or(&own_tags);
-        let has_influence_tag = |key: &str| {
-            INFLUENCES.iter().any(|(infl, _)| {
-                it.influences.iter().any(|i| i == infl)
-                    && base.influence_tags.get(*infl).is_some_and(|t| t == key)
-            })
-        };
-        if it.restrict_tag == Some(true) {
-            for key in &m.mod_tags {
-                let blocked = match key.as_str() {
-                    "caster" => it.no_caster == Some(true),
-                    "attack" => it.no_attack == Some(true),
-                    _ => false,
-                };
-                if blocked {
-                    return 0.0;
-                }
-            }
-        }
-        if it.restrict_damage_type == Some(true) {
-            let only = [
-                ("fire", it.only_fire_damage),
-                ("cold", it.only_cold_damage),
-                ("lightning", it.only_lightning_damage),
-                ("chaos", it.only_chaos_damage),
-                ("physical", it.only_physical_damage),
-            ];
-            let required = only.iter().any(|(_, on)| *on == Some(true));
-            let restricted: BTreeSet<&str> =
-                only.iter().filter(|(_, on)| *on != Some(true)).map(|(e, _)| *e).collect();
-            if required && m.mod_tags.iter().any(|k| restricted.contains(k.as_str())) {
-                return 0.0;
-            }
-        }
-        let applies = |key: &str| {
-            (tags.contains(key) || include.contains(key) || has_influence_tag(key))
-                && !exclude.contains(key)
-        };
-        let mut weight = 0.0;
-        for (i, key) in m.weight_key.iter().enumerate() {
-            if applies(key) {
-                let elevated = has_influence_tag(key) && lfind(&m.affix, "Elevated", false);
-                weight =
-                    if elevated { 1000.0 } else { m.weight_val.get(i).copied().unwrap_or(0.0) };
-                break;
-            }
-        }
-        for (i, key) in m.weight_multiplier_key.iter().enumerate() {
-            if applies(key) {
-                weight = weight * m.weight_multiplier_val.get(i).copied().unwrap_or(0.0) / 100.0;
-                break;
-            }
-        }
-        weight
-    }
-
-    /// PoB's `CanHaveMod`: whether the mod can roll on this item.
-    fn can_have_mod(&self, m: &AffixInfo) -> bool {
-        let it = &self.item;
-        let mut include: BTreeSet<&str> = BTreeSet::new();
-        let title = it.title.as_deref().unwrap_or_default();
-        if self.data.caster_crucible_uniques.contains(title) {
-            include.insert("caster_unique_weapon");
-        }
-        if self.data.minion_crucible_uniques.contains(title) {
-            include.insert("minion_unique_weapon");
-        }
-        let none = BTreeSet::new();
-        if let Some(bases) = self.rare_like.and_then(|r| r.valid_base_tags.as_ref()) {
-            // Some uniques use modifiers from another item type.
-            return bases
-                .iter()
-                .any(|tags| self.spawn_weight(m, &include, &none, Some(tags)) > 0.0);
-        }
-        if it.can_have_only_support_skills_crucible_tree == Some(true) {
-            return m
-                .weight_key
-                .iter()
-                .position(|k| k == "crucible_unique_staff")
-                .is_some_and(|i| m.weight_val.get(i).is_some_and(|w| *w != 0.0));
-        } else if it.can_have_shield_crucible_tree == Some(true) {
-            let inc = BTreeSet::from(["crucible_unique_helmet", "shield"]);
-            return self.spawn_weight(m, &inc, &none, None) > 0.0;
-        } else if it.can_have_two_handed_sword_crucible_tree == Some(true) {
-            let inc = BTreeSet::from(["two_hand_weapon"]);
-            let exc = BTreeSet::from(["one_hand_weapon"]);
-            return self.spawn_weight(m, &inc, &exc, None) > 0.0;
-        }
-        self.spawn_weight(m, &include, &none, None) > 0.0
     }
 
     fn check_line(&self, ml: &ModLine) -> bool {
@@ -717,13 +602,14 @@ impl Parser<'_> {
         let ignore_type = self.rare_like.is_some_and(|r| r.ignore_mod_type);
         let (mut found, mut backup) = (Vec::new(), Vec::new());
         let Some(map) = self.affix_map() else { return found };
+        let rules = SpawnRules::new(self.data, &self.item, self.base, self.rare_like, []);
         let mut ids: Vec<(&String, &AffixInfo)> =
             map.iter().filter(|(_, a)| a.affix == name).collect();
         // PoB walks the table with `pairs`; sorting by id keeps the result stable.
         ids.sort_by(|a, b| a.0.cmp(b.0));
         for (id, a) in ids {
             let ty = a.affix_type.as_deref();
-            let target = if self.can_have_mod(a) { &mut found } else { &mut backup };
+            let target = if rules.can_have(a) { &mut found } else { &mut backup };
             if ty == Some("Prefix") || ignore_type {
                 target.push(PendingAffix { mod_id: id.clone(), prefix: true });
             } else if ty == Some("Suffix") {
@@ -894,7 +780,7 @@ impl Parser<'_> {
             "Source" => it.source = Some(val.to_string()),
             "Cluster Jewel Skill" => {
                 let cj = it.base_name.as_deref().and_then(|b| self.data.cluster_jewels.get(b));
-                if cj.is_some_and(|c| c.skills.contains(val)) {
+                if cj.is_some_and(|c| c.skills.contains_key(val)) {
                     it.cluster_jewel_skill = Some(val.to_string());
                 }
             }
