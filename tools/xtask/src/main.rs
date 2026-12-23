@@ -87,10 +87,12 @@ fn fetch_upstream() -> Result<()> {
         println!("cloning {} into {} (full history, blobs on demand)", pin.repo, dir.display());
         // Partial clone: all commits and trees, file contents fetched lazily. Keeps `git log` and
         // `git blame` usable without downloading every historical version of every image.
-        git(
-            parent,
-            &["clone", "--filter=blob:none", "--no-checkout", &pin.repo, &dir.to_string_lossy()],
-        )?;
+        // The two settings stop Git for Windows from changing the line endings: the exports must
+        // read the same bytes on every system. PoB's `.gitattributes` has `text=auto`, which alone
+        // means the system's own endings.
+        let endings = ["--config", "core.autocrlf=false", "--config", "core.eol=lf"];
+        let options = ["clone", "--filter=blob:none", "--no-checkout"];
+        git(parent, &[&options[..], &endings, &[&pin.repo, &dir.to_string_lossy()]].concat())?;
     }
 
     // `^{commit}` asks git whether the commit exists locally; `{{` is an escaped `{` in format!.
@@ -378,11 +380,15 @@ fn build_dist(target: Option<&String>) -> Result<()> {
     let host = host_target()?;
     let target = target.unwrap_or(&host);
     println!("building pob for {target} (release)");
-    let built = Command::new(env!("CARGO"))
-        .args(["build", "--release", "-p", "pob-cli", "--target", target])
-        .current_dir(&root)
-        .status()?;
-    if !built.success() {
+    let mut build = Command::new(env!("CARGO"));
+    build.args(["build", "--release", "-p", "pob-cli", "--target", target]).current_dir(&root);
+    if target.ends_with("windows-msvc") {
+        // Puts Microsoft's C runtime into the program. Otherwise it needs `VCRUNTIME140.dll`, which
+        // a new Windows doesn't have.
+        let flags = r#"rustflags=["-C", "target-feature=+crt-static"]"#;
+        build.args(["--config", &format!("target.{target}.{flags}")]);
+    }
+    if !build.status()?.success() {
         bail!("the build failed (for another system: `rustup target add {target}` and a linker)");
     }
 
