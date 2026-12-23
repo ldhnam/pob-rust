@@ -22,7 +22,8 @@ Round trips are tested (see [07](07-testing-and-parity.md)).
 | Full item parsing, cluster jewels | **Built** (`pob-items`, `pob_tree::cluster`) |
 | Timeless jewels | **Built** (`pob_tree::timeless`) |
 | Legacy format migration, config options, more limits, fuzz targets | Planned (M5) |
-| Account import, build library | Planned (M10) |
+| Characters of public profiles, by account name | **Built** (`pob_import::account`, `pob_build::character`), desktop only |
+| Import with a sign-in, build library | Planned (M10) |
 
 ## 1. Build XML
 
@@ -192,11 +193,20 @@ supports granted by items.
 - Live check: `cargo run -p pob-import --example import_link -- https://pobb.in/<id>`.
 - Real pobb.in builds import. A real poe.ninja link has not been tested end to end yet.
 
-## 8. Account import — planned (M10)
+## 8. Account import
 
-- PoE's character endpoints and the OAuth API, as PoB's `ImportTab` and `PoEAPI.lua` use them.
-- Convert character JSON into a build (`ImportTab:ImportItemsAndSkills`, `ImportPassiveTreeAndJewels`).
-- Respect GGG's rate limit headers. Never store credentials in the build file.
+**Built**, by account name, for public profiles (PoB's "Import By Account Name"):
+- `pob_import::account` asks pathofexile.com for the character list, the profile page (for the exact
+  spelling of the name, which the other requests need), and a character's tree or items. The error
+  messages are PoB's. Network rules and rate limits: [10](10-security.md) §2.2.
+- `pob_build::character` puts the JSON into a build (PoB's `ImportItemsAndSkills` and
+  `ImportPassiveTreeAndJewels`), checked against PoB by the `character_import` fixture.
+- The GUI's section is `tabs/account_import.rs`. It imports into the open build. Public profiles
+  don't have the bandit and pantheon choices, so the build's stay.
+- Live check: `cargo run -p pob-import --example import_account -- "Name#1234"`.
+- Not built: PoB's list of accounts used before (it needs the app's settings file).
+
+**Planned:** a sign-in through the OAuth API (PoB's `PoEAPI.lua`), for private profiles.
 
 ## 9. Build library — planned
 

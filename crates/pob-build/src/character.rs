@@ -406,6 +406,24 @@ impl Build {
         Ok(())
     }
 
+    /// Fills in the quest choices that are missing in a character's `passives` from the build, so
+    /// that importing the tree keeps them: public profiles don't have them.
+    pub fn keep_quest_choices(&self, passives: &mut Value) {
+        let set = self.config.sets.get(&self.config.active_config_set);
+        let (Some(set), Some(passives)) = (set, passives.as_object_mut()) else { return };
+        for (choice, option) in [
+            ("bandit_choice", "bandit"),
+            ("pantheon_major", "pantheonMajorGod"),
+            ("pantheon_minor", "pantheonMinorGod"),
+        ] {
+            if passives.get(choice).is_none_or(Value::is_null)
+                && let Some(ConfigValue::String(chosen)) = set.input.get(option)
+            {
+                passives.insert(choice.to_string(), Value::String(chosen.clone()));
+            }
+        }
+    }
+
     /// Chooses a value in a list of the configuration tab, if it is one of the choices.
     fn choose(&mut self, option: &str, value: ConfigValue, ctx: &LoadContext<'_>) {
         let known = ctx.config_options.iter().find(|o| o.var == option);

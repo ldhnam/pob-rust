@@ -6,6 +6,8 @@
 //!   then quit.
 //! - `POB_GUI_SCREENSHOT_DELAY=<seconds>`: wait longer before the screenshot (default 2).
 //! - `POB_GUI_IMPORT=<code or link>`: import a build at startup, as the Import/Export tab does.
+//! - `POB_GUI_ACCOUNT=<folder>`: import characters from saved answers in this folder instead of
+//!   asking pathofexile.com (see `AccountClient::from_folder`).
 //! - `POB_GUI_TAB=<name>`: start on a tab (e.g. `skills`).
 //! - `POB_GUI_TREE_URL=<tree link>`: start with that tree allocated.
 //! - `POB_GUI_HOVER_NODE=<node id>`: draw the tree as if that node were hovered.

@@ -38,7 +38,7 @@ pob-rust/
 │   ├── pob-calc/           # the calc engine: setup (base mods, passive tree, items), skill stats, active skills, perform, defence, damage estimates, offence and build output
 │   ├── pob-build/          # built: build XML load/save (keeps unknown parts), share codes. Planned: config options
 │   ├── pob-engine/         # built: the public API: share code or XML in, stats out (`Engine::calc`)
-│   ├── pob-import/         # built: pobb.in / poe.ninja build links (desktop only). Planned: PoE account import
+│   ├── pob-import/         # built: pobb.in / poe.ninja build links, characters of public PoE profiles (desktop only). Planned: sign-in
 │   ├── pob-cli/            # built: the `pob` command-line tool: decode, encode, inspect, calc, export-data
 │   ├── pob-wasm/           # built: the JavaScript package: `calc(shareCode)` returns JSON
 │   └── pob-gui/            # built: egui/eframe app, desktop and web

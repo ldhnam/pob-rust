@@ -55,18 +55,29 @@ asking, and shows a warning line meanwhile.
 - The request says nothing about the build beyond which table is needed. Files are kept in the
   app's cache folder.
 
-**Planned** (account import, M10):
+**Built** (characters of public profiles, desktop only, `crates/pob-import/src/account.rs`): only
+when the user types an account name and presses Start or an import button.
+- One host, `www.pathofexile.com`, with the rules above (HTTPS, redirects by hand, 20 s, 4 MB, the
+  same User-Agent). Build links can't reach it. No sign-in and no cookies are sent.
+- The site's rate-limit headers (`X-Rate-Limit-*`, `Retry-After`) are followed: a wait of up to 10 s
+  is done, for a longer one the user gets a message and nothing is sent.
+- The account name goes into the request and nowhere else: not into the build, a file or an error.
+  The character's name becomes the name of an unsaved build in the top bar.
+- The answers are untrusted input: what doesn't fit is skipped, and the build limits hold
+  (`odd_characters_are_harmless`, `odd_trees_are_harmless`).
+
+**Planned** (import with a sign-in, M10):
 
 | Threat | Mitigation |
 |--------|------------|
 | OAuth token theft | OAuth 2 with PKCE (public client), minimal scopes, short-lived tokens. Refresh tokens in the **OS keychain** (`keyring` crate), never in build files, settings or logs |
 | Tokens leaking into logs and crash reports | Redact `Authorization` headers and token fields in logs. No request/response body logging by default |
-| API abuse / bans | Honour GGG's rate-limit headers. Send the `User-Agent` GGG's API policy requires, without the user's personal data unless they agree |
+| API abuse / bans | Honour GGG's rate-limit headers (built, see above). Send the `User-Agent` GGG's API policy requires, without the user's personal data unless they agree |
 
 ### 2.3 Privacy
 
-- **No telemetry. Built:** the app sends nothing anywhere except the build site downloads the user
-  asks for and the timeless jewel tables a build needs (§2.2). Any future opt-in telemetry must be documented and anonymous.
+- **No telemetry. Built:** the app sends nothing anywhere except the build site downloads and
+  characters the user asks for, and the timeless jewel tables a build needs (§2.2). Any future opt-in telemetry must be documented and anonymous.
 - Build files can contain account and character names (`<Import>`). Planned: exports offer to
   strip them. The corpus is anonymized before commit (see `tests/corpus/README.md`).
 - **Built:** the web build fetches game data and art from its own origin only. No third-party CDNs

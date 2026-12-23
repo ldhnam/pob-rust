@@ -217,6 +217,9 @@ struct Calculated {
     placeholders: BTreeMap<String, pob_build::model::ConfigValue>,
     /// The character's strength, dexterity and intelligence.
     attributes: [f64; 3],
+    /// The passive points from something else than levels and quests.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    extra_points: u32,
     /// The Calcs tab's texts, from its own calculation (made when the tab is first shown).
     calcs: Option<Vec<pob_calc::calc_sections::SectionView>>,
     /// The tree's heat map, for the stat and depth choice it was made with (made when the
@@ -564,7 +567,7 @@ impl App {
                 entries.iter().map(|e| is_relevant(e, &env, &used, &env.config_input)).collect();
             let attributes = ["Str", "Dex", "Int"].map(|a| env.player.out(a));
             let passives = pob_calc::tree::changed_passives(&build, ctx);
-            let sidebar = (sidebar, passives);
+            let sidebar = (sidebar, passives, extra as u32);
             Ok::<_, String>((sidebar, relevant, env.config_placeholder.clone(), attributes))
         }));
         let failed = |message: String| pob_calc::sidebar::Sidebar {
@@ -572,9 +575,9 @@ impl App {
             warnings: vec![message],
         };
         let nothing = |message: String| {
-            ((failed(message), BTreeMap::new()), Vec::new(), BTreeMap::new(), [0.0; 3])
+            ((failed(message), BTreeMap::new(), 0), Vec::new(), BTreeMap::new(), [0.0; 3])
         };
-        let ((sidebar, passives), relevant, placeholders, attributes) = match result {
+        let ((sidebar, passives, extra_points), relevant, placeholders, attributes) = match result {
             Ok(Ok(done)) => done,
             Ok(Err(e)) => nothing(format!("The build couldn't be calculated: {e}")),
             Err(_) => nothing("The calculation failed (a bug in pob-rust).".into()),
@@ -589,6 +592,7 @@ impl App {
             relevant,
             placeholders,
             attributes,
+            extra_points,
             calcs: None,
             power: None,
             power_job: None,
@@ -973,6 +977,46 @@ impl App {
         }
     }
 
+    /// Puts a character from pathofexile.com into the open build.
+    ///
+    /// The engine does it (`pob_build::character`), on the build as Save would write it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn import_character(&mut self, imported: tabs::account_import::Imported) {
+        use tabs::account_import::Part;
+        let tabs::account_import::Imported { mut json, part, name } = imported;
+        let data = self.build_data();
+        let xml = self.file.to_xml(&data, &self.data);
+        let ctx = self.load_ctx();
+        let extra_points = self.calculated.as_ref().map_or(0, |c| c.extra_points);
+        let result = pob_build::model::load_build(&xml, ctx).and_then(|mut build| {
+            match part {
+                Part::Tree(options) => {
+                    build.keep_quest_choices(&mut json["passives"]);
+                    let options =
+                        pob_build::character::TreeImportOptions { extra_points, ..options };
+                    build.import_passive_tree(&json, options, ctx)?;
+                }
+                Part::Items(options) => build.import_items_and_skills(&json, options, ctx)?,
+            }
+            BuildFile::parse(&pob_build::save::to_pob_xml(&build, ctx), &self.data)
+        });
+        let done = match result {
+            Ok((file, data)) => {
+                self.load_build(file, data);
+                self.import_export.generated.clear();
+                if self.save_path.is_none() {
+                    self.build_name = name;
+                }
+                Ok(match part {
+                    Part::Tree(_) => "Passive tree and jewels successfully imported.",
+                    Part::Items(_) => "Items and skills successfully imported.",
+                })
+            }
+            Err(e) => Err(format!("The character couldn't be imported: {e}")),
+        };
+        self.import_export.account.done(done);
+    }
+
     /// Finishes a background link download, if one completed.
     ///
     /// While it's still running, this asks egui to redraw in 100 ms so we check again even if
@@ -1318,7 +1362,12 @@ impl eframe::App for App {
             }
         }
         #[cfg(not(target_arch = "wasm32"))]
-        self.poll_download(ui.ctx());
+        {
+            self.poll_download(ui.ctx());
+            if let Some(imported) = self.import_export.account.poll(ui.ctx()) {
+                self.import_character(imported);
+            }
+        }
 
         // Layout copied from PoB: tab contents right of a 312 px sidebar and below a 32 px top
         // bar (28 px plus a 4 px line). The tab is drawn first and clipped to its area; the
@@ -1542,7 +1591,11 @@ impl App {
                 self.comparison(&ui.ctx().clone());
             }
             Tab::ImportExport => {
-                let action = self.import_export.ui(ui);
+                // The class's start is always allocated; it isn't a passive the user chose.
+                let has_passives =
+                    tree_graph(&self.graphs, &self.clusters, &self.build.tree_version)
+                        .is_some_and(|g| self.build.spec.count_alloc(g) != (0, 0));
+                let action = self.import_export.ui(ui, has_passives);
                 if let Some(a) = action {
                     self.handle_import_export(a, ui.ctx());
                 }

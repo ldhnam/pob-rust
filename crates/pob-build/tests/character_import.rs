@@ -144,6 +144,24 @@ fn odd_trees_are_harmless() {
     }
 }
 
+/// Public profiles don't say which bandit was helped, so the build's choices stay.
+#[test]
+fn missing_quest_choices_stay() {
+    let game = pob_data::GameData::load(&root().join("data/poe1")).unwrap();
+    let ctx = LoadContext::new(&game);
+    let xml = "<PathOfBuilding><Build bandit=\"Oak\" pantheonMajorGod=\"Solaris\"/>\
+        <Config><Input name=\"bandit\" string=\"Oak\"/>\
+        <Input name=\"pantheonMajorGod\" string=\"Solaris\"/></Config></PathOfBuilding>";
+    let mut build = load_build(xml, &ctx).unwrap();
+    let mut passives = json!({ "hashes": [], "pantheon_major": "Arakaali" });
+    build.keep_quest_choices(&mut passives);
+    assert_eq!(passives["bandit_choice"], "Oak");
+    let character = json!({ "class": "Witch", "level": 50, "passives": passives });
+    build.import_passive_tree(&character, TreeImportOptions::default(), &ctx).unwrap();
+    let input = &build.to_json()["config"]["sets"][0]["input"];
+    assert_eq!((&input["bandit"], &input["pantheonMajorGod"]), (&json!("Oak"), &json!("Arakaali")));
+}
+
 /// Whatever the network sends, an import ends without a panic.
 #[test]
 fn odd_characters_are_harmless() {

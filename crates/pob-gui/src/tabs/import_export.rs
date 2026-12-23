@@ -1,7 +1,8 @@
 //! The Import/Export Build tab, laid out like Path of Building's (PoB's).
 //!
-//! Sections: account import (not available yet), Build Sharing (generate or copy a build code,
-//! import a code or link), and Build File for opening and saving files by path. PoB opens and
+//! Sections: import with a sign-in (not available yet), import by account name (in
+//! `account_import.rs`), Build Sharing (generate or copy a build code, import a code or link), and
+//! Build File for opening and saving files by path. PoB opens and
 //! saves through its build list instead, which we don't have yet.
 //!
 //! [`ImportExportTab`] holds the tab's text boxes. Its `ui` draws the tab and returns an
@@ -41,6 +42,9 @@ pub struct ImportExportTab {
     import_mode: usize,
     /// Result of the last action: (text, is it an error).
     pub message: Option<(String, bool)>,
+    /// The "Import By Account Name" section.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub account: super::account_import::AccountImport,
 }
 
 impl ImportExportTab {
@@ -52,8 +56,9 @@ impl ImportExportTab {
         self.path = path.to_string();
     }
 
-    /// Draws the tab; returns the action the user asked for this frame, if any.
-    pub fn ui(&mut self, ui: &mut egui::Ui) -> Option<Action> {
+    /// Draws the tab; returns the action the user asked for this frame, if any. `has_passives`
+    /// says whether the build has a tree that an import would replace.
+    pub fn ui(&mut self, ui: &mut egui::Ui, has_passives: bool) -> Option<Action> {
         let mut action = None;
         let o = ui.max_rect().min;
         let at = |x: f32, y: f32, width: f32, height: f32| {
@@ -61,29 +66,36 @@ impl ImportExportTab {
         };
         let font = egui::FontId::proportional(style::TEXT_SIZE);
 
-        // Account import sections: need pathofexile.com sign-in / API access we don't have.
+        // Import with a sign-in: needs access to pathofexile.com's API that we don't have.
         w::section(ui, at(10.0, 18.0, 650.0, 200.0), "Import From Your Account");
         w::label(
             ui,
             o + vec2(16.0, 32.0),
-            "^7Importing characters from your pathofexile.com account isn't available yet.",
+            "^7Signing in to pathofexile.com, for private profiles, isn't available yet.",
             style::TEXT_SIZE,
         );
         w::button(ui, at(16.0, 56.0, 200.0, 20.0), "Authorize with Path of Exile", false, false)
             .on_disabled_hover_text("Account import isn't available yet.");
-        w::section(ui, at(10.0, 236.0, 650.0, 250.0), "Import By Account Name");
-        w::label(
-            ui,
-            o + vec2(16.0, 250.0),
-            "^7Importing characters by account name isn't available yet.",
-            style::TEXT_SIZE,
-        );
-        w::label(
-            ui,
-            o + vec2(16.0, 270.0),
-            "^7To import a character, copy its PoB code from a build site and paste it below.",
-            style::TEXT_SIZE,
-        );
+        let by_name = at(10.0, 236.0, 650.0, 250.0);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.account.ui(ui, by_name, has_passives);
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = has_passives;
+            w::section(ui, by_name, "Import By Account Name");
+            w::label(
+                ui,
+                o + vec2(16.0, 250.0),
+                "^7Importing characters by account name isn't available in the browser version.",
+                style::TEXT_SIZE,
+            );
+            w::label(
+                ui,
+                o + vec2(16.0, 270.0),
+                "^7To import a character, copy its PoB code from a build site and paste it below.",
+                style::TEXT_SIZE,
+            );
+        }
 
         // Build Sharing.
         let s = at(10.0, 504.0, 650.0, 182.0);

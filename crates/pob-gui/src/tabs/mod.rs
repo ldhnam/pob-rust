@@ -3,6 +3,8 @@
 //! Each tab module exposes a `ui` function that `app.rs` calls every frame while that tab is
 //! selected. `tree_art` loads the passive tree's images for the Tree tab.
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod account_import;
 pub mod calcs;
 pub mod config;
 pub mod import_export;

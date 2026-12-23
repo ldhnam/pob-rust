@@ -1,11 +1,15 @@
-//! Importing builds from the network. Desktop only.
+//! Importing builds and characters from the network. Desktop only.
 //!
 //! Supports build links from pobb.in and poe.ninja, recognised with the same URL rules as
 //! Path of Building's build site code. [`parse_link`] turns pasted text into a [`BuildLink`],
 //! [`unsupported_link_hint`] explains links we can't use, and [`download_code`] fetches the
-//! build code. Network rules from docs/10-security.md §2.2: only allowlisted hosts, HTTPS only,
-//! timeouts, a response size cap, redirects only to allowlisted hosts, and a generic User-Agent
-//! with no personal data.
+//! build code. [`account`] reads the characters of public Path of Exile profiles.
+//!
+//! Network rules from docs/10-security.md §2.2: only allowlisted hosts, HTTPS only, timeouts, a
+//! response size cap, redirects only to allowlisted hosts, and a generic User-Agent with no
+//! personal data.
+
+pub mod account;
 
 use std::io::Read;
 use std::time::Duration;
@@ -171,6 +175,8 @@ pub enum ImportError {
     NotACode,
     #[error("{0} isn't the file it should be (wrong size or checksum)")]
     WrongFile(String),
+    #[error("the site asks to wait {0} seconds before the next request")]
+    RateLimited(u64),
 }
 
 /// Downloads the raw build code for a link.
@@ -205,13 +211,24 @@ pub fn download_table_file(
     Ok(body)
 }
 
-/// Fetches a URL on one of `hosts`, at most `max_bytes` of it. Redirects are followed by hand,
-/// and every hop must be on one of the hosts too.
+/// Fetches a URL on one of `hosts`, at most `max_bytes` of it.
 fn fetch(
     url: &str,
     hosts: &[&str],
     max_bytes: u64,
     timeout: Duration,
+) -> Result<Vec<u8>, ImportError> {
+    fetch_with(url, hosts, max_bytes, timeout, |_| {})
+}
+
+/// [`fetch`], which also shows the headers of every answer to `headers`. Redirects are followed
+/// by hand, and every hop must be on one of the hosts too.
+fn fetch_with(
+    url: &str,
+    hosts: &[&str],
+    max_bytes: u64,
+    timeout: Duration,
+    headers: impl Fn(&ureq::http::HeaderMap),
 ) -> Result<Vec<u8>, ImportError> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
@@ -227,6 +244,7 @@ fn fetch(
         check_allowed(&url, hosts)?;
         let mut resp = agent.get(&url).call().map_err(|e| ImportError::Network(e.to_string()))?;
         let status = resp.status().as_u16();
+        headers(resp.headers());
         if (300..400).contains(&status) {
             let location = resp
                 .headers()
@@ -260,6 +278,11 @@ fn fetch(
 /// A host containing `@` (user info) or `:` (a port) is rejected too, since either could hide
 /// the real host.
 fn check_allowed(url: &str, hosts: &[&str]) -> Result<(), ImportError> {
+    // The tests of this crate, and no other program, may ask a server of their own.
+    #[cfg(test)]
+    if url.starts_with("http://127.0.0.1:") {
+        return Ok(());
+    }
     let rest =
         url.strip_prefix("https://").ok_or_else(|| ImportError::HostNotAllowed(url.to_string()))?;
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default().to_ascii_lowercase();
