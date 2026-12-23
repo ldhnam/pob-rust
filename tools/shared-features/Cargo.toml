@@ -25,6 +25,23 @@ smallvec = { version = "1", features = ["const_new", "union"] }
 # Programs and derive macros both use it, which makes Cargo build it in a third way.
 unicode-ident = "1"
 
+# Windows only: the command-line programs and the app use different parts of the Windows API.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Globalization",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 # Cargo keeps the features of what runs during a build (here: under derive macros) apart, and only
 # looks at this list if there is a build script.
 [target.'cfg(not(target_arch = "wasm32"))'.build-dependencies]

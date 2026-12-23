@@ -3640,6 +3640,7 @@ dependencies = [
  "smallvec",
  "syn 3.0.10",
  "unicode-ident",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
