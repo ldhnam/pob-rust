@@ -977,6 +977,7 @@ fn init_env_with<'c>(
         &groups.explode_sources,
         (env.mode == CalcMode::Calcs).then_some(env.calcs_input.skill_number),
         calc_override.gem.as_ref(),
+        calc_override.added.as_ref(),
     );
     // Energy Blade turns the weapons into others: PoB runs the whole setup again with this
     // condition, which `equip_items` checks (once: the condition is then set).

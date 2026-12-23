@@ -40,6 +40,8 @@ pub struct ConfigEntry {
     pub conds: BTreeMap<String, Vec<String>>,
     pub include_transfigured: bool,
     pub legacy: bool,
+    /// The option adds mods (PoB's `apply`). The others are read by the calculation itself.
+    pub has_apply: bool,
 }
 
 impl ConfigEntry {
@@ -109,6 +111,7 @@ pub fn config_entries(tables: &BTreeMap<String, Value>) -> Vec<ConfigEntry> {
                 tooltip: text(e, "tooltip"),
                 conds,
                 include_transfigured: e.get("includeTransfigured") == Some(&Value::Bool(true)),
+                has_apply: e.get("hasApply") == Some(&Value::Bool(true)),
                 legacy: e
                     .get("legacy")
                     .is_some_and(|v| !matches!(v, Value::Null | Value::Bool(false))),

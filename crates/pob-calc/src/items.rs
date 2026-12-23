@@ -159,6 +159,9 @@ pub struct SlotFlask {
     /// The base recovers life or mana (PoB's `item.base.flask.life` and `.mana`).
     pub life: bool,
     pub mana: bool,
+    /// The build has it in a flask slot. One that a comparison puts in or switches on isn't, and
+    /// the one it takes the place of still is: Mageblood looks at the build's own slots.
+    pub in_build: bool,
 }
 
 /// What the equipped items add to a calculation.
@@ -459,11 +462,31 @@ pub fn equip_items(
             digits.parse().unwrap_or(0)
         };
         let active = set.and_then(|s| s.slots.get(name)).is_some_and(|d| d.active);
+        // The slot's own item, when an override puts another one there.
+        let replaced = rep.filter(|(rep_name, _)| rep_name == name).map(|_| {
+            let own = set.and_then(|s| s.slots.get(name));
+            own.and_then(|d| build.items.items.get(&d.item_id))
+        });
+        if let Some(Some(own)) = replaced
+            && item_type(own) == "Flask"
+        {
+            let flask = ctx.items.bases.get(base_name(own)).and_then(|b| b.flask.as_ref());
+            out.flasks.push(SlotFlask {
+                slot: 0,
+                item: own.clone(),
+                active: false,
+                life: flask.is_some_and(|f| f.life.is_some()),
+                mana: flask.is_some_and(|f| f.mana.is_some()),
+                in_build: true,
+            });
+        }
         if ty == "Flask" {
             let cond = format!("Have{}", base_name(&item).split_whitespace().collect::<String>());
             out.db.conditions.insert(Var::new(&cond), true);
             let flask = ctx.items.bases.get(base_name(&item)).and_then(|b| b.flask.as_ref());
+            let in_build = replaced.is_none();
             out.flasks.push(SlotFlask {
+                in_build,
                 slot: slot_num(),
                 item: item.clone(),
                 active,
@@ -485,6 +508,7 @@ pub fn equip_items(
         }
         if ty == "Tincture" {
             out.tinctures.push(SlotFlask {
+                in_build: replaced.is_none(),
                 slot: slot_num(),
                 item: item.clone(),
                 active,
@@ -608,6 +632,7 @@ fn toggle_flask(ctx: &LoadContext<'_>, item: &ParsedItem, out: &mut ItemSetup) {
         active: true,
         life: flask.is_some_and(|f| f.life.is_some()),
         mana: flask.is_some_and(|f| f.mana.is_some()),
+        in_build: false,
     };
     // After any other flasks without a slot (there is only ever one), before the slots'.
     list.insert(0, added);

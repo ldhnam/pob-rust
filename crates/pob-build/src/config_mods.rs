@@ -103,6 +103,16 @@ fn lua_tonumber(v: &LV) -> LV {
 impl ConfigEnv {
     /// The environment for `set`, for a character at `character_level`.
     pub fn new(set: &ConfigSet, character_level: u32, ctx: &LoadContext<'_>) -> ConfigEnv {
+        ConfigEnv::with_shown(set, &set.input, character_level, ctx)
+    }
+
+    /// [`Self::new`] with dropdowns that show the choices of other inputs than the set's.
+    fn with_shown(
+        set: &ConfigSet,
+        shown: &BTreeMap<String, ConfigValue>,
+        character_level: u32,
+        ctx: &LoadContext<'_>,
+    ) -> ConfigEnv {
         let input = table_of(&set.input);
         let placeholder = table_of(&set.placeholder);
         let controls = rt::new_table();
@@ -129,7 +139,7 @@ impl ConfigEnv {
                 }
                 set_field("list", list);
                 let current =
-                    set.input.get(&option.var).cloned().or_else(|| ctx.config_default(&option.var));
+                    shown.get(&option.var).cloned().or_else(|| ctx.config_default(&option.var));
                 let sel = current
                     .and_then(|c| option.list.iter().position(|v| *v == c))
                     .map_or(1, |i| i + 1);
@@ -326,8 +336,16 @@ pub struct ConfigPass {
 /// PoB's `ConfigTab:BuildModList` for one config set: every option's `apply` function, in
 /// PoB's order, for the options that have a value (inputs; counts fall back to their
 /// placeholder), then the custom modifier lines.
-pub fn build_mod_list(set: &ConfigSet, character_level: u32, ctx: &LoadContext<'_>) -> ConfigPass {
-    let env = ConfigEnv::new(set, character_level, ctx);
+///
+/// `shown` are the inputs the tab's dropdowns show, where they aren't the set's: PoB's Compare tab
+/// changes an input without its dropdown, which the boss skills' option reads the boss from.
+pub fn build_mod_list(
+    set: &ConfigSet,
+    shown: Option<&BTreeMap<String, ConfigValue>>,
+    character_level: u32,
+    ctx: &LoadContext<'_>,
+) -> ConfigPass {
+    let env = ConfigEnv::with_shown(set, shown.unwrap_or(&set.input), character_level, ctx);
     let (mods, enemy) = (ConfigEnv::new_mod_list(), ConfigEnv::new_mod_list());
     let mut unported = Vec::new();
     for option in &ctx.config_options {

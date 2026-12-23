@@ -41,7 +41,7 @@ pub(super) fn relevant<'c>(
 }
 
 /// A value to compare: an option that isn't set is the same as one that is off or 0.
-fn normal(entry: &ConfigEntry, value: Option<&ConfigValue>) -> Option<ConfigValue> {
+pub(super) fn normal(entry: &ConfigEntry, value: Option<&ConfigValue>) -> Option<ConfigValue> {
     value.cloned().or(match entry.kind.as_str() {
         "check" => Some(ConfigValue::Bool(false)),
         "count" | "integer" | "float" => Some(ConfigValue::Number(0.0)),

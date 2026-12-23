@@ -34,6 +34,7 @@ use pob_mods::{GemInfo, ListValue, Mod, ModCfg, ModDb, ModQuery, ModStorage, Mod
 use pob_types::ModType;
 
 use crate::active_skill::{ActiveSkill, SkillActor, SkillEffect, create_active_skill_for};
+use crate::env::AddedSkill;
 use crate::items::{ItemSetup, Requirement};
 use crate::tools::names;
 
@@ -59,7 +60,7 @@ pub struct GrantedSkill {
 
 /// What PoB knows about a group it added for granted skills, beyond the saved group.
 #[derive(Debug, Clone, Copy, Default)]
-struct GroupFlags {
+pub struct GroupFlags {
     no_supports: bool,
     /// The group's gems come from an item (PoB's `gemInstance.fromItem`).
     from_item: bool,
@@ -660,15 +661,24 @@ fn granted_with_items(granted: &[GrantedSkill], gear: &ItemSetup) -> Vec<Granted
 /// The socket groups of a calculated build, as PoB's Skills tab lists them: the skill set's, and the
 /// ones made for the skills that items and passives grant.
 pub fn shown_groups(build: &Build, ctx: &LoadContext<'_>, env: &crate::env::Env<'_>) -> Vec<Group> {
+    flagged_groups(build, ctx, env).0
+}
+
+/// [`shown_groups`], with what is known about each group beyond what a build file has.
+pub(crate) fn flagged_groups(
+    build: &Build,
+    ctx: &LoadContext<'_>,
+    env: &crate::env::Env<'_>,
+) -> (Vec<Group>, Vec<GroupFlags>) {
     let saved = build.skills.sets.iter().find(|s| s.id == build.skills.active_skill_set);
     let saved = saved.map(|s| s.groups.as_slice()).unwrap_or_default();
     let granted = granted_with_items(&env.granted_groups.skills, &env.gear);
-    groups_in_use(ctx, saved, &granted, &env.granted_groups.explode_sources).0
+    groups_in_use(ctx, saved, &granted, &env.granted_groups.explode_sources)
 }
 
 /// The skill part of PoB's `calcs.initEnv` (see the file comment). Adds the `SocketProperty`
 /// and `GroupProperty` mods to `db`. `gem` puts a gem into a group first (the gem sort's
-/// override).
+/// override); `added` is the Compare tab's.
 #[allow(clippy::too_many_arguments)]
 pub fn setup_skills<'a>(
     build: &Build,
@@ -681,6 +691,7 @@ pub fn setup_skills<'a>(
     explode_sources: &[String],
     calcs_group: Option<usize>,
     gem: Option<&crate::env::GemOverride>,
+    added: Option<&AddedSkill>,
 ) -> SkillSetup<'a> {
     let c = Ctx {
         skills: &ctx.skills,
@@ -698,9 +709,21 @@ pub fn setup_skills<'a>(
         .map(|s| s.groups.as_slice())
         .unwrap_or_default();
     let granted = granted_with_items(granted, gear);
-    let (mut groups, group_flags) = groups_in_use(ctx, saved, &granted, explode_sources);
+    let (mut groups, mut group_flags) = groups_in_use(ctx, saved, &granted, explode_sources);
     if let Some(o) = gem {
         apply_gem_override(ctx, &mut groups, o);
+    }
+    match added {
+        Some(AddedSkill::Group(group, flags)) => {
+            groups.push(Group::clone(group));
+            group_flags.push(*flags);
+        }
+        Some(AddedSkill::Gem(gem)) => {
+            if let Some(main) = groups.get_mut(build.main_socket_group.wrapping_sub(1)) {
+                main.gems.push(Gem::clone(gem));
+            }
+        }
+        None => {}
     }
     // Imbued supports by slot (PoB's `skillsTab.imbuedSupportBySlot`), from the saved groups.
     let mut imbued: BTreeMap<String, &'a RawGem> = BTreeMap::new();

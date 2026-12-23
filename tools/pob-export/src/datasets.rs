@@ -206,6 +206,8 @@ const SIMPLE_TABLES: &[SimpleTable] = &[
     plain("crucible.json", CRUCIBLE_LUA, "data.crucible"),
     // Vestigial implicits: the unique each comes from, and the uniques that can have one.
     plain("vestigial.json", VESTIGIAL_LUA, VESTIGIAL_LUA),
+    // The mods the trade site can search for (`Data/TradeSiteStats.lua`).
+    plain("trade_stats.json", TRADE_STATS_LUA, TRADE_STATS_LUA),
     // Unique titles whose crucible trees also roll caster or minion weapon mods.
     plain(
         "crucible_tag_uniques.json",
@@ -249,6 +251,28 @@ const VESTIGIAL_LUA: &str = r#"(function()
     end
     return out
 end)()"#;
+
+/// The trade site's stats that an item's mods can be: the ids, and the ones that are a choice from
+/// a list as (kind, text in lower case, id, choice). PoB also knows an older form of the choices,
+/// with a "#" in the text and a list of its own; this version's file has none for items.
+const TRADE_STATS_LUA: &str = r##"(function()
+    local out = { ids = {}, options = {} }
+    local kinds = { enchant = true, implicit = true, explicit = true, scourge = true }
+    for _, kind in ipairs(LoadModule("Data/TradeSiteStats")) do
+        for _, entry in ipairs(kinds[kind.id] and kind.entries or {}) do
+            local id, choice = entry.id:match("^(.-)|(.+)$")
+            if entry.option and kind.id ~= "scourge" then
+                error("the trade site has a list for " .. entry.id .. ": port it")
+            elseif id and kind.id ~= "scourge" then
+                local text = entry.text:gsub(" Passage", ""):lower()
+                table.insert(out.options, { kind.id, text, id, tonumber(choice) or choice })
+            elseif entry.id:match("%.stat_%d+$") or entry.id:match("%.effect_%d+$") then
+                table.insert(out.ids, entry.id)
+            end
+        end
+    end
+    return out
+end)()"##;
 
 /// The keystone nodes of `Data/TimelessJewelData/LegionPassives.lua`, by name.
 const LEGION_KEYSTONES_LUA: &str = r#"(function()

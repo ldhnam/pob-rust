@@ -10,11 +10,13 @@ mod active_skills;
 mod apply_range;
 mod build_load;
 mod build_save;
+mod buy_similar;
 mod calc_calculator;
 mod calc_output;
 mod calc_setup;
 mod change_compare;
 mod character_import;
+mod compare_power;
 mod compare_tab;
 mod config_apply;
 mod gem_sort;
@@ -111,5 +113,7 @@ pub const FIXTURES: &[Dataset] = fixtures![
     party,
     change_compare,
     compare_tab,
+    compare_power,
+    buy_similar,
     tree_sockets,
 ];

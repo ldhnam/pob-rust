@@ -37,6 +37,8 @@ pub mod colors {
     pub const LIGHTNING: &str = "^xADAA47";
     pub const CHAOS: &str = "^xD02090";
     pub const CURRENCY: &str = "^xAA9E82";
+    pub const GEM: &str = "^x1AA29B";
+    pub const FRACTURED: &str = "^xA29160";
 }
 use colors::*;
 

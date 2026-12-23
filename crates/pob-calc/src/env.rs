@@ -145,6 +145,18 @@ pub struct CalcOverride {
     /// A gem put into a socket group (PoB's gem sort, which changes the group's gem list in
     /// place before calculating: `GemSelectControl:CalcOutputWithThisGem`).
     pub gem: Option<GemOverride>,
+    /// A socket group or a gem of another build, added to the build's (the Compare tab's power
+    /// report). It comes after the granted groups, so the main group keeps its place.
+    pub added: Option<AddedSkill>,
+}
+
+/// What [`CalcOverride::added`] adds.
+#[derive(Debug, Clone)]
+pub enum AddedSkill {
+    /// A group, with what is known about it when an item or a passive grants it.
+    Group(Box<pob_build::model::Group>, crate::skills::GroupFlags),
+    /// A gem at the end of the main socket group.
+    Gem(Box<pob_build::model::Gem>),
 }
 
 /// A gem in a socket group's slot for one calculation. In a slot that holds a gem, the gem

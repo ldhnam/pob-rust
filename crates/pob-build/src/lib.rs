@@ -15,6 +15,7 @@ pub mod party;
 pub mod save;
 pub mod sets;
 pub mod sockets;
+pub mod trade;
 pub mod xml;
 
 use std::collections::BTreeMap;

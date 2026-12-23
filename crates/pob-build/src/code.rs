@@ -8,7 +8,7 @@ use std::io::{Read, Write};
 
 use flate2::Compression;
 use flate2::read::ZlibDecoder;
-use flate2::write::ZlibEncoder;
+use flate2::write::{GzEncoder, ZlibEncoder};
 
 use crate::BuildError;
 use crate::xml::MAX_XML_BYTES;
@@ -17,6 +17,14 @@ use crate::xml::MAX_XML_BYTES;
 pub fn encode(xml: &str) -> String {
     let mut enc = ZlibEncoder::new(Vec::new(), Compression::best());
     enc.write_all(xml.as_bytes()).expect("writing to a Vec cannot fail");
+    let compressed = enc.finish().expect("writing to a Vec cannot fail");
+    base64_encode(&compressed).replace('+', "-").replace('/', "_")
+}
+
+/// Packs text the same way but with gzip, as the trade site takes a search in a link.
+pub(crate) fn encode_gzip(text: &str) -> String {
+    let mut enc = GzEncoder::new(Vec::new(), Compression::best());
+    enc.write_all(text.as_bytes()).expect("writing to a Vec cannot fail");
     let compressed = enc.finish().expect("writing to a Vec cannot fail");
     base64_encode(&compressed).replace('+', "-").replace('/', "_")
 }

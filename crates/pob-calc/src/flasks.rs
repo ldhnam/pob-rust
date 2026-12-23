@@ -99,8 +99,8 @@ pub(crate) fn mageblood(env: &mut Env<'_>) {
     // PoB matches the base name, so "Hybrid Flask" covers every hybrid base.
     let magic_utility: Vec<usize> = (env.gear.flasks.iter().enumerate())
         .filter(|(_, f)| {
-            // Only flasks in a slot, not one a comparison switches on.
-            if f.slot == 0 {
+            // PoB goes through the build's slots, whatever a comparison puts there.
+            if !f.in_build {
                 return false;
             }
             let base = f.item.base_name.as_deref().unwrap_or("");

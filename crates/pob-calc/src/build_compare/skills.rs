@@ -34,10 +34,16 @@ struct ShownGem {
 
 /// A gem's skill, as PoB has it for display: `(skill's name, is a support)`. A gem only known by its
 /// skill (granted by an item or a passive) has it too.
-fn skill_of<'d>(gem: &Gem, data: &'d SkillData) -> Option<&'d pob_data::raw::RawSkill> {
+pub(super) fn skill_of<'d>(gem: &Gem, data: &'d SkillData) -> Option<&'d pob_data::raw::RawSkill> {
     let of_gem = gem.gem_id.as_deref().and_then(|id| data.gems.get(id));
     let id = of_gem.map(|g| g.granted_effect_id.as_str());
     data.skills.get(id.or(gem.skill_id.as_deref())?)
+}
+
+/// A gem's name. PoB only looks up the name of a skill that has no gem.
+pub(super) fn gem_name<'g>(gem: &'g Gem, data: &'g SkillData) -> &'g str {
+    let granted = skill_of(gem, data).filter(|_| gem.gem_id.is_none());
+    granted.map_or(gem.name_spec.as_str(), |s| s.name.as_str())
 }
 
 /// The label of a socket group: the user's, else its active skills (PoB's `displayLabel`).
@@ -58,9 +64,7 @@ fn gems(group: &Group, data: &SkillData) -> Vec<ShownGem> {
         .gems
         .iter()
         .map(|gem| {
-            // PoB only looks up the name of a skill that has no gem.
-            let granted = skill_of(gem, data).filter(|_| gem.gem_id.is_none());
-            let name = granted.map_or(gem.name_spec.as_str(), |s| s.name.as_str()).to_string();
+            let name = gem_name(gem, data).to_string();
             let quality = gem.quality.map(|q| format!("/{q}")).unwrap_or_default();
             ShownGem { text: format!("{}{name}^7 {}{quality}", gem.color, gem.level), name }
         })

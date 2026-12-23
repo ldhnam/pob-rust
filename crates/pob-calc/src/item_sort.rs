@@ -25,6 +25,8 @@ use crate::power::{Outputs, PowerStat, stat_value};
 #[derive(Debug, Default)]
 pub struct Progress {
     done: AtomicUsize,
+    /// How many there are, once that is known.
+    total: AtomicUsize,
     cancelled: AtomicBool,
 }
 
@@ -32,6 +34,24 @@ impl Progress {
     /// How many items are done.
     pub fn done(&self) -> usize {
         self.done.load(Relaxed)
+    }
+
+    /// Whole percents done of [`Self::expect`]'s number.
+    pub fn percent(&self) -> usize {
+        self.done() * 100 / self.total.load(Relaxed).max(1)
+    }
+
+    pub(crate) fn expect(&self, total: usize) {
+        self.total.store(total, Relaxed);
+    }
+
+    /// Notes one more as done.
+    pub(crate) fn step(&self) {
+        self.done.fetch_add(1, Relaxed);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Relaxed)
     }
 
     /// Skips the items that are left: their power comes back as `None`.
@@ -75,11 +95,11 @@ pub(crate) fn for_each_calculator<T: Sync, P>(
         (calc, prepared)
     };
     let run = |(calc, prepared): &mut (MiscCalculator<'_>, P), item: &T| {
-        if progress.cancelled.load(Relaxed) {
+        if progress.is_cancelled() {
             return None;
         }
         let power = work(calc, prepared, item);
-        progress.done.fetch_add(1, Relaxed);
+        progress.step();
         power
     };
     #[cfg(not(target_arch = "wasm32"))]

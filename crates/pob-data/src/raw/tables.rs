@@ -31,6 +31,7 @@ pub const JSON_TABLES: &[&str] = &[
     "curse_priority.json",
     "calc_sections.json",
     "misc.json",
+    "trade_stats.json",
     "mods/map.json",
 ];
 

@@ -82,6 +82,7 @@
     "stat_descriptions/variable_duration_skill_stat_descriptions.json": {"bytes":2130,"sha256":"b1e593b9ae2d5938f805f826ae2725004ee361fd4b5fd7f8c8cc2005d26ca5f4"},
     "tattoo_passives.json": {"bytes":127668,"sha256":"ac1b391ef9fb2631f7ab441065ff3e2591081182aace0f6cec565907cf4ac21b"},
     "timeless.json": {"bytes":356482,"sha256":"6e3a4bf44d1c01a744e893039559912bccdc88edeefd5fcc744108ca05e49166"},
+    "trade_stats.json": {"bytes":575887,"sha256":"a11b8eca2950811c1b2389367795b3997be02e4f971e2359ab3f265e846793b3"},
     "tree/3_28/sprites.json": {"bytes":312259,"sha256":"94a11768fa1e1ffad0b256b473d711a4010f306d3787a88feb3550d4ffdbdda8"},
     "tree/3_28/tree.json": {"bytes":1858888,"sha256":"e846755b0d5437a4db1b9e33bc169bff9fe29bb94f3a8fde24c12d49eea2def4"},
     "tree/3_29/sprites.json": {"bytes":324566,"sha256":"410c0a807ce15221d491fe771e627ad42c298a77c4566d01551cfa0a6699cf2f"},

@@ -11,11 +11,15 @@
 //! - `config_relevant`: which options matter to one of the builds. The options themselves can be
 //!   edited while they are compared, so [`config_rows`] sorts them when they are drawn.
 //!
+//! [`power_report`] calculates what each passive, item, gem and option of the other build would
+//! give to the primary one ([`power`]).
+//!
 //! In the arrays with two entries the primary build comes first.
 
 mod calcs;
 mod config;
 mod items;
+mod power;
 mod skills;
 mod stats;
 
@@ -32,6 +36,7 @@ use crate::env::Env;
 pub use calcs::{CalcsRow, CalcsSection, CalcsSub, only_different};
 pub use config::{ConfigRow, ConfigSection, config_rows};
 pub use items::{ItemRow, SlotItem};
+pub use power::{Categories, Category, PowerRow, SortBy, power_report, sort_power_rows};
 pub use skills::{GroupPair, GroupView};
 pub use stats::StatRow;
 

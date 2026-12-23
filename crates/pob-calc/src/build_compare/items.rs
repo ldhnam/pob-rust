@@ -3,11 +3,12 @@
 
 use std::collections::BTreeSet;
 
-use pob_build::model::{ItemSetData, LoadContext, Spec};
+use pob_build::model::{Build, ItemSetData, LoadContext, Spec};
 use pob_items::ParsedItem;
 use pob_items::side_by_side::{card, rarity_code};
 
 use super::{Side, WARNING};
+use crate::env::Env;
 use crate::sidebar::colors::{NEGATIVE, POSITIVE};
 
 /// A slot with the items both builds have in it.
@@ -70,44 +71,70 @@ const SOCKETED_SLOTS: [&str; 9] = [
 ];
 
 /// A build's active item set and tree.
-struct Gear<'s> {
+pub(super) struct Gear<'s> {
     items: &'s std::collections::BTreeMap<u32, ParsedItem>,
     set: Option<&'s ItemSetData>,
-    spec: Option<&'s Spec>,
-    third_ring: bool,
+    pub(super) spec: Option<&'s Spec>,
+    pub(super) third_ring: bool,
 }
 
 impl<'s> Gear<'s> {
-    fn new(side: &Side<'s, '_>) -> Self {
-        let (items, tree) = (&side.build.items, &side.build.tree);
+    pub(super) fn new(build: &'s Build, main: &Env<'_>) -> Self {
+        let (items, tree) = (&build.items, &build.tree);
         Gear {
             items: &items.items,
             set: (items.item_sets.iter().find(|s| s.id == items.active_item_set))
                 .or_else(|| items.item_sets.first()),
             spec: tree.specs.get(tree.active_spec.saturating_sub(1)),
-            third_ring: crate::tools::Q::player(side.main).flag("AdditionalRingSlot"),
+            third_ring: crate::tools::Q::player(main).flag("AdditionalRingSlot"),
         }
     }
 
-    fn in_slot(&self, slot: &str) -> Option<&'s ParsedItem> {
+    pub(super) fn in_slot(&self, slot: &str) -> Option<&'s ParsedItem> {
         self.items.get(&self.set?.slots.get(slot)?.item_id)
     }
 
-    fn jewel(&self, node: u32) -> Option<&'s ParsedItem> {
+    pub(super) fn jewel(&self, node: u32) -> Option<&'s ParsedItem> {
         self.items.get(self.spec?.jewels.get(&node)?)
     }
 
-    fn allocated(&self, node: u32) -> bool {
+    pub(super) fn allocated(&self, node: u32) -> bool {
         self.spec.is_some_and(|s| s.spec.alloc.contains(&node))
     }
 
     /// Whether the build's Items tab shows an abyssal socket: the item has it, and a weapon is in
     /// the weapon set in use.
-    fn shows_socket(&self, slot: &str, number: u32) -> bool {
+    pub(super) fn shows_socket(&self, slot: &str, number: u32) -> bool {
         let second = self.set.and_then(|s| s.use_second_weapon_set).unwrap_or(false);
         let in_use = !slot.starts_with("Weapon") || slot.ends_with(" Swap") == second;
         in_use && self.in_slot(slot).is_some_and(|i| i.abyssal_socket_count >= number)
     }
+}
+
+/// The label PoB's Items tab has for a jewel socket of the open build, whose allocated sockets are
+/// numbered. `sockets` are those of the newest tree: the tab has a slot for each.
+pub(super) fn socket_label(gear: &Gear<'_>, sockets: &[u32], node: u32) -> String {
+    if !sockets.contains(&node) {
+        format!("Jewel {node}")
+    } else if gear.allocated(node) {
+        let before = sockets.iter().filter(|s| **s < node && gear.allocated(**s)).count();
+        format!("Socket #{}", before + 1)
+    } else {
+        "Socket".into()
+    }
+}
+
+/// The jewel sockets of the newest tree.
+pub(super) fn sockets(ctx: &LoadContext<'_>) -> Vec<u32> {
+    let tree = ctx.tree(&ctx.latest_tree);
+    tree.map(|t| pob_build::sockets::tree_sockets(&t.raw)).unwrap_or_default()
+}
+
+/// The slots of [`SOCKETED_SLOTS`]' abyssal sockets that `shown` accepts.
+pub(super) fn abyssal_slots(shown: impl Fn(&str, u32) -> bool) -> Vec<String> {
+    let numbers = |slot| (1..=6).map(move |n| (slot, n));
+    let slots = SOCKETED_SLOTS.into_iter().flat_map(numbers).filter(|(slot, n)| shown(slot, *n));
+    slots.map(|(slot, n)| format!("{slot} Abyssal Socket {n}")).collect()
 }
 
 fn difference(items: [Option<&ParsedItem>; 2]) -> String {
@@ -125,7 +152,7 @@ pub(super) fn item_rows(
     other: &Side<'_, '_>,
     ctx: &LoadContext<'_>,
 ) -> Vec<ItemRow> {
-    let gear = [Gear::new(primary), Gear::new(other)];
+    let gear = [Gear::new(primary.build, primary.main), Gear::new(other.build, other.main)];
     let row = |slot: String, label: String, items: [Option<&ParsedItem>; 2], node: Option<u32>| {
         let view = |side: usize| {
             let item = items[side]?;
@@ -146,10 +173,7 @@ pub(super) fn item_rows(
         // PoB puts it before the first ring.
         slots.insert(9, "Ring 3".into());
     }
-    for slot in SOCKETED_SLOTS {
-        let shown = (1..=6).filter(|n| gear.iter().any(|g| g.shows_socket(slot, *n)));
-        slots.extend(shown.map(|n| format!("{slot} Abyssal Socket {n}")));
-    }
+    slots.extend(abyssal_slots(|slot, n| gear.iter().any(|g| g.shows_socket(slot, n))));
     let mut rows: Vec<ItemRow> = slots
         .into_iter()
         .map(|slot| {
@@ -158,9 +182,7 @@ pub(super) fn item_rows(
         })
         .collect();
 
-    // The jewel sockets: PoB has a slot for each of the newest tree, and numbers the allocated ones.
-    let tree = ctx.tree(&ctx.latest_tree);
-    let sockets = tree.map(|t| pob_build::sockets::tree_sockets(&t.raw)).unwrap_or_default();
+    let sockets = sockets(ctx);
     let used: BTreeSet<u32> =
         gear.iter().filter_map(|g| g.spec).flat_map(|s| s.jewels.keys().copied()).collect();
     for node in used {
@@ -168,14 +190,7 @@ pub(super) fn item_rows(
         if items.iter().all(Option::is_none) {
             continue;
         }
-        let label = if !sockets.contains(&node) {
-            format!("Jewel {node}")
-        } else if gear[0].allocated(node) {
-            let before = sockets.iter().filter(|s| **s < node && gear[0].allocated(**s)).count();
-            format!("Socket #{}", before + 1)
-        } else {
-            "Socket".into()
-        };
+        let label = socket_label(&gear[0], &sockets, node);
         rows.push(row(format!("Jewel {node}"), label, items, Some(node)));
     }
     rows

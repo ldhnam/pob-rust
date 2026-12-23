@@ -108,6 +108,27 @@ impl<'c> MiscCalculator<'c> {
         }
         env
     }
+
+    /// The first pass of a calculator for a changed build (PoB's `getMiscCalculator` once more).
+    /// Unlike in [`Self::calc_build`], whether there is a full DPS depends on the changed build: a
+    /// socket group that is added can bring one.
+    pub(crate) fn calc_fresh(
+        &self,
+        changed: &'c Build,
+        calc_override: crate::env::CalcOverride,
+        use_full_dps: bool,
+    ) -> Env<'c> {
+        let mut env = self.calc_build(changed, calc_override, false);
+        if use_full_dps {
+            let full = crate::full_dps::full_dps(&env);
+            if !full.skills.is_empty() {
+                env.player.set("FullDPS", full.combined);
+                env.player.set("FullDotDPS", full.total_dot);
+                env.full_dps = full;
+            }
+        }
+        env
+    }
 }
 
 /// An actor's output table as JSON, by output name: numbers, booleans and strings, with

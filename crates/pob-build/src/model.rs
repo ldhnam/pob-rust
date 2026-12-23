@@ -862,8 +862,18 @@ impl Build {
     /// them. The options may change the set's placeholders and inputs (boss presets), which
     /// are kept.
     pub fn rebuild_config(&mut self, ctx: &LoadContext<'_>) {
+        self.rebuild_config_showing(None, ctx);
+    }
+
+    /// [`Self::rebuild_config`] with dropdowns that show other inputs than the set's (see
+    /// [`crate::config_mods::build_mod_list`]).
+    pub fn rebuild_config_showing(
+        &mut self,
+        shown: Option<&BTreeMap<String, ConfigValue>>,
+        ctx: &LoadContext<'_>,
+    ) {
         if let Some(set) = self.config.sets.get_mut(&self.config.active_config_set) {
-            let pass = crate::config_mods::build_mod_list(set, self.level, ctx);
+            let pass = crate::config_mods::build_mod_list(set, shown, self.level, ctx);
             set.input = pass.input.clone();
             set.placeholder = pass.placeholder.clone();
             self.config_mods = pass;
