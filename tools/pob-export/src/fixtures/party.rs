@@ -1,8 +1,8 @@
 //! PoB's party tab: what each committed build exports to its party ("Export Support"), and what the
 //! tab holds, shows and changes after members' codes are imported into some builds.
 //!
-//! A member must not bring more curses than its curse limit here: PoB then picks them in the order of
-//! a Lua table, which changes from run to run (see docs/upstream-quirks.md, Q104).
+//! The members get more curse slots than they have: PoB picks the curses that count in the order of a
+//! Lua table, which changes from run to run (see docs/upstream-quirks.md, Q104).
 
 use anyhow::Result;
 use mlua::Table;
@@ -69,7 +69,9 @@ for _, file in ipairs(BUILD_FILES) do
     end
     exports[#exports + 1] = { file = file.name, texts = texts }
     if file.name:match("16%-auras") or file.name:match("fixtures/party/") then
-        members[file.name:match("([^/]+)%.xml$")] = "<PathOfBuilding>" .. party() .. "</PathOfBuilding>"
+        -- Slots for all its curses; see the top of the file.
+        local text = party():gsub("(Curse Limit %-%-%-%s+)%d+", function(before) return before .. "9" end)
+        members[file.name:match("([^/]+)%.xml$")] = "<PathOfBuilding>" .. text .. "</PathOfBuilding>"
     end
 end
 members.plain = "<PathOfBuilding><Build/></PathOfBuilding>"

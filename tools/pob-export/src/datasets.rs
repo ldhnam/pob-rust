@@ -488,7 +488,13 @@ pub fn write_or_check(rel: &str, value: &Json, check: bool) -> Result<PathBuf> {
     let gzipped = rel.ends_with(".gz");
     if check {
         let current = if gzipped { gunzip(&path) } else { std::fs::read_to_string(&path).ok() };
-        if current.as_deref() != Some(text.as_str()) {
+        // Another system's math library can give another last digit. The tests that read a fixture
+        // allow that too.
+        let close = || {
+            let current = current.as_deref().and_then(|c| serde_json::from_str(c).ok());
+            rel.starts_with("crates/") && current.is_some_and(|c: Json| same_value(&c, value))
+        };
+        if current.as_deref() != Some(text.as_str()) && !close() {
             // Keep what was generated, so the difference can be inspected.
             let fresh = root.join("target/pob-export-check").join(rel.trim_end_matches(".gz"));
             std::fs::create_dir_all(fresh.parent().expect("has parent"))?;
@@ -505,6 +511,24 @@ pub fn write_or_check(rel: &str, value: &Json, check: bool) -> Result<PathBuf> {
         std::fs::write(&path, bytes).with_context(|| format!("writing {}", path.display()))?;
     }
     Ok(path)
+}
+
+/// Whether two values are the same, with numbers compared at 14 significant digits.
+fn same_value(a: &Json, b: &Json) -> bool {
+    match (a, b) {
+        (Json::Number(a), Json::Number(b)) => match (a.as_f64(), b.as_f64()) {
+            (Some(a), Some(b)) => (a - b).abs() <= 1e-14 * a.abs().max(b.abs()).max(1.0),
+            _ => a == b,
+        },
+        (Json::Array(a), Json::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_value(a, b))
+        }
+        (Json::Object(a), Json::Object(b)) => {
+            a.len() == b.len()
+                && a.iter().all(|(key, a)| b.get(key).is_some_and(|b| same_value(a, b)))
+        }
+        _ => a == b,
+    }
 }
 
 /// Gzip with a fixed header (no file name, timestamp 0) and level, so the bytes only change

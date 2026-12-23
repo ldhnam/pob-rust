@@ -34,6 +34,15 @@ local function sortedMods(list, id)
     for i, m in ipairs(list) do
         local c = {}
         for k, v in pairs(m) do c[k] = v end
+        for k, tag in ipairs(m) do
+            -- A calculation writes this into the skill's own data, where it stays: another fixture
+            -- in the same PoB may have made one.
+            if type(tag) == "table" and tag.warcryPowerBonus then
+                c[k] = {}
+                for name, v in pairs(tag) do c[k][name] = v end
+                c[k].warcryPowerBonus = nil
+            end
+        end
         if type(c.source) == "string" and c.source:match("^Skill:") then c.source = "Skill:" .. id end
         out[i] = c
     end
