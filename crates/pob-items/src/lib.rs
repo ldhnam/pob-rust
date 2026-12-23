@@ -6,7 +6,8 @@
 //! [`range`] turns mod lines with roll ranges into the line for one roll. [`parse_item`] reads
 //! item text ([`ParsedItem`]), [`ParsedItem::build_raw`] writes it back, and
 //! [`ParsedItem::build_mod_list`] (or [`load_item`] for both steps) turns its mod lines into
-//! mod lists and item stats ([`modlist`]). [`ParsedItem::craft`] writes an item's lines from
+//! mod lists and item stats ([`modlist`]). [`ParsedItem::from_game_json`] reads an item from the
+//! game's own JSON (character imports). [`ParsedItem::craft`] writes an item's lines from
 //! its chosen affixes ([`craft`] also has new items and which affixes they can get), [`edit`]
 //! has the changes the Items tab's controls make, [`added`] the mods from the crafting bench and
 //! other sources, [`enchant`] enchantments and anoints, [`corrupt`] corruption, [`implicit`] "Add
@@ -23,6 +24,7 @@ pub mod crucible;
 pub mod db;
 pub mod edit;
 pub mod enchant;
+mod game_item;
 mod generated;
 pub mod implicit;
 pub mod item;

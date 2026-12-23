@@ -174,7 +174,7 @@ fn normalise_mod_line(line: &str) -> String {
 }
 
 /// One mod line's parse result: the mods (if the parser recognised it) and leftover text.
-fn parse_mod(line: &str) -> (Option<Vec<pob_mods::Mod>>, Option<String>) {
+pub(crate) fn parse_mod(line: &str) -> (Option<Vec<pob_mods::Mod>>, Option<String>) {
     let mut stats = pob_modparser::ParseStats::default();
     match pob_modparser::parse_line(line, &mut stats) {
         Ok(pob_modparser::Parsed { mods, extra }) => (mods, extra),

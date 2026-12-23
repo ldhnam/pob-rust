@@ -14,6 +14,7 @@ mod calc_calculator;
 mod calc_output;
 mod calc_setup;
 mod change_compare;
+mod character_import;
 mod config_apply;
 mod gem_sort;
 mod item_added;
@@ -84,6 +85,7 @@ pub const FIXTURES: &[Dataset] = fixtures![
     skills_gems,
     build_load,
     build_save,
+    character_import,
     config_apply,
     calc_setup,
     skill_stats,

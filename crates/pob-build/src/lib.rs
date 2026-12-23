@@ -6,6 +6,7 @@
 //! yet (calcs, config placeholders, party, ...) survive untouched. The [`xml`] module is the small XML tree, and [`code`] turns
 //! XML into a share code and back.
 
+pub mod character;
 pub mod code;
 pub mod config_mods;
 pub mod json;

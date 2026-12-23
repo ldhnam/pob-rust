@@ -24,7 +24,7 @@ use pob_data::GameData;
 use pob_data::raw::RawTree;
 use pob_items::item::RollRange;
 use pob_items::{ItemData, ParsedItem, escape_ggg_string, parse_item_onto, sanitise_text};
-use pob_skills::{GemInstance, SkillData, process_gem};
+use pob_skills::{GemInstance, ProcessedGem, SkillData, process_gem};
 use pob_tree::{ClusterJewelData, ClusterJewels, PassiveSpec, RadiusJewel, TreeGraph};
 use serde_json::Value;
 
@@ -370,7 +370,7 @@ pub mod limits {
 }
 
 /// Errors with [`BuildError::TooMany`] when `n` is over `max`.
-fn cap(n: usize, max: usize, what: &'static str) -> Result<(), BuildError> {
+pub(crate) fn cap(n: usize, max: usize, what: &'static str) -> Result<(), BuildError> {
     if n > max { Err(BuildError::TooMany(what)) } else { Ok(()) }
 }
 
@@ -645,6 +645,28 @@ pub struct Gem {
     pub req_int: Option<u32>,
 }
 
+impl Gem {
+    /// A gem matched to game data, switched on and with nothing else chosen yet.
+    pub(crate) fn from_processed(p: ProcessedGem) -> Gem {
+        Gem {
+            name_spec: p.name_spec,
+            gem_id: p.gem_id,
+            skill_id: p.skill_id,
+            level: p.level,
+            enabled: true,
+            enable_global1: true,
+            count: 1.0,
+            err_msg: p.err_msg,
+            color: p.color,
+            req_level: p.req_level,
+            req_str: p.req_str,
+            req_dex: p.req_dex,
+            req_int: p.req_int,
+            ..Gem::default()
+        }
+    }
+}
+
 /// `<Config>`: the config sets.
 #[derive(Debug, Clone)]
 pub struct ConfigSection {
@@ -787,6 +809,16 @@ pub fn load_build(xml_text: &str, ctx: &LoadContext<'_>) -> Result<Build, BuildE
     check_limits(&root)?;
     let mut build = load_build_section(b, ctx);
     build.config = ctx.default_config();
+    // Old files have these choices only here; a `<Config>` section replaces them.
+    if let Some(set) = build.config.sets.get_mut(&1) {
+        for (var, choice) in [
+            ("bandit", &build.bandit),
+            ("pantheonMajorGod", &build.pantheon_major_god),
+            ("pantheonMinorGod", &build.pantheon_minor_god),
+        ] {
+            set.input.insert(var.into(), ConfigValue::String(choice.clone()));
+        }
+    }
     // A new build's items tab: an empty item set 1 named "Default".
     build.items = ItemsSection {
         item_sets: vec![ItemSetData {
@@ -1195,23 +1227,38 @@ fn load_items(section: &Element, ctx: &LoadContext<'_>) -> ItemsSection {
     let active = to_u32(section.attr("activeItemSet")).unwrap_or(1);
     out.active_item_set =
         if out.item_sets.iter().any(|s| s.id == active) { active } else { out.item_sets[0].id };
-    // Equipping the active set empties slots whose item is missing or doesn't fit (PoB's
-    // `ItemSlot:Populate`).
-    let items = &out.items;
-    if let Some(set) = out.item_sets.iter_mut().find(|s| s.id == out.active_item_set) {
-        for name in &slot_names {
-            let id = set.slots.get(name).map_or(0, |s| s.item_id);
-            let fits =
-                items.get(&id).is_some_and(|item| item_fits_slot(item, name, set, items, ctx));
-            if !fits && let Some(slot) = set.slots.get_mut(name) {
-                slot.item_id = 0;
-            }
-        }
-    }
+    out.populate_slots(ctx);
     if let Some(v) = section.attr("showStatDifferences") {
         out.show_stat_differences = v == "true";
     }
     out
+}
+
+impl ItemsSection {
+    /// Empties the active set's slots whose item is missing or doesn't fit, and the abyssal
+    /// sockets their item doesn't have (PoB's `ItemsTab:PopulateSlots`).
+    pub(crate) fn populate_slots(&mut self, ctx: &LoadContext<'_>) {
+        let items = &self.items;
+        let Some(set) = self.item_sets.iter_mut().find(|s| s.id == self.active_item_set) else {
+            return;
+        };
+        // An item's own slot comes before its abyssal sockets in this list.
+        for name in &item_slot_names() {
+            let equipped = |slot: &str| items.get(&set.slots.get(slot)?.item_id);
+            let fits = equipped(name).is_some_and(|i| item_fits_slot(i, name, set, items, ctx));
+            let has_socket = match name.split_once(" Abyssal Socket ") {
+                Some((parent, number)) => equipped(parent).is_some_and(|i| {
+                    number.parse::<u32>().is_ok_and(|n| n <= i.abyssal_socket_count)
+                }),
+                None => true,
+            };
+            if !(fits && has_socket)
+                && let Some(slot) = set.slots.get_mut(name)
+            {
+                slot.item_id = 0;
+            }
+        }
+    }
 }
 
 /// Weapon types held in one hand (PoB's `weaponTypeInfo[...].oneHand`), plus "None".
@@ -1296,7 +1343,7 @@ pub fn item_fits_slot(
 }
 
 /// The lowest id not used by a set (PoB's `NewItemSet` without an id).
-fn next_free_id(sets: &[ItemSetData]) -> u32 {
+pub(crate) fn next_free_id(sets: &[ItemSetData]) -> u32 {
     (1..).find(|id| !sets.iter().any(|s| s.id == *id)).unwrap_or(1)
 }
 
@@ -1540,10 +1587,6 @@ fn load_group(node: &Element, ctx: &LoadContext<'_>) -> Group {
         );
         let p = process_gem(&input, None, data);
         group.gems.push(Gem {
-            name_spec: p.name_spec,
-            gem_id: p.gem_id,
-            skill_id: p.skill_id,
-            level: p.level,
             quality: num(child, "quality"),
             enabled: child.attr("enabled").is_none_or(|v| v == "true"),
             enable_global1: child.attr("enableGlobal1").is_none_or(|v| v == "true"),
@@ -1561,12 +1604,7 @@ fn load_group(node: &Element, ctx: &LoadContext<'_>) -> Group {
             skill_minion_item_set_calcs: num(child, "skillMinionItemSetCalcs"),
             skill_minion_skill: num(child, "skillMinionSkill"),
             skill_minion_skill_calcs: num(child, "skillMinionSkillCalcs"),
-            err_msg: p.err_msg,
-            color: p.color,
-            req_level: p.req_level,
-            req_str: p.req_str,
-            req_dex: p.req_dex,
-            req_int: p.req_int,
+            ..Gem::from_processed(p)
         });
     }
     if let (Some(part), Some(first)) = (num(node, "skillPart"), group.gems.first_mut()) {
@@ -1577,7 +1615,7 @@ fn load_group(node: &Element, ctx: &LoadContext<'_>) -> Group {
 
 /// PoB's `SkillsTab:FindImbuedSupport`: the name of the support gem with this name (with or
 /// without " Support").
-fn find_imbued_support(name: &str, data: &SkillData) -> Option<String> {
+pub(crate) fn find_imbued_support(name: &str, data: &SkillData) -> Option<String> {
     find_imbued_support_gem(name, data).map(|g| g.name.clone())
 }
 
