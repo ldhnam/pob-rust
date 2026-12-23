@@ -290,18 +290,26 @@ fn strip_escapes(text: &str) -> String {
 /// that don't fully parse are skipped. Each mod gets `source`.
 fn custom_mods(text: &str, source: &str, out: &mut Vec<Mod>) {
     for line in text.split('\n') {
-        let line = strip_escapes(line);
-        let line = line.trim_matches(|c: char| c.is_ascii_whitespace() || c == '\u{b}');
-        let mut stats = pob_modparser::ParseStats::default();
-        if let Ok(pob_modparser::Parsed { mods, extra: None }) =
-            pob_modparser::parse_line(line, &mut stats)
-        {
-            for mut m in mods.into_iter().flatten() {
-                m.set_source(pob_mods::ModSource::parse(source));
-                out.push(m);
-            }
+        for mut m in custom_line(line).into_iter().flatten() {
+            m.set_source(pob_mods::ModSource::parse(source));
+            out.push(m);
         }
     }
+}
+
+/// The mods of a custom modifier line, or `None` when it doesn't fully parse.
+fn custom_line(line: &str) -> Option<Vec<Mod>> {
+    let line = strip_escapes(line);
+    let line = line.trim_matches(|c: char| c.is_ascii_whitespace() || c == '\u{b}');
+    match pob_modparser::parse_line(line, &mut pob_modparser::ParseStats::default()) {
+        Ok(pob_modparser::Parsed { mods, extra: None }) => mods,
+        _ => None,
+    }
+}
+
+/// Whether a custom modifier line works. The Configuration tab shows the others in red.
+pub fn custom_line_works(line: &str) -> bool {
+    custom_line(line).is_some()
 }
 
 /// The result of [`build_mod_list`].

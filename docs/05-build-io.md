@@ -49,16 +49,22 @@ PoB saves a `PathOfBuilding` root element with children such as:
 **Built:**
 - `pob_build::xml` is a small document model on top of `quick-xml`. It keeps element order,
   attribute order and text. Saving writes the whole document back, so anything we don't model
-  (Calcs, Config, Party, Import, other tree specs and skill sets, unknown attributes) survives
+  (Calcs, Party, Import, the sets that aren't active, unknown attributes) survives
   unchanged.
 - `BuildData` is the part the app edits:
   - level, class, ascendancy, main socket group, and the tab the build was saved on (`viewMode`)
   - the active tree spec: version, class, ascendancy, bloodline, allocated nodes, mastery effects, tree URL
   - the active skill set
   - the items and the active item set
+  - the active config set: its inputs and its groups of custom modifiers
   - the notes
 - `BuildFile` holds the document. `parse` and `from_code` read a build. `to_xml` and `to_code`
   write `BuildData` back into the document and return the result. `new_empty` makes a blank build.
+- `pob_build::sets` changes the lists of passive trees, skill sets, item sets and config sets in the
+  document (`BuildFile::change_sets`: select, new, copy, rename, delete, move). When it says that
+  another set is active, the app reads that part again. It also finds the items that other sets and
+  trees use, and takes deleted ones out of them. The `sets` fixture makes the same 27 changes to three
+  builds in PoB and here, and compares the build after each.
 - Gems are looked up the way PoB does it: by game id plus variant first, then by skill id.
 - `pob_build::model::load_build` loads the *whole* build the way PoB's loaders do, for the calc
   engine (the GUI still edits through `BuildData`). A `LoadContext` holds the prepared game data

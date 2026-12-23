@@ -215,11 +215,7 @@ impl LoadContext<'_> {
     pub fn new_config_set(&self, title: Option<&str>) -> ConfigSet {
         let mut set = ConfigSet {
             title: title.map(String::from),
-            custom_mods: vec![CustomModBlock {
-                title: "Default".into(),
-                enabled: true,
-                text: String::new(),
-            }],
+            custom_mods: vec![CustomModBlock::first("")],
             ..ConfigSet::default()
         };
         for o in &self.config_options {
@@ -720,6 +716,13 @@ pub struct CustomModBlock {
     pub title: String,
     pub enabled: bool,
     pub text: String,
+}
+
+impl CustomModBlock {
+    /// The group every config set starts with.
+    pub fn first(text: &str) -> CustomModBlock {
+        CustomModBlock { title: "Default".into(), enabled: true, text: text.into() }
+    }
 }
 
 /// Item slot names PoB knows (its items tab's slots, without jewel sockets).
@@ -1705,18 +1708,7 @@ fn load_config(section: &Element, ctx: &LoadContext<'_>) -> Result<ConfigSection
             Some(ConfigValue::String(s)) => s.clone(),
             _ => String::new(),
         };
-        let blank = set.custom_mods.is_empty()
-            || (set.custom_mods.len() == 1 && set.custom_mods[0].text.is_empty());
-        if !legacy.is_empty() && blank {
-            set.custom_mods =
-                vec![CustomModBlock { title: "Default".into(), enabled: true, text: legacy }];
-        } else if set.custom_mods.is_empty() {
-            set.custom_mods = vec![CustomModBlock {
-                title: "Default".into(),
-                enabled: true,
-                text: String::new(),
-            }];
-        }
+        set.custom_mods = with_old_custom_mods(std::mem::take(&mut set.custom_mods), Some(&legacy));
         set.input.remove("customMods");
     }
     let active = to_u32(section.attr("activeConfigSet")).unwrap_or(1);
@@ -1728,7 +1720,21 @@ fn load_config(section: &Element, ctx: &LoadContext<'_>) -> Result<ConfigSection
     Ok(out)
 }
 
-fn custom_block(node: &Element) -> CustomModBlock {
+/// The groups of custom modifiers a config set ends up with: those it has, or one called "Default"
+/// with the text that builds used to keep in the `customMods` input.
+pub(crate) fn with_old_custom_mods(
+    groups: Vec<CustomModBlock>,
+    old: Option<&str>,
+) -> Vec<CustomModBlock> {
+    let old = old.unwrap_or_default();
+    let blank = groups.is_empty() || (groups.len() == 1 && groups[0].text.is_empty());
+    if groups.is_empty() || (!old.is_empty() && blank) {
+        return vec![CustomModBlock::first(old)];
+    }
+    groups
+}
+
+pub(crate) fn custom_block(node: &Element) -> CustomModBlock {
     CustomModBlock {
         title: node.attr("title").unwrap_or("Default").to_string(),
         enabled: node.attr("enabled").is_none_or(|v| v == "true"),

@@ -41,6 +41,7 @@ mod node_power;
 mod offence_parts;
 mod offence_skills;
 mod offence_supports;
+mod sets;
 mod skill_stats;
 mod skills_gems;
 mod timeless_search;
@@ -85,6 +86,7 @@ pub const FIXTURES: &[Dataset] = fixtures![
     skills_gems,
     build_load,
     build_save,
+    sets,
     character_import,
     config_apply,
     calc_setup,

@@ -12,6 +12,7 @@ pub mod config_mods;
 pub mod json;
 pub mod model;
 pub mod save;
+pub mod sets;
 pub mod sockets;
 pub mod xml;
 
@@ -20,6 +21,7 @@ use std::collections::BTreeMap;
 use pob_data::GameData;
 use pob_items::{Item, ItemSet};
 use pob_skills::{GemInstance, SkillSet, SocketGroup};
+use sets::SetKind;
 use xml::Element;
 
 /// Errors from loading a build. `thiserror` builds the `Display` text from `#[error(...)]`.
@@ -60,6 +62,8 @@ pub struct BuildData {
     /// The active config set's inputs as the file has them (`<Input>` elements: name and a
     /// number, text or true/false). Options without an input take PoB's defaults.
     pub config: BTreeMap<String, model::ConfigValue>,
+    /// The active config set's groups of custom modifiers: there is always one ("Default").
+    pub custom_mods: Vec<model::CustomModBlock>,
     /// The timeless jewel search's settings; `None` leaves the file's as they are.
     pub timeless: Option<model::TimelessData>,
 }
@@ -137,6 +141,11 @@ impl BuildFile {
     /// Writes `build` into the document and returns the XML.
     pub fn to_xml(&mut self, build: &BuildData, data: &GameData) -> String {
         self.write(build, data);
+        self.xml()
+    }
+
+    /// The document as it is.
+    pub fn xml(&self) -> String {
         xml::write(&self.root)
     }
 
@@ -145,9 +154,9 @@ impl BuildFile {
         code::encode(&self.to_xml(build, data))
     }
 
-    /// Reads the editable parts out of the document. Missing or unparsable values fall back to
-    /// PoB's defaults.
-    fn read(&self, data: &GameData) -> Result<BuildData, BuildError> {
+    /// Reads the editable parts out of the document: what is in the active tree and sets. Missing
+    /// or unparsable values fall back to PoB's defaults.
+    pub fn read(&self, data: &GameData) -> Result<BuildData, BuildError> {
         let root = &self.root;
         let build = root.child("Build").ok_or(BuildError::Missing("Build"))?;
         // Closure that reads a number attribute, or `default` if it's missing or not a number.
@@ -165,40 +174,16 @@ impl BuildFile {
             ..Default::default()
         };
 
-        if let Some(spec) = active_child(root.child("Tree"), "activeSpec", "Spec") {
-            out.tree = TreeSpecData {
-                tree_version: spec.attr("treeVersion").unwrap_or_default().to_string(),
-                class_id: num(spec, "classId", 0) as u8,
-                ascend_id: num(spec, "ascendClassId", 0) as u8,
-                secondary_ascend_id: num(spec, "secondaryAscendClassId", 0) as u8,
-                nodes: spec
-                    .attr("nodes")
-                    .unwrap_or_default()
-                    .split(',')
-                    .filter_map(|n| n.trim().parse().ok())
-                    .collect(),
-                old_cluster_numbers: spec
-                    .attr("clusterHashFormatVersion")
-                    .and_then(|v| v.trim().parse::<f64>().ok())
-                    .map_or(spec.attr("nodes").is_some(), |version| version < 2.0),
-                mastery_effects: parse_mastery_effects(
-                    spec.attr("masteryEffects").unwrap_or_default(),
-                ),
-                jewels: read_sockets(spec),
-                url: spec
-                    .child("URL")
-                    .map(|u| u.text().trim().to_string())
-                    .filter(|u| !u.is_empty()),
-            };
+        if let Some(spec) = sets::active(root.child("Tree"), SetKind::Tree) {
+            out.tree = read_linked_spec(spec, data);
         }
 
-        if let Some(set) = active_child(root.child("Skills"), "activeSkillSet", "SkillSet") {
+        if let Some(set) = sets::active(root.child("Skills"), SetKind::Skills) {
             out.skills = read_skill_set(set, data, num(set, "id", 1));
         } else if let Some(skills) = root.child("Skills") {
             // Older builds put <Skill> directly under <Skills>.
             out.skills = read_skill_set(skills, data, 1);
         }
-
         if let Some(items) = root.child("Items") {
             for item in items.elements().filter(|e| e.name == "Item") {
                 let id = num(item, "id", 0);
@@ -212,22 +197,16 @@ impl BuildFile {
                     .join("\n");
                 out.items.push(Item { id, text });
             }
-            if let Some(set) = active_child(Some(items), "activeItemSet", "ItemSet") {
-                out.item_set.id = num(set, "id", 1);
-                out.item_set.title = set.attr("title").unwrap_or_default().to_string();
-                for slot in set.elements().filter(|e| e.name == "Slot") {
-                    let id = num(slot, "itemId", 0);
-                    if id != 0 {
-                        if let Some(name) = slot.attr("name") {
-                            out.item_set.slots.insert(name.to_string(), id);
-                        }
-                    }
-                }
-            }
+            // Older builds put <Slot> directly under <Items>.
+            let set = sets::active(Some(items), SetKind::Items).unwrap_or(items);
+            out.item_set.id = num(set, "id", 1);
+            out.item_set.title = set.attr("title").unwrap_or_default().to_string();
+            out.item_set.slots = read_slots(set);
         }
 
         out.notes = root.child("Notes").map(|n| n.text().trim().to_string()).unwrap_or_default();
         out.config = config_inputs(config_set(root));
+        out.custom_mods = custom_groups(config_set(root));
         out.timeless = build.child("TimelessData").map(model::TimelessData::read);
         Ok(out)
     }
@@ -259,46 +238,12 @@ impl BuildFile {
 
         // Tree: update the active spec in place.
         let tree = root.child_or_insert("Tree");
-        let spec = active_child_mut(tree, "activeSpec", "Spec");
-        let t = &build.tree;
-        spec.set_attr("treeVersion", &t.tree_version);
-        spec.set_attr("classId", t.class_id.to_string());
-        spec.set_attr("ascendClassId", t.ascend_id.to_string());
-        spec.set_attr("secondaryAscendClassId", t.secondary_ascend_id.to_string());
-        if !t.old_cluster_numbers {
-            // Without it, PoB takes the numbers for old ones.
-            spec.set_attr("clusterHashFormatVersion", "2");
-        }
-        let mut nodes = t.nodes.clone();
-        nodes.sort_unstable();
-        spec.set_attr("nodes", nodes.iter().map(u32::to_string).collect::<Vec<_>>().join(","));
-        spec.set_attr(
-            "masteryEffects",
-            t.mastery_effects
-                .iter()
-                .map(|(n, e)| format!("{{{n},{e}}}"))
-                .collect::<Vec<_>>()
-                .join(","),
-        );
-        if let Some(url) = &t.url {
-            spec.child_or_insert("URL").set_text(url);
-        }
-        // Only when they changed, so an untouched file keeps its exact layout.
-        if read_sockets(spec) != t.jewels {
-            let sockets = spec.child_or_insert("Sockets");
-            sockets.take_children("Socket");
-            for (node, item) in &t.jewels {
-                let mut e = Element::new("Socket");
-                e.set_attr("nodeId", node.to_string());
-                e.set_attr("itemId", item.to_string());
-                sockets.children.push(xml::Node::Element(e));
-            }
-        }
-
+        write_spec(sets::active_mut(tree, SetKind::Tree), &build.tree);
         // Skills: rewrite the active set's groups. The n-th group (and gem) reuses the n-th old
         // element, so its unknown attributes are kept.
         let skills = root.child_or_insert("Skills");
-        let set = active_child_mut(skills, "activeSkillSet", "SkillSet");
+        sets::into_set(skills, SetKind::Skills);
+        let set = sets::active_mut(skills, SetKind::Skills);
         set.set_attr("id", build.skills.id.max(1).to_string());
         let old_groups = set.take_children("Skill");
         for (i, group) in build.skills.groups.iter().enumerate() {
@@ -332,7 +277,8 @@ impl BuildFile {
             el.set_text(&format!("\n{}\n", item.text));
             items.children.insert(insert_at + k, xml::Node::Element(el));
         }
-        let set = active_child_mut(items, "activeItemSet", "ItemSet");
+        sets::into_set(items, SetKind::Items);
+        let set = sets::active_mut(items, SetKind::Items);
         set.set_attr("id", build.item_set.id.max(1).to_string());
         for slot in set.children.iter_mut() {
             if let xml::Node::Element(e) = slot {
@@ -357,15 +303,32 @@ impl BuildFile {
 
         // Config: only when the inputs changed, so an untouched file keeps its exact layout.
         // Existing <Input>s are updated or removed in place; new ones go at the end.
-        if config_inputs(config_set(root)) != build.config {
+        let groups = custom_groups(config_set(root));
+        // A build made without the groups (`BuildData::default()`) has none to write.
+        let new_groups = !build.custom_mods.is_empty() && groups != build.custom_mods;
+        if new_groups || config_inputs(config_set(root)) != build.config {
             let config = root.child_or_insert("Config");
             let has_sets = config.elements().any(|e| e.name == "ConfigSet");
             let set = if has_sets {
-                active_child_mut(config, "activeConfigSet", "ConfigSet")
+                sets::active_mut(config, SetKind::Config)
             } else {
                 // Old files keep their inputs directly under <Config>.
                 config
             };
+            // The loop below drops the old `customMods` input: its text moves into a group.
+            let old_mods = set.elements().any(|e| e.attr("name") == Some(OLD_CUSTOM_MODS));
+            if new_groups || old_mods {
+                set.take_children("CustomModifierBlock");
+                for group in if new_groups { &build.custom_mods } else { &groups } {
+                    let mut e = Element::new("CustomModifierBlock");
+                    e.set_attr("title", &group.title);
+                    e.set_attr("enabled", group.enabled.to_string());
+                    if !group.text.is_empty() {
+                        e.set_text(&group.text);
+                    }
+                    set.children.push(xml::Node::Element(e));
+                }
+            }
             let mut written = std::collections::BTreeSet::new();
             set.children.retain_mut(|child| {
                 let xml::Node::Element(e) = child else { return true };
@@ -393,6 +356,97 @@ impl BuildFile {
     }
 }
 
+/// Reads a `<Spec>`.
+fn read_spec(spec: &Element) -> TreeSpecData {
+    let num = |k: &str| spec.attr(k).and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(0) as u8;
+    TreeSpecData {
+        tree_version: spec.attr("treeVersion").unwrap_or_default().to_string(),
+        class_id: num("classId"),
+        ascend_id: num("ascendClassId"),
+        secondary_ascend_id: num("secondaryAscendClassId"),
+        nodes: spec
+            .attr("nodes")
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|n| n.trim().parse().ok())
+            .collect(),
+        old_cluster_numbers: spec
+            .attr("clusterHashFormatVersion")
+            .and_then(|v| v.trim().parse::<f64>().ok())
+            .map_or(spec.attr("nodes").is_some(), |version| version < 2.0),
+        mastery_effects: parse_mastery_effects(spec.attr("masteryEffects").unwrap_or_default()),
+        jewels: read_sockets(spec),
+        url: spec.child("URL").map(|u| u.text().trim().to_string()).filter(|u| !u.is_empty()),
+    }
+}
+
+/// The item in each slot of an item set; empty slots are left out.
+fn read_slots(set: &Element) -> BTreeMap<String, u32> {
+    let slots = set.elements().filter(|e| e.name == "Slot");
+    let read = |slot: &Element| {
+        let id: u32 = slot.attr("itemId")?.trim().parse().ok()?;
+        Some((slot.attr("name")?.to_string(), id))
+    };
+    slots.filter_map(read).filter(|(_, id)| *id != 0).collect()
+}
+
+/// [`read_spec`], also for old builds that keep a tree only as its link.
+fn read_linked_spec(spec: &Element, data: &GameData) -> TreeSpecData {
+    let mut tree = read_spec(spec);
+    if spec.attr("nodes").is_some() {
+        return tree;
+    }
+    let raw = data.trees.get(&tree.tree_version);
+    if let (Some(url), Some(raw)) = (&tree.url, raw)
+        && let Ok(linked) =
+            pob_tree::PassiveSpec::decode_url(&pob_tree::TreeGraph::from_raw(raw), url)
+    {
+        tree.class_id = linked.class_id;
+        tree.ascend_id = linked.ascend_id;
+        tree.secondary_ascend_id = linked.secondary_ascend_id;
+        tree.nodes = linked.alloc.iter().chain(&linked.subgraph_nodes).copied().collect();
+        tree.mastery_effects = linked.mastery_effects;
+    }
+    tree
+}
+
+/// Writes a tree into its `<Spec>`; what we don't model stays.
+fn write_spec(spec: &mut Element, t: &TreeSpecData) {
+    spec.set_attr("treeVersion", &t.tree_version);
+    spec.set_attr("classId", t.class_id.to_string());
+    spec.set_attr("ascendClassId", t.ascend_id.to_string());
+    spec.set_attr("secondaryAscendClassId", t.secondary_ascend_id.to_string());
+    if !t.old_cluster_numbers {
+        // Without it, PoB takes the numbers for old ones.
+        spec.set_attr("clusterHashFormatVersion", "2");
+    }
+    let mut nodes = t.nodes.clone();
+    nodes.sort_unstable();
+    spec.set_attr("nodes", nodes.iter().map(u32::to_string).collect::<Vec<_>>().join(","));
+    spec.set_attr(
+        "masteryEffects",
+        t.mastery_effects.iter().map(|(n, e)| format!("{{{n},{e}}}")).collect::<Vec<_>>().join(","),
+    );
+    if let Some(url) = &t.url {
+        spec.child_or_insert("URL").set_text(url);
+    }
+    // Only when they changed, so an untouched file keeps its exact layout.
+    if read_sockets(spec) != t.jewels {
+        write_sockets(spec, &t.jewels);
+    }
+}
+
+fn write_sockets(spec: &mut Element, jewels: &BTreeMap<u32, u32>) {
+    let sockets = spec.child_or_insert("Sockets");
+    sockets.take_children("Socket");
+    for (node, item) in jewels {
+        let mut e = Element::new("Socket");
+        e.set_attr("nodeId", node.to_string());
+        e.set_attr("itemId", item.to_string());
+        sockets.children.push(xml::Node::Element(e));
+    }
+}
+
 /// The jewels in a `<Spec>`'s sockets: item id by node id. PoB writes empty sockets as item 0.
 fn read_sockets(spec: &Element) -> BTreeMap<u32, u32> {
     let number = |e: &Element, key: &str| e.attr(key).and_then(|v| v.trim().parse::<u32>().ok());
@@ -408,7 +462,19 @@ fn read_sockets(spec: &Element) -> BTreeMap<u32, u32> {
 /// itself in old files.
 fn config_set(root: &Element) -> Option<&Element> {
     let config = root.child("Config")?;
-    active_child(Some(config), "activeConfigSet", "ConfigSet").or(Some(config))
+    sets::active(Some(config), SetKind::Config).or(Some(config))
+}
+
+/// The input in which old builds keep their custom modifiers. PoB moves them into a group.
+const OLD_CUSTOM_MODS: &str = "customMods";
+
+/// The config set's groups of custom modifiers.
+fn custom_groups(set: Option<&Element>) -> Vec<model::CustomModBlock> {
+    let elements = || set.into_iter().flat_map(Element::elements);
+    let groups =
+        elements().filter(|e| e.name == "CustomModifierBlock").map(model::custom_block).collect();
+    let old = elements().filter(|e| e.name == "Input" && e.attr("name") == Some(OLD_CUSTOM_MODS));
+    model::with_old_custom_mods(groups, old.last().and_then(|e| e.attr("string")))
 }
 
 /// The `<Input>` values under `set`, as written (PoB fixes some old values when it loads them;
@@ -417,7 +483,8 @@ fn config_inputs(set: Option<&Element>) -> BTreeMap<String, model::ConfigValue> 
     use model::ConfigValue;
     let mut out = BTreeMap::new();
     for e in set.into_iter().flat_map(Element::elements).filter(|e| e.name == "Input") {
-        let Some(name) = e.attr("name") else { continue };
+        // The old custom modifiers are read as a group.
+        let Some(name) = e.attr("name").filter(|name| *name != OLD_CUSTOM_MODS) else { continue };
         let value = if let Some(n) = e.attr("number") {
             n.trim().parse().ok().map(ConfigValue::Number)
         } else if let Some(s) = e.attr("string") {
@@ -440,45 +507,6 @@ fn set_input_value(e: &mut Element, value: &model::ConfigValue) {
         ConfigValue::Number(n) => e.set_attr("number", pob_modparser::lua_rt::fmt_num(*n)),
         ConfigValue::String(s) => e.set_attr("string", s),
         ConfigValue::Bool(b) => e.set_attr("boolean", b.to_string()),
-    }
-}
-
-/// The child of `parent` named `name` whose `id` equals `parent[active_attr]`, or else the
-/// first child with that name. A missing `id` or active attribute counts as `"1"`.
-///
-/// The lifetime `'a` says the returned element borrows from `parent`.
-fn active_child<'a>(
-    parent: Option<&'a Element>,
-    active_attr: &str,
-    name: &str,
-) -> Option<&'a Element> {
-    let parent = parent?;
-    let active = parent.attr(active_attr).unwrap_or("1");
-    parent
-        .elements()
-        .find(|e| e.name == name && e.attr("id").unwrap_or("1") == active)
-        .or_else(|| parent.elements().find(|e| e.name == name))
-}
-
-/// Mutable version of [`active_child`]. If there is no such child, it creates one with `id="1"`
-/// and makes it the active one.
-fn active_child_mut<'a>(parent: &'a mut Element, active_attr: &str, name: &str) -> &'a mut Element {
-    let active = parent.attr(active_attr).unwrap_or("1").to_string();
-    let idx = parent
-        .children
-        .iter()
-        .position(|c| matches!(c, xml::Node::Element(e) if e.name == name && e.attr("id").unwrap_or("1") == active))
-        .or_else(|| parent.children.iter().position(|c| matches!(c, xml::Node::Element(e) if e.name == name)));
-    let idx = idx.unwrap_or_else(|| {
-        let mut e = Element::new(name);
-        e.set_attr("id", "1");
-        parent.children.push(xml::Node::Element(e));
-        parent.set_attr(active_attr, "1");
-        parent.children.len() - 1
-    });
-    match &mut parent.children[idx] {
-        xml::Node::Element(e) => e,
-        xml::Node::Text(_) => unreachable!("index points at an element"),
     }
 }
 
@@ -527,7 +555,7 @@ fn read_skill_set(set: &Element, data: &GameData, id: u32) -> SkillSet {
                         quality_id: g.attr("qualityId").unwrap_or("Default").to_string(),
                         enabled: flag(g, "enabled", true),
                         enable_global1: flag(g, "enableGlobal1", true),
-                        enable_global2: flag(g, "enableGlobal2", true),
+                        enable_global2: flag(g, "enableGlobal2", false),
                         count: num(g, "count", 1),
                     }
                 })
@@ -539,34 +567,36 @@ fn read_skill_set(set: &Element, data: &GameData, id: u32) -> SkillSet {
 
 /// Finds the gem data key the way PoB's skills tab does when it loads a build.
 ///
-/// It tries the game id plus variant id, then the game id alone, then the granted skill id.
-/// The game id may also match the gem's key directly.
+/// It tries the game id plus variant id, then the game id plus the granted skill (builds from
+/// before the variant id was saved), then the game id alone, then the granted skill id. The game
+/// id may also match the gem's key directly.
 fn resolve_gem(
     data: &GameData,
     game_id: Option<&str>,
     variant_id: Option<&str>,
     skill_id: &str,
 ) -> Option<String> {
-    let by_game = |want_variant: bool| {
-        data.gems.iter().find(|(key, g)| {
-            game_id.is_some_and(|id| g.game_id == id || key.as_str() == id)
-                && (!want_variant || variant_id.is_some_and(|v| g.variant_id == v))
-        })
+    let of_game = |key: &str, g: &pob_data::raw::RawGem| {
+        game_id.is_some_and(|id| g.game_id == id || key == id)
     };
-    by_game(true)
-        .or_else(|| by_game(false))
+    let find = |matches: &dyn Fn(&pob_data::raw::RawGem) -> bool| {
+        data.gems.iter().find(|(key, g)| of_game(key, g) && matches(g))
+    };
+    find(&|g| variant_id.is_some_and(|v| g.variant_id == v))
+        .or_else(|| find(&|g| g.granted_effect_id == skill_id))
+        .or_else(|| find(&|_| true))
         .or_else(|| data.gems.iter().find(|(_, g)| g.granted_effect_id == skill_id))
         .map(|(k, _)| k.clone())
 }
-
-/// Writes a socket group's attributes; an empty label removes the attribute.
+/// Writes a socket group's attributes. Without a label or slot, it has no such attribute.
 fn write_group(el: &mut Element, g: &SocketGroup) {
     el.set_attr("enabled", g.enabled.to_string());
-    el.set_attr("slot", &g.slot);
-    if g.label.is_empty() {
-        el.attrs.retain(|(k, _)| k != "label");
-    } else {
-        el.set_attr("label", &g.label);
+    for (name, value) in [("label", &g.label), ("slot", &g.slot)] {
+        if value.is_empty() {
+            el.attrs.retain(|(k, _)| k != name);
+        } else {
+            el.set_attr(name, value);
+        }
     }
     el.set_attr("mainActiveSkill", g.main_active_skill.to_string());
     el.set_attr("includeInFullDPS", g.include_in_full_dps.to_string());
