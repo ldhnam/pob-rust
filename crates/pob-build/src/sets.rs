@@ -359,6 +359,22 @@ impl BuildFile {
         write_spec(element_mut(section, place), tree);
     }
 
+    /// Adds a copy of another build's active passive tree at the end of the list, without its jewels:
+    /// those are items of the other build. Returns its place, or `None` when the list is full.
+    pub fn add_tree_of(&mut self, other: &BuildFile, title: &str) -> Option<usize> {
+        let mut tree = active(other.root.child("Tree"), SetKind::Tree)?.clone();
+        tree.children.retain(|child| !matches!(child, Node::Element(e) if e.name == "Sockets"));
+        tree.set_attr("title", title);
+        let section = self.root.child_or_insert("Tree");
+        let places = places(section, SetKind::Tree);
+        if places.len() >= SetKind::Tree.limit() {
+            return None;
+        }
+        let after = places.last().map_or(section.children.len(), |last| last + 1);
+        section.children.insert(after, Node::Element(tree));
+        Some(places.len())
+    }
+
     /// A copy of the active passive tree, as the last [`BuildFile::to_xml`] wrote it.
     pub fn active_tree(&self) -> crate::FileSection {
         crate::FileSection(active(self.root.child("Tree"), SetKind::Tree).cloned())

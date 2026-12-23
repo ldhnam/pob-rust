@@ -18,16 +18,29 @@ pub enum Action {
     OpenFile(String),
     /// Save the build to this path.
     SaveFile(String),
-    /// Import a code or link; `true` imports it as a new build.
-    ImportCode(String, bool),
+    /// Import a code or link.
+    ImportCode(String, ImportMode),
     /// Fill the code box with this build's code.
     GenerateCode,
     /// Copy the code to the clipboard, generating it first if needed.
     CopyCode,
 }
 
-/// PoB's import mode choices (its third mode, comparison, isn't available).
-const IMPORT_MODES: [&str; 2] = ["Import to this build", "Import to a new build"];
+/// What an import does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportMode {
+    ThisBuild,
+    NewBuild,
+    /// Adds the build to the Compare tab.
+    Compare,
+}
+
+/// PoB's import mode choices.
+const IMPORT_MODES: [(ImportMode, &str); 3] = [
+    (ImportMode::ThisBuild, "Import to this build"),
+    (ImportMode::NewBuild, "Import to a new build"),
+    (ImportMode::Compare, "Import as comparison"),
+];
 
 /// The tab's state between frames.
 #[derive(Default)]
@@ -199,7 +212,7 @@ impl ImportExportTab {
             ui,
             Rect::from_min_size(pos2(sx, y), vec2(200.0, 20.0)),
             "import_mode",
-            &IMPORT_MODES,
+            &IMPORT_MODES.map(|(_, label)| label),
             Some(self.import_mode),
             true,
         ) {
@@ -216,7 +229,10 @@ impl ImportExportTab {
         .clicked()
             || (enter && can_import)
         {
-            action = Some(Action::ImportCode(self.code.trim().to_string(), self.import_mode == 1));
+            action = Some(Action::ImportCode(
+                self.code.trim().to_string(),
+                IMPORT_MODES[self.import_mode].0,
+            ));
         }
 
         // Build File (PoB opens and saves builds through its build list instead).

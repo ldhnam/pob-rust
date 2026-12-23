@@ -248,8 +248,8 @@ impl TreeView {
 
     /// Adds the passives of the build's cluster jewels and Putrid Seed to the tree of `version`.
     pub fn set_clusters(&mut self, version: &str, tree: &RawTree, rings: &[Subgraph]) {
-        let layout = self.layouts.get(version).filter(|_| !rings.is_empty());
-        self.cluster_layout = layout.map(|l| (version.to_string(), l.with_subgraphs(tree, rings)));
+        let layout = self.layout_with(version, tree, rings);
+        self.cluster_layout = layout.map(|layout| (version.to_string(), layout));
         if rings.iter().any(|r| r.grown) {
             self.load_legion_art();
         }
@@ -399,8 +399,7 @@ impl TreeView {
         } else {
             at(0.0, y1 + 24.0, 300.0)
         };
-        w::edit(ui, search_rect, "tree_search", "Search", &mut self.search, "")
-            .on_hover_text("Searches node names and stats.");
+        self.search_box(ui, search_rect);
         let jewel_rect = Rect::from_min_size(
             pos2(search_rect.right() + 8.0, search_rect.top()),
             vec2(150.0, 20.0),
@@ -750,20 +749,63 @@ impl TreeView {
         if let Some(id) = self.power_report(ui, full, heat) {
             self.focus = Some(id);
         }
-        let tree_rect = Rect::from_min_max(full.min, pos2(full.right(), full.bottom() - bar_h));
+        let rect = Rect::from_min_max(full.min, pos2(full.right(), full.bottom() - bar_h));
+        let opened = self.tree_area(ui, rect, graph, spec, jewels, heat, compare, None);
+        if opened.is_some() {
+            action = opened;
+        }
+        action
+    }
+
+    /// The box that searches this tree.
+    pub fn search_box(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        crate::ui::widgets::edit(ui, rect, "tree_search", "Search", &mut self.search, "")
+            .on_hover_text("Searches node names and stats.");
+    }
+
+    /// Draws the open build's tree with the differences to another build's in colour, for the
+    /// Compare tab. It can be edited there too, as in PoB.
+    pub fn compared(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: Rect,
+        tree: OpenTree<'_>,
+        compare: &mut Comparisons,
+        other: Option<&OtherTree>,
+    ) -> Option<TreeAction> {
+        self.show_version(tree.version);
+        self.covered = false;
+        if let Some(other) = other {
+            self.load_other(other);
+        }
+        let OpenTree { graph, spec, jewels, .. } = tree;
+        self.tree_area(ui, rect, graph, spec, jewels, None, compare, other)
+    }
+
+    /// The tree itself, in `rect`: pans, zooms, clicks and tooltips. With `other`, it also shows how
+    /// that tree differs.
+    #[allow(clippy::too_many_arguments)]
+    fn tree_area(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: Rect,
+        graph: &TreeGraph,
+        spec: &mut PassiveSpec,
+        jewels: &SocketJewels,
+        heat: Option<&HeatMap>,
+        compare: &mut Comparisons,
+        other: Option<&OtherTree>,
+    ) -> Option<TreeAction> {
+        let mut action = None;
         self.poll_art(ui.ctx());
         let Some(layout) = layout_of(&self.layouts, &self.cluster_layout, &self.version) else {
             ui.label(format!("No tree data for version {}", self.version));
             return action;
         };
 
-        let response = ui.allocate_rect(tree_rect, egui::Sense::click_and_drag());
-        let rect = tree_rect;
-        let (x0, y0, x1, y1) = layout.bounds;
+        let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         if !self.fitted {
-            self.center = vec2(((x0 + x1) / 2.0) as f32, ((y0 + y1) / 2.0) as f32);
-            self.zoom =
-                (rect.width() / (x1 - x0) as f32).min(rect.height() / (y1 - y0) as f32) * 0.95;
+            (self.center, self.zoom) = whole_tree(layout, rect);
             self.fitted = true;
         }
         // A power report row was clicked: centre on its node, zoomed in like PoB's `Focus`
@@ -773,20 +815,7 @@ impl TreeView {
             self.zoom = pob_zoom(layout, rect, 1.2f32.powi(12)).clamp(0.02, 1.5);
             self.fitted = true;
         }
-        // Drag pans the view; the scroll wheel zooms around the pointer, keeping the tree point
-        // under it fixed.
-        if response.dragged() {
-            self.center -= response.drag_delta() / self.zoom;
-        }
-        if let Some(pointer) = response.hover_pos() {
-            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-            if scroll != 0.0 {
-                let before = to_tree(pointer, rect, self.center, self.zoom);
-                self.zoom = (self.zoom * (1.0 + scroll * 0.002)).clamp(0.02, 1.5);
-                let after = to_tree(pointer, rect, self.center, self.zoom);
-                self.center += before - after;
-            }
-        }
+        pan_and_zoom(ui, &response, rect, &mut self.center, &mut self.zoom);
 
         let hovered = response.hover_pos().and_then(|p| {
             let t = to_tree(p, rect, self.center, self.zoom);
@@ -798,6 +827,14 @@ impl TreeView {
             .and_then(|v| v.parse::<u32>().ok())
             .and_then(|id| layout.index.get(&id).copied())
             .or(hovered);
+        // A passive that only the other build's tree has.
+        let other_layout = other.and_then(|other| other.layout(&self.layouts));
+        let under_pointer = other.zip(other_layout).and_then(|(other, theirs)| {
+            let t = to_tree(response.hover_pos()?, rect, self.center, self.zoom);
+            let n = &theirs.nodes[node_at(theirs, t.x as f64, t.y as f64)?];
+            let missing = !layout.index.contains_key(&n.id) && hovered.is_none();
+            (missing && other.has(n.id)).then_some(n)
+        });
         // The mastery popup takes the pointer until it closes, as in PoB; its mastery stays
         // marked with the path to it.
         let choosing = self.mastery_popup.is_some() || self.covered;
@@ -893,8 +930,12 @@ impl TreeView {
             preview: &preview,
             hovered: hovered.map(|i| &layout.nodes[i]),
             heat: heat.filter(|_| self.node_power),
+            other,
         };
         scene.draw(&painter, &view, &matches);
+        if let Some(layout) = other_layout {
+            scene.draw_missing(&painter, &view, layout);
+        }
         let mut note_y = rect.top() + 10.0;
         if !query.is_empty() {
             let count = layout.nodes.iter().filter(|n| n.in_spec && matches(n)).count();
@@ -942,9 +983,13 @@ impl TreeView {
                 }
                 passive => tooltip(n, passive),
             };
+            if let Some(line) = other.and_then(|other| other.note(n, spec, jewels)) {
+                text.push_str(&format!("\n\n{line}"));
+            }
             if n.kind == NodeKind::JewelSocket {
                 let distance = spec.distance_to_class_start(graph, n.id);
                 let jewel = jewels.get(&n.id).filter(|_| spec.alloc.contains(&n.id));
+                let note = other.and_then(|other| other.note(n, spec, jewels));
                 if let Some(jewel) = jewel {
                     let request = CompareRequest::Item {
                         id: Some(jewel.item.id),
@@ -956,6 +1001,9 @@ impl TreeView {
                     show_beside(ui.ctx(), &view, n, None, |ui| {
                         item_tooltip(ui, &jewel.item.text, jewel.header.as_ref(), &diff);
                         ui.separator();
+                        if let Some(note) = &note {
+                            ui.label(crate::text::job(note, 13.0));
+                        }
                         ui.label(crate::text::job(&socket_notes(distance), 13.0));
                     });
                     return action;
@@ -995,8 +1043,86 @@ impl TreeView {
                 text.push_str("\n\n^8Can't be reached from your tree");
             }
             show_node_tooltip(ui.ctx(), &view, n, &text);
+        } else if let Some((other, n)) = other.zip(under_pointer) {
+            show_node_tooltip(ui.ctx(), &view, n, &tooltip(n, other.passives.get(&n.id)));
         }
         action
+    }
+
+    /// Draws another build's tree by itself. It can be moved and searched, not edited.
+    pub fn other_area(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: Rect,
+        other: &OtherTree,
+        place: &mut Place,
+        search: &str,
+    ) {
+        self.load_other(other);
+        self.poll_art(ui.ctx());
+        let Some(layout) = other.layout(&self.layouts) else { return };
+        let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
+        let (mut center, mut zoom) = place.unwrap_or_else(|| whole_tree(layout, rect));
+        pan_and_zoom(ui, &response, rect, &mut center, &mut zoom);
+        *place = Some((center, zoom));
+        let hovered = response.hover_pos().and_then(|p| {
+            let t = to_tree(p, rect, center, zoom);
+            node_at(layout, t.x as f64, t.y as f64)
+        });
+        let hovered = hovered.map(|i| &layout.nodes[i]);
+        let query = search.trim().to_lowercase();
+        let found = |text: &String| text.to_lowercase().contains(&query);
+        let matches = |n: &TreeNode| {
+            !query.is_empty()
+                && match other.passives.get(&n.id) {
+                    Some(p) => found(&p.name) || p.stats.lines.iter().any(found),
+                    None => found(&n.name) || n.stats.iter().any(found),
+                }
+        };
+        let view = View { rect, center, zoom };
+        let scene = Scene {
+            layout,
+            art: self.art.get(&other.version).filter(|a| a.ready()),
+            pictures: &self.pictures,
+            legion_art: self.legion_art.as_ref(),
+            passives: &other.passives,
+            graph: &other.graph,
+            spec: &other.spec,
+            jewels: &other.jewels,
+            radii: self.radii.get(&other.version).copied().unwrap_or_default(),
+            preview: &HashSet::new(),
+            hovered,
+            heat: None,
+            other: None,
+        };
+        scene.draw(&ui.painter_at(rect), &view, &matches);
+        if let Some(n) = hovered.filter(|_| !ui.input(|i| i.modifiers.ctrl)) {
+            let mut text = tooltip(n, other.passives.get(&n.id));
+            if let Some(line) = other.own_note(n) {
+                text.push_str(&format!("\n\n{line}"));
+            }
+            show_node_tooltip(ui.ctx(), &view, n, &text);
+        }
+    }
+
+    /// Starts loading the pictures another build's tree needs.
+    fn load_other(&mut self, other: &OtherTree) {
+        let version = &other.version;
+        self.art.entry(version.clone()).or_insert_with(|| TreeArt::load(version));
+        if other.passives.values().any(|p| !p.is_tattoo) {
+            self.load_legion_art();
+        }
+    }
+
+    /// The layout of a tree with the passives of its cluster jewels; `None` when it has none.
+    pub fn layout_with(
+        &self,
+        version: &str,
+        tree: &RawTree,
+        rings: &[Subgraph],
+    ) -> Option<TreeLayout> {
+        let layout = self.layouts.get(version).filter(|_| !rings.is_empty())?;
+        Some(layout.with_subgraphs(tree, rings))
     }
 
     /// Switches to a tree version: loads its art on first use and refits the view.
@@ -1016,12 +1142,130 @@ impl TreeView {
         if let Some(art) = &mut self.legion_art {
             loading |= art.poll(ctx);
         }
-        if let Some(art) = self.art.get_mut(&self.version) {
+        for art in self.art.values_mut() {
             loading |= art.poll(ctx);
         }
         if loading {
             ctx.request_repaint();
         }
+    }
+}
+
+/// The open build's tree, as the Compare tab hands it to [`TreeView::compared`].
+pub struct OpenTree<'a> {
+    pub version: &'a str,
+    pub graph: &'a TreeGraph,
+    pub spec: &'a mut PassiveSpec,
+    pub jewels: &'a SocketJewels,
+}
+
+/// Where a view of a tree is: its centre and zoom. `None` before it was drawn.
+pub type Place = Option<(Vec2, f32)>;
+
+/// The tree of a build that the open one is compared with.
+pub struct OtherTree {
+    pub version: String,
+    pub spec: PassiveSpec,
+    pub jewels: SocketJewels,
+    pub graph: TreeGraph,
+    /// The layout with the rings of its cluster jewels, if it has some.
+    pub rings: Option<TreeLayout>,
+    /// What tattoos and timeless jewels made of its passives, once it is calculated.
+    pub passives: Passives,
+}
+
+/// PoB's colours for passives that only the other build has, that only the open one has, and that
+/// both have with another mastery effect or jewel.
+const ADDED: Color32 = Color32::from_rgb(0, 255, 0);
+const REMOVED: Color32 = Color32::from_rgb(255, 0, 0);
+const CHANGED: Color32 = Color32::from_rgb(0, 0, 255);
+
+impl OtherTree {
+    fn layout<'t>(&'t self, layouts: &'t BTreeMap<String, TreeLayout>) -> Option<&'t TreeLayout> {
+        self.rings.as_ref().or_else(|| layouts.get(&self.version))
+    }
+
+    fn has(&self, id: u32) -> bool {
+        self.spec.alloc.contains(&id)
+    }
+
+    /// Whether the other build has another mastery effect, runegraft or jewel at a passive that both
+    /// have.
+    fn changed(
+        &self,
+        id: u32,
+        kind: NodeKind,
+        spec: &PassiveSpec,
+        passives: &Passives,
+        jewels: &SocketJewels,
+    ) -> bool {
+        match kind {
+            NodeKind::Mastery => {
+                let name = |passives: &Passives| passives.get(&id).map(|p| p.name.clone());
+                spec.mastery_effects.get(&id) != self.spec.mastery_effects.get(&id)
+                    || name(passives) != name(&self.passives)
+            }
+            NodeKind::JewelSocket => {
+                let text = |jewels: &SocketJewels| jewels.get(&id).map(|j| j.item.text.clone());
+                text(jewels) != text(&self.jewels)
+            }
+            _ => false,
+        }
+    }
+
+    /// The jewel or mastery effect at a passive of this tree, for a tooltip.
+    fn own_note(&self, n: &TreeNode) -> Option<String> {
+        if !self.has(n.id) {
+            return None;
+        }
+        if n.kind == NodeKind::Mastery {
+            let effect = self.spec.mastery_effects.get(&n.id)?;
+            let lines = self.graph.mastery_effects.get(effect)?;
+            return Some(format!("^x8888FF{}", lines.join("\n^x8888FF")));
+        }
+        let header = self.jewels.get(&n.id)?.header.as_ref()?;
+        Some(super::items::coded_name(header))
+    }
+
+    /// What the other build has at a mastery or socket, when that isn't the same.
+    fn note(&self, n: &TreeNode, spec: &PassiveSpec, jewels: &SocketJewels) -> Option<String> {
+        let own = self.own_note(n)?;
+        let same = match n.kind {
+            NodeKind::Mastery => {
+                spec.mastery_effects.get(&n.id) == self.spec.mastery_effects.get(&n.id)
+            }
+            _ => jewels.get(&n.id).is_some_and(|j| j.item.text == self.jewels[&n.id].item.text),
+        };
+        (!same).then(|| format!("^xFF9922In the other build:\n{own}"))
+    }
+}
+
+/// The centre and zoom that show the whole tree in `rect`.
+fn whole_tree(layout: &TreeLayout, rect: Rect) -> (Vec2, f32) {
+    let (x0, y0, x1, y1) = layout.bounds;
+    let center = vec2(((x0 + x1) / 2.0) as f32, ((y0 + y1) / 2.0) as f32);
+    let zoom = (rect.width() / (x1 - x0) as f32).min(rect.height() / (y1 - y0) as f32) * 0.95;
+    (center, zoom)
+}
+
+/// Drag pans the view; the scroll wheel zooms around the pointer, keeping the tree point under it
+/// fixed.
+fn pan_and_zoom(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    rect: Rect,
+    center: &mut Vec2,
+    zoom: &mut f32,
+) {
+    if response.dragged() {
+        *center -= response.drag_delta() / *zoom;
+    }
+    let Some(pointer) = response.hover_pos() else { return };
+    let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+    if scroll != 0.0 {
+        let before = to_tree(pointer, rect, *center, *zoom);
+        *zoom = (*zoom * (1.0 + scroll * 0.002)).clamp(0.02, 1.5);
+        *center += before - to_tree(pointer, rect, *center, *zoom);
     }
 }
 
@@ -1067,6 +1311,7 @@ impl SocketInput<'_> {
             preview: &HashSet::new(),
             hovered: None,
             heat: None,
+            other: None,
         };
         scene.draw(&painter, &view, &|_| false);
         // The cross on the socket.
@@ -1113,6 +1358,8 @@ struct Scene<'a> {
     preview: &'a HashSet<u32>,
     hovered: Option<&'a TreeNode>,
     heat: Option<&'a HeatMap>,
+    /// The tree to compare this one with.
+    other: Option<&'a OtherTree>,
 }
 
 impl Scene<'_> {
@@ -1123,6 +1370,81 @@ impl Scene<'_> {
             NodeState::Path
         } else {
             NodeState::Unallocated
+        }
+    }
+
+    /// The colour of a passive that differs from the other build's. A passive that isn't on the
+    /// other tree at all (a cluster jewel's) has none (see docs/upstream-quirks.md, Q107).
+    fn difference(&self, n: &TreeNode) -> Option<Color32> {
+        let other = self.other?;
+        match (self.spec.alloc.contains(&n.id), other.has(n.id)) {
+            (false, true) => Some(ADDED),
+            (true, false) if other.graph.nodes.contains_key(&n.id) => Some(REMOVED),
+            (true, true) => other
+                .changed(n.id, n.kind, self.spec, self.passives, self.jewels)
+                .then_some(CHANGED),
+            _ => None,
+        }
+    }
+
+    /// How a connection is drawn: its colour, and whether it's wide. Gold between allocated
+    /// passives, dim when either end is unallocated, blue on the hover preview path; green between
+    /// two passives an abyss jewel changed, and PoB's colours for what a Putrid Seed grows. Next to
+    /// another build's tree, green for what only that one has and red for what it lacks.
+    fn connection(&self, a: &TreeNode, b: &TreeNode) -> (Color32, bool) {
+        let ends = (self.state(a.id), self.state(b.id));
+        let own = ends == (NodeState::Allocated, NodeState::Allocated);
+        if let Some(other) = self.other {
+            let theirs = other.has(a.id) && other.has(b.id);
+            let known = |n: &TreeNode| other.graph.nodes.contains_key(&n.id);
+            if theirs && !own {
+                return (ADDED, true);
+            }
+            if own && !theirs && known(a) && known(b) {
+                return (REMOVED, true);
+            }
+        }
+        let abyss = |id: u32| self.passives.get(&id).is_some_and(|p| p.abyss);
+        let (bright, dim) = if abyss(a.id) && abyss(b.id) {
+            (Color32::from_rgb(0x84, 0xb8, 0x20), Color32::from_rgb(0x38, 0x42, 0x1c))
+        } else if a.is_grown || b.is_grown {
+            (Color32::from_rgb(0xd8, 0xa0, 0x20), Color32::from_rgb(0x58, 0x50, 0x18))
+        } else {
+            (Color32::from_rgb(0xd8, 0xb8, 0x6a), Color32::from_rgb(0x5c, 0x50, 0x3c))
+        };
+        match ends {
+            _ if own => (bright, true),
+            (NodeState::Unallocated, _) | (_, NodeState::Unallocated) => (dim, false),
+            _ => (Color32::from_rgb(0x80, 0xc0, 0xff), true),
+        }
+    }
+
+    /// Draws the passives that only the other build's tree has, such as those of its cluster jewels,
+    /// with their connections.
+    fn draw_missing(&self, painter: &egui::Painter, view: &View, layout: &TreeLayout) {
+        let Some(other) = self.other else { return };
+        let missing = |n: &TreeNode| !self.layout.index.contains_key(&n.id);
+        draw_connectors(painter, view, layout, &|a, b| {
+            let new = missing(a) || missing(b);
+            (new && other.has(a.id) && other.has(b.id)).then_some((ADDED, true))
+        });
+        for n in layout.nodes.iter().filter(|n| n.in_spec && missing(n) && other.has(n.id)) {
+            if matches!(n.kind, NodeKind::ClassStart | NodeKind::AscendancyStart) {
+                continue;
+            }
+            let look = NodeLook {
+                state: NodeState::Allocated,
+                passive: other.passives.get(&n.id),
+                legion_art: self.legion_art,
+                tint: Some(ADDED),
+                frame_tint: ADDED,
+                jewel: other.jewels.get(&n.id),
+                hovered: false,
+            };
+            draw_node(painter, view, n, self.art, look);
+            if let Some(jewel) = look.jewel {
+                draw_jewel(painter, view, self.pictures, n, jewel, look.frame_tint);
+            }
         }
     }
 
@@ -1155,8 +1477,7 @@ impl Scene<'_> {
                 view.draw_sprite(painter, s, n.x, n.y, Color32::WHITE);
             }
         }
-        let abyss = |id: u32| self.passives.get(&id).is_some_and(|p| p.abyss);
-        draw_connectors(painter, view, layout, &|id| self.state(id), &abyss);
+        draw_connectors(painter, view, layout, &|a, b| Some(self.connection(a, b)));
         // With the pointer on a socket, the other passives take the colour of the radius they're in.
         let socket = self.hovered.filter(|n| n.kind == NodeKind::JewelSocket);
         for n in &layout.nodes {
@@ -1166,7 +1487,10 @@ impl Scene<'_> {
             if !n.in_spec || !view.visible(p, r) {
                 continue;
             }
-            let state = self.state(n.id);
+            let difference = self.difference(n);
+            // What only the other build has looks allocated too, in green.
+            let added = difference == Some(ADDED);
+            let state = if added { NodeState::Allocated } else { self.state(n.id) };
             let start = matches!(n.kind, NodeKind::ClassStart | NodeKind::AscendancyStart);
             // With the heat map, unallocated nodes (but starts) take their power's colour.
             let heat = self.heat.filter(|_| state != NodeState::Allocated && !start);
@@ -1177,9 +1501,12 @@ impl Scene<'_> {
                 state,
                 passive: self.passives.get(&n.id),
                 legion_art: self.legion_art,
-                tint: heat.and_then(|h| h.colour(n.id)),
-                frame_tint: frame_tint.unwrap_or(Color32::WHITE),
-                jewel: self.jewels.get(&n.id).filter(|_| state == NodeState::Allocated),
+                tint: difference.or_else(|| heat.and_then(|h| h.colour(n.id))),
+                frame_tint: difference.or(frame_tint).unwrap_or(Color32::WHITE),
+                jewel: match self.other.filter(|_| added) {
+                    Some(other) => other.jewels.get(&n.id),
+                    None => self.jewels.get(&n.id).filter(|_| state == NodeState::Allocated),
+                },
                 hovered: self.hovered.is_some_and(|h| h.id == n.id),
             };
             draw_node(painter, view, n, self.art, look);
@@ -1377,34 +1704,24 @@ fn draw_groups(
     }
 }
 
+/// The colour of a connection between two nodes and whether it's wide; `None` leaves it out.
+type ConnectionLook<'a> = dyn Fn(&TreeNode, &TreeNode) -> Option<(Color32, bool)> + 'a;
+
 /// Draws the connections between nodes: straight lines, or arcs along an orbit, as in PoB.
 ///
-/// Colours: gold between allocated nodes, dim when either end is unallocated, blue on the
-/// hover preview path; green between two passives an abyss jewel changed, and PoB's
-/// colours for what a Putrid Seed grows. `state` is a trait object (`&dyn Fn`), so any closure that maps a node
-/// id to its state can be passed in.
+/// `look` gives a connection's colour and whether it's wide, or `None` to leave it out. It is a
+/// trait object (`&dyn Fn`), so any closure that takes two nodes can be passed in.
 fn draw_connectors(
     painter: &egui::Painter,
     view: &View,
     layout: &TreeLayout,
-    state: &dyn Fn(u32) -> NodeState,
-    abyss: &dyn Fn(u32) -> bool,
+    look: &ConnectionLook,
 ) {
     let width = (14.0 * view.zoom).max(1.0);
     for &(a, b) in &layout.edges {
         let (na, nb) = (&layout.nodes[a], &layout.nodes[b]);
-        let (bright, dim) = if abyss(na.id) && abyss(nb.id) {
-            (Color32::from_rgb(0x84, 0xb8, 0x20), Color32::from_rgb(0x38, 0x42, 0x1c))
-        } else if na.is_grown || nb.is_grown {
-            (Color32::from_rgb(0xd8, 0xa0, 0x20), Color32::from_rgb(0x58, 0x50, 0x18))
-        } else {
-            (Color32::from_rgb(0xd8, 0xb8, 0x6a), Color32::from_rgb(0x5c, 0x50, 0x3c))
-        };
-        let stroke = match (state(na.id), state(nb.id)) {
-            (NodeState::Allocated, NodeState::Allocated) => Stroke::new(width * 1.3, bright),
-            (NodeState::Unallocated, _) | (_, NodeState::Unallocated) => Stroke::new(width, dim),
-            _ => Stroke::new(width * 1.3, Color32::from_rgb(0x80, 0xc0, 0xff)),
-        };
+        let Some((colour, wide)) = look(na, nb) else { continue };
+        let stroke = Stroke::new(if wide { width * 1.3 } else { width }, colour);
         let (pa, pb) = (view.to_screen(na.x, na.y), view.to_screen(nb.x, nb.y));
         match layout.connector(a, b) {
             ConnectorShape::Line => {

@@ -351,13 +351,7 @@ fn draw_control(
     config: &mut BTreeMap<String, ConfigValue>,
     compare: &mut Comparisons,
 ) {
-    let (width, height) = match entry.kind.as_str() {
-        "check" => (18.0, 18.0),
-        "count" | "integer" | "countAllowZero" | "float" => (90.0, 18.0),
-        "list" => (118.0, 16.0),
-        _ => (16.0, 16.0),
-    };
-    let rect = Rect::from_min_size(pos2(sx + 234.0, y), vec2(width, height));
+    let rect = Rect::from_min_size(pos2(sx + 234.0, y), control_size(entry));
     let var = entry.var.clone().unwrap_or_default();
     let default = default_value(entry);
     let current = config.get(&var).cloned();
@@ -385,7 +379,6 @@ fn draw_control(
     if entry.var.is_none() {
         return;
     }
-    let value = current.or(default.clone());
     // What the tooltip says before the stat differences, which an option without effect and
     // the number boxes don't get (a typed number applies at once).
     let mut text = entry.tooltip.clone().unwrap_or_default();
@@ -397,20 +390,50 @@ fn draw_control(
             "^xDD0022This config option is conditional with missing source and is invalid.",
         );
     }
+    draw_input(ui, entry, rect, "config", &text, placeholder, config, compare, !invalid);
+}
+
+/// The size of an option's control.
+pub(super) fn control_size(entry: &ConfigEntry) -> egui::Vec2 {
+    match entry.kind.as_str() {
+        "check" => vec2(18.0, 18.0),
+        "count" | "integer" | "countAllowZero" | "float" => vec2(90.0, 18.0),
+        "list" => vec2(118.0, 16.0),
+        _ => vec2(16.0, 16.0),
+    }
+}
+
+/// Draws an option's control in `rect` and applies an edit to `config`. `salt` tells the controls
+/// of one build from another's, `text` is the tooltip, and `stats` adds the stat differences to it.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_input(
+    ui: &mut egui::Ui,
+    entry: &ConfigEntry,
+    rect: Rect,
+    salt: &str,
+    text: &str,
+    placeholder: Option<&ConfigValue>,
+    config: &mut BTreeMap<String, ConfigValue>,
+    compare: &mut Comparisons,
+    stats: bool,
+) {
+    let var = entry.var.clone().unwrap_or_default();
+    let value = config.get(&var).cloned().or_else(|| default_value(entry));
     let change = |value: ConfigValue| {
         let change = BuildChange::Config { var: var.clone(), value };
-        (!invalid).then_some(CompareRequest::Change(change))
+        stats.then_some(CompareRequest::Change(change))
     };
     let response = match entry.kind.as_str() {
         "check" => {
             let mut on = matches!(value, Some(ConfigValue::Bool(true)));
             // The box makes its id from its label, which is empty here (the label is drawn
             // above), so each option gives it an id of its own.
-            let resp = ui.push_id(&var, |ui| w::checkbox(ui, rect, "", &mut on, true)).inner;
+            let id = (salt, &var);
+            let resp = ui.push_id(id, |ui| w::checkbox(ui, rect, "", &mut on, true)).inner;
             if resp.clicked() {
                 config.insert(var.clone(), ConfigValue::Bool(on));
             }
-            tooltip(&resp, &text, compare, change(ConfigValue::Bool(!on)));
+            tooltip(&resp, text, compare, change(ConfigValue::Bool(!on)));
             None
         }
         "list" => {
@@ -420,11 +443,11 @@ fn draw_control(
                 .iter()
                 .position(|(_, v)| Some(v) == value.as_ref())
                 .or(entry.default_index.map(|i| i.saturating_sub(1)));
-            let id = format!("config_{var}");
+            let id = format!("{salt}_{var}");
             let picked = w::dropdown_tips(ui, rect, &id, &labels, selected, true, |i, row| {
                 let request =
                     if Some(i) == selected { None } else { change(entry.list[i].1.clone()) };
-                tooltip(row, &text, compare, request);
+                tooltip(row, text, compare, request);
             });
             if let Some(i) = picked
                 && Some(i) != selected
@@ -435,7 +458,7 @@ fn draw_control(
         }
         kind => {
             // The box shows the input, or the placeholder in grey when there is none.
-            let id = egui::Id::unique(("config_text", &var));
+            let id = egui::Id::unique(("config_text", salt, &var));
             let mut typed =
                 ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| match config.get(&var) {
                     Some(ConfigValue::Number(n)) => number_text(*n),
@@ -445,7 +468,7 @@ fn draw_control(
                 Some(ConfigValue::Number(n)) => number_text(*n),
                 _ => String::new(),
             };
-            let resp = w::edit(ui, rect, &format!("config_{var}"), "", &mut typed, &hint);
+            let resp = w::edit(ui, rect, &format!("{salt}_{var}"), "", &mut typed, &hint);
             if resp.changed() {
                 // PoB's filters: digits; a minus sign too for integers; a decimal point for floats.
                 typed.retain(|c| {
@@ -468,6 +491,6 @@ fn draw_control(
         }
     };
     if let Some(resp) = response {
-        tooltip(&resp, &text, compare, None);
+        tooltip(&resp, text, compare, None);
     }
 }

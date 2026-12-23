@@ -28,17 +28,17 @@ pub struct CalcsTab {
 }
 
 /// A colour code (`^xRRGGBB` or `^0`-`^9`) as a colour.
-fn colour(code: &str) -> Color32 {
+pub(super) fn colour(code: &str) -> Color32 {
     crate::text::parse(&format!("{code}x")).first().map_or(Color32::WHITE, |(c, _)| *c)
 }
 
 /// PoB's text sizes are pixel heights of its font; ours looks the same at 13/16 of that.
-fn size(pob: f32) -> f32 {
+pub(super) fn size(pob: f32) -> f32 {
     pob * style::TEXT_SIZE / 16.0
 }
 
 /// Draws colour-coded text with its left edge at `x`, vertically centred on `y`.
-fn text(ui: &egui::Ui, x: f32, y: f32, s: &str, font: &FontId, clip: Rect) {
+pub(super) fn text(ui: &egui::Ui, x: f32, y: f32, s: &str, font: &FontId, clip: Rect) {
     let painter = ui.painter().with_clip_rect(clip);
     let mut x = x;
     for (c, run) in crate::text::parse(s) {
@@ -50,7 +50,7 @@ fn text(ui: &egui::Ui, x: f32, y: f32, s: &str, font: &FontId, clip: Rect) {
 }
 
 /// The width of colour-coded text in `font`.
-fn text_width(ui: &egui::Ui, s: &str, font: &FontId) -> f32 {
+pub(super) fn text_width(ui: &egui::Ui, s: &str, font: &FontId) -> f32 {
     crate::text::parse(s).into_iter().map(|(_, run)| w::text_width(ui, &run, font.clone())).sum()
 }
 

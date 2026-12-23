@@ -693,3 +693,43 @@ pub fn main_skill_options(data: &GameData, skills: &SkillSet) -> Vec<(usize, Str
         .map(|(i, g)| (i, g.display_name()))
         .collect()
 }
+
+/// The drop-downs of a build's main skill: its socket group, and which of the group's skills.
+/// `salt` tells those of one build from another's; `main_group` counts from 0.
+pub fn main_skill_choice(
+    ui: &mut egui::Ui,
+    salt: &str,
+    [group_rect, skill_rect]: [Rect; 2],
+    data: &GameData,
+    skills: &mut SkillSet,
+    main_group: &mut usize,
+) {
+    use crate::ui::widgets as w;
+    let (group_id, skill_id) = (format!("{salt}_socket_group"), format!("{salt}_skill"));
+    let options = main_skill_options(data, skills);
+    let names: Vec<&str> = options.iter().map(|(_, n)| n.as_str()).collect();
+    let selected = options.iter().position(|(i, _)| i == main_group);
+    if options.is_empty() {
+        w::dropdown(ui, group_rect, &group_id, &["<No skills added yet>"], Some(0), false);
+    } else if let Some(i) =
+        w::dropdown(ui, group_rect, &group_id, &names, Some(selected.unwrap_or(0)), true)
+    {
+        *main_group = options[i].0;
+    }
+    // The chosen group's active (non-support) skills.
+    let group_index =
+        options.iter().find(|(i, _)| i == main_group).or(options.first()).map(|(i, _)| *i);
+    let Some(group) = group_index.and_then(|i| skills.groups.get_mut(i)) else {
+        w::dropdown::<&str>(ui, skill_rect, &skill_id, &[], None, false);
+        return;
+    };
+    let is_support =
+        |g: &GemInstance| data.skills.get(&g.skill_id).and_then(|s| s.support).unwrap_or(false);
+    let active = group.gems.iter().filter(|g| g.enabled && !is_support(g));
+    let active: Vec<String> = active.map(|g| g.display_name().to_string()).collect();
+    let current = group.main_active_skill.saturating_sub(1).min(active.len().saturating_sub(1));
+    let picked = w::dropdown(ui, skill_rect, &skill_id, &active, Some(current), active.len() > 1);
+    if let Some(i) = picked {
+        group.main_active_skill = i + 1;
+    }
+}

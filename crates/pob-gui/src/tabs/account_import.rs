@@ -64,6 +64,8 @@ pub struct AccountImport {
     items: ItemImportOptions,
     /// The question whether to replace the tree is open.
     confirm: bool,
+    /// The items come after the tree that is being asked for.
+    items_next: bool,
 }
 
 impl Default for AccountImport {
@@ -94,6 +96,7 @@ impl Default for AccountImport {
                 ignore_weapon_swap: false,
             },
             confirm: false,
+            items_next: false,
         }
     }
 }
@@ -158,6 +161,7 @@ impl AccountImport {
             return None;
         }
         self.job = None;
+        self.items_next &= matches!(answer, Ok(Reply::Character(Ok(_))));
         match answer {
             Ok(Reply::Account(Ok(account))) => {
                 self.status = "^7Character list successfully retrieved.".into();
@@ -168,7 +172,12 @@ impl AccountImport {
                 self.account = Some(account);
                 self.choose_character();
             }
-            Ok(Reply::Character(Ok(imported))) => return Some(imported),
+            Ok(Reply::Character(Ok(imported))) => {
+                if std::mem::take(&mut self.items_next) {
+                    self.import(Part::Items(self.items));
+                }
+                return Some(imported);
+            }
             Ok(Reply::Account(Err(e)) | Reply::Character(Err(e))) => self.done(Err(e.to_string())),
             Err(_) => self.done(Err("The download stopped unexpectedly".into())),
         }
@@ -323,6 +332,36 @@ impl AccountImport {
             self.status = "Idle".into();
         }
         self.confirm_window(ui);
+    }
+
+    /// The chosen character, for the Compare tab's "Re-import Current"; `None` without one, or
+    /// while the site is being asked.
+    pub fn chosen(&self) -> Option<String> {
+        let shown = self.shown();
+        let c = shown.get(self.character).filter(|_| self.job.is_none())?;
+        Some(format!("{} ({}, {})", c.name, c.class, c.league))
+    }
+
+    /// How the import goes, with colour codes.
+    pub fn status(&self) -> &str {
+        &self.status
+    }
+
+    /// The section with an account open whose answers are in `folder`.
+    #[cfg(test)]
+    pub fn opened(folder: std::path::PathBuf) -> Self {
+        let client = AccountClient::from_folder(folder);
+        let account = client.account("Someone#1234", Realm::ALL[0]).unwrap();
+        Self { client: Arc::new(client), account: Some(account), ..Self::default() }
+    }
+
+    /// Imports the chosen character's tree, items and skills in place of the build's.
+    pub fn reimport(&mut self) {
+        self.delete_jewels = true;
+        self.items.clear_items = true;
+        self.items.clear_skills = true;
+        self.import_tree();
+        self.items_next = true;
     }
 
     fn import_tree(&mut self) {

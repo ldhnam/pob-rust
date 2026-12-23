@@ -6,6 +6,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub mod account_import;
 pub mod calcs;
+pub mod compare_tab;
 pub mod config;
 pub mod import_export;
 mod item_added;

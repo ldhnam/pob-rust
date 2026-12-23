@@ -7,7 +7,7 @@
 use pob_build::model::LoadContext;
 use pob_build::sets::{SetChange, SetKind};
 use pob_items::Item;
-use pob_tree::NodeKind;
+use pob_tree::{NodeKind, Subgraph};
 
 use super::*;
 use crate::tabs::sets::{SetAction, SetManager, TreeInfo, tree_title};
@@ -249,7 +249,7 @@ impl App {
             if tree.missing.is_some() {
                 continue;
             }
-            let Some(graph) = self.with_rings(ctx, &mut tree) else { continue };
+            let Some((graph, _)) = self.with_rings(ctx, &mut tree) else { continue };
             for socket in sockets {
                 tree.spec.dealloc_node(&graph, socket);
             }
@@ -258,15 +258,15 @@ impl App {
         }
     }
 
-    /// A loaded tree's graph with the passives of its cluster jewels.
-    fn with_rings(
+    /// A loaded tree's graph with the passives of its cluster jewels, and their rings.
+    pub(super) fn with_rings(
         &self,
         ctx: &'static LoadContext<'static>,
         tree: &mut LoadedTree,
-    ) -> Option<TreeGraph> {
+    ) -> Option<(TreeGraph, Vec<Subgraph>)> {
         let (base, raw) = (self.graphs.get(&tree.version)?, self.data.trees.get(&tree.version)?);
         let jewels = ring_jewels(&tree.spec, &tree.socketed);
-        Some(tree.spec.build_cluster_graphs(base, raw, &ctx.clusters, &jewels).0)
+        Some(tree.spec.build_cluster_graphs(base, raw, &ctx.clusters, &jewels))
     }
 
     /// Reads what the tree lists show about every tree, once per calculated build.
@@ -286,7 +286,7 @@ impl App {
             let version = tree.tree_version.replace('_', ".");
             let mut tree = self.read_tree(ctx, tree, &self.build.items.items);
             let mut info = TreeInfo { version, ..Default::default() };
-            if let Some(graph) = self.with_rings(ctx, &mut tree) {
+            if let Some((graph, _)) = self.with_rings(ctx, &mut tree) {
                 self.describe_tree(&tree, &graph, &mut info);
                 if i != active {
                     info.refund = self.refund(&tree.spec);

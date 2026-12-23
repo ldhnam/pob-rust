@@ -26,6 +26,7 @@ use crate::debug::DebugHooks;
 use crate::undo::{Cause, Histories, TreeState};
 use crate::{compare, tabs};
 
+mod compared;
 mod sets;
 
 /// The main tabs, in PoB's order.
@@ -39,11 +40,12 @@ pub enum Tab {
     ImportExport,
     Notes,
     Party,
+    Compare,
 }
 
 impl Tab {
     /// Every tab, for looking one up by name.
-    pub const ALL: [Tab; 8] = [
+    pub const ALL: [Tab; 9] = [
         Tab::Tree,
         Tab::Skills,
         Tab::Items,
@@ -52,6 +54,7 @@ impl Tab {
         Tab::ImportExport,
         Tab::Notes,
         Tab::Party,
+        Tab::Compare,
     ];
 
     /// The tab's display name. `&'static str` means the string lives for the whole program
@@ -66,6 +69,7 @@ impl Tab {
             Tab::ImportExport => "Import/Export",
             Tab::Notes => "Notes",
             Tab::Party => "Party",
+            Tab::Compare => "Compare",
         }
     }
 
@@ -85,10 +89,11 @@ impl Tab {
             Tab::ImportExport => "IMPORT",
             Tab::Notes => "NOTES",
             Tab::Party => "PARTY",
+            Tab::Compare => "COMPARE",
         }
     }
 
-    /// The tab for a saved `viewMode`; a mode we don't have yet (compare) opens the tree.
+    /// The tab for a saved `viewMode`; an unknown one opens the tree.
     fn from_view_mode(mode: &str) -> Tab {
         Tab::ALL.into_iter().find(|t| t.view_mode().eq_ignore_ascii_case(mode)).unwrap_or(Tab::Tree)
     }
@@ -175,6 +180,14 @@ pub struct App {
     items_tab: tabs::items::ItemsTab,
     import_export: tabs::import_export::ImportExportTab,
     party_tab: tabs::party::PartyUi,
+    compare_tab: tabs::compare_tab::CompareTab,
+    /// The two build files the Compare tab's result was made from.
+    compared: Option<compared::Files>,
+    /// The Compare tab's next result, on another thread.
+    #[cfg(not(target_arch = "wasm32"))]
+    compare_builds_job: Option<compared::Job>,
+    /// The name the user gave the build that is being imported to compare with, or nothing.
+    compared_name: String,
     /// The build's XML document (keeps everything we don't edit).
     file: BuildFile,
     /// A build link being downloaded on a background thread.
@@ -224,6 +237,17 @@ pub struct App {
     history: Histories,
 }
 
+/// Where a pasted or downloaded build goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Target {
+    /// It becomes the open build.
+    Build,
+    /// The Party tab takes what it gives to its party.
+    Party,
+    /// The Compare tab shows it next to the open build.
+    Compare,
+}
+
 /// A build link's download. The thread sends its result through the channel; `poll_download` checks
 /// it each frame.
 #[cfg(not(target_arch = "wasm32"))]
@@ -231,8 +255,7 @@ struct Download {
     /// The site's name.
     site: &'static str,
     result: std::sync::mpsc::Receiver<Result<String, String>>,
-    /// For the Party tab (a member's build), not to open it.
-    party: bool,
+    target: Target,
 }
 
 /// The tree's graph with the rings of passives that cluster jewels add.
@@ -343,6 +366,11 @@ impl App {
             items_tab,
             import_export: Default::default(),
             party_tab: Default::default(),
+            compare_tab: Default::default(),
+            compared: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            compare_builds_job: None,
+            compared_name: String::new(),
             file: BuildFile::new_empty(),
             #[cfg(not(target_arch = "wasm32"))]
             download: None,
@@ -378,6 +406,10 @@ impl App {
         if let Ok(text) = std::env::var("POB_GUI_IMPORT") {
             app.import_export.set_code(&text);
             app.import_text(&text);
+        }
+        // Debug hook (see debug.rs): a build to compare with.
+        if let Ok(text) = std::env::var("POB_GUI_COMPARE") {
+            app.import_comparison(&text, String::new());
         }
         // Debug hook (see debug.rs): set config inputs, as if typed on the Configuration tab.
         if let Ok(pairs) = std::env::var("POB_GUI_CONFIG") {
@@ -938,8 +970,14 @@ impl App {
                     Err(e) => (format!("Couldn't save {path}: {e}"), true),
                 });
             }
-            Action::ImportCode(text, new_build) => {
-                self.import_new = new_build;
+            Action::ImportCode(text, tabs::import_export::ImportMode::Compare) => {
+                self.compared_name = "Imported comparison".into();
+                if self.is_code(&text, Target::Compare) {
+                    self.import_comparison_code(&text, "");
+                }
+            }
+            Action::ImportCode(text, mode) => {
+                self.import_new = mode == tabs::import_export::ImportMode::NewBuild;
                 self.import_text(&text)
             }
             Action::GenerateCode => {
@@ -958,21 +996,24 @@ impl App {
 
     /// Imports pasted text: a build site link (downloaded in the background) or a build code.
     fn import_text(&mut self, text: &str) {
-        if self.is_code(text, false) {
+        if self.is_code(text, Target::Build) {
             self.import_code(text, "Build imported");
         }
     }
 
-    /// Shows a message on the Party tab, or else on the Import/Export tab.
-    fn tell(&mut self, party: bool, message: String, is_error: bool) {
-        let place =
-            if party { &mut self.party_tab.message } else { &mut self.import_export.message };
+    /// Shows a message where the user asked for the import.
+    fn tell(&mut self, target: Target, message: String, is_error: bool) {
+        let place = match target {
+            Target::Party => &mut self.party_tab.message,
+            Target::Compare if self.tab == Tab::Compare => &mut self.compare_tab.message,
+            _ => &mut self.import_export.message,
+        };
         *place = Some((message, is_error));
     }
 
-    /// Whether pasted text is a build code. A link's download starts here (its build then goes to the
-    /// Party tab if `party`); for one that can't be imported it says why.
-    fn is_code(&mut self, text: &str, party: bool) -> bool {
+    /// Whether pasted text is a build code. A link's download starts here (its build then goes to
+    /// `target`); for one that can't be imported it says why.
+    fn is_code(&mut self, text: &str, target: Target) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(link) = pob_import::parse_link(text) {
             let (tx, rx) = std::sync::mpsc::channel();
@@ -981,21 +1022,21 @@ impl App {
             std::thread::spawn(move || {
                 let _ = tx.send(pob_import::download_code(&link).map_err(|e| e.to_string()));
             });
-            self.download = Some(Download { site, result: rx, party });
-            self.tell(party, format!("Downloading the build from {site}..."), false);
+            self.download = Some(Download { site, result: rx, target });
+            self.tell(target, format!("Downloading the build from {site}..."), false);
             return false;
         }
         // A link we can't import (e.g. a poe.ninja character page): explain instead of failing
         // to decode it as a build code.
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(hint) = pob_import::unsupported_link_hint(text) {
-            self.tell(party, hint, true);
+            self.tell(target, hint, true);
             return false;
         }
         #[cfg(target_arch = "wasm32")]
         if text.contains("pobb.in/") || text.contains("poe.ninja/") {
             self.tell(
-                party,
+                target,
                 "Importing from links isn't available in the browser version yet. Open the link, copy the build code, and paste it here.".into(),
                 true,
             );
@@ -1015,7 +1056,7 @@ impl App {
             Err(e) => (e.to_string(), true),
         };
         self.party_tab.effects_off = false;
-        self.tell(true, message, is_error);
+        self.tell(Target::Party, message, is_error);
     }
 
     /// Decodes a build code and loads it; `success` is the message shown when it works.
@@ -1084,16 +1125,23 @@ impl App {
     /// the user doesn't move the mouse.
     #[cfg(not(target_arch = "wasm32"))]
     fn poll_download(&mut self, ctx: &egui::Context) {
-        let Some(Download { site, result, party }) = &self.download else { return };
+        let Some(Download { site, result, target }) = &self.download else { return };
         // Copies, so that the borrow of `self.download` ends and it can be cleared below.
-        let (site, party) = (*site, *party);
+        let (site, target) = (*site, *target);
         match result.try_recv() {
             Ok(result) => {
                 self.download = None;
                 match result {
-                    Ok(code) if party => self.import_party(&code),
-                    Ok(code) => self.import_code(&code, &format!("Build imported from {site}")),
-                    Err(e) => self.tell(party, format!("Couldn't import from {site}: {e}"), true),
+                    Ok(code) => match target {
+                        Target::Party => self.import_party(&code),
+                        Target::Compare => {
+                            self.import_comparison_code(&code, &format!("Imported from {site}"));
+                        }
+                        Target::Build => {
+                            self.import_code(&code, &format!("Build imported from {site}"));
+                        }
+                    },
+                    Err(e) => self.tell(target, format!("Couldn't import from {site}: {e}"), true),
                 }
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => {
@@ -1101,7 +1149,7 @@ impl App {
             }
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                 self.download = None;
-                self.tell(party, "The download stopped unexpectedly".into(), true);
+                self.tell(target, "The download stopped unexpectedly".into(), true);
             }
         }
     }
@@ -1316,7 +1364,7 @@ impl App {
         let at = |x: f32, y: f32, width: f32, height: f32| {
             Rect::from_min_size(o + egui::vec2(x, y), egui::vec2(width, height))
         };
-        let modes: [(Tab, &str, Rect); 8] = [
+        let modes: [(Tab, &str, Rect); 9] = [
             (Tab::ImportExport, "Import/Export Build", at(0.0, 0.0, 134.0, 20.0)),
             (Tab::Notes, "Notes", at(138.0, 0.0, 58.0, 20.0)),
             (Tab::Config, "Configuration", at(200.0, 0.0, 100.0, 20.0)),
@@ -1325,82 +1373,23 @@ impl App {
             (Tab::Items, "Items", at(152.0, 26.0, 72.0, 20.0)),
             (Tab::Calcs, "Calcs", at(228.0, 26.0, 72.0, 20.0)),
             (Tab::Party, "Party", at(0.0, 52.0, 72.0, 20.0)),
+            (Tab::Compare, "Compare", at(76.0, 52.0, 72.0, 20.0)),
         ];
         for (tab, label, rect) in modes {
             if w::button(ui, rect, label, true, self.tab == tab).clicked() {
                 self.tab = tab;
             }
         }
-        w::button(ui, at(76.0, 52.0, 72.0, 20.0), "Compare", false, false)
-            .on_disabled_hover_text("Build comparison isn't available yet.");
 
         w::label(ui, o + egui::vec2(0.0, 80.0), "^7Main Skill:", crate::ui::style::TEXT_SIZE);
-        let options = tabs::skills::main_skill_options(&self.data, &self.build.skills);
-        let names: Vec<&str> = options.iter().map(|(_, n)| n.as_str()).collect();
-        let selected = options.iter().position(|(i, _)| *i == self.build.main_socket_group);
-        let group_rect = at(0.0, 98.0, 300.0, 18.0);
-        if options.is_empty() {
-            w::dropdown(
-                ui,
-                group_rect,
-                "main_socket_group",
-                &["<No skills added yet>"],
-                Some(0),
-                false,
-            );
-        } else if let Some(i) = w::dropdown(
+        tabs::skills::main_skill_choice(
             ui,
-            group_rect,
-            "main_socket_group",
-            &names,
-            Some(selected.unwrap_or(0)),
-            true,
-        ) {
-            self.build.main_socket_group = options[i].0;
-        }
-        // The chosen group's active (non-support) skills, for PoB's main skill drop-down.
-        let group_index = options
-            .iter()
-            .find(|(i, _)| *i == self.build.main_socket_group)
-            .or(options.first())
-            .map(|(i, _)| *i);
-        let skill_rect = at(0.0, 118.0, 300.0, 18.0);
-        // Borrow `self.data` on its own: the closure below can then read it while
-        // `self.build.skills` is borrowed mutably. Rust allows borrows of different fields,
-        // but a closure that named `self` would borrow all of `self`.
-        let data = &self.data;
-        match group_index.and_then(|i| self.build.skills.groups.get_mut(i)) {
-            Some(group) => {
-                let active: Vec<String> = group
-                    .gems
-                    .iter()
-                    .filter(|g| {
-                        g.enabled
-                            && !data
-                                .skills
-                                .get(&g.skill_id)
-                                .and_then(|s| s.support)
-                                .unwrap_or(false)
-                    })
-                    .map(|g| g.display_name().to_string())
-                    .collect();
-                let current =
-                    group.main_active_skill.saturating_sub(1).min(active.len().saturating_sub(1));
-                if let Some(i) = w::dropdown(
-                    ui,
-                    skill_rect,
-                    "main_skill",
-                    &active,
-                    Some(current),
-                    active.len() > 1,
-                ) {
-                    group.main_active_skill = i + 1;
-                }
-            }
-            None => {
-                w::dropdown::<&str>(ui, skill_rect, "main_skill", &[], None, false);
-            }
-        }
+            "main",
+            [at(0.0, 98.0, 300.0, 18.0), at(0.0, 118.0, 300.0, 18.0)],
+            &self.data,
+            &mut self.build.skills,
+            &mut self.build.main_socket_group,
+        );
 
         // The stat box, down to the bottom of the window.
         let top = at(0.0, 142.0, 300.0, 0.0);
@@ -1499,6 +1488,7 @@ impl eframe::App for App {
         self.note_changes(ui.ctx());
         if self.timeless.poll(&self.data, ui.ctx()) {
             self.calculated = None;
+            self.compared = None;
             self.recalculate();
         }
         self.sidebar(ui, screen, top);
@@ -1584,7 +1574,7 @@ impl App {
                 build.custom_mods = custom_mods.clone();
                 self.file.restore_section("Config", section);
             }
-            Tab::Calcs | Tab::ImportExport | Tab::Notes | Tab::Party => return,
+            Tab::Calcs | Tab::ImportExport | Tab::Notes | Tab::Party | Tab::Compare => return,
         }
         self.history.restored = Some(self.tab);
     }
@@ -1849,7 +1839,7 @@ impl App {
                 let skills = &self.load_ctx().skills;
                 match self.party_tab.ui(ui, &mut self.build.party, skills) {
                     Some(Action::Import(text)) => {
-                        if self.is_code(&text, true) {
+                        if self.is_code(&text, Target::Party) {
                             self.import_party(&text);
                         }
                     }
@@ -1857,6 +1847,7 @@ impl App {
                     None => {}
                 }
             }
+            Tab::Compare => self.compare_tab(ui),
             Tab::Config => {
                 // Before a calculation (or after a failed one) nothing counts as relevant.
                 let mut none = compare::Comparisons::default();

@@ -560,3 +560,163 @@ fn a_party_member_changes_the_build() {
     w.run(vec![]);
     assert_eq!(stats(&w), alone);
 }
+
+/// Two builds next to each other on the Compare tab: every page is drawn, and items, trees and
+/// options go from the other build into the open one.
+#[test]
+fn compare_with_another_build() {
+    let mut w = Window::open();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let sample = |name: &str| root.join(name).to_string_lossy().into_owned();
+    let settle = |w: &mut Window| {
+        // The comparison comes from another thread.
+        for _ in 0..3000 {
+            w.run(vec![]);
+            let other = w.app.compare_tab.build().unwrap();
+            let xml = other.file.to_xml(&other.data, &w.app.data);
+            let open = &w.app.calculated.as_ref().unwrap().xml;
+            if w.app.compared.as_ref().is_some_and(|(a, b)| a == open && *b == xml) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("no comparison");
+    };
+    let click = |w: &mut Window, x: f32, y: f32| {
+        let pos = pos2(x, y);
+        let (button, modifiers) = (PointerButton::Primary, Modifiers::NONE);
+        w.run(vec![Event::PointerMoved(pos)]);
+        w.run(vec![Event::PointerButton { pos, button, pressed: true, modifiers }]);
+        w.run(vec![Event::PointerButton { pos, button, pressed: false, modifiers }]);
+    };
+
+    w.app.tab = Tab::Compare;
+    w.run(vec![]);
+    w.app.import_comparison(&sample("no such build.xml"), String::new());
+    assert!(w.app.compare_tab.message.as_ref().unwrap().1, "it says why");
+    assert!(w.app.compare_tab.build().is_none());
+
+    let before = w.saved();
+    let other = sample("crates/pob-calc/tests/fixtures/builds/80-two-timeless-ranger.xml");
+    w.app.import_comparison(&other, String::new());
+    settle(&mut w);
+    let result = w.app.compare_tab.result.as_ref().unwrap();
+    assert!(result.failed.is_none() && !result.comparison.stats.is_empty());
+    assert_eq!(w.app.compare_tab.build().unwrap().label, "80-two-timeless-ranger");
+    for page in 0..6 {
+        click(&mut w, 350.0 + 76.0 * page as f32, 138.0);
+        settle(&mut w);
+    }
+    w.assert_saved(&before, "looking changes nothing");
+
+    // An item, put in its slot and then undone.
+    let bow = "Rarity: RARE\nTest Bow\nImperial Bow\n+80 to maximum Life";
+    w.app.copy_item(bow, Some("Weapon 1"));
+    w.run(vec![]);
+    let id = w.app.build.items.set.slots["Weapon 1"];
+    assert!(w.app.build.items.items.iter().any(|i| i.id == id && i.text.contains("Test Bow")));
+    w.app.tab = Tab::Items;
+    w.press(UNDO);
+    w.assert_saved(&before, "the item is undone");
+    w.app.tab = Tab::Compare;
+
+    // The tree: added, then added and used.
+    let trees = w.app.file.sets(SetKind::Tree).len();
+    w.app.copy_tree(false);
+    w.run(vec![]);
+    let sets = w.app.file.sets(SetKind::Tree);
+    assert_eq!((sets.len(), sets[0].active), (trees + 1, true));
+    assert_eq!(sets[trees].title, "Default (Compared)");
+    w.app.copy_tree(true);
+    settle(&mut w);
+    let theirs = &w.app.compare_tab.tree.as_ref().unwrap().1;
+    assert_eq!(w.app.build.spec.alloc, theirs.spec.alloc);
+    assert!(w.app.build.items.jewels.is_empty(), "the jewels stay with the other build");
+    let sets = w.app.file.sets(SetKind::Tree);
+    assert!(sets.len() == trees + 2 && sets[trees + 1].active);
+
+    // The options, with the button on the Config page.
+    let full_life = ("conditionFullLife".to_string(), ConfigValue::Bool(true));
+    w.app.compare_tab.build().unwrap().data.config.extend([full_life]);
+    click(&mut w, 732.0, 138.0);
+    settle(&mut w);
+    click(&mut w, 440.0, 174.0);
+    assert_eq!(w.app.build.config.get("conditionFullLife"), Some(&ConfigValue::Bool(true)));
+
+    // "Remove" takes the build away again.
+    click(&mut w, 936.0, 48.0);
+    w.run(vec![]);
+    assert!(w.app.compare_tab.build().is_none() && w.app.compare_tab.result.is_none());
+}
+
+/// The Import/Export tab's "Import as comparison" leaves the open build alone.
+#[test]
+fn import_as_comparison() {
+    use tabs::import_export::{Action, ImportMode};
+    let mut w = Window::open();
+    let before = w.saved();
+    let code = pob_build::code::encode("<PathOfBuilding><Build level=\"7\"/></PathOfBuilding>");
+    let ctx = w.ctx.clone();
+    w.app.tab = Tab::ImportExport;
+    w.app.handle_import_export(Action::ImportCode(code, ImportMode::Compare), &ctx);
+    w.run(vec![]);
+    assert_eq!(w.app.tab, Tab::Compare);
+    w.assert_saved(&before, "the open build is the same");
+    let other = w.app.compare_tab.build().unwrap();
+    assert_eq!((other.label.as_str(), other.data.level), ("Imported comparison", 7));
+}
+
+/// "Re-import Current" brings back the character's tree, items and skills, one after the other.
+#[test]
+fn import_the_character_again() {
+    let mut w = Window::open();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let file = root.join("crates/pob-build/tests/fixtures/character_import.json.gz");
+    let file = std::fs::File::open(file).unwrap();
+    let file = flate2::read::GzDecoder::new(file);
+    let fixture: serde_json::Value = serde_json::from_reader(file).unwrap();
+    let character = &fixture["characters"]["sample"];
+    // The site's three answers.
+    let folder = std::env::temp_dir().join(format!("pob-gui-character-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let list = serde_json::json!([{
+        "name": "Someone", "class": character["class"],
+        "league": character["league"], "level": character["level"],
+    }]);
+    let mut passives = character["passives"].clone();
+    passives["items"] = character["jewels"].clone();
+    let items = serde_json::json!({ "items": character["equipment"] });
+    for (name, answer) in
+        [("get-characters", list), ("get-passive-skills", passives), ("get-items", items)]
+    {
+        std::fs::write(folder.join(format!("{name}.json")), answer.to_string()).unwrap();
+    }
+    w.app.import_export.account = tabs::account_import::AccountImport::opened(folder.clone());
+    assert!(w.app.import_export.account.chosen().is_some());
+
+    let kept = |w: &Window| {
+        let build = &w.app.build;
+        (build.spec.alloc.clone(), build.items.items.len(), build.skills.groups.len())
+    };
+    let character = kept(&w);
+    w.app.build.items.items.clear();
+    w.app.build.skills.groups.clear();
+    w.app.build.spec.alloc.clear();
+    w.app.tab = Tab::Compare;
+    w.run(vec![]);
+    w.app.import_export.account.reimport();
+    for _ in 0..1000 {
+        w.run(vec![]);
+        if w.app.import_export.account.chosen().is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert_eq!(kept(&w), character);
+    assert_eq!(
+        w.app.import_export.account.status(),
+        "^x33FF77Items and skills successfully imported."
+    );
+    assert_eq!(w.app.tab, Tab::Compare);
+}
