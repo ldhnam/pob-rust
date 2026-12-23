@@ -900,6 +900,8 @@ impl App {
             let size = h * style::TEXT_SIZE / 16.0;
             let mid = y + h / 2.0;
             if let Some(label) = &line.label {
+                let room = if line.centred { inner.width() } else { 168.0 };
+                let size = w::fitting_size(ui, label, size, room);
                 let x = if line.centred {
                     inner.left() + 140.0 - w::coded_text_width(ui, label, size) / 2.0
                 } else {

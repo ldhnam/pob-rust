@@ -102,6 +102,10 @@ code is the spec: positions and sizes from `Build.lua` and the `*Tab.lua` files,
 `*Control.lua` files. Font: DejaVu Sans, a free superset of PoB's Bitstream Vera Sans. PoB's GUI
 only runs on Windows, so checks are against its code plus screenshots.
 
+Confirmed on 2026-12-23: a modern style with new layouts ([12](12-ui-revamp.md)) was tried and
+dropped, because the original look is nicer. Our font is wider than PoB's, so texts that don't fit
+are drawn a little smaller (`widgets::fitting_size`).
+
 ### ADR-012 · Transpile ModParser's Lua functions to Rust — *Accepted*
 ModParser has about 2,000 entries that are Lua functions. The plan was to transpile simple ones and
 hand-port the rest. Instead `pob-export codegen` gained a small Lua 5.1 parser and a Rust emitter.

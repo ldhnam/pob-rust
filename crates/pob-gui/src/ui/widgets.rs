@@ -180,17 +180,23 @@ pub fn dropdown_with<R>(
     down_arrow(ui, pos2(rect.right() - h / 2.0, rect.center().y), h / 2.0, colour);
     let text_rect =
         Rect::from_min_max(rect.min + vec2(3.0, 0.0), pos2(rect.right() - h, rect.bottom()));
+    let size = fitting_size(ui, text, font_for(h).size, text_rect.width());
     if enabled {
-        coded_text(ui, pos2(text_rect.left(), rect.center().y), text, font_for(h).size, text_rect);
+        coded_text(ui, pos2(text_rect.left(), rect.center().y), text, size, text_rect);
     } else {
         let plain: String = crate::text::parse(text).into_iter().map(|(_, run)| run).collect();
         ui.painter().with_clip_rect(text_rect).text(
             pos2(text_rect.left(), rect.center().y),
             Align2::LEFT_CENTER,
             plain,
-            font_for(h),
+            FontId::proportional(size),
             BORDER_OFF,
         );
+    }
+    // What is still cut off can be read in a tooltip.
+    if !open && coded_text_width(ui, text, size) > text_rect.width() + 1.0 {
+        let whole = crate::text::job(text, TEXT_SIZE);
+        resp.clone().on_hover_ui(|ui| _ = ui.label(whole));
     }
     if !enabled {
         return None;
@@ -281,8 +287,9 @@ pub fn edit_coloured(
         text_left += galley.size().x + rect.height() / 2.0 - 2.0;
     }
     let inner = Rect::from_min_max(
-        pos2(text_left, rect.top() + 1.0),
-        pos2(rect.right() - 2.0, rect.bottom() - 1.0),
+        // A pixel higher than the middle, where the numbers look centred.
+        pos2(text_left, rect.top()),
+        pos2(rect.right() - 2.0, rect.bottom() - 2.0),
     );
     // Reserve the frame's place below the text edit; its colour depends on the edit's state,
     // which we only know after drawing the edit. A `Noop` shape holds the slot in the paint
@@ -295,7 +302,9 @@ pub fn edit_coloured(
             .frame(egui::Frame::NONE)
             .font(font.clone())
             .text_color(colour)
-            .hint_text(hint)
+            .hint_text(egui::RichText::new(hint).font(font.clone()))
+            // No room above and below: with egui's, the text is pushed down to the box's edge.
+            .margin(egui::Margin::symmetric(4, 0))
             .align(Align2::LEFT_CENTER)
             .desired_width(inner.width()),
     );
@@ -411,6 +420,14 @@ pub fn coded_text_width(ui: &Ui, text: &str, size: f32) -> f32 {
         .into_iter()
         .map(|(_, run)| text_width(ui, &run, FontId::proportional(size)))
         .sum()
+}
+
+/// The size for colour-coded text that should fit in `room`: `size`, or as much smaller as it takes.
+/// Our font is wider than PoB's, so some texts need it where PoB's fit. A text that would need less
+/// than 3/4 keeps its size: it's cut off either way, and small text is hard to read.
+pub fn fitting_size(ui: &Ui, text: &str, size: f32, room: f32) -> f32 {
+    let scale = room / coded_text_width(ui, text, size).max(1.0);
+    if (0.75..1.0).contains(&scale) { size * scale } else { size }
 }
 
 /// What happened in a [`list`] this frame.

@@ -1,5 +1,9 @@
 # 12 — UI revamp (T10.4)
 
+> **Not carried out.** On 2026-12-23 the owner saw the new style on every tab, found it ugly next to
+> the original, and decided to keep the original look and PoB's layout (see ADR-011 in
+> [09](09-decisions-and-risks.md)). This plan stays only as a record.
+
 Path of Building (PoB) is the Lua build planner we are rewriting. Until now `pob-gui` copied
 PoB's screens pixel for pixel (milestone M9b). This document is the agreed plan for making the
 GUI easier to use, cleaner and better looking. **Calculations and build files don't change**:

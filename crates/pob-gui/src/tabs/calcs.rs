@@ -54,6 +54,11 @@ pub(super) fn text_width(ui: &egui::Ui, s: &str, font: &FontId) -> f32 {
     crate::text::parse(s).into_iter().map(|(_, run)| w::text_width(ui, &run, font.clone())).sum()
 }
 
+/// The font for a row's label, small enough that the label stays inside the section's border.
+pub(super) fn label_font(ui: &egui::Ui, label: &str) -> FontId {
+    FontId::proportional(w::fitting_size(ui, label, size(16.0), 128.0))
+}
+
 impl CalcsTab {
     fn is_collapsed(&self, sections: &[CalcSection], s: usize, sub: usize) -> bool {
         self.collapsed
@@ -264,8 +269,9 @@ impl CalcsTab {
                         bg,
                     );
                     let s = format!("{}{label}^7:", row.color.as_deref().unwrap_or("^7"));
-                    let x = pos.x + 132.0 - text_width(ui, &s, &var);
-                    text(ui, x, line_y + 11.0, &s, &var, clip);
+                    let font = label_font(ui, &s);
+                    let x = pos.x + 132.0 - text_width(ui, &s, &font);
+                    text(ui, x, line_y + 11.0, &s, &font, clip);
                 }
                 let cell_w = sub.col_width.unwrap_or(width - 136.0);
                 let font = FontId::proportional(size(row.text_size.unwrap_or(14.0)));

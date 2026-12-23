@@ -11,7 +11,7 @@ use pob_calc::build_compare::{
 
 use super::{Action, CompareTab, NAME_SIZE, OPEN, OTHER, OpenBuild, choice};
 use crate::compare::{CompareRequest, tooltip};
-use crate::tabs::calcs::{colour, size, text, text_width};
+use crate::tabs::calcs::{colour, label_font, size, text, text_width};
 use crate::tabs::config::{control_size, draw_input};
 use crate::ui::{style, widgets as w};
 
@@ -393,8 +393,9 @@ impl CompareTab {
                     }
                     let label = format!("^7{}", entry.label.as_deref().unwrap_or_default());
                     let clip = Rect::from_min_size(at + vec2(10.0, 0.0), vec2(220.0, 22.0));
+                    let size = w::fitting_size(ui, &label, SMALL, clip.width());
                     let clip = clip.intersect(ui.clip_rect());
-                    w::coded_text(ui, at + vec2(10.0, 11.0), &label, SMALL, clip);
+                    w::coded_text(ui, at + vec2(10.0, 11.0), &label, size, clip);
                     let tip = entry.tooltip.as_deref().unwrap_or_default();
                     let placeholder = |side: usize| {
                         let made =
@@ -515,8 +516,9 @@ fn calcs_card(ui: &egui::Ui, card: Rect, section: &CalcsSection) {
             let label = Rect::from_min_size(pos2(left + 2.0, y), vec2(130.0, 18.0));
             p.rect_filled(label, 0.0, fill);
             let shown = format!("{}^7:", row.label);
-            let x = label_end - text_width(ui, &shown, &normal);
-            text(ui, x, y + 9.0, &shown, &normal, clip.intersect(card));
+            let font = label_font(ui, &shown);
+            let x = label_end - text_width(ui, &shown, &font);
+            text(ui, x, y + 9.0, &shown, &font, clip.intersect(card));
             let font = FontId::proportional(size(row.text_size));
             for (i, value) in row.values.iter().enumerate() {
                 let x = label_end + 4.0 + i as f32 * (value_width + 2.0);
