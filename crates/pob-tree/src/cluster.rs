@@ -435,11 +435,78 @@ struct Draft {
 /// What decides which sockets grow something: the jewels, and the allocated nodes.
 struct Sockets<'a> {
     alloc: &'a BTreeSet<u32>,
-    /// Saved allocations of nodes that don't exist yet.
-    pending: &'a [u32],
+    /// Allocations of nodes that don't exist yet: saved ones, and those `game` adds.
+    pending: Vec<u32>,
     jewels: &'a BTreeMap<u32, ClusterJewelData>,
     /// Only while a build with old node numbers is loaded.
     old: Option<OldNumbers>,
+    /// Only while a character is imported.
+    game: Option<&'a GameClusters>,
+}
+
+/// The cluster jewel rings of a character, as the game describes them. The game numbers their
+/// passives in its own way, so a passive is found by its ring and its place in the ring.
+#[derive(Debug, Clone, Default)]
+pub struct GameClusters {
+    /// By the ring's proxy node, which says where in the tree the ring is.
+    rings: BTreeMap<u32, Vec<GameNode>>,
+}
+
+#[derive(Debug, Clone)]
+struct GameNode {
+    orbit_index: u32,
+    keystone: bool,
+    mastery: bool,
+    allocated: bool,
+}
+
+impl GameClusters {
+    /// Reads `jewel_data` (what each socketed jewel does to the tree) and `hashes_ex` (the
+    /// allocated passives of the rings) of a character's `passives`. What doesn't fit is left out.
+    pub fn from_json(passives: &serde_json::Value) -> GameClusters {
+        // A number, or a number in a text (the keys of a JSON object always are texts).
+        let id = |v: &serde_json::Value| match v {
+            serde_json::Value::String(text) => text.parse::<u32>().ok(),
+            v => v.as_u64()?.try_into().ok(),
+        };
+        let ids = |v: &serde_json::Value| -> BTreeSet<u32> {
+            v.as_array().into_iter().flatten().filter_map(id).collect()
+        };
+        let allocated = ids(&passives["hashes_ex"]);
+        let mut rings = BTreeMap::new();
+        for jewel in passives["jewel_data"].as_object().into_iter().flat_map(|o| o.values()) {
+            let graph = &jewel["subgraph"];
+            for (group, about) in graph["groups"].as_object().into_iter().flatten() {
+                let Some(proxy) = id(&about["proxy"]) else { continue };
+                let members = ids(&about["nodes"]);
+                let nodes = graph["nodes"].as_object().into_iter().flatten();
+                let nodes =
+                    nodes.filter(|(_, n)| n["group"].as_str() == Some(group)).map(|(k, n)| {
+                        let taken = |id| members.contains(&id) && allocated.contains(&id);
+                        GameNode {
+                            orbit_index: id(&n["orbitIndex"]).unwrap_or(0),
+                            keystone: n["isKeystone"] == true,
+                            mastery: n["isMastery"] == true,
+                            allocated: k.parse().is_ok_and(taken),
+                        }
+                    });
+                rings.entry(proxy).or_insert_with(|| nodes.collect());
+            }
+        }
+        GameClusters { rings }
+    }
+
+    /// Whether the character has the passive at this place in a ring (PoB's
+    /// `addToAllocatedSubgraphNodes`).
+    fn has(&self, proxy: u32, node: &SubgraphNode) -> bool {
+        let ring = self.rings.get(&proxy).into_iter().flatten();
+        ring.into_iter()
+            .find(|n| {
+                (node.kind == NodeKind::Keystone && n.keystone)
+                    || (n.orbit_index == node.orbit_index && !n.mastery)
+            })
+            .is_some_and(|n| n.allocated)
+    }
 }
 
 /// The nodes whose number changed (PoB's `legacyClusterNodeMap` and its reverse).
@@ -463,6 +530,16 @@ impl Sockets<'_> {
         self.alloc.contains(&socket) || self.pending.contains(&socket)
     }
 
+    /// Marks the passives of a new ring that the imported character has.
+    fn add_game_nodes(&mut self, proxy: u32, ring: Option<&Subgraph>) {
+        let (Some(game), Some(ring)) = (self.game, ring) else { return };
+        for node in &ring.nodes {
+            if !self.pending.contains(&node.id) && game.has(proxy, node) {
+                self.pending.push(node.id);
+            }
+        }
+    }
+
     /// The jewel in a socket; in a build with old numbers it can be under the socket's old one
     /// (PoB's `GetSocketedJewel`).
     fn jewel(&self, socket: u32) -> Option<&ClusterJewelData> {
@@ -484,7 +561,8 @@ pub fn build_subgraphs(
     pending: &[u32],
     jewels: &BTreeMap<u32, ClusterJewelData>,
 ) -> Vec<Subgraph> {
-    build_all(tree, defs, &mut Sockets { alloc, pending, jewels, old: None })
+    let pending = pending.to_vec();
+    build_all(tree, defs, &mut Sockets { alloc, pending, jewels, old: None, game: None })
 }
 
 fn build_all(tree: &RawTree, defs: &ClusterJewels, sockets: &mut Sockets<'_>) -> Vec<Subgraph> {
@@ -682,6 +760,7 @@ fn build_one(
             template_index: None,
         });
         finish(drafts, node_id, Vec::new(), false, out);
+        sockets.add_game_nodes(proxy_id, out.last());
         return;
     }
 
@@ -865,6 +944,7 @@ fn build_one(
         (0..def.total_indicies).filter_map(|i| used.get(&i).map(|&d| drafts[d].id)).collect();
     finish(drafts, entrance, order, def.size != "Small", out);
     let this = out.len() - 1;
+    sockets.add_game_nodes(proxy_id, out.last());
 
     // Smaller jewels in this ring's sockets. Linking a child's entrance also adds it to this
     // ring's socket node, as PoB's `linkNodes` does.
@@ -929,7 +1009,20 @@ impl PassiveSpec {
         defs: &ClusterJewels,
         jewels: &BTreeMap<u32, ClusterJewelData>,
     ) -> (TreeGraph, Vec<Subgraph>) {
-        self.rebuild(base, tree, defs, jewels, None)
+        self.rebuild(base, tree, defs, jewels, None, None)
+    }
+
+    /// [`Self::build_cluster_graphs`] for an imported character: also allocates the passives it
+    /// has in the rings.
+    pub fn import_cluster_graphs(
+        &mut self,
+        base: &TreeGraph,
+        tree: &RawTree,
+        defs: &ClusterJewels,
+        jewels: &BTreeMap<u32, ClusterJewelData>,
+        game: &GameClusters,
+    ) -> (TreeGraph, Vec<Subgraph>) {
+        self.rebuild(base, tree, defs, jewels, None, Some(game))
     }
 
     /// [`Self::build_cluster_graphs`] for a build saved with old node numbers (before
@@ -943,7 +1036,7 @@ impl PassiveSpec {
         jewels: &BTreeMap<u32, ClusterJewelData>,
         items: &mut BTreeMap<u32, u32>,
     ) -> (TreeGraph, Vec<Subgraph>) {
-        self.rebuild(base, tree, defs, jewels, Some(items))
+        self.rebuild(base, tree, defs, jewels, Some(items), None)
     }
 
     fn rebuild(
@@ -953,6 +1046,7 @@ impl PassiveSpec {
         defs: &ClusterJewels,
         jewels: &BTreeMap<u32, ClusterJewelData>,
         old_items: Option<&mut BTreeMap<u32, u32>>,
+        game: Option<&GameClusters>,
     ) -> (TreeGraph, Vec<Subgraph>) {
         // Allocated nodes that aren't base tree nodes belong to old subgraphs.
         let old: Vec<u32> =
@@ -965,15 +1059,17 @@ impl PassiveSpec {
         }
         let mut sockets = Sockets {
             alloc: &self.alloc,
-            pending: &self.subgraph_nodes,
+            pending: std::mem::take(&mut self.subgraph_nodes),
             jewels,
+            game,
             old: old_items.as_ref().map(|items| OldNumbers {
                 filled: items.keys().copied().collect(),
                 ..OldNumbers::default()
             }),
         };
         let subgraphs = build_all(tree, defs, &mut sockets);
-        let numbers = sockets.old;
+        let (numbers, pending) = (sockets.old, sockets.pending);
+        self.subgraph_nodes = pending;
         let graph = base.with_subgraphs(&subgraphs);
         if let (Some(items), Some(numbers)) = (old_items, numbers) {
             self.renumber(&graph, &numbers.to_new, items);

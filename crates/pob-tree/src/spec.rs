@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use pob_data::raw::RawTree;
 
 use crate::NodeKind;
-use crate::layout::{is_legacy_alternate, node_kind};
+use crate::layout::{is_legacy_alternate, is_legacy_ascendancy, node_kind};
 use crate::radius::RadiusSets;
 
 /// A node as the allocation logic sees it.
@@ -46,7 +46,9 @@ pub struct TreeGraph {
     pub ascendancy_starts: HashMap<String, u32>,
     /// Each class's ascendancy ids. PoB numbers ascendancies from 1, so id 1 is index 0.
     pub class_ascendancies: Vec<Vec<String>>,
-    /// Alternate (bloodline) ascendancy ids. As above, PoB's id 1 is index 0.
+    /// Alternate (bloodline) ascendancy ids. As above, PoB's id 1 is index 0. The old ones that
+    /// PoB takes out of newer trees are here too, so the others keep their number; their nodes
+    /// aren't in the graph.
     pub alternate_ascendancies: Vec<String>,
     /// Class names by class index (e.g. "Marauder").
     pub class_names: Vec<String>,
@@ -156,7 +158,6 @@ impl TreeGraph {
                 .alternate_ascendancies
                 .iter()
                 .map(|a| a.id.clone())
-                .filter(|id| !["Warden", "Warlock", "Primalist"].contains(&id.as_str()))
                 .collect(),
             class_names: tree.classes.iter().map(|c| c.name.clone()).collect(),
             class_ascendancy_names: tree
@@ -167,6 +168,11 @@ impl TreeGraph {
             mastery_effects,
             radius: RadiusSets::from_raw(tree),
         }
+    }
+
+    /// Whether a character can choose a bloodline in this tree.
+    pub fn has_bloodlines(&self) -> bool {
+        self.alternate_ascendancies.iter().any(|id| !is_legacy_ascendancy(id))
     }
 
     /// Whether the node is a class or ascendancy start node.

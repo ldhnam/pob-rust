@@ -4,6 +4,10 @@
 //! the equipped items, flasks and abyss jewels, the Animated Guardian's items in an item set of
 //! their own, and a socket group for each group of linked gems.
 //!
+//! [`Build::import_passive_tree`] ports `ImportTab:ImportPassiveTreeAndJewels`: the class, the
+//! passives with their masteries and tattoos, the jewels in the tree with the passives that cluster
+//! jewels add, the level and the quest choices.
+//!
 //! The JSON has the shape of the game's API (its `Character` type). It comes from the network, so
 //! what doesn't fit is skipped, and the build's [`limits`] hold.
 
@@ -11,13 +15,16 @@ use std::collections::BTreeMap;
 
 use pob_items::{ParsedItem, escape_ggg_string, sanitise_text};
 use pob_skills::{GemInstance, SkillData, process_gem};
+use pob_tree::import::ClassChoice;
+use pob_tree::{GameClusters, PassiveSpec, TreeGraph};
 use serde_json::Value;
 
 use crate::BuildError;
 use crate::model::{
-    Build, Gem, Group, ItemSetData, LoadContext, cap, find_imbued_support, item_slot_names, limits,
-    next_free_id,
+    Build, ConfigValue, Gem, Group, ItemSetData, LoadContext, TreeData, cap, cluster_jewel_data,
+    find_imbued_support, item_slot_names, limits, next_free_id, radius_jewel, tattoo_by_name,
 };
+use crate::sockets::jewel_fits;
 
 /// The item set PoB puts the Animated Guardian's items in.
 const GUARDIAN_SET: &str = "Animate Guardian";
@@ -32,6 +39,63 @@ pub struct ItemImportOptions {
     pub clear_skills: bool,
     /// Leave out the second weapon set.
     pub ignore_weapon_swap: bool,
+}
+
+/// What importing the passive tree does with what the build has already.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TreeImportOptions {
+    /// Delete the jewels in the tree first.
+    pub delete_jewels: bool,
+    /// The passive points the build gets from something else than levels and quests (`ExtraPoints`
+    /// in the output), to work out which act the character is in.
+    pub extra_points: u32,
+}
+
+/// The level a character has at the start of each act, and the passive points it has from quests
+/// by then (PoB's `acts`). The 11th is the endgame.
+const ACTS: [(u32, u32); 11] = [
+    (1, 0),
+    (12, 2),
+    (22, 4),
+    (32, 6),
+    (40, 7),
+    (44, 9),
+    (50, 12),
+    (54, 15),
+    (60, 18),
+    (64, 20),
+    (67, 23),
+];
+
+/// The resistance penalty of the act a character with this many passives is likely in (the end of
+/// PoB's `EstimatePlayerProgress` and what the import makes of it).
+fn resistance_penalty(points_used: u32, extra_points: u32) -> f64 {
+    let (mut act, mut level) = (0, 1);
+    for (i, (act_level, quest_points)) in ACTS.iter().enumerate() {
+        act = i + 1;
+        let extra = if act > 2 { extra_points } else { 0 };
+        level = (points_used + 1).saturating_sub(quest_points + extra).max(*act_level).min(100);
+        if ACTS.get(i + 1).is_none_or(|(next, _)| level <= *next) {
+            break;
+        }
+    }
+    match act {
+        // Act 5 itself gets the endgame's, as in PoB (see docs/upstream-quirks.md, Q96).
+        1..=4 if level < 90 => 0.0,
+        6..=10 if level < 90 => -30.0,
+        _ => -60.0,
+    }
+}
+
+/// A map with node ids as keys, as JSON has it: with texts.
+fn by_node(v: &Value) -> impl Iterator<Item = (u32, &Value)> {
+    let entries = v.as_object().into_iter().flatten();
+    entries.filter_map(|(id, value)| Some((id.parse().ok()?, value)))
+}
+
+/// A whole number that fits.
+fn number(v: &Value) -> Option<u32> {
+    v.as_u64()?.try_into().ok()
 }
 
 /// The build's slot for the game's `inventoryId` and position (PoB's `slotMap`).
@@ -215,6 +279,143 @@ impl Build {
         Ok(())
     }
 
+    /// Puts a character's passive tree and the jewels in it into the active passive tree, with its
+    /// level and quest choices. A character whose class isn't in the newest tree (as in an event
+    /// with other ascendancies) is an error, and changes nothing.
+    pub fn import_passive_tree(
+        &mut self,
+        character: &Value,
+        options: TreeImportOptions,
+        ctx: &LoadContext<'_>,
+    ) -> Result<(), BuildError> {
+        let passives = &character["passives"];
+        let class = character["class"].as_str().unwrap_or_default();
+        let load = |version: &str| {
+            ctx.tree(version).ok_or_else(|| BuildError::UnknownTreeVersion(version.to_string()))
+        };
+        let latest = load(&ctx.latest_tree)?;
+        // The game doesn't say which tree it means, only the league and the class do.
+        let mut version = ctx.latest_tree.clone();
+        if character["league"].as_str().is_some_and(|league| league.contains("Ruthless")) {
+            version += "_ruthless";
+        }
+        if latest.graph.find_class(class).is_none() {
+            version += "_alternate";
+        }
+        let tree = load(&version)?;
+        let graph = &tree.graph;
+        let index = self.tree.active_spec.saturating_sub(1);
+        let old = self.tree.specs.get(index).ok_or(BuildError::Missing("Spec"))?;
+        let same_version = old.tree_version == version;
+        let old_tree = ctx.tree(&old.tree_version);
+        // Cluster jewel passives of the build stay allocated where the rings are the same, as PoB
+        // remembers them (see docs/upstream-quirks.md, Q97).
+        let mut kept: Vec<u32> = old.spec.alloc.iter().copied().collect();
+        kept.retain(|id| same_version && !graph.nodes.contains_key(id));
+
+        let nodes: Vec<u32> = list(&passives["hashes"]).iter().filter_map(number).collect();
+        let masteries: BTreeMap<u32, u32> = by_node(&passives["mastery_effects"])
+            .filter_map(|(node, effect)| Some((node, number(effect)?)))
+            .collect();
+        // The site gives the bloodline as a number, the API by its id.
+        let bloodline = match &passives["alternate_ascendancy"] {
+            Value::Null => Some(0),
+            Value::String(id) => {
+                let known = &latest.graph.alternate_ascendancies;
+                known.iter().position(|b| b == id).and_then(|i| u8::try_from(i + 1).ok())
+            }
+            number => number.as_u64().and_then(|n| u8::try_from(n).ok()),
+        };
+
+        // Checked before anything changes.
+        let (class_id, ascend_id) = graph
+            .find_class(class)
+            .ok_or(BuildError::Invalid("the character's class is unknown"))?;
+
+        if options.delete_jewels {
+            let jewels: Vec<u32> = self.tree.specs[index].jewels.values().copied().collect();
+            self.delete_items(&jewels);
+        }
+        for item in list(&character["jewels"]) {
+            let position = item["x"].as_u64().and_then(|x| usize::try_from(x).ok());
+            let socket = position.and_then(|x| latest.raw.jewel_slots.get(x));
+            let Some(&socket) = socket.filter(|_| item["inventoryId"] == "PassiveJewels") else {
+                continue;
+            };
+            let Some(item) = ParsedItem::from_game_json(item, &ctx.items) else { continue };
+            let id = self.add_game_item(item, ctx)?;
+            self.tree.specs[index].jewels.insert(socket, id);
+        }
+        // What doesn't fit its socket is taken out.
+        let items = &self.items.items;
+        let fits = |tree: &TreeData, socket: u32, id: u32| {
+            let Some(name) = items.get(&id).and_then(|item| item.base_name.as_deref()) else {
+                return false;
+            };
+            let base = ctx.items.bases.get(name);
+            base.is_some_and(|base| jewel_fits(&tree.raw, socket, name, base))
+        };
+        let spec = &mut self.tree.specs[index];
+        spec.jewels.retain(|socket, id| {
+            fits(&tree, *socket, *id) && old_tree.as_ref().is_none_or(|t| fits(t, *socket, *id))
+        });
+
+        let held: BTreeMap<_, _> =
+            spec.jewels.iter().map(|(socket, id)| (*socket, radius_jewel(&items[id]))).collect();
+        // PoB empties the sockets when it changes to another tree, so passives that a jewel holds
+        // (Thread of Hope) are lost (see docs/upstream-quirks.md, Q98).
+        let at_first = if same_version { held.clone() } else { BTreeMap::new() };
+        let choice = ClassChoice::Ids { class_id, ascend_id };
+        let bloodline_id = bloodline.unwrap_or(0);
+        spec.spec =
+            PassiveSpec::from_node_list(graph, choice, bloodline_id, &nodes, &masteries, at_first)
+                .map_err(|_| BuildError::Invalid("the character's class is unknown"))?;
+        spec.spec.jewels = held;
+        spec.spec.subgraph_nodes.extend(kept);
+        spec.tree_version = version;
+        spec.secondary_ascend_unset = bloodline.is_none() || !graph.has_bloodlines();
+        spec.cluster_hash_format_version = 2;
+        spec.overrides = by_node(&passives["skill_overrides"])
+            .filter_map(|(node, tattoo)| {
+                let known = tattoo_by_name(ctx, tattoo["name"].as_str()?)?;
+                Some((node, known["dn"].as_str()?.to_string()))
+            })
+            .collect();
+        let clusters = spec
+            .jewels
+            .iter()
+            .filter_map(|(socket, id)| Some((*socket, cluster_jewel_data(items.get(id)?)?)))
+            .collect();
+        let game = GameClusters::from_json(passives);
+        let (with_clusters, _): (TreeGraph, _) =
+            spec.spec.import_cluster_graphs(graph, &tree.raw, &ctx.clusters, &clusters, &game);
+        let (points_used, _) = spec.spec.count_alloc(&with_clusters);
+
+        self.level = character["level"].as_u64().map_or(100, |level| level.clamp(1, 100) as u32);
+        self.level_auto_mode = false;
+        let penalty = resistance_penalty(points_used, options.extra_points);
+        self.choose("resistancePenalty", ConfigValue::Number(penalty), ctx);
+        let quest = |choice: &str| {
+            let choice = passives[choice].as_str().filter(|c| *c != "Eramir");
+            ConfigValue::String(choice.unwrap_or("None").to_string())
+        };
+        self.choose("bandit", quest("bandit_choice"), ctx);
+        self.choose("pantheonMajorGod", quest("pantheon_major"), ctx);
+        self.choose("pantheonMinorGod", quest("pantheon_minor"), ctx);
+        self.rebuild_config(ctx);
+        Ok(())
+    }
+
+    /// Chooses a value in a list of the configuration tab, if it is one of the choices.
+    fn choose(&mut self, option: &str, value: ConfigValue, ctx: &LoadContext<'_>) {
+        let known = ctx.config_options.iter().find(|o| o.var == option);
+        if known.is_some_and(|o| o.list.contains(&value))
+            && let Some(set) = self.config.sets.get_mut(&self.config.active_config_set)
+        {
+            set.input.insert(option.to_string(), value);
+        }
+    }
+
     /// The active skill set's socket groups.
     fn groups_mut(&mut self) -> &mut Vec<Group> {
         let active = self.skills.active_skill_set;
@@ -230,19 +431,24 @@ impl Build {
     /// list, depending on the order of a Lua table; see docs/upstream-quirks.md, Q93.)
     fn delete_equipped_items(&mut self) {
         let active = self.items.active_item_set;
-        let sets = &mut self.items.item_sets;
+        let sets = &self.items.item_sets;
         let Some(set) = sets.iter().find(|s| s.id == active) else { return };
         let equipped: Vec<u32> =
             set.slots.values().map(|s| s.item_id).filter(|i| *i != 0).collect();
-        self.items.items.retain(|id, _| !equipped.contains(id));
-        self.items.order.retain(|id| !equipped.contains(id));
-        for slot in sets.iter_mut().flat_map(|s| s.slots.values_mut()) {
-            if equipped.contains(&slot.item_id) {
+        self.delete_items(&equipped);
+    }
+
+    /// Takes items out of the build, and out of every slot and socket.
+    fn delete_items(&mut self, ids: &[u32]) {
+        self.items.items.retain(|id, _| !ids.contains(id));
+        self.items.order.retain(|id| !ids.contains(id));
+        for slot in self.items.item_sets.iter_mut().flat_map(|s| s.slots.values_mut()) {
+            if ids.contains(&slot.item_id) {
                 slot.item_id = 0;
             }
         }
         for spec in &mut self.tree.specs {
-            spec.jewels.retain(|_, id| !equipped.contains(id));
+            spec.jewels.retain(|_, id| !ids.contains(id));
         }
     }
 

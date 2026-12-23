@@ -359,7 +359,12 @@ fn constant_list(tree: &RawTree, key: &str) -> Vec<f64> {
 /// Whether the node belongs to one of the old alternate ascendancies that PoB hides (on trees
 /// with bloodlines).
 pub fn is_legacy_alternate(raw: &RawTreeNode) -> bool {
-    raw.ascendancy_name.as_deref().is_some_and(|a| LEGACY_ALTERNATE_ASCENDANCIES.contains(&a))
+    raw.ascendancy_name.as_deref().is_some_and(is_legacy_ascendancy)
+}
+
+/// Whether an ascendancy (by id) is one of those.
+pub fn is_legacy_ascendancy(id: &str) -> bool {
+    LEGACY_ALTERNATE_ASCENDANCIES.contains(&id)
 }
 
 /// Node kind, checked in PoB's order: class start, ascendancy start, mastery, jewel socket,

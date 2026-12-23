@@ -1144,19 +1144,26 @@ impl App {
                 spec.select_ascend(graph, i as u8);
             }
             x += 120.0 + 4.0;
-            let names: Vec<&str> = std::iter::once("None")
-                .chain(tree.alternate_ascendancies.iter().map(|a| a.name.as_str()))
+            // The bloodlines with their numbers, by name; the old ones are hidden, as in PoB.
+            let mut bloodlines: Vec<(u8, &str)> = (1..)
+                .zip(&tree.alternate_ascendancies)
+                .filter(|(_, a)| !pob_tree::layout::is_legacy_ascendancy(&a.id))
+                .map(|(i, a)| (i, a.name.as_str()))
                 .collect();
+            bloodlines.sort_by_key(|(_, name)| *name);
+            bloodlines.insert(0, (0, "None"));
+            let names: Vec<&str> = bloodlines.iter().map(|(_, name)| *name).collect();
+            let selected = bloodlines.iter().position(|(id, _)| *id == spec.secondary_ascend_id);
             if let Some(i) = w::dropdown(
                 ui,
                 at(x, 4.0, 160.0, 20.0),
                 "secondary_ascend",
                 &names,
-                Some(spec.secondary_ascend_id as usize),
-                !tree.alternate_ascendancies.is_empty(),
-            ) && i != spec.secondary_ascend_id as usize
+                selected,
+                bloodlines.len() > 1,
+            ) && Some(i) != selected
             {
-                spec.select_secondary_ascend(graph, i as u8);
+                spec.select_secondary_ascend(graph, bloodlines[i].0);
             }
             x += 160.0 + 4.0;
         }

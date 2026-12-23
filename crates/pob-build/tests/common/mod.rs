@@ -46,6 +46,14 @@ pub fn diff(path: &str, a: &Value, b: &Value, out: &mut Vec<String>) {
                 diff(&format!("{path}[{i}]"), p, q, out);
             }
         }
+        (Value::Array(x), Value::Array(y)) => {
+            let only = |a: &[Value], b: &[Value]| {
+                let extra: Vec<String> =
+                    a.iter().filter(|v| !b.contains(v)).map(Value::to_string).collect();
+                extra.join(" ")
+            };
+            out.push(format!("{path}: only ours [{}], only pob [{}]", only(x, y), only(y, x)));
+        }
         _ if a != b => out.push(format!("{path}: ours {a}, pob {b}")),
         _ => {}
     }

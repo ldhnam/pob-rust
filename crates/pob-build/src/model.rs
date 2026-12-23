@@ -1010,7 +1010,7 @@ pub fn cluster_jewel_data(item: &ParsedItem) -> Option<ClusterJewelData> {
 }
 
 /// A tattoo's identity in the tattoo data: name, icon and effect image.
-fn tattoo_by_name<'g>(ctx: &'g LoadContext<'_>, dn: &str) -> Option<&'g Value> {
+pub(crate) fn tattoo_by_name<'g>(ctx: &'g LoadContext<'_>, dn: &str) -> Option<&'g Value> {
     ctx.game.tables.get("tattoo_passives.json")?.get(dn)
 }
 
@@ -1112,7 +1112,7 @@ fn load_spec(
         }
     }
     // Trees without bloodlines never set one (PoB's `SelectSecondaryAscendClass` returns early).
-    if tree.raw.alternate_ascendancies.is_empty() {
+    if !graph.has_bloodlines() {
         out.secondary_ascend_unset = true;
     }
     // `PostLoad`: build the jewels' subgraphs and allocate their saved nodes. Files saved before PoB

@@ -163,6 +163,73 @@ local swordsman = { level = 31, class = "Duelist", league = "Standard", equipmen
     item("BrequelGrafts", 2, "Odd Graft", "Tul's Embrace of Frost"),
 } }
 
+-- The sample character after it gave some passives back (two of them in cluster jewels).
+local respecced = copyTable(sample)
+do
+    local p = respecced.passives
+    local kept = {}
+    for _, id in ipairs(p.hashes_ex) do if id ~= 27 and id ~= 206 then kept[#kept + 1] = id end end
+    p.hashes_ex = kept
+    p.mastery_effects["55230"] = nil
+    p.skill_overrides["35556"] = nil
+    p.bandit_choice, p.pantheon_major, p.pantheon_minor, p.alternate_ascendancy = "Alira", nil, "Nobody", 5
+end
+-- The sample character with a keystone in the small cluster jewel.
+local keystone = copyTable(sample)
+for _, jewel in ipairs(keystone.jewels) do
+    if jewel.x == 25 then
+        jewel.id, jewel.frameType, jewel.name, jewel.typeLine = "made-up-keystone", 3, "One With Nothing", "Small Cluster Jewel"
+        jewel.enchantMods, jewel.implicitMods, jewel.fracturedMods, jewel.craftedMods = nil, nil, nil, nil
+        jewel.explicitMods = { "Adds Hollow Palm Technique" }
+        local graph = keystone.passives.jewel_data["25"].subgraph
+        local group = next(graph.groups)
+        graph.groups[group].nodes = { "27" }
+        graph.nodes = { ["27"] = { name = "Hollow Palm Technique", isKeystone = true, group = group, orbit = 0, orbitIndex = 0 } }
+    end
+end
+
+-- Characters with the first `count` passives around their start.
+local function walker(class, count, t)
+    local tree = main:LoadTree(latestTreeVersion)
+    local queue, seen, hashes = { tree.classes[tree.classNameMap[class]].startNodeId }, {}, {}
+    seen[queue[1]] = true
+    local at = 1
+    while #hashes < count do
+        local linked = {}
+        for _, id in ipairs(tree.nodes[queue[at]].linkedId) do linked[#linked + 1] = id end
+        table.sort(linked)
+        for _, id in ipairs(linked) do
+            local node = tree.nodes[id]
+            if not seen[id] and #hashes < count and not node.ascendancyName and (node.type == "Normal" or node.type == "Notable") then
+                seen[id] = true
+                queue[#queue + 1] = id
+                hashes[#hashes + 1] = id
+            end
+        end
+        at = at + 1
+    end
+    local out = { class = class, league = "Standard", level = 20, passives = { hashes = hashes, hashes_ex = {} } }
+    for k, v in pairs(t or {}) do
+        if k == "passives" then for name, value in pairs(v) do out.passives[name] = value end else out[k] = v end
+    end
+    return out
+end
+local function jewel(x, name, typeLine, mods)
+    return item("PassiveJewels", 2, name, typeLine, { x = x, explicitMods = mods })
+end
+local act1 = walker("Witch", 3, { passives = { bandit_choice = "Kraityn", pantheon_major = "Lunaris", pantheon_minor = "Garukhan" } })
+local act4 = walker("Ranger", 44, { passives = { alternate_ascendancy = "Nobody" }, jewels = {
+    jewel(0, "Calm Eye", "Cobalt Jewel", { "+20 to maximum Mana" }),
+    -- Too large for this socket, and for another place.
+    jewel(11, "Large Eye", "Large Cluster Jewel", {}),
+    item("MainInventory", 2, "Not Socketed", "Cobalt Jewel"),
+} })
+local act5 = walker("Marauder", 48)
+act5.level = nil
+local act7 = walker("Templar", 60, { level = 55 })
+local endgame = walker("Scion", 95, { level = 92 })
+local ruthless = walker("Shadow", 70, { league = "Ruthless Standard", level = 60, passives = { alternate_ascendancy = 1 } })
+
 -- A build with some of the swordsman's gems already, and choices made for them.
 local PREPARED = [[<PathOfBuilding>
 <Build level="12" targetVersion="3_0" bandit="Oak" pantheonMajorGod="Solaris" pantheonMinorGod="None" className="Duelist" mainSocketGroup="2" viewMode="SKILLS"/>
@@ -195,14 +262,45 @@ Implicits: 0
 </PathOfBuilding>]]
 local EMPTY = [[<PathOfBuilding><Build level="1" targetVersion="3_0" bandit="None" pantheonMajorGod="None" pantheonMinorGod="None" className="Scion" mainSocketGroup="1" viewMode="IMPORT"/></PathOfBuilding>]]
 
-local characters = { bowman = bowman, swordsman = swordsman, sample = sample }
+-- Two trees, the second in use: an older version with jewels in it, one also in the first tree.
+local OLD_TREE = [[<PathOfBuilding>
+<Build level="12" targetVersion="3_0" bandit="Oak" pantheonMajorGod="Solaris" pantheonMinorGod="None" className="Duelist" mainSocketGroup="1" viewMode="TREE" characterLevelAutoMode="true"/>
+<Items activeItemSet="1">
+<Item id="3">Rarity: RARE
+Old Eye
+Cobalt Jewel
+Implicits: 0
++5 to maximum Life</Item>
+<Item id="5">Rarity: RARE
+Kept Eye
+Crimson Jewel
+Implicits: 0
++6 to maximum Life</Item>
+</Items>
+<Tree activeSpec="2">
+<Spec title="First" treeVersion="3_30" classId="4" ascendClassId="0" nodes="" clusterHashFormatVersion="2"><Sockets><Socket nodeId="26725" itemId="5"/></Sockets></Spec>
+<Spec title="Second" treeVersion="3_29" classId="4" ascendClassId="1" nodes="" clusterHashFormatVersion="2"><Sockets><Socket nodeId="26725" itemId="3"/><Socket nodeId="36634" itemId="5"/></Sockets></Spec>
+</Tree>
+<Config activeConfigSet="1"><ConfigSet id="1"><Input name="bandit" string="Oak"/><Input name="pantheonMajorGod" string="Solaris"/></ConfigSet></Config>
+</PathOfBuilding>]]
+
+local characters = { bowman = bowman, swordsman = swordsman, sample = sample, respecced = respecced, keystone = keystone,
+    act1 = act1, act4 = act4, act5 = act5, act7 = act7, endgame = endgame, ruthless = ruthless }
 local all = { clearItems = true, clearSkills = true }
+local tree, newTree = { tree = true }, { tree = true, deleteJewels = true }
 local cases = {
     { "new build, bowman", EMPTY, { { "bowman", all }, { "bowman", all }, { "bowman", {} }, { "swordsman", all } } },
     { "new build, sample", EMPTY, { { "sample", all }, { "sample", {} } } },
     { "prepared build, added to", PREPARED, { { "swordsman", {} }, { "bowman", { ignoreWeaponSwap = true } } } },
     { "prepared build, skills replaced", PREPARED, { { "swordsman", { clearSkills = true } }, { "swordsman", all } } },
     { "prepared build, all replaced", PREPARED, { { "swordsman", all } } },
+    { "new build, trees", EMPTY, { { "sample", newTree }, { "sample", newTree }, { "sample", tree }, { "sample", all } } },
+    { "new build, respecced", EMPTY, { { "sample", newTree }, { "respecced", tree }, { "respecced", newTree } } },
+    { "new build, keystone", EMPTY, { { "keystone", newTree }, { "sample", tree }, { "act1", newTree }, { "sample", newTree } } },
+    { "new build, acts", EMPTY, { { "act1", tree }, { "act4", tree }, { "act5", tree }, { "act7", tree }, { "endgame", tree } } },
+    { "old tree, jewels kept", OLD_TREE, { { "sample", tree }, { "ruthless", tree }, { "act4", newTree } } },
+    { "old tree, jewels deleted", OLD_TREE, { { "ruthless", newTree }, { "respecced", newTree } } },
+    { "prepared build, tree", PREPARED, { { "act7", newTree } } },
 }
 
 -- The imports run at the first calculation after loading, before it: calculating changes the gems'
@@ -232,7 +330,11 @@ for i, case in ipairs(cases) do
             end
             for id in pairs(equipped) do build.itemsTab:DeleteItem(build.itemsTab.items[id]) end
         end
-        build.importTab:ImportItemsAndSkills(characters[who], options.clearItems, options.clearSkills, options.ignoreWeaponSwap)
+        if options.tree then
+            build.importTab:ImportPassiveTreeAndJewels(characters[who], options.deleteJewels or false)
+        else
+            build.importTab:ImportItemsAndSkills(characters[who], options.clearItems, options.clearSkills, options.ignoreWeaponSwap)
+        end
         -- What PoB fills in later or leaves unset where the default is meant.
         for _, group in ipairs(build.skillsTab.socketGroupList) do
             build.skillsTab:ProcessSocketGroup(group)
@@ -252,6 +354,7 @@ for i, case in ipairs(cases) do
         local state = {}
         buildState(build, state)
         results[j] = { character = who, clearItems = options.clearItems or false, clearSkills = options.clearSkills or false,
+            tree = options.tree or false, deleteJewels = options.deleteJewels or false,
             ignoreWeaponSwap = options.ignoreWeaponSwap or false, setsListedTwice = repeated, state = state }
     end
     end
