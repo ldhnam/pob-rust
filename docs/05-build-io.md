@@ -196,9 +196,10 @@ supports granted by items.
 ## 8. Account import
 
 **Built**, by account name, for public profiles (PoB's "Import By Account Name"):
-- `pob_import::account` asks pathofexile.com for the character list, the profile page (for the exact
-  spelling of the name, which the other requests need), and a character's tree or items. The error
-  messages are PoB's. Network rules and rate limits: [10](10-security.md) §2.2.
+- `pob_import::account` asks pathofexile.com for the character list and a character's tree or items.
+  The error messages are PoB's. PoB also reads the profile page, for the exact case of the name; we
+  don't: the site's bot check lets only browsers open it, and as of 2026-12-23 the case doesn't
+  matter. Network rules and rate limits: [10](10-security.md) §2.2.
 - `pob_build::character` puts the JSON into a build (PoB's `ImportItemsAndSkills` and
   `ImportPassiveTreeAndJewels`), checked against PoB by the `character_import` fixture.
 - The GUI's section is `tabs/account_import.rs`. It imports into the open build. Public profiles

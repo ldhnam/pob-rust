@@ -64,8 +64,6 @@ pub enum AccountError {
     NoCharacters,
     #[error("Error processing character list, try again later")]
     BadList,
-    #[error("Failed to retrieve character list.")]
-    NoProfileName,
     #[error("Error retrieving character list, try again ({0})")]
     List(ImportError),
     #[error("Failed to retrieve character data, try again.")]
@@ -87,7 +85,7 @@ pub struct Character {
 /// An account with its characters.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Account {
-    /// The name as the profile page spells it: the site wants that spelling for a character.
+    /// The name as the site takes it (`Name#1234`).
     pub name: String,
     pub realm: Realm,
     /// Sorted by name.
@@ -165,42 +163,8 @@ fn url_encode(text: &str, keep_plus: bool) -> String {
     out
 }
 
-/// Undoes [`url_encode`]; a `%` that isn't followed by two digits stays.
-fn url_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while let Some(&b) = bytes.get(i) {
-        let code = bytes.get(i + 1..i + 3).filter(|_| b == b'%');
-        let code = code.and_then(|hex| std::str::from_utf8(hex).ok());
-        match code.and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
-            Some(decoded) => {
-                out.push(decoded);
-                i += 3;
-            }
-            None => {
-                out.push(b);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// The account's name in a link of its profile page (`…/view-profile/<name>/characters`).
-fn name_in_profile(page: &str) -> Option<String> {
-    let names = page.split("/view-profile/").skip(1);
-    let name = names.filter_map(|rest| {
-        let (name, after) = rest.split_once('/')?;
-        (after.starts_with("characters") && !name.is_empty() && name.len() <= 200).then_some(name)
-    });
-    // What a link can't hold means that this wasn't one.
-    let mut name = name.filter(|name| !name.contains(['"', '\'', '<', '>', ' ', '\n']));
-    Some(with_hash(&url_decode(name.next()?)))
-}
-
-/// When the next request may be sent, from what the site says with its answers. Its requests about
-/// characters share one limit, so there is one time for all.
+/// When the next request may be sent, from what the site says with its answers. It has a limit for
+/// the list and one for the characters; keeping one time for all is simpler and never too soon.
 ///
 /// The site names its rules in `X-Rate-Limit-Rules` (say `Ip`). `X-Rate-Limit-Ip` has their
 /// limits, as `requests:seconds:penalty`, and `X-Rate-Limit-Ip-State` how much of each is used,
@@ -268,20 +232,23 @@ impl AccountClient {
     }
 
     /// A client that reads saved answers instead of asking the site, to look at the app without
-    /// the network: `get-characters.json`, `view-profile.html`, `get-passive-skills.json` and
-    /// `get-items.json` in `folder`.
+    /// the network: `get-characters.json`, `get-passive-skills.json` and `get-items.json` in
+    /// `folder`.
     pub fn from_folder(folder: PathBuf) -> Self {
         Self::new(Source::Folder(folder))
     }
 
     /// The account with its characters.
     ///
-    /// The site finds an account whatever the case of the name, but wants the exact one for a
-    /// character. So as PoB, this also reads the profile page, which has it.
+    /// PoB also reads the profile page, for the exact case of the name. The site no longer needs
+    /// that, and lets only browsers open the page (see docs/05-build-io.md §8).
     pub fn account(&self, name: &str, realm: Realm) -> Result<Account, AccountError> {
-        let name = url_encode(&clean_name(name, realm), true);
-        let path =
-            format!("/character-window/get-characters?accountName={name}&realm={}", realm.code());
+        let name = clean_name(name, realm);
+        let path = format!(
+            "/character-window/get-characters?accountName={}&realm={}",
+            url_encode(&name, true),
+            realm.code()
+        );
         let list = self.get("get-characters.json", &path).map_err(|e| match e {
             ImportError::Status(401 | 403) => AccountError::Private,
             ImportError::Status(404) => AccountError::UnknownName,
@@ -305,12 +272,6 @@ impl AccountClient {
             return Err(AccountError::NoCharacters);
         }
         characters.sort_by_key(|c| c.name.to_lowercase());
-
-        let page = self
-            .get("view-profile.html", &format!("/account/view-profile/{name}"))
-            .map_err(AccountError::List)?;
-        let name =
-            name_in_profile(&String::from_utf8_lossy(&page)).ok_or(AccountError::NoProfileName)?;
         Ok(Account { name, realm, characters })
     }
 
@@ -444,21 +405,17 @@ mod tests {
         .to_string()
     }
 
-    const PROFILE: &str = r#"<a href="/account/view-profile/Some%C3%A9One-1234">x</a>
-        <a href="/account/view-profile/Some%C3%A9One-1234/characters">Characters</a>"#;
-
     #[test]
     fn a_character_from_the_site() {
         let passives = json!({ "hashes": [1, 2], "items": [{ "x": 0 }] });
         let items = json!({ "items": [{ "id": "a" }], "guardian": [{ "id": "b" }] });
         let (client, requests) = server(vec![
             (200, "", list()),
-            (200, "", PROFILE.into()),
             (200, "", passives.to_string()),
             (200, "", items.to_string()),
         ]);
         let account = client.account(" some éone-1234 ", Realm::Pc).unwrap();
-        assert_eq!(account.name, "SomeéOne#1234");
+        assert_eq!(account.name, "someéone#1234");
         let names: Vec<&str> = account.characters.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["zed", "Ädam"], "the realm's, by name");
         assert_eq!(account.leagues(), ["Mirage", "Standard"]);
@@ -480,14 +437,13 @@ mod tests {
         let agent = format!("HTTP/1.1 | user-agent: pob-rust/{}", env!("CARGO_PKG_VERSION"));
         let expected = [
             "/character-window/get-characters?accountName=some%C3%A9one%231234&realm=pc",
-            "/account/view-profile/some%C3%A9one%231234",
-            "/character-window/get-passive-skills?accountName=Some%C3%A9One%231234&character=%C3%84dam&realm=pc",
-            "/character-window/get-items?accountName=Some%C3%A9One%231234&character=%C3%84dam&realm=pc",
+            "/character-window/get-passive-skills?accountName=some%C3%A9one%231234&character=%C3%84dam&realm=pc",
+            "/character-window/get-items?accountName=some%C3%A9one%231234&character=%C3%84dam&realm=pc",
         ];
         for (asked, path) in asked.iter().zip(expected) {
             assert_eq!(asked.to_lowercase(), format!("GET {path} {agent}").to_lowercase());
         }
-        assert_eq!(asked.len(), 4);
+        assert_eq!(asked.len(), 3);
     }
 
     #[test]
@@ -509,10 +465,6 @@ mod tests {
         assert_eq!(error(vec![(200, "", "<html>".into())]), bad);
         assert_eq!(error(vec![(200, "", "false".into())]), bad);
         assert_eq!(error(vec![(200, "", "[]".into())]), "The account has no characters to import.");
-        assert_eq!(
-            error(vec![(200, "", list()), (200, "", "no links".into())]),
-            "Failed to retrieve character list."
-        );
         let other_site = "Location: https://evil.example/?Someone\r\n";
         let error = error(vec![(302, other_site, String::new())]);
         assert!(error.contains("isn't an allowed") && !error.contains("Someone"), "{error}");
@@ -579,7 +531,6 @@ mod tests {
         assert_eq!(clean_name(" So me-One-1234 ", Realm::Pc), "Some-One#1234");
         assert_eq!(clean_name("? So me#1234 ", Realm::Xbox), "So+me#1234");
         assert_eq!(url_encode("So+me#1&a=/é", true), "So+me%231%26a%3D%2F%C3%A9");
-        assert_eq!(url_decode("a%C3%A9%2x%"), "aé%2x%");
         for (name, ok) in [
             ("A#1234", true),
             ("A-1234", true),
@@ -592,11 +543,6 @@ mod tests {
         ] {
             assert_eq!(has_discriminator(name), ok, "{name}");
         }
-        assert_eq!(
-            name_in_profile("/view-profile/a/b /view-profile/B-1/characters").unwrap(),
-            "B#1"
-        );
-        assert_eq!(name_in_profile("/view-profile/\"x y\"/characters"), None);
     }
 
     #[test]
