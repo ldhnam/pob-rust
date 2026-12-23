@@ -47,6 +47,26 @@ do
     end
 end
 
+-- On Windows, `require("Modules.Calcs")` loads the file as `.\Modules\Calcs.lua`. The exporter finds
+-- functions by the name of their file, so load it as `./Modules/Calcs.lua`, as on other systems.
+if package.config:sub(1, 1) == "\\" then
+    package.path = package.path:gsub("\\", "/")
+    -- The second loader is the one for Lua files.
+    package.loaders[2] = function(name)
+        local tried = ""
+        for template in package.path:gmatch("[^;]+") do
+            local path = template:gsub("%?", (name:gsub("%.", "/")))
+            local file = io.open(path, "rb")
+            if file then
+                file:close()
+                return assert(loadfile(path))
+            end
+            tried = tried .. "\n\tno file '" .. path .. "'"
+        end
+        return tried
+    end
+end
+
 dofile("_SimpleGraphic.def.lua")
 
 function GetVirtualScreenSize()
