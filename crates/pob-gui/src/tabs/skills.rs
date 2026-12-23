@@ -88,6 +88,13 @@ const DEFAULT_SORT_FIELD: usize = 1;
 const SUPPORT_TYPES: [&str; 3] = ["All", "Non-Exceptional", "Exceptional"];
 
 impl SkillsTab {
+    /// Closes the gem picker: the socket groups were put back to an earlier state, with this many
+    /// of them. The same group stays selected, if it is still there.
+    pub fn groups_restored(&mut self, groups: usize) {
+        self.gem_edit = None;
+        self.selected = self.selected.min(groups.saturating_sub(1));
+    }
+
     /// Builds the gem list from the game data, leaving out gems marked hidden.
     pub fn new(data: &GameData) -> Self {
         let mut choices: Vec<GemChoice> = data

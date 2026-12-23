@@ -13,6 +13,7 @@ mod tabs;
 mod text;
 mod timeless;
 mod ui;
+mod undo;
 
 use web_time::Instant;
 

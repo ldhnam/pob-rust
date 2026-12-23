@@ -84,6 +84,11 @@ pub struct TreeSpecData {
     pub url: Option<String>,
 }
 
+/// One section of a build document (`<Tree>`, `<Skills>`, ...) as it was at some moment, with what
+/// we don't model. The app keeps them to undo changes.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct FileSection(Option<Element>);
+
 /// A loaded build document: the full XML tree, including the parts we don't model.
 #[derive(Debug, Clone)]
 pub struct BuildFile {
@@ -114,6 +119,19 @@ impl BuildFile {
             root.child_or_insert(name);
         }
         BuildFile { root }
+    }
+
+    /// A copy of a section, as the last [`BuildFile::to_xml`] wrote it.
+    pub fn section(&self, name: &str) -> FileSection {
+        FileSection(self.root.child(name).cloned())
+    }
+
+    /// Puts a section back.
+    pub fn restore_section(&mut self, name: &str, section: &FileSection) {
+        match &section.0 {
+            Some(old) => *self.root.child_or_insert(name) = old.clone(),
+            None => drop(self.root.take_children(name)),
+        }
     }
 
     /// Writes `build` into the document and returns the XML.

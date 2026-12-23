@@ -2972,6 +2972,7 @@ version = "0.1.0"
 dependencies = [
  "directories",
  "eframe",
+ "flate2",
  "image",
  "js-sys",
  "pob-build",

@@ -266,6 +266,11 @@ impl TreeView {
         self.message = Some((msg, false));
     }
 
+    /// Takes the note away, when what it told about was undone.
+    pub fn clear_message(&mut self) {
+        self.message = None;
+    }
+
     /// Re-centres and refits the tree on the next frame (used when another build is loaded).
     pub fn reset_view(&mut self) {
         self.fitted = false;

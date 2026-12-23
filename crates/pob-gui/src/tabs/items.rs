@@ -22,7 +22,7 @@ use super::tree::SocketInput;
 use crate::compare::{CompareRequest, Comparisons};
 
 /// The build's items and equipped set.
-#[derive(Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct BuildItems {
     pub items: Vec<Item>,
     /// Which item id is equipped in each slot.
@@ -77,6 +77,13 @@ pub struct ItemsTab {
 }
 
 impl ItemsTab {
+    /// Forgets what pointed into the item list: it was put back to an earlier state. The item
+    /// shown on the right stays, as in PoB; it is a copy.
+    pub fn items_restored(&mut self) {
+        self.selected = None;
+        self.open_socket = None;
+    }
+
     pub fn new(data: &GameData) -> Self {
         let mut base_names: Vec<String> = data.bases.keys().cloned().collect();
         base_names.sort();

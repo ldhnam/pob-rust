@@ -28,6 +28,9 @@ pob-import = { workspace = true }
 directories = { workspace = true }
 sha2 = { workspace = true }
 
+[dev-dependencies]
+flate2 = { workspace = true }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = { workspace = true }
 wasm-bindgen = { workspace = true }

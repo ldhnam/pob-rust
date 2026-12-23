@@ -25,7 +25,8 @@
 //! - `POB_GUI_ITEM_SORT=<stat label>`: sort the item browser by a stat, e.g. `Combined DPS`.
 //! - `POB_GUI_POINTER=<x>,<y>[;<x>,<y>...]`: click each point in turn (in points from the
 //!   window's top left) but the last, where the pointer rests, to see a control's tooltip. An
-//!   `r` before a point makes it a right click, a `d` a double click. Use it with `POB_GUI_SCREENSHOT`.
+//!   `r` before a point makes it a right click, a `d` a double click. `undo` and `redo` in place of
+//!   a point press Ctrl+Z and Ctrl+Y. Use it with `POB_GUI_SCREENSHOT`.
 //! - `POB_GUI_CONFIG=<name>=<value>[,<name>=<value>...]`: set Configuration tab inputs after
 //!   the build opens, as if typed (`true`/`false`, a number, or text).
 //!
@@ -64,10 +65,35 @@ impl DebugHooks {
     /// Puts the pointer where `POB_GUI_POINTER` says, in place of the real one's moves.
     pub fn input(&mut self, raw: &mut egui::RawInput) {
         let Ok(at) = std::env::var("POB_GUI_POINTER") else { return };
+        // Shortcuts take a turn like a point.
+        let turn = at.split(';').nth(self.pointer_frame / 30).map(str::trim);
+        let shortcut = match turn {
+            Some("undo") => Some(egui::Key::Z),
+            Some("redo") => Some(egui::Key::Y),
+            _ => None,
+        };
+        if let Some(key) = shortcut {
+            if self.pointer_frame % 30 == 10 {
+                let modifiers = egui::Modifiers::COMMAND;
+                let (physical_key, repeat) = (None, false);
+                raw.events.extend([true, false].map(|pressed| egui::Event::Key {
+                    key,
+                    physical_key,
+                    pressed,
+                    repeat,
+                    modifiers,
+                }));
+            }
+            self.pointer_frame += 1;
+            return;
+        }
         let points: Vec<(egui::Pos2, bool, bool)> = at
             .split(';')
             .filter_map(|p| {
                 let p = p.trim();
+                if p == "undo" || p == "redo" {
+                    return Some((egui::Pos2::ZERO, false, false)); // Never used.
+                }
                 let (right, double) = (p.starts_with('r'), p.starts_with('d'));
                 let (x, y) = p.trim_start_matches(['r', 'd']).split_once(',')?;
                 let pos = egui::pos2(x.trim().parse().ok()?, y.trim().parse().ok()?);

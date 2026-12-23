@@ -21,6 +21,7 @@ use pob_skills::SkillSet;
 use pob_tree::{ClassChoice, ClusterJewelData, PassiveSpec, TreeGraph};
 
 use crate::debug::DebugHooks;
+use crate::undo::{Cause, Histories, TreeState};
 use crate::{compare, tabs};
 
 /// The main tabs, in PoB's order.
@@ -130,6 +131,21 @@ fn available_points(level: u32) -> u32 {
     level.saturating_sub(1) + 22
 }
 
+/// Drops the passives that don't connect to the class's start any more, as PoB does when another
+/// class or ascendancy is chosen. Returns a message if there were some.
+///
+/// PoB asks first, and offers to connect the tree; here Ctrl+Z brings them back.
+fn drop_unconnected(spec: &mut PassiveSpec, graph: &TreeGraph) -> Option<String> {
+    let before = spec.alloc.len();
+    spec.refresh(graph);
+    let dropped = before.saturating_sub(spec.alloc.len());
+    (dropped > 0).then(|| {
+        format!(
+            "{dropped} passives don't connect to the new start and were removed (Ctrl+Z undoes)"
+        )
+    })
+}
+
 /// The whole application state. eframe keeps one `App` alive and calls `ui` on it every frame.
 pub struct App {
     pub data: Arc<GameData>,
@@ -183,6 +199,8 @@ pub struct App {
     calculated: Option<Calculated>,
     /// How far the stat box is scrolled, in pixels.
     stat_scroll: f32,
+    /// What each tab can undo and redo.
+    history: Histories,
 }
 
 /// The tree's graph with the rings of passives that cluster jewels add.
@@ -315,6 +333,7 @@ impl App {
             clusters: None,
             calculated: None,
             stat_scroll: 0.0,
+            history: Histories { opened: true, ..Default::default() },
         };
         if let Some(path) = open_path {
             app.import_export.set_path(&path);
@@ -878,6 +897,7 @@ impl App {
                 // Like PoB: an opened build returns to the tab it was saved on.
                 let tab = Tab::from_view_mode(&data.view_mode);
                 self.load_build(file, data);
+                self.history.opened = true;
                 self.tab = tab;
                 self.set_file_path(path);
             }
@@ -964,6 +984,7 @@ impl App {
             Ok((file, data)) => {
                 self.import_export.message = Some((success.to_string(), false));
                 self.load_build(file, data);
+                self.history.opened = true;
                 self.import_export.generated.clear();
                 // "Import to a new build" starts an unsaved build; "to this build" keeps its file.
                 if self.import_new {
@@ -1155,6 +1176,7 @@ impl App {
         let mut x = level_rect.right() + 10.0;
         if let (Some(tree), Some(graph)) = (tree, graph) {
             let spec = &mut self.build.spec;
+            let old = (spec.class_id, spec.ascend_id, spec.secondary_ascend_id);
             let classes: Vec<&str> = tree.classes.iter().map(|c| c.name.as_str()).collect();
             if let Some(i) = w::dropdown(
                 ui,
@@ -1208,6 +1230,11 @@ impl App {
             ) && Some(i) != selected
             {
                 spec.select_secondary_ascend(graph, bloodlines[i].0);
+            }
+            if old != (spec.class_id, spec.ascend_id, spec.secondary_ascend_id)
+                && let Some(message) = drop_unconnected(spec, graph)
+            {
+                self.tree_view.set_message(message);
             }
             x += 160.0 + 4.0;
         }
@@ -1369,6 +1396,8 @@ impl eframe::App for App {
             }
         }
 
+        self.undo_keys(ui.ctx());
+
         // Layout copied from PoB: tab contents right of a 312 px sidebar and below a 32 px top
         // bar (28 px plus a 4 px line). The tab is drawn first and clipped to its area; the
         // bars are drawn after, on top of it.
@@ -1427,6 +1456,7 @@ impl eframe::App for App {
         self.update_jewels();
         self.update_clusters();
         self.recalculate();
+        self.note_changes(ui.ctx());
         if self.timeless.poll(&self.data, ui.ctx()) {
             self.calculated = None;
             self.recalculate();
@@ -1437,6 +1467,131 @@ impl eframe::App for App {
 }
 
 impl App {
+    /// Undoes or redoes the open tab's last change on PoB's shortcuts, Ctrl+Z and Ctrl+Y (and on
+    /// Ctrl+Shift+Z). A text box that is being typed in has its own undo.
+    fn undo_keys(&mut self, ctx: &egui::Context) {
+        use egui::{Key, KeyboardShortcut, Modifiers};
+        if ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        // Checked first, as Ctrl+Z alone would match with Shift held too.
+        let again = KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z);
+        let (undo, redo) = ctx.input_mut(|i| {
+            let mut pressed = |keys| i.consume_shortcut(&keys);
+            let redo = pressed(again) || pressed(KeyboardShortcut::new(Modifiers::COMMAND, Key::Y));
+            (pressed(KeyboardShortcut::new(Modifiers::COMMAND, Key::Z)), redo)
+        });
+        if undo || redo {
+            self.undo(redo);
+        }
+    }
+
+    /// Puts what the open tab edits back to the step before, or with `redo` to the one after.
+    fn undo(&mut self, redo: bool) {
+        let build = &mut self.build;
+        let history = &mut self.history;
+        match self.tab {
+            Tab::Tree => {
+                let h = &mut history.tree;
+                let Some((state, section)) = (if redo { h.redo() } else { h.undo() }) else {
+                    return;
+                };
+                let state = state.clone();
+                self.file.restore_section("Tree", section);
+                self.tree_view.clear_message();
+                self.restore_tree(state);
+            }
+            Tab::Skills => {
+                let h = &mut history.skills;
+                let Some((skills, (main, section))) = (if redo { h.redo() } else { h.undo() })
+                else {
+                    return;
+                };
+                build.skills = skills.clone();
+                build.main_socket_group = *main;
+                self.file.restore_section("Skills", section);
+                self.skills_tab.groups_restored(build.skills.groups.len());
+            }
+            Tab::Items => {
+                let h = &mut history.items;
+                let Some((items, section)) = (if redo { h.redo() } else { h.undo() }) else {
+                    return;
+                };
+                build.items = items.clone();
+                self.file.restore_section("Items", section);
+                self.items_tab.items_restored();
+            }
+            Tab::Config => {
+                let h = &mut history.config;
+                let Some((config, section)) = (if redo { h.redo() } else { h.undo() }) else {
+                    return;
+                };
+                build.config = config.clone();
+                self.file.restore_section("Config", section);
+            }
+            Tab::Calcs | Tab::ImportExport | Tab::Notes => return,
+        }
+        self.history.restored = Some(self.tab);
+    }
+
+    /// Puts the passive tree back, with the jewels that are in it now, the way a build file is
+    /// loaded.
+    fn restore_tree(&mut self, state: TreeState) {
+        let ctx = self.load_ctx();
+        let Some(graph) = self.graphs.get(&state.version) else { return };
+        let items = &self.build.items;
+        self.socket_jewels =
+            tabs::tree_jewels::read_jewels(ctx, &state.version, &items.jewels, &items.items);
+        let nodes: Vec<u32> = state.nodes.into_iter().collect();
+        self.build.spec = PassiveSpec::from_node_list(
+            graph,
+            ClassChoice::Ids { class_id: state.class_id, ascend_id: state.ascend_id },
+            state.secondary_ascend_id,
+            &nodes,
+            &state.mastery_effects,
+            self.socket_jewels.iter().map(|(s, j)| (*s, j.radius.clone())).collect(),
+        )
+        .unwrap_or_default();
+        self.build.tree_version = state.version;
+        // Before the tree is drawn, so the cluster jewels' passives don't blink.
+        self.update_clusters();
+    }
+
+    /// Adds what the user changed to the histories. Call it after [`App::recalculate`], which
+    /// writes the build into its file.
+    ///
+    /// While a mouse button is down or a text box is typed in, it waits, so that dragging a slider
+    /// or typing a number makes one step.
+    fn note_changes(&mut self, ctx: &egui::Context) {
+        let busy = ctx.egui_wants_keyboard_input() || ctx.input(|i| i.pointer.any_down());
+        let opened = std::mem::take(&mut self.history.opened);
+        let restored = self.history.restored.take();
+        if busy && !opened && restored.is_none() {
+            return;
+        }
+        let cause = |tab| match restored {
+            _ if opened => Cause::Opened,
+            Some(restored) if restored == tab => Cause::Restored,
+            _ => Cause::Change,
+        };
+        let (build, file, history) = (&self.build, &self.file, &mut self.history);
+        let spec = &build.spec;
+        let tree = TreeState {
+            version: build.tree_version.clone(),
+            class_id: spec.class_id,
+            ascend_id: spec.ascend_id,
+            secondary_ascend_id: spec.secondary_ascend_id,
+            nodes: spec.alloc.iter().chain(&spec.subgraph_nodes).copied().collect(),
+            mastery_effects: spec.mastery_effects.clone(),
+        };
+        history.tree.note(&tree, || file.section("Tree"), cause(Tab::Tree));
+        let main = build.main_socket_group;
+        let skills = || (main, file.section("Skills"));
+        history.skills.note(&build.skills, skills, cause(Tab::Skills));
+        history.items.note(&build.items, || file.section("Items"), cause(Tab::Items));
+        history.config.note(&build.config, || file.section("Config"), cause(Tab::Config));
+    }
+
     /// Does what the user chose in the timeless jewel search, and keeps its settings.
     fn jewel_searched(&mut self, result: Option<tabs::tree_timeless::SearchResult>) {
         use tabs::tree_timeless::SearchResult;
@@ -1631,3 +1786,6 @@ impl App {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
