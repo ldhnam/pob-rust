@@ -185,7 +185,8 @@ each other on the table's lock. Interned strings are never freed, so only parser
 - Rust stable (`rust-toolchain.toml`), edition 2024.
 - Before a commit: `cargo xtask check` runs formatting, clippy, the tests (`cargo nextest`), the doc
   test, `cargo deny`, the wasm build and the generated code check, one at a time. `--fixtures` also
-  compares the calculation fixtures with PoB.
+  compares the fixtures with PoB. `--changed` runs what the branch's changes can affect, and after a
+  fix only what that can affect: it remembers the files each check last ran with.
 - Ported code names its Lua source (file and function) in a comment, so PoB changes can be traced
   to Rust.
 - No fixed-point numbers. Lua uses doubles, so we use `f64` everywhere and copy PoB's rounding

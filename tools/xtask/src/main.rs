@@ -4,18 +4,18 @@
 //! - `fetch-upstream`: clone the Lua Path of Building (PoB) into `upstream/PathOfBuilding/` if it
 //!   is missing, then check out the commit pinned in `upstream.toml` ([`fetch_upstream`]).
 //! - `web`: build the GUI for the browser into `target/web/` ([`build_web`]).
-//! - `check`: every check to pass before a commit, one at a time on a few cores ([`check`]).
+//! - `check`: every check to pass before a commit ([`check::check`]).
 //! - `dist`: pack the `pob` program and its game data into `target/dist/` ([`build_dist`]).
 //! - `wasm`: build the JavaScript package into `target/wasm/` ([`build_wasm`]).
 
 mod changed;
+mod check;
+mod memory;
 
 use std::path::Path;
 use std::process::Command;
-use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
-use changed::{Fixtures, Plan, changed_files, known_fixtures};
 use pob_data::raw::LEGION_ART;
 use sha2::{Digest, Sha256};
 
@@ -25,14 +25,9 @@ fn main() -> Result<()> {
         Some("fetch-upstream") => fetch_upstream(),
         Some("web") => build_web(),
         Some("check") => match args.get(1).map(String::as_str) {
-            None => check(&Plan::full(Fixtures::None)),
-            Some("--fixtures") => check(&Plan::full(Fixtures::All)),
-            Some("--changed") => {
-                let root = pob_upstream::workspace_root();
-                let files = changed_files(&root)?;
-                println!("{} changed files", files.len());
-                check(&Plan::of(&files, &known_fixtures(&root)?))
-            }
+            None => check::check(check::Scope::All),
+            Some("--fixtures") => check::check(check::Scope::WithFixtures),
+            Some("--changed") => check::check(check::Scope::Changed),
             Some(other) => bail!("unknown option `{other}`\n\n{USAGE}"),
         },
         Some("dist") => build_dist(match args.get(1).map(String::as_str) {
@@ -58,9 +53,10 @@ commands:
   web              build the GUI for the browser into target/web/
                    (serve it with: python3 -m http.server -d target/web 8080)
   check [--changed | --fixtures]
-                   run the checks to pass before a commit, one at a time on a few cores;
-                   --changed runs those that the files changed since origin/main can affect,
-                   --fixtures runs all of them and compares the fixtures with PoB
+                   run the checks to pass before a commit; --changed runs those that the
+                   files changed since origin/main can affect, and after a fix only those
+                   that the fix can affect; --fixtures runs all of them and compares the
+                   fixtures with PoB
   dist [--target <triple>]
                    pack the `pob` program with its game data into target/dist/, for this system
                    or another one (which needs its Rust target and a linker)
@@ -214,162 +210,6 @@ fn build_wasm(test: bool) -> Result<()> {
         }
     }
     println!("done: {}", out.display());
-    Ok(())
-}
-
-/// The fixtures `check --fixtures` compares with what PoB gives now. Each group is one process
-/// with its own PoB, which uses one core and over 2 GB of memory, and they run side by side. The
-/// groups take about as long as each other (measured 2026-12-23; the exporter prints each one's
-/// time): put a new fixture in the shortest one. `item_craft` is left out, as it takes 40 s alone:
-/// check it when its script changes.
-const CALC_FIXTURES: [&str; 6] = [
-    "timeless_search,mastery_choices",
-    "calc_setup,item_choices,calc_calculator",
-    "calc_output,item_implicit,item_cluster",
-    "item_corrupt,change_compare",
-    "gem_sort,node_compare,item_compare,item_sort,tree_sockets",
-    "node_power,item_added,timeless_nodes,item_edit,item_enchant,item_crucible,item_db,tree_jewels,timeless",
-];
-
-/// Runs the checks to pass before a commit, one after another. They run at a low
-/// priority, so other programs stay usable.
-fn check(plan: &Plan) -> Result<()> {
-    let root = pob_upstream::workspace_root();
-    let wasm = "wasm32-unknown-unknown";
-    let export = ["run", "-q", "--release", "-p", "pob-export", "--"];
-    let tests = plan.tests.args();
-    let mut steps: Vec<(&str, Vec<&str>)> = vec![
-        ("formatting", vec!["fmt", "--all", "--check"]),
-        ("clippy", vec!["clippy", "-q", "--workspace", "--all-targets", "--", "-D", "warnings"]),
-        ("dependencies", vec!["deny", "--log-level", "error", "check"]),
-    ];
-    if let Some(chosen) = &tests {
-        let mut args =
-            vec!["nextest", "run", "--workspace", "--cargo-quiet", "--status-level", "fail"];
-        args.extend(chosen.iter().map(String::as_str));
-        steps.push(("tests", args));
-    }
-    if plan.doc_tests {
-        // Only `pob-engine` has one, but asking for it alone would build its crates again, as Cargo
-        // then picks other features for their dependencies.
-        steps.push(("doc tests", vec!["test", "-q", "--doc", "--workspace"]));
-    }
-    if plan.wasm {
-        let args = vec!["check", "-q", "--target", wasm, "-p", "pob-gui", "-p", "pob-wasm"];
-        steps.push(("wasm build", args));
-    }
-    if plan.codegen {
-        steps.push(("generated code", [&export[..], &["codegen", "--check"]].concat()));
-    }
-    if plan.fixtures != Fixtures::None {
-        // Only the build; `check_fixtures` runs it.
-        steps.push(("exporter build", vec!["build", "-q", "--release", "-p", "pob-export"]));
-    }
-    let start = Instant::now();
-    for (name, args) in &steps {
-        println!("== {name}");
-        let step = Instant::now();
-        // `nice` gives other programs the CPU first. Windows has no such command.
-        let mut command = if cfg!(unix) {
-            let mut nice = Command::new("nice");
-            nice.args(["-n", "10", env!("CARGO")]);
-            nice
-        } else {
-            Command::new(env!("CARGO"))
-        };
-        command
-            .args(args)
-            .current_dir(&root)
-            // Tests run next to each other already, so many threads inside each only compete. Two
-            // still test the code that runs in parallel.
-            .env("RAYON_NUM_THREADS", "2");
-        run(&mut command).with_context(|| format!("the check \"{name}\" failed"))?;
-        println!("   {:.0} s", step.elapsed().as_secs_f64());
-    }
-    if plan.fixtures != Fixtures::None {
-        println!("== fixtures against PoB");
-        let step = Instant::now();
-        check_fixtures(&root, &plan.fixtures)
-            .context("the check \"fixtures against PoB\" failed")?;
-        println!("   {:.0} s", step.elapsed().as_secs_f64());
-    }
-    println!("all checks passed in {:.0} s", start.elapsed().as_secs_f64());
-    trim_target(&root);
-    Ok(())
-}
-
-/// Deletes the builds of our own crates when `target/` has grown large. Cargo never deletes old
-/// ones: after a change of a profile, a dependency or the compiler, a full copy stays there unused.
-/// The dependencies' builds are kept, so building ours again takes under a minute.
-fn trim_target(root: &Path) {
-    const LIMIT_GB: u64 = 8;
-    // Sizes in KB. Windows has no `du`; there nothing is deleted.
-    let Ok(output) = Command::new("du").arg("-sk").arg(root.join("target")).output() else {
-        return;
-    };
-    let text = String::from_utf8_lossy(&output.stdout);
-    let size = text.split_whitespace().next().and_then(|kb| kb.parse::<u64>().ok());
-    if let Some(gb) = size.map(|kb| kb / 1_000_000).filter(|gb| *gb >= LIMIT_GB) {
-        println!(
-            "target/ takes {gb} GB: deleting our crates' old builds (the next build is slower)"
-        );
-        // Not a failed check when it doesn't work: only disk space is at stake.
-        let _ =
-            Command::new(env!("CARGO")).args(["clean", "--workspace"]).current_dir(root).status();
-    }
-}
-
-/// Compares the groups of [`CALC_FIXTURES`] with PoB at the same time. Every group runs to its
-/// end, then the output of those that failed is shown.
-fn check_fixtures(root: &Path, fixtures: &Fixtures) -> Result<()> {
-    let groups: Vec<String> = match fixtures {
-        Fixtures::None => Vec::new(),
-        Fixtures::All => CALC_FIXTURES.map(str::to_string).into(),
-        Fixtures::Of(names) => {
-            // Dealt out like cards to at most as many processes as there are groups.
-            let mut groups = vec![Vec::new(); names.len().min(CALC_FIXTURES.len())];
-            let count = groups.len();
-            for (i, name) in names.iter().enumerate() {
-                groups[i % count].push(name.as_str());
-            }
-            groups.iter().map(|g| g.join(",")).collect()
-        }
-    };
-    let exe = format!("target/release/pob-export{}", std::env::consts::EXE_SUFFIX);
-    let exe = root.join(exe);
-    let compare = |group: String| {
-        let mut command = if cfg!(unix) {
-            let mut nice = Command::new("nice");
-            nice.args(["-n", "10"]).arg(&exe);
-            nice
-        } else {
-            Command::new(&exe)
-        };
-        command.args(["export", "--only", &group, "--check"]).current_dir(root).output()
-    };
-    // A scope waits for its threads, so they can borrow `compare`.
-    let results = std::thread::scope(|scope| {
-        let compare = &compare;
-        let start = |group: String| (group.clone(), scope.spawn(move || compare(group)));
-        // Collected first, so all of them run before the first is waited for.
-        let threads: Vec<_> = groups.into_iter().map(start).collect();
-        threads.into_iter().map(|(g, thread)| (g, thread.join())).collect::<Vec<_>>()
-    });
-    let mut failed = Vec::new();
-    for (group, result) in results {
-        let output = match result {
-            Ok(output) => output.with_context(|| format!("running {}", exe.display()))?,
-            Err(_) => bail!("the thread for {group} panicked"),
-        };
-        if !output.status.success() {
-            print!("{}", String::from_utf8_lossy(&output.stdout));
-            eprint!("{}", String::from_utf8_lossy(&output.stderr));
-            failed.push(group);
-        }
-    }
-    if !failed.is_empty() {
-        bail!("different from PoB: {}", failed.join("; "));
-    }
     Ok(())
 }
 

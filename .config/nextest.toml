@@ -1,8 +1,9 @@
 # Settings for `cargo nextest`.
 #
-# Several tests start threads of their own, so fewer tests than the computer's 12 cores run at a time.
+# One test per CPU of the computer. The slow tests mostly wait for memory: on a 6-core computer with 12
+# CPUs, 6, 8 and 12 at a time took the same 61 s (2026-12-23).
 [profile.default]
-test-threads = 8
+test-threads = "num-cpus"
 
 # The slowest tests first. Started last, one of them runs alone while the other cores wait.
 [[profile.default.overrides]]

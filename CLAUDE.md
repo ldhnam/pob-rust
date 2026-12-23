@@ -28,16 +28,21 @@ Progress lives in `TASKS.md`:
 The commit gate, one check at a time:
 
 ```sh
-cargo xtask check --changed    # before a commit: what the files changed since origin/main can affect
-cargo xtask check              # fmt, clippy, tests, doc tests, cargo deny, wasm, codegen: about 30 s
-cargo xtask check --fixtures   # the same, and the fixtures against PoB, in six processes
+cargo xtask check --changed    # before a commit: what the files changed since origin/main can affect;
+                               # after a fix, only what the fix can affect
+cargo xtask check              # fmt, clippy, tests, doc tests, cargo deny, wasm, codegen: 1 to 2 minutes
+cargo xtask check --fixtures   # the same, and all fixtures against PoB, in up to six processes
 ```
 
-It stops at the first check that fails. Don't pipe it into `head` or `grep` without
+If formatting, clippy or cargo deny fails, it stops there: those take seconds. Otherwise everything
+runs and all failures are listed at the end, so fix them together. `--changed` remembers in
+`target/xtask-check.txt` what each slow check last ran with (`tools/xtask/src/memory.rs`) and repeats it
+only for files changed since then, and for what failed. Don't pipe it into `head` or `grep` without
 `set -o pipefail`: that once hid a failure. `--changed` runs the tests of the changed
 crates and of the crates that use them (`tools/xtask/src/changed.rs`); run `--fixtures` after
-moving to another PoB version. The comparison leaves out `item_craft` (40 s): run
-`export --only item_craft --check` when something it shares with others changes. A change to one
+moving to another PoB version. When something that fixtures share changes, `--changed` compares the ones
+it is most likely to affect; `--fixtures` compares all of them (the list is in `tools/xtask/src/check.rs`;
+a test fails when a new fixture isn't in it). A change to one
 fixture's own script (`tools/pob-export/src/fixtures/<name>.rs`) compares only that fixture, so put
 nothing there that another one uses: that goes in `fixture_shared.rs`.
 
@@ -45,14 +50,14 @@ nothing there that another one uses: that goes in `fixture_shared.rs`.
 list). A new advisory can fail the check without any change here: update the crate, or add an
 exception with its reason to `deny.toml`.
 
-The tests run with `cargo nextest` (install: `cargo install --locked cargo-nextest`), eight at a time
+The tests run with `cargo nextest` (install: `cargo install --locked cargo-nextest`), one per CPU
 (`.config/nextest.toml`); `cargo test --workspace` works too. While working, test one crate
 (`cargo nextest run -p pob-calc`). Nextest skips doc tests; `pob-engine` has one (the API example),
 which `check` runs. `tools/shared-features` makes `-p <crate>` and `--workspace` build the
 dependencies the same way, so switching between them compiles nothing twice; the test
 `every_crate_builds_the_same_dependencies` says what to add there after a new dependency. Cargo never
-deletes old builds: when `target/` passes 8 GB, `check` deletes those of our crates
-(`cargo clean --workspace`; building them again takes under a minute). Our crates
+deletes old builds: when `target/` passes 16 GB, `check` deletes those of our crates
+(`cargo clean`; building them again takes under a minute). Our crates
 build with `opt-level = 1` and without thin-local LTO in the dev
 profile (see `Cargo.toml`): the fixture tests stay fast and a rebuild after an edit stays small.
 

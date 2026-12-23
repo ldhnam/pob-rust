@@ -27,6 +27,8 @@ pub struct Plan {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Fixtures {
     None,
+    /// Those that what several fixtures share is most likely to change (see `check::FIXTURES`).
+    Shared,
     All,
     /// The fixtures of these names: only their own scripts or files changed.
     Of(BTreeSet<String>),
@@ -101,7 +103,7 @@ impl Plan {
             tests: if all { Tests::All } else { Tests::Of(crates) },
             codegen,
             fixtures: match (all_fixtures, fixtures.is_empty()) {
-                (true, _) => Fixtures::All,
+                (true, _) => Fixtures::Shared,
                 (false, true) => Fixtures::None,
                 (false, false) => Fixtures::Of(fixtures),
             },
@@ -138,8 +140,9 @@ impl Tests {
     }
 }
 
-/// The files that differ from `main`: committed on this branch, not committed yet, and new.
-pub fn changed_files(root: &Path) -> Result<Vec<String>> {
+/// The commit this branch left `main` at, and the files that differ from it: committed on this
+/// branch, not committed yet, and new.
+pub fn changed_files(root: &Path) -> Result<(String, Vec<String>)> {
     let git = |args: &[&str]| -> Result<String> {
         let output = Command::new("git").args(args).current_dir(root).output()?;
         if !output.status.success() {
@@ -151,7 +154,7 @@ pub fn changed_files(root: &Path) -> Result<Vec<String>> {
     // Without renames, a moved file counts in the crate it left too.
     let mut files = git(&["diff", "--name-only", "--no-renames", base.trim()])?;
     files.push_str(&git(&["ls-files", "--others", "--exclude-standard"])?);
-    Ok(files.lines().map(str::to_string).collect())
+    Ok((base.trim().to_string(), files.lines().map(str::to_string).collect()))
 }
 
 #[cfg(test)]
@@ -219,7 +222,7 @@ mod tests {
             "tools/pob-lua-host/src/lib.rs",
             "crates/pob-calc/tests/fixtures/builds/01-plain.xml",
         ] {
-            assert_eq!(fixtures(shared), Fixtures::All, "{shared}");
+            assert_eq!(fixtures(shared), Fixtures::Shared, "{shared}");
         }
         let only = |name: &str| Fixtures::Of([name.to_string()].into());
         let script = "tools/pob-export/src/fixtures/item_enchant.rs";
@@ -234,7 +237,7 @@ mod tests {
     #[test]
     fn data_dependencies_and_unknown_files_run_everything() {
         for file in ["data/poe1/bases.json", "Cargo.lock", "upstream.toml", "something/new.txt"] {
-            assert_eq!(plan(&[file]), Plan::full(Fixtures::All), "{file}");
+            assert_eq!(plan(&[file]), Plan::full(Fixtures::Shared), "{file}");
         }
     }
 }
