@@ -9,8 +9,8 @@
 
 use std::collections::BTreeMap;
 
-use pob_mods::{ModCfg, ModQuery};
-use pob_types::ModType;
+use pob_mods::{ModCfg, ModQuery, ModSource, ModValue};
+use pob_types::{ModName, ModType};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -191,6 +191,61 @@ fn named_cfg(env: &Env<'_>, name: &str) -> Option<ModCfg> {
     }
 }
 
+/// Runs `f` with what a lookup looks in: the enemy's mods, the skill's (with the player's behind
+/// them), or the player's, and the lookup's config and mod names. The actor links let mods read the
+/// other side's conditions and stats.
+fn with_lookup<R>(
+    env: &Env<'_>,
+    entry: &Lookup,
+    f: impl FnOnce(&ModQuery<'_>, &ModCfg, &[ModName]) -> R,
+) -> R {
+    let mut cfg = entry.cfg.as_deref().and_then(|c| named_cfg(env, c)).unwrap_or_default();
+    if let Some(source) = &entry.mod_source {
+        cfg.source = Some(source.clone());
+    }
+    if entry.actor.is_some() {
+        cfg.actor.clone_from(&entry.actor);
+    }
+    let names = crate::tools::names(&entry.mod_name.iter().map(String::as_str).collect::<Vec<_>>());
+    let skill = env.main_skill.as_ref().filter(|_| entry.cfg.is_some());
+    let player = CalcActor::of(&env.player, &env.enemy);
+    let enemy = CalcActor::enemy_for_env(env);
+    let query = if entry.enemy {
+        ModQuery::new(&env.enemy.mod_db).with_actor(&enemy)
+    } else if let Some(skill) = skill {
+        ModQuery::new(&skill.mods).with_parent(&env.player.mod_db).with_actor(&player)
+    } else {
+        ModQuery::new(&env.player.mod_db).with_actor(&player)
+    };
+    f(&query, &cfg, &names)
+}
+
+/// The mods a lookup finds, as sorted texts of their source, name, type and value; an item's number
+/// is left out of the source, so the same item in two builds gives the same texts. `None` when a
+/// value is a table: PoB takes two of those for different ones.
+pub(crate) fn mod_keys(env: &Env<'_>, entry: &Lookup) -> Option<Vec<String>> {
+    let ty = entry.mod_type.as_deref().and_then(ModType::from_name);
+    let mut keys = with_lookup(env, entry, |query, cfg, names| {
+        let rows = query.tabulate(ty, Some(cfg), names);
+        rows.iter()
+            .map(|row| {
+                let source = match &row.m.source {
+                    ModSource::Item { name, .. } => format!("Item:{name}"),
+                    other => other.to_string(),
+                };
+                let value = match &row.value {
+                    ModValue::Number(n) => pob_modparser::lua_rt::fmt_num(*n),
+                    ModValue::Bool(b) => b.to_string(),
+                    ModValue::List(_) => return None,
+                };
+                Some(format!("{source}|{}|{:?}|{value}", row.m.name.as_str(), row.m.ty))
+            })
+            .collect::<Option<Vec<String>>>()
+    })?;
+    keys.sort_unstable();
+    Some(keys)
+}
+
 /// The total of a cell's mod lookups (`{p:mod:1,2}`), or `None` when the first has no mod type
 /// (PoB prints `?`).
 fn mod_total(env: &Env<'_>, cell: &Cell, indices: &[usize]) -> Option<f64> {
@@ -200,36 +255,15 @@ fn mod_total(env: &Env<'_>, cell: &Cell, indices: &[usize]) -> Option<f64> {
     let mut total = if more { 1.0 } else { 0.0 };
     for i in indices {
         let Some(entry) = i.checked_sub(1).and_then(|i| cell.entries.get(i)) else { break };
-        let mut cfg = entry.cfg.as_deref().and_then(|c| named_cfg(env, c)).unwrap_or_default();
-        if let Some(source) = &entry.mod_source {
-            cfg.source = Some(source.clone());
-        }
-        if entry.actor.is_some() {
-            cfg.actor.clone_from(&entry.actor);
-        }
-        let names =
-            crate::tools::names(&entry.mod_name.iter().map(String::as_str).collect::<Vec<_>>());
-        // The enemy's mods, the skill's (with the player's behind them), or the player's. The
-        // actor links let mods read the other side's conditions and stats.
-        let skill = env.main_skill.as_ref().filter(|_| entry.cfg.is_some());
-        let player = CalcActor::of(&env.player, &env.enemy);
-        let enemy = CalcActor::enemy_for_env(env);
-        let query = if entry.enemy {
-            ModQuery::new(&env.enemy.mod_db).with_actor(&enemy)
-        } else if let Some(skill) = skill {
-            ModQuery::new(&skill.mods).with_parent(&env.player.mod_db).with_actor(&player)
-        } else {
-            ModQuery::new(&env.player.mod_db).with_actor(&player)
-        };
         let entry_ty = entry.mod_type.as_deref().unwrap_or("BASE");
-        let value = match entry_ty {
-            "MORE" => query.more(Some(&cfg), &names),
-            "OVERRIDE" => query.override_number(Some(&cfg), &names).unwrap_or(0.0),
+        let value = with_lookup(env, entry, |query, cfg, names| match entry_ty {
+            "MORE" => query.more(Some(cfg), names),
+            "OVERRIDE" => query.override_number(Some(cfg), names).unwrap_or(0.0),
             other => {
                 let ty = ModType::from_name(other).unwrap_or(ModType::Base);
-                query.sum(ty, Some(&cfg), &names)
+                query.sum(ty, Some(cfg), names)
             }
-        };
+        });
         if more {
             total *= value;
         } else {

@@ -54,6 +54,63 @@ pub(crate) fn floor_dec(x: f64, dec: i32) -> f64 {
     (x * mult + 0.0001).floor() / mult
 }
 
+/// Lua's `table.sort`: LuaJIT's quicksort, step for step. It isn't stable, so where PoB's order of
+/// equal entries matters, only the same steps give the same order. `less(a, b)`: `a` goes first.
+pub(crate) fn lua_sort<T>(list: &mut [T], mut less: impl FnMut(&T, &T) -> bool) {
+    fn sort<T>(a: &mut [T], mut l: usize, mut u: usize, less: &mut impl FnMut(&T, &T) -> bool) {
+        while l < u {
+            if less(&a[u], &a[l]) {
+                a.swap(l, u);
+            }
+            if u - l == 1 {
+                break;
+            }
+            // Lua counts from 1, which changes where the middle is.
+            let middle = (l + u + 2) / 2 - 1;
+            if less(&a[middle], &a[l]) {
+                a.swap(middle, l);
+            } else if less(&a[u], &a[middle]) {
+                a.swap(middle, u);
+            }
+            if u - l == 2 {
+                break;
+            }
+            // The pivot waits next to the end.
+            let pivot = u - 1;
+            a.swap(middle, pivot);
+            let (mut i, mut j) = (l, u - 1);
+            loop {
+                i += 1;
+                while i < pivot && less(&a[i], &a[pivot]) {
+                    i += 1;
+                }
+                j -= 1;
+                while j > l && less(&a[pivot], &a[j]) {
+                    j -= 1;
+                }
+                if j < i {
+                    break;
+                }
+                a.swap(i, j);
+            }
+            a.swap(pivot, i);
+            // The smaller part by itself, the larger one in the next round.
+            if i - l < u - i {
+                if i > l {
+                    sort(a, l, i - 1, less);
+                }
+                l = i + 1;
+            } else {
+                sort(a, i + 1, u, less);
+                u = i - 1;
+            }
+        }
+    }
+    if let Some(last) = list.len().checked_sub(1) {
+        sort(list, 0, last, &mut less);
+    }
+}
+
 /// Mod names from strings.
 pub(crate) fn names(list: &[&str]) -> Vec<ModName> {
     list.iter().map(|n| ModName::new(n)).collect()

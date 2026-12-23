@@ -24,6 +24,7 @@
 pub mod active_skill;
 mod actor_misc;
 mod buffs;
+pub mod build_compare;
 pub mod calc_sections;
 pub mod compare;
 pub mod config_view;

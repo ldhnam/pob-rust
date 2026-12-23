@@ -85,6 +85,7 @@ fn granted_gem(ctx: &LoadContext<'_>, old: Option<&Gem>, skill_id: &str, level: 
     gem.gem_id = None;
     gem.skill_id = Some(skill_id.to_string());
     gem.level = processed.level;
+    gem.color = processed.color;
     gem.enable_global1 = true;
     gem
 }
@@ -647,6 +648,24 @@ pub(crate) fn cross_linked_slots(db: &ModDb) -> Vec<(String, String)> {
     out
 }
 
+/// Granted skills that need items of an influence are dropped without enough of them.
+fn granted_with_items(granted: &[GrantedSkill], gear: &ItemSetup) -> Vec<GrantedSkill> {
+    let enough = |r: &pob_mods::ItemRequirement| {
+        gear.db.multipliers.get(&r.multiplier).copied().unwrap_or(0.0) >= f64::from(r.count)
+    };
+    let kept = granted.iter().filter(|g| g.item_requirement.as_ref().is_none_or(enough));
+    kept.cloned().collect()
+}
+
+/// The socket groups of a calculated build, as PoB's Skills tab lists them: the skill set's, and the
+/// ones made for the skills that items and passives grant.
+pub fn shown_groups(build: &Build, ctx: &LoadContext<'_>, env: &crate::env::Env<'_>) -> Vec<Group> {
+    let saved = build.skills.sets.iter().find(|s| s.id == build.skills.active_skill_set);
+    let saved = saved.map(|s| s.groups.as_slice()).unwrap_or_default();
+    let granted = granted_with_items(&env.granted_groups.skills, &env.gear);
+    groups_in_use(ctx, saved, &granted, &env.granted_groups.explode_sources).0
+}
+
 /// The skill part of PoB's `calcs.initEnv` (see the file comment). Adds the `SocketProperty`
 /// and `GroupProperty` mods to `db`. `gem` puts a gem into a group first (the gem sort's
 /// override).
@@ -678,16 +697,7 @@ pub fn setup_skills<'a>(
         .find(|s| s.id == build.skills.active_skill_set)
         .map(|s| s.groups.as_slice())
         .unwrap_or_default();
-    // Granted skills that need items of an influence are dropped without enough of them.
-    let granted: Vec<GrantedSkill> = granted
-        .iter()
-        .filter(|g| {
-            g.item_requirement.as_ref().is_none_or(|r| {
-                gear.db.multipliers.get(&r.multiplier).copied().unwrap_or(0.0) >= f64::from(r.count)
-            })
-        })
-        .cloned()
-        .collect();
+    let granted = granted_with_items(granted, gear);
     let (mut groups, group_flags) = groups_in_use(ctx, saved, &granted, explode_sources);
     if let Some(o) = gem {
         apply_gem_override(ctx, &mut groups, o);

@@ -163,7 +163,7 @@ pub(crate) struct DisplayStat {
     pub(crate) child: Option<&'static str>,
     pub(crate) label: &'static str,
     pub(crate) fmt: &'static str,
-    color: Option<&'static str>,
+    pub(crate) color: Option<&'static str>,
     pub(crate) flag: Option<SkillFlag>,
     pub(crate) not_flag: Option<SkillFlag>,
     pub(crate) cond: Option<Cond>,
@@ -176,7 +176,7 @@ pub(crate) struct DisplayStat {
     compact: bool,
     pub(crate) pc: bool,
     pub(crate) modv: bool,
-    hide: bool,
+    pub(crate) hide: bool,
 }
 
 // Builder methods, so the table below reads like PoB's: `s("Life", "Total Life", "d").color(..)`.

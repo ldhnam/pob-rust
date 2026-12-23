@@ -17,6 +17,7 @@ use std::cmp::Ordering;
 
 use pob_build::model::{Build, ConfigValue, Gem, LoadContext};
 use pob_items::ParsedItem;
+use pob_items::side_by_side::rarity_code;
 use pob_tree::NodeKind;
 use pob_types::SkillFlags;
 
@@ -150,7 +151,7 @@ const LOWER_IS_BETTER: &[&str] = &[
 
 /// A stat's [percentage shown, lower is better] in comparisons. The minion's list has one
 /// difference: no percentage for the hit rate.
-fn comparison_flags(stat: &str, minion: bool) -> (bool, bool) {
+pub(crate) fn comparison_flags(stat: &str, minion: bool) -> (bool, bool) {
     let percent = COMP_PERCENT.contains(&stat) && !(minion && stat == "HitSpeed");
     (percent, LOWER_IS_BETTER.contains(&stat))
 }
@@ -541,17 +542,6 @@ pub fn compare_change<'c>(
 ) -> Vec<String> {
     let env = calc.calc_build(changed, CalcOverride::default(), true);
     compare_outputs(calc.ctx, &calc.base, &env, header, None, nf)
-}
-
-/// PoB's colour code for a rarity (`colorCodes[item.rarity]`).
-fn rarity_code(rarity: &str) -> &'static str {
-    match rarity {
-        "MAGIC" => "^x8888FF",
-        "RARE" => "^xFFFF77",
-        "UNIQUE" => "^xAF6025",
-        "RELIC" => "^x60C060",
-        _ => "^xC8C8C8",
-    }
 }
 
 /// Whether a jewel changes which passives are allocated or what they are (PoB's

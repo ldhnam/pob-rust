@@ -11,8 +11,8 @@
 //! its chosen affixes ([`craft`] also has new items and which affixes they can get), [`edit`]
 //! has the changes the Items tab's controls make, [`added`] the mods from the crafting bench and
 //! other sources, [`enchant`] enchantments and anoints, [`corrupt`] corruption, [`implicit`] "Add
-//! Implicit...", [`crucible`] crucible trees, [`choice`] an item with one of these tried on, and
-//! [`db`] is the item browser: PoB's uniques and rare templates with its filters.
+//! Implicit...", [`crucible`] crucible trees, [`choice`] an item with one of these tried on, [`side_by_side`] an
+//! item next to another build's, and [`db`] is the item browser: PoB's uniques and rare templates with its filters.
 
 pub mod added;
 mod build;
@@ -32,6 +32,7 @@ mod lua;
 pub mod modlist;
 mod parse;
 pub mod range;
+pub mod side_by_side;
 mod spawn;
 mod view;
 

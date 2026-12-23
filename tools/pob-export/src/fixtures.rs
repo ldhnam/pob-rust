@@ -15,6 +15,7 @@ mod calc_output;
 mod calc_setup;
 mod change_compare;
 mod character_import;
+mod compare_tab;
 mod config_apply;
 mod gem_sort;
 mod item_added;
@@ -109,5 +110,6 @@ pub const FIXTURES: &[Dataset] = fixtures![
     timeless_search,
     party,
     change_compare,
+    compare_tab,
     tree_sockets,
 ];
