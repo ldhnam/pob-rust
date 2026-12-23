@@ -628,6 +628,7 @@ fn compare_with_another_build() {
     click(&mut w, 350.0, 138.0);
     let mut report = |stat: &str| {
         w.app.compare_tab.report().choose(stat);
+        assert_eq!(w.app.compare_tab.report().stat(), Some(stat));
         w.run(vec![]);
         for _ in 0..3000 {
             w.run(vec![]);

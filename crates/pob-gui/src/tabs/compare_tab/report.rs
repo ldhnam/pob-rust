@@ -90,7 +90,13 @@ impl PowerReport {
         self.choice = stats().position(|s| s.label == label).map_or(0, |i| i + 1);
     }
 
-    /// Whether the report for the chosen stat is there.
+    /// The chosen stat's name, as in the list's title.
+    #[cfg(test)]
+    pub fn stat(&self) -> Option<&'static str> {
+        Some(stats().nth(self.choice.checked_sub(1)?)?.label)
+    }
+
+    /// The report for the chosen stat, once it's there.
     #[cfg(test)]
     pub fn rows(&self) -> Option<&[PowerRow]> {
         self.rows.as_deref()
