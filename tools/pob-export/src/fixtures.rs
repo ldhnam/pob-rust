@@ -41,6 +41,7 @@ mod node_power;
 mod offence_parts;
 mod offence_skills;
 mod offence_supports;
+mod party;
 mod sets;
 mod skill_stats;
 mod skills_gems;
@@ -106,6 +107,7 @@ pub const FIXTURES: &[Dataset] = fixtures![
     node_compare,
     mastery_choices,
     timeless_search,
+    party,
     change_compare,
     tree_sockets,
 ];

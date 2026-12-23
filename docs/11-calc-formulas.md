@@ -1246,6 +1246,13 @@ The tab's saved text (another build's exported buffs) gives a party member:
   energy shield and main hand crit chance; any actor copies its maximum endurance charges and
   fortification, and the enemy its resistances, when it has the matching flag.
 
+The other way round (`PartyTab:exportBuffs`, Rust `party_export`), a build with "Export Support"
+saves what it gives. `collect_buffs` notes each buff that reaches allies with its effect in percent:
+auras (a debuff with the name of a noted aura gets `_Debuff`), curses, warcries (their mods carry
+the warcry power as `warcryPowerBonus`), links and extra auras. `perform` adds the curse limit, the
+enemy's conditions and mods (mines' auras stacked by the mine count) and the member's stats. PoB
+overwrites them in its Calcs tab calculation, so one calculation in that mode gives the texts.
+
 PoB writes a mod's flags as names joined by commas and looks the whole text up when reading,
 so a mod with two flags keeps none.
 

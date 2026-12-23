@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding>
+	<Build ascendClassName="None" bandit="None" characterLevelAutoMode="false" className="Shadow" level="90" mainSocketGroup="1" targetVersion="3_0" viewMode="TREE"></Build>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1">
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemPyroclastMine" level="20" nameSpec="Pyroclast Mine" quality="0" skillId="PyroclastMine" skillMineCount="6"/>
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemStormblastMine" level="20" nameSpec="Stormblast Mine" quality="0" skillId="StormblastMine" skillMineCount="4"/>
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemIcicleMine" level="20" nameSpec="Icicle Mine" quality="0" skillId="IcicleMine" skillMineCount="8"/>
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemSupportHighImpactMine" level="20" nameSpec="High-Impact Mine" quality="0" skillId="SupportHighImpactMine" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemSmokeMine" level="20" nameSpec="Smoke Mine" quality="0" skillId="SmokeMine" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemInfernalCry" level="20" nameSpec="Infernal Cry" quality="0" skillId="InfernalCry" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemZealotry" level="20" nameSpec="Zealotry" quality="0" skillId="Zealotry" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemWitheringStep" level="20" nameSpec="Withering Step" quality="0" skillId="WitheringStep" />
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Tree activeSpec="1">
+		<Spec ascendClassId="0" classId="6" clusterHashFormatVersion="2" masteryEffects="" nodes="" treeVersion="3_30"/>
+	</Tree>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1">
+			<Input name="multiplierWarcryPower" number="10"/>
+			<CustomModifierBlock enabled="true" title="Default">
+Auras from your Skills which affect Allies also affect Enemies
+15% increased effect of Non-Curse Auras from your Skills
+Nearby Enemies have -8% to Chaos Resistance
+Your Hits Intimidate Enemies for 4 seconds
+			</CustomModifierBlock>
+		</ConfigSet>
+	</Config>
+</PathOfBuilding>

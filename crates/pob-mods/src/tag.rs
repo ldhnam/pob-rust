@@ -404,6 +404,14 @@ pub enum Tag {
             skip_serializing_if = "Option::is_none"
         )]
         limit: Option<f64>,
+        /// The bonus from warcry power, which the calculation notes on a warcry's mods. It is in
+        /// the text of a party member's warcries.
+        #[serde(
+            default,
+            deserialize_with = "lua::opt_number",
+            skip_serializing_if = "Option::is_none"
+        )]
+        warcry_power_bonus: Option<f64>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         unscalable: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]

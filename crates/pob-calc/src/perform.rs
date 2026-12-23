@@ -221,6 +221,9 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
         }
     };
     env.player.set("EnemyCurseLimit", curse_limit);
+    if let Some(exports) = &mut env.buff_exports {
+        exports.curse_limit = curse_limit;
+    }
     // The guards and buffs apply, and the curses take their slots.
     let ally_buffs = crate::buffs::apply_buffs(env, buff_state, curse_limit);
     let guard = env.player.mod_db.conditions.get(&Var::new("AffectedByGuardSkill")).copied();
@@ -308,8 +311,7 @@ pub fn perform(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) {
             crate::offence::offence(env, tables);
         });
     }
-    // (PoB writes the buffs the party tab exports here when its export box is ticked; that
-    // text is only for the tab, and the box isn't saved with builds.)
+    crate::party_export::finish(env);
     main_gem_level_and_quality(env);
     // The results stay in the skill cache under the main skill.
     crate::skill_cache::cache_data(env);

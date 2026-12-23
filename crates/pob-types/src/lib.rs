@@ -11,6 +11,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 use shared_features as _;
 
+mod flag_names;
 pub mod generated;
 mod ids;
 mod intern;

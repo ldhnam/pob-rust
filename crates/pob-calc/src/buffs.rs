@@ -40,6 +40,7 @@ use serde_json::Value;
 use crate::active_skill::{ActiveSkill, SkillBuff};
 use crate::env::Env;
 use crate::flasks::{Buffs, merge_buff, scaled};
+use crate::party_export::{BuffExport, BuffExports};
 use crate::tools::names;
 
 /// What the buff loop collects, to apply once every skill is done.
@@ -70,6 +71,8 @@ pub(crate) struct BuffState {
     /// A link's extra mods made non-unique flasks apply to the minion, which the flask recovery
     /// pass needs to know (PoB sets `nonUniqueFlasksApplyToMinion` in the buff loop).
     pub(crate) non_unique_flasks_to_minion: bool,
+    /// What the build gives to its party, while it's exported.
+    exports: Option<BuffExports>,
 }
 
 /// The minion's buff effect on itself: `(inc, more)` of the names, from its own mods.
@@ -148,7 +151,11 @@ fn extra_effect_mods_in(db: &pob_mods::ModDb, cfg: &ModCfg, name: &str) -> Vec<M
 /// comment). Sets the `AffectedBy...` conditions and the player mods the loop adds directly;
 /// the buffs themselves apply in [`apply_buffs`].
 pub(crate) fn collect_buffs(env: &mut Env<'_>, tables: &BTreeMap<String, Value>) -> BuffState {
-    let mut state = BuffState { minion_curse_limit: 1.0, ..BuffState::default() };
+    let mut state = BuffState {
+        minion_curse_limit: 1.0,
+        exports: env.buff_exports.take(),
+        ..BuffState::default()
+    };
     spectre_buffs(env, &mut state);
     let mut warcries: BTreeSet<String> = BTreeSet::new();
     let mut applied_combustion = false;
@@ -199,7 +206,7 @@ pub(crate) fn collect_buffs(env: &mut Env<'_>, tables: &BTreeMap<String, Value>)
                     // A curse the player casts (not triggered, not an aura).
                     let self_cast = !(types(SkillType::Triggered) || types(SkillType::Aura));
                     player_flags.push((format!("SelfCast{}", compact(&buff.name)), self_cast));
-                    if let Some(c) = curse(env, skill, buff, tables) {
+                    if let Some(c) = curse(env, skill, buff, tables, &mut state.exports) {
                         state.curses.push(c);
                     }
                 }
@@ -280,6 +287,7 @@ pub(crate) fn collect_buffs(env: &mut Env<'_>, tables: &BTreeMap<String, Value>)
             }
         }
     }
+    env.buff_exports = state.exports.take();
     party_buffs(env, &mut state);
     crate::perform::sync_main_skill(env);
     state
@@ -357,9 +365,12 @@ fn party_buffs(env: &mut Env<'_>, state: &mut BuffState) {
     if let Some(list) = party.warcries.get("Warcry") {
         for (name, warcry) in &list.named {
             let cond = format!("AffectedBy{}", compact(name));
-            // PoB scales each mod by its first tag's `warcryPowerBonus`, which party mods don't
-            // carry.
-            let src = scaled(&warcry.mods, warcry.effect_mult / 100.0);
+            // Each mod with the bonus from the member's warcry power.
+            let mut src = Vec::new();
+            for m in &warcry.mods {
+                let mult = warcry.effect_mult / 100.0 * warcry_power_bonus(m);
+                src.extend(scaled(std::slice::from_ref(m), mult));
+            }
             if !player_has(env, &cond) {
                 env.player.cond("AffectedByWarcry", true);
                 env.player.cond(&cond, true);
@@ -528,6 +539,16 @@ fn minion_skill_buffs(
                         if data_true(&ms.skill_data, Key::ThisIsNotABuff) {
                             state.not_buffs.insert(buff.name.clone());
                         }
+                        if let Some(exports) = &mut state.exports {
+                            let n = names(&["BuffEffect"]);
+                            let inc = store.sum(ModType::Inc, scfg, &n);
+                            let export = BuffExport {
+                                effect_mult: (1.0 + inc / 100.0) * store.more(scfg, &n),
+                                mods: buff.mods.clone(),
+                                ..BuffExport::default()
+                            };
+                            exports.other_effects.insert(buff.name.clone(), export);
+                        }
                     }
                     let to_env_minion = env.minion.is_some() && (is_main || buff.apply_allies);
                     if buff.apply_minions || to_env_minion {
@@ -621,6 +642,16 @@ fn minion_skill_buffs(
                             }
                         }
                     }
+                    if let Some(exports) = &mut state.exports {
+                        let n = names(&["AuraEffect", "BuffEffect"]);
+                        let inc = skill_q.sum(ModType::Inc, cfg, &n);
+                        let mut mods = buff.mods.clone();
+                        mods.extend(extra.iter().cloned());
+                        spectre_source(&mut mods, Some(&buff.name));
+                        let effect_mult = (1.0 + inc / 100.0) * skill_q.more(cfg, &n);
+                        let export = BuffExport { effect_mult, mods, ..BuffExport::default() };
+                        exports.aura(&buff.name, export);
+                    }
                     // On a totem main skill: its defences.
                     let main = env.main_skill_index.and_then(|m| env.active_skills.get(m));
                     if let Some(main) = main.filter(|m| m.flags.contains(SkillFlag::Totem)) {
@@ -690,10 +721,19 @@ fn minion_skill_buffs(
                         if !only_you || linked {
                             // A stronger copy from the party tab replaces it.
                             let m = effect(&["AuraEffect", "BuffEffect", "DebuffEffect"]);
-                            if !has_condition(&env.enemy.mod_db, pending.enemy_conditions, &cond)
-                                && !party_stronger(env, "AuraDebuff", &buff.name, m)
-                            {
-                                mult = m;
+                            if !has_condition(&env.enemy.mod_db, pending.enemy_conditions, &cond) {
+                                if let Some(exports) = &mut state.exports {
+                                    let mods = buff.mods.clone();
+                                    let export = BuffExport {
+                                        effect_mult: m,
+                                        mods,
+                                        ..BuffExport::default()
+                                    };
+                                    exports.aura_debuff(&buff.name, export);
+                                }
+                                if !party_stronger(env, "AuraDebuff", &buff.name, m) {
+                                    mult = m;
+                                }
                             }
                         }
                     }
@@ -803,26 +843,43 @@ fn self_buff(
         let src = scaled(&buff.mods, (1.0 + inc / 100.0) * more);
         merge_buff(&src, &mut state.minion_buffs, &buff.name);
     }
-    // (PoB records this for the party tab's export, which only the tab shows.)
+    // On the party.
+    let skill_q = ModQuery::new(&skill.mods).with_parent(&env.player.mod_db);
+    if let Some(exports) = &mut state.exports
+        && (buff.apply_allies
+            || to_allies
+            || skill_q.flag(None, &names(&["BuffAppliesToPartyMembers"])))
+    {
+        let own = format!("{}Effect", compact(&buff.name));
+        let inc = store.sum(ModType::Inc, cfg, &names(&["BuffEffect"]))
+            + skill_q.sum(ModType::Inc, cfg, &names(&[&own]));
+        let export = BuffExport {
+            effect_mult: (1.0 + inc / 100.0) * store.more(cfg, &names(&["BuffEffect"])),
+            mods: buff.mods.clone(),
+            ..BuffExport::default()
+        };
+        exports.other_effects.insert(buff.name.clone(), export);
+    }
 }
 
 /// A `Link` buff: on the main skill's minion, when the player can link to minions and the config
 /// tab says the link targets it (and the minion can be damaged). Only the first link applies.
 /// Scaled by link effect, with the player's extra link mods.
 fn link_buff(env: &Env<'_>, skill: &ActiveSkill<'_>, buff: &SkillBuff, state: &mut BuffState) {
-    let Some(minion) = &env.minion else { return };
     let player = ModQuery::new(&env.player.mod_db);
     let pflag = |n: &str| player.flag(None, &names(&[n]));
-    let undamageable = ModQuery::new(&minion.actor.mod_db)
-        .flag(None, &names(&["Condition:CannotBeDamaged"]))
-        || env
-            .main_skill
-            .as_ref()
-            .is_some_and(|s| s.skill_types.contains(SkillType::MinionsAreUndamagable));
-    let to_minion =
-        pflag("Condition:CanLinkToMinions") && pflag("Condition:LinkedToMinion") && !undamageable;
-    // (PoB records this for the party tab's export, which only the tab shows.)
-    if !env.mode_buffs || state.link.is_some() || !to_minion {
+    // The minion, when the link applies to it.
+    let minion = env.minion.as_ref().filter(|minion| {
+        let undamageable = ModQuery::new(&minion.actor.mod_db)
+            .flag(None, &names(&["Condition:CannotBeDamaged"]))
+            || env
+                .main_skill
+                .as_ref()
+                .is_some_and(|s| s.skill_types.contains(SkillType::MinionsAreUndamagable));
+        pflag("Condition:CanLinkToMinions") && pflag("Condition:LinkedToMinion") && !undamageable
+    });
+    let exporting = state.exports.is_some();
+    if !env.mode_buffs || state.link.is_some() || !(exporting || minion.is_some()) {
         return;
     }
     let extra = extra_effect_mods(env, &skill.cfg, "ExtraLinkEffect");
@@ -831,8 +888,17 @@ fn link_buff(env: &Env<'_>, skill: &ActiveSkill<'_>, buff: &SkillBuff, state: &m
     }
     let cfg = Some(&skill.cfg);
     let skill_q = ModQuery::new(&skill.mods).with_parent(&env.player.mod_db);
-    let mdb = ModQuery::new(&minion.actor.mod_db);
     let own = names(&["LinkEffect", "BuffEffect"]);
+    if let Some(exports) = &mut state.exports {
+        let mut mods = buff.mods.clone();
+        mods.extend(extra.iter().cloned());
+        let inc = skill_q.sum(ModType::Inc, cfg, &own);
+        let effect_mult = (1.0 + inc / 100.0) * skill_q.more(cfg, &own);
+        let export = BuffExport { effect_mult, mods, ..BuffExport::default() };
+        exports.links.insert(buff.name.clone(), export);
+    }
+    let Some(minion) = minion else { return };
+    let mdb = ModQuery::new(&minion.actor.mod_db);
     let on_self = names(&["BuffEffectOnSelf", "LinkEffectOnSelf"]);
     let inc = skill_q.sum(ModType::Inc, cfg, &own) + mdb.sum(ModType::Inc, None, &on_self);
     let more = skill_q.more(cfg, &own) * mdb.more(None, &on_self);
@@ -910,15 +976,22 @@ fn warcry_buff(
             &names(&["MinimumWarcryPower"]),
         ))
     });
-    // Each warcry mod's bonus from warcry power (`warcryPowerBonus`), from its first tag.
-    let power_bonus = |m: &Mod| match m.tags.first() {
-        Some(Tag::GlobalEffect { effect_type, div: Some(div), limit, .. })
-            if effect_type == "Warcry" =>
+    // Each warcry mod's bonus from warcry power, kept on its first tag.
+    let mut buff_mods = buff.mods.clone();
+    for m in &mut buff_mods {
+        if let Some(Tag::GlobalEffect {
+            effect_type,
+            div: Some(div),
+            limit,
+            warcry_power_bonus,
+            ..
+        }) = m.tags.first_mut()
+            && effect_type == "Warcry"
         {
-            (limit.map_or(power, |l| power.min(l)) / div).floor()
+            let counted = limit.map_or(power, |l| power.min(l));
+            *warcry_power_bonus = Some((counted / *div).floor());
         }
-        _ => 1.0,
-    };
+    }
     let duration = crate::offence::skill_duration_of(env, skill, tables);
     let cooldown = store.override_number(cfg, &names(&["CooldownRecovery"])).unwrap_or_else(|| {
         let base = match skill.skill_data.get(&Key::Cooldown) {
@@ -944,20 +1017,22 @@ fn warcry_buff(
         );
         let more = store.more(cfg, &names(&["BuffEffect", "BuffEffectOnSelf"]));
         let mut src = Vec::new();
-        for m in &buff.mods {
-            let mult = (1.0 + inc / 100.0) * more * power_bonus(m) * uptime;
+        for m in &buff_mods {
+            let mult = (1.0 + inc / 100.0) * more * warcry_power_bonus(m) * uptime;
             src.extend(scaled(std::slice::from_ref(m), mult));
         }
         merge_buff(&src, &mut state.buffs, &buff.name);
     }
+    // Rallying Cry's extra mods, which PoB only works out for a minion.
+    let mut extra = Vec::new();
     if env.minion.is_some() {
         state.minion_conditions.push(format!("AffectedBy{warcry}"));
         let (m_inc, m_more) = minion_self_effect(env, cfg, &["BuffEffectOnSelf"]);
         let inc = store.sum(ModType::Inc, cfg, &names(&["BuffEffect"])) + m_inc;
         let more = store.more(cfg, &names(&["BuffEffect"])) * m_more;
         let mut src = Vec::new();
-        for m in &buff.mods {
-            let mult = (1.0 + inc / 100.0) * more * power_bonus(m) * uptime;
+        for m in &buff_mods {
+            let mult = (1.0 + inc / 100.0) * more * warcry_power_bonus(m) * uptime;
             src.extend(scaled(std::slice::from_ref(m), mult));
         }
         // Rallying Cry also gives minions a share of the player's main hand damage.
@@ -980,7 +1055,6 @@ fn warcry_buff(
             }))
             .expect("a valid tag");
             let weapon = &env.weapons.weapon_data1.values;
-            let mut extra = Vec::new();
             for ty in ["Physical", "Lightning", "Cold", "Fire", "Chaos"] {
                 for end in ["Min", "Max"] {
                     if let Some(v) = weapon.get(&format!("{ty}{end}")) {
@@ -1001,7 +1075,25 @@ fn warcry_buff(
         }
         merge_buff(&src, &mut state.minion_buffs, &buff.name);
     }
-    // (PoB records this for the party tab's export, which only the tab shows.)
+    if let Some(exports) = &mut state.exports {
+        let effect = names(&["BuffEffect"]);
+        let inc = store.sum(ModType::Inc, cfg, &effect);
+        buff_mods.extend(extra);
+        let export = BuffExport {
+            effect_mult: (1.0 + inc / 100.0) * store.more(cfg, &effect) * uptime,
+            mods: buff_mods,
+            ..BuffExport::default()
+        };
+        exports.warcries.insert(buff.name.clone(), export);
+    }
+}
+
+/// A warcry mod's bonus from warcry power (PoB's `warcryPowerBonus` on its first tag).
+fn warcry_power_bonus(m: &Mod) -> f64 {
+    match m.tags.first() {
+        Some(Tag::GlobalEffect { warcry_power_bonus: Some(bonus), .. }) => *bonus,
+        _ => 1.0,
+    }
 }
 
 /// An `Aura`: on the player (unless it can't affect the player), with the extra aura mods the
@@ -1068,11 +1160,19 @@ fn aura_buff(
                 merge_buff(&src, &mut state.minion_buffs, &buff.name);
             }
         }
-        // (PoB records the aura for the party tab's export here, which only the tab shows.)
-        if pflag("AurasAffectEnemies")
-            && !skill_q.flag(cfg, &names(&["SelfAurasAffectYouAndLinkedTarget"]))
-        {
-            let mult = effect(&["AuraEffect", "BuffEffect"]);
+        let mult = effect(&["AuraEffect", "BuffEffect"]);
+        let on_enemies = pflag("AurasAffectEnemies")
+            && !skill_q.flag(cfg, &names(&["SelfAurasAffectYouAndLinkedTarget"]));
+        if let Some(exports) = &mut state.exports {
+            let mut mods = buff.mods.clone();
+            mods.extend(extra.iter().cloned());
+            let export = BuffExport { effect_mult: mult, mods, ..BuffExport::default() };
+            exports.aura(&buff.name, export.clone());
+            if on_enemies {
+                exports.aura_debuff(&buff.name, export);
+            }
+        }
+        if on_enemies {
             let mut src = scaled(&buff.mods, mult);
             src.extend(scaled(&extra, mult));
             merge_buff(&src, &mut state.debuffs, &buff.name);
@@ -1095,6 +1195,14 @@ fn aura_buff(
     if env.mode_effective && !only_you && !has_aura_debuff {
         let extra_debuff = extra_effect_mods(env, &skill.cfg, "ExtraAuraDebuffEffect");
         if !extra_debuff.is_empty() {
+            if let Some(exports) = &mut state.exports {
+                let export = BuffExport {
+                    effect_mult: effect(&["AuraEffect", "BuffEffect", "DebuffEffect"]),
+                    mods: extra_debuff.clone(),
+                    ..BuffExport::default()
+                };
+                exports.aura_debuff(&buff.name, export);
+            }
             // PoB adds the mods without scaling them (it works out a multiplier and doesn't
             // use it).
             merge_buff(&extra_debuff, &mut state.debuffs, &buff.name);
@@ -1144,6 +1252,12 @@ fn debuff(
             true => 0.0,
             false => {
                 let m = effect(&["AuraEffect", "BuffEffect", "DebuffEffect"]);
+                if let Some(exports) = &mut state.exports {
+                    let mut mods = buff.mods.clone();
+                    mods.extend(extra.iter().cloned());
+                    let export = BuffExport { effect_mult: m, mods, ..BuffExport::default() };
+                    exports.aura_debuff(&buff.name, export);
+                }
                 if party_stronger(env, "AuraDebuff", &buff.name, m) { 0.0 } else { m }
             }
         };
@@ -1206,6 +1320,7 @@ fn curse(
     skill: &ActiveSkill<'_>,
     buff: &SkillBuff,
     tables: &BTreeMap<String, Value>,
+    exports: &mut Option<BuffExports>,
 ) -> Option<Curse> {
     let types = |t: SkillType| skill.skill_types.contains(t);
     let mark = types(SkillType::Mark);
@@ -1248,6 +1363,8 @@ fn curse(
         inc += skill_q.sum(ModType::Inc, cfg, &names(&["AuraEffect"]));
     }
     let mut more = skill_q.more(cfg, &names(&["CurseEffect"]));
+    // Without the enemy's own curse effect, which the party member applies itself.
+    let party_mult = (1.0 + inc / 100.0) * more;
     if !mark {
         more *= enemy.more(None, &on_self);
     }
@@ -1256,7 +1373,14 @@ fn curse(
     let mult = if only_you && types(SkillType::Aura) { 0.0 } else { (1.0 + inc / 100.0) * more };
     if buff.ty == "Curse" {
         out.mods = scaled(&buff.mods, mult);
-        // (PoB records this for the party tab's export, which only the tab shows.)
+        if let Some(exports) = exports {
+            let export = BuffExport {
+                effect_mult: if mark { mult } else { party_mult },
+                is_mark: mark,
+                mods: buff.mods.clone(),
+            };
+            exports.curses.insert(buff.name.clone(), export);
+        }
     } else {
         // A curse that grants a buff: scaled by curse effect, then by buff effect on the player.
         let temp = scaled(&buff.mods, mult);
@@ -1723,7 +1847,9 @@ pub(crate) fn extra_auras(env: &mut Env<'_>) {
             if let Some(minion) = env.minion.as_mut() {
                 apply_extra_aura(&mut minion.actor.mod_db, &m);
             }
-            // (PoB records this for the party tab's export, which only the tab shows.)
+            if let Some(exports) = &mut env.buff_exports {
+                exports.extra_auras.push(m.clone());
+            }
             let blacklisted = matches!(m.name.as_str(), "Speed" | "CritMultiplier" | "CritChance");
             if main_is_totem && !blacklisted {
                 let mut totem = m.clone();

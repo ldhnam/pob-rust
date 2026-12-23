@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding>
+	<Build ascendClassName="None" bandit="None" characterLevelAutoMode="false" className="Witch" level="90" mainSocketGroup="1" targetVersion="3_0" viewMode="TREE">
+		<Spectre id="Metadata/Monsters/Beasts/BeastVulnerabilityCurse"/>
+	</Build>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1">
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemRaiseSpectre" level="20" nameSpec="Raise Spectre" quality="0" skillId="RaiseSpectre" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemSummonCarrionGolem" level="20" nameSpec="Summon Carrion Golem" quality="0" skillId="SummonCarrionGolem" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemConvocation" level="20" nameSpec="Convocation" quality="0" skillId="Convocation" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemVaalDiscipline" level="20" nameSpec="Vaal Discipline" quality="0" skillId="VaalDiscipline" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemDestructiveLink" level="20" nameSpec="Destructive Link" quality="0" skillId="DestructiveLink" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemVampiricLink" level="20" nameSpec="Vampiric Link" quality="0" skillId="VampiricLink" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemSnipersMark" level="20" nameSpec="Sniper&apos;s Mark" quality="0" skillId="SnipersMark" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemRallyingCry" level="20" nameSpec="Rallying Cry" quality="0" skillId="RallyingCry" />
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Tree activeSpec="1">
+		<Spec ascendClassId="0" classId="3" clusterHashFormatVersion="2" masteryEffects="" nodes="" treeVersion="3_30"/>
+	</Tree>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1">
+			<Input boolean="true" name="linkedToMinion"/>
+			<CustomModifierBlock enabled="true" title="Default">
+Link Skills can target Damageable Minions
+Minions have 20% increased Effect of Non-Curse Auras
+Elemental Ailments are inflicted on you instead of Linked Targets
++2 to maximum number of Spectres
+			</CustomModifierBlock>
+		</ConfigSet>
+	</Config>
+</PathOfBuilding>

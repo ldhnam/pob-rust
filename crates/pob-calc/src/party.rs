@@ -17,6 +17,8 @@
 
 use std::collections::BTreeMap;
 
+use pob_build::party::{PartyBlock, PartyTexts};
+use pob_modparser::lua_rt::fmt_num;
 use pob_mods::{Mod, ModDb, ModStorage, ModValue, Tag};
 use pob_types::{KeywordFlags, ModFlags, ModName, ModType};
 use serde_json::{Map, Value};
@@ -170,47 +172,128 @@ fn parse_formatted_mod(line: &str) -> Option<Mod> {
     Some(m)
 }
 
-/// The text of each `<ImportedBuffs>` block in the build's `<Party>` section, by name.
-fn party_blocks(build: &pob_build::model::Build) -> BTreeMap<String, String> {
-    let mut out = BTreeMap::new();
-    for section in build.kept_sections.iter().filter(|s| s.name == "Party") {
-        for el in section.elements().filter(|e| e.name == "ImportedBuffs") {
-            // PoB's XML reader trims the whitespace around an element's text (Lua's `%s`).
-            if let Some(name) = el.attr("name") {
-                let text = el.text();
-                let text = text.trim_matches(|c: char| matches!(c, ' ' | '\t'..='\r'));
-                out.insert(name.to_string(), text.to_string());
-            }
-        }
-    }
-    out
-}
-
 /// The party tab of a build (PoB's `PartyTab:Load`, which parses each block).
 pub fn party(build: &pob_build::model::Build, skills: &pob_skills::SkillData) -> Party {
-    let blocks = party_blocks(build);
+    let section = build.kept_sections.iter().find(|s| s.name == "Party");
+    let texts = section.map(|s| PartyTexts::read(s, "ImportedBuffs")).unwrap_or_default();
     let mut party = Party::default();
-    let block = |name: &str| blocks.get(name).map(String::as_str).unwrap_or("");
-    member_stats(&mut party, block("PartyMemberStats"));
-    party.auras = buffs(block("Aura"), Kind::Aura, skills, &mut None);
+    member_stats(&mut party, &texts[PartyBlock::MemberStats]);
+    party.auras = buffs(&texts[PartyBlock::Auras], Kind::Aura, skills, &mut None);
     let mut limit = None;
-    party.curses = buffs(block("Curse"), Kind::Curse, skills, &mut limit);
+    party.curses = buffs(&texts[PartyBlock::Curses], Kind::Curse, skills, &mut limit);
     party.curse_limit = limit;
-    party.warcries = buffs(block("Warcry Skills"), Kind::Warcry, skills, &mut None);
-    party.links = buffs(block("Link Skills"), Kind::Link, skills, &mut None);
-    for line in lines(block("EnemyConditions")).filter(|l| !l.is_empty()) {
+    party.warcries = buffs(&texts[PartyBlock::Warcries], Kind::Warcry, skills, &mut None);
+    party.links = buffs(&texts[PartyBlock::Links], Kind::Link, skills, &mut None);
+    for line in lines(&texts[PartyBlock::EnemyConditions]).filter(|l| !l.is_empty()) {
         let name = line.replace("Condition:", "Condition:Party:");
         party
             .enemy_mods
             .push(Mod::new(ModName::new(&name), ModType::Flag, true).with_source("Party"));
     }
-    for line in lines(block("EnemyMods")).filter(|l| l.contains('|')) {
+    for line in lines(&texts[PartyBlock::EnemyMods]).filter(|l| l.contains('|')) {
         if let Some(mut m) = parse_formatted_mod(line) {
             m.source = pob_mods::ModSource::parse(&format!("Party{}", m.source));
             party.enemy_mods.push(m);
         }
     }
     party
+}
+
+/// The line around the lists the party tab shows.
+const RULE: &str = "---------------------------\n";
+
+/// What the party tab shows for each text while "Show Advanced Info" isn't ticked, with PoB's
+/// colour codes. PoB lists the enemy's mods and the other effects in no particular order; here
+/// they are sorted by name.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PartyLabels {
+    pub auras: String,
+    pub curses: String,
+    pub warcries: String,
+    pub links: String,
+    pub enemy_mods: String,
+}
+
+/// The labels of the party tab's texts (the end of PoB's `PartyTab:ParseBuffs`), as PoB shows them
+/// after "Rebuild All" or when the build is loaded. "Clear" leaves some of them without their line.
+pub fn labels(texts: &PartyTexts, skills: &pob_skills::SkillData) -> PartyLabels {
+    let simple = |block: PartyBlock, kind: Kind, key: &str| {
+        let parsed = buffs(&texts[block], kind, skills, &mut None);
+        let effects = effect_lines(parsed.get(key).into_iter().flat_map(|l| &l.named));
+        if effects.is_empty() { String::new() } else { format!("^7{RULE}{effects}{RULE}") }
+    };
+    PartyLabels {
+        auras: aura_label(&texts[PartyBlock::Auras], skills),
+        curses: simple(PartyBlock::Curses, Kind::Curse, "Curse"),
+        warcries: simple(PartyBlock::Warcries, Kind::Warcry, "Warcry"),
+        links: simple(PartyBlock::Links, Kind::Link, "Link"),
+        enemy_mods: enemy_mods_label(&texts[PartyBlock::EnemyMods]),
+    }
+}
+
+/// A sorted line `name: effect%` for each buff.
+fn effect_lines<'b>(buffs: impl Iterator<Item = (&'b String, &'b PartyBuff)>) -> String {
+    let mut lines: Vec<String> =
+        buffs.map(|(name, b)| format!("{name}: {}%\n", fmt_num(b.effect_mult))).collect();
+    lines.sort();
+    lines.concat()
+}
+
+fn aura_label(text: &str, skills: &pob_skills::SkillData) -> String {
+    let parsed = buffs(text, Kind::Aura, skills, &mut None);
+    let mut out = format!("^7{RULE}");
+    let empty = PartyBuffs::default();
+    let auras = parsed.get("Aura").unwrap_or(&empty);
+    let debuffs = parsed.get("AuraDebuff").unwrap_or(&empty);
+    // A debuff only when its aura isn't listed. PoB lists a Vaal aura's debuff in any case.
+    let own = debuffs.named.iter().filter(|(name, _)| !auras.named.contains_key(*name));
+    let effects =
+        effect_lines(auras.named.iter().chain(&auras.vaal).chain(own).chain(&debuffs.vaal));
+    if !effects.is_empty() {
+        out = format!("{out}{effects}{RULE}");
+    }
+    for (key, title) in [("extraAura", "extraAuras:"), ("otherEffects", "otherEffects:")] {
+        let Some(list) = parsed.get(key) else { continue };
+        out.push_str(title);
+        out.push('\n');
+        for m in list.named.values().chain(list.vaal.values()).flat_map(|b| &b.mods) {
+            let ty = match m.ty {
+                Some(ModType::Flag) | None => String::new(),
+                Some(ty) => format!("{} ", ty.name()),
+            };
+            let value = match &m.value {
+                ModValue::Number(n) => fmt_num(*n),
+                _ => "true".into(),
+            };
+            out.push_str(&format!("  {ty}{}: {value}\n", m.name.as_str()));
+        }
+        out.push_str(RULE);
+    }
+    out
+}
+
+/// The enemy's mods by name. PoB means to show each value but always shows "True" (see
+/// docs/upstream-quirks.md, Q103).
+fn enemy_mods_label(text: &str) -> String {
+    let mut mods: BTreeMap<&str, String> = BTreeMap::new();
+    let mut name = "";
+    for line in lines(text) {
+        if !line.contains('|') {
+            name = line;
+            if !name.is_empty() {
+                mods.entry(name).or_default();
+            }
+        } else if let Some(m) = parse_formatted_mod(line) {
+            let ty = match m.ty {
+                Some(ModType::Flag) | None => "",
+                Some(ty) => ty.name(),
+            };
+            mods.entry(name).or_default().push_str(&format!(" True {ty}, "));
+        }
+    }
+    let list: String = mods.iter().map(|(name, values)| format!("\n{name}:{values}")).collect();
+    let rule = RULE.trim_end();
+    if mods.is_empty() { format!("^7{rule}\n") } else { format!("^7{rule}{list}\n{RULE}") }
 }
 
 /// The `PartyMemberStats` block.

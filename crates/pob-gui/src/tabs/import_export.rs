@@ -57,8 +57,14 @@ impl ImportExportTab {
     }
 
     /// Draws the tab; returns the action the user asked for this frame, if any. `has_passives`
-    /// says whether the build has a tree that an import would replace.
-    pub fn ui(&mut self, ui: &mut egui::Ui, has_passives: bool) -> Option<Action> {
+    /// says whether the build has a tree that an import would replace; `export_party` is the build's
+    /// "Export Support".
+    pub fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        has_passives: bool,
+        export_party: &mut bool,
+    ) -> Option<Action> {
         let mut action = None;
         let o = ui.max_rect().min;
         let at = |x: f32, y: f32, width: f32, height: f32| {
@@ -157,6 +163,15 @@ impl ImportExportTab {
             "^7Note: this code can be very long; you can use 'Share' to shrink it.",
             style::TEXT_SIZE - 2.0,
         );
+        // PoB has it right of "Generate"; there is no room with our wider letters.
+        let export = Rect::from_min_size(pos2(s.right() - 26.0, y + 24.0), vec2(18.0, 18.0));
+        if w::checkbox(ui, export, "Export Support", export_party, true)
+            .on_hover_text("This is for party play, to export support character, it enables the exporting of auras, curses and modifiers to the enemy")
+            .clicked()
+        {
+            // The shown code was made without the choice.
+            self.generated.clear();
+        }
         let y = y + 64.0;
         w::label(ui, pos2(sx, y), "^7To import a build, enter URL or code here:", style::TEXT_SIZE);
         let input = Rect::from_min_size(pos2(sx, y + 20.0), vec2(328.0, 20.0));
@@ -259,7 +274,7 @@ impl ImportExportTab {
 ///
 /// Returns the status text and whether importing is allowed, or `None` for an empty box. The
 /// code check is only a quick character check; decoding happens on import.
-fn import_state(text: &str) -> Option<(&'static str, bool)> {
+pub(super) fn import_state(text: &str) -> Option<(&'static str, bool)> {
     let text = text.trim();
     if text.is_empty() {
         return None;

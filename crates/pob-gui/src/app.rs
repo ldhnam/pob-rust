@@ -15,6 +15,7 @@ use web_time::{Duration, Instant};
 use std::collections::BTreeMap;
 
 use eframe::egui::{self, Color32, Rect};
+use pob_build::party::PartyTab;
 use pob_build::sets::SetKind;
 use pob_build::{BuildData, BuildFile, TreeSpecData};
 use pob_data::GameData;
@@ -37,11 +38,12 @@ pub enum Tab {
     Config,
     ImportExport,
     Notes,
+    Party,
 }
 
 impl Tab {
     /// Every tab, for looking one up by name.
-    pub const ALL: [Tab; 7] = [
+    pub const ALL: [Tab; 8] = [
         Tab::Tree,
         Tab::Skills,
         Tab::Items,
@@ -49,6 +51,7 @@ impl Tab {
         Tab::Config,
         Tab::ImportExport,
         Tab::Notes,
+        Tab::Party,
     ];
 
     /// The tab's display name. `&'static str` means the string lives for the whole program
@@ -62,6 +65,7 @@ impl Tab {
             Tab::Config => "Configuration",
             Tab::ImportExport => "Import/Export",
             Tab::Notes => "Notes",
+            Tab::Party => "Party",
         }
     }
 
@@ -80,10 +84,11 @@ impl Tab {
             Tab::Config => "CONFIG",
             Tab::ImportExport => "IMPORT",
             Tab::Notes => "NOTES",
+            Tab::Party => "PARTY",
         }
     }
 
-    /// The tab for a saved `viewMode`; modes we don't have yet (party, compare) open the tree.
+    /// The tab for a saved `viewMode`; a mode we don't have yet (compare) opens the tree.
     fn from_view_mode(mode: &str) -> Tab {
         Tab::ALL.into_iter().find(|t| t.view_mode().eq_ignore_ascii_case(mode)).unwrap_or(Tab::Tree)
     }
@@ -107,6 +112,10 @@ pub struct Build {
     pub custom_mods: Vec<pob_build::model::CustomModBlock>,
     /// The timeless jewel search's settings, once there are some.
     pub timeless: Option<pob_build::model::TimelessData>,
+    /// The Party tab: what the party's other members give to this build.
+    pub party: PartyTab,
+    /// "Export Support": the saved build holds what it gives to its party.
+    pub export_party: bool,
 }
 
 impl Build {
@@ -125,6 +134,8 @@ impl Build {
             config: BTreeMap::new(),
             custom_mods: vec![pob_build::model::CustomModBlock::first("")],
             timeless: None,
+            party: PartyTab::default(),
+            export_party: false,
         }
     }
 }
@@ -163,12 +174,12 @@ pub struct App {
     skills_tab: tabs::skills::SkillsTab,
     items_tab: tabs::items::ItemsTab,
     import_export: tabs::import_export::ImportExportTab,
+    party_tab: tabs::party::PartyUi,
     /// The build's XML document (keeps everything we don't edit).
     file: BuildFile,
-    /// A build link being downloaded on a background thread: (site label, result channel).
-    /// The thread sends its result through the channel; `poll_download` checks it each frame.
+    /// A build link being downloaded on a background thread.
     #[cfg(not(target_arch = "wasm32"))]
-    download: Option<(&'static str, std::sync::mpsc::Receiver<Result<String, String>>)>,
+    download: Option<Download>,
     /// Timeless jewel tables on their way.
     timeless: crate::timeless::TableDownloads,
     /// The timeless jewel search's window while it's open.
@@ -211,6 +222,17 @@ pub struct App {
     stat_scroll: f32,
     /// What each tab can undo and redo.
     history: Histories,
+}
+
+/// A build link's download. The thread sends its result through the channel; `poll_download` checks
+/// it each frame.
+#[cfg(not(target_arch = "wasm32"))]
+struct Download {
+    /// The site's name.
+    site: &'static str,
+    result: std::sync::mpsc::Receiver<Result<String, String>>,
+    /// For the Party tab (a member's build), not to open it.
+    party: bool,
 }
 
 /// The tree's graph with the rings of passives that cluster jewels add.
@@ -320,6 +342,7 @@ impl App {
             skills_tab,
             items_tab,
             import_export: Default::default(),
+            party_tab: Default::default(),
             file: BuildFile::new_empty(),
             #[cfg(not(target_arch = "wasm32"))]
             download: None,
@@ -403,7 +426,11 @@ impl App {
             config: data.config,
             custom_mods: data.custom_mods,
             timeless: data.timeless,
+            party: data.party,
+            export_party: data.export_party,
         };
+        self.party_tab.effects_off = false;
+        self.party_tab.message = None;
         self.file = file;
         self.update_clusters();
         // A new build starts with a fresh, centred tree view, as in PoB.
@@ -500,7 +527,44 @@ impl App {
             config: self.build.config.clone(),
             custom_mods: self.build.custom_mods.clone(),
             timeless: self.build.timeless.clone(),
+            party: self.build.party.clone(),
+            export_party: self.build.export_party,
         }
+    }
+
+    /// The build file to calculate: without what changes no number.
+    fn calculated_xml(&mut self) -> String {
+        let mut data = self.build_data();
+        // The open tab is saved in the file but doesn't change any number.
+        data.view_mode = "TREE".into();
+        // Nor do the timeless jewel search's settings.
+        data.timeless = None;
+        if self.party_tab.effects_off {
+            data.party = PartyTab::default();
+        }
+        self.file.to_xml(&data, &self.data)
+    }
+
+    /// The build file as Save and "Generate" write it. With "Export Support" it holds what the build
+    /// gives to its party, which takes a calculation.
+    fn saved_xml(&mut self) -> String {
+        let mut texts = None;
+        if self.build.export_party {
+            let xml = self.calculated_xml();
+            let ctx = self.load_ctx();
+            // As in `recalculate`: a bug in the engine shouldn't keep the user from saving.
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let build = pob_build::model::load_build(&xml, ctx).ok()?;
+                Some(pob_calc::party_export::exported_buffs(&build, ctx))
+            }));
+            texts = result.ok().flatten();
+        }
+        let data = self.build_data();
+        self.file.to_xml(&data, &self.data);
+        // Into a copy: the open build would count as changed and be calculated again.
+        let mut file = self.file.clone();
+        file.set_exported_buffs(texts.as_ref());
+        file.xml()
     }
 
     /// Calculates the build again if it changed since the last calculation.
@@ -508,12 +572,7 @@ impl App {
     /// The build is written as a build file and loaded by the calculation engine, the same way
     /// a saved build would be, so the numbers are those of the file Save would write.
     fn recalculate(&mut self) {
-        let mut data = self.build_data();
-        // The open tab is saved in the file but doesn't change any number.
-        data.view_mode = "TREE".into();
-        // Nor do the timeless jewel search's settings.
-        data.timeless = None;
-        let xml = self.file.to_xml(&data, &self.data);
+        let xml = self.calculated_xml();
         if self.calculated.as_ref().is_some_and(|c| c.xml == xml) {
             return;
         }
@@ -870,8 +929,7 @@ impl App {
         match action {
             Action::OpenFile(path) => self.open_file(&path),
             Action::SaveFile(path) => {
-                let data = self.build_data();
-                let xml = self.file.to_xml(&data, &self.data);
+                let xml = self.saved_xml();
                 self.import_export.message = Some(match std::fs::write(&path, xml) {
                     Ok(()) => {
                         self.set_file_path(&path);
@@ -885,13 +943,11 @@ impl App {
                 self.import_text(&text)
             }
             Action::GenerateCode => {
-                let data = self.build_data();
-                self.import_export.generated = self.file.to_code(&data, &self.data);
+                self.import_export.generated = pob_build::code::encode(&self.saved_xml());
             }
             Action::CopyCode => {
                 if self.import_export.generated.is_empty() {
-                    let data = self.build_data();
-                    self.import_export.generated = self.file.to_code(&data, &self.data);
+                    self.import_export.generated = pob_build::code::encode(&self.saved_xml());
                 }
                 ctx.copy_text(self.import_export.generated.clone());
                 self.import_export.message =
@@ -902,6 +958,21 @@ impl App {
 
     /// Imports pasted text: a build site link (downloaded in the background) or a build code.
     fn import_text(&mut self, text: &str) {
+        if self.is_code(text, false) {
+            self.import_code(text, "Build imported");
+        }
+    }
+
+    /// Shows a message on the Party tab, or else on the Import/Export tab.
+    fn tell(&mut self, party: bool, message: String, is_error: bool) {
+        let place =
+            if party { &mut self.party_tab.message } else { &mut self.import_export.message };
+        *place = Some((message, is_error));
+    }
+
+    /// Whether pasted text is a build code. A link's download starts here (its build then goes to the
+    /// Party tab if `party`); for one that can't be imported it says why.
+    fn is_code(&mut self, text: &str, party: bool) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(link) = pob_import::parse_link(text) {
             let (tx, rx) = std::sync::mpsc::channel();
@@ -910,27 +981,41 @@ impl App {
             std::thread::spawn(move || {
                 let _ = tx.send(pob_import::download_code(&link).map_err(|e| e.to_string()));
             });
-            self.download = Some((site, rx));
-            self.import_export.message =
-                Some((format!("Downloading the build from {site}..."), false));
-            return;
+            self.download = Some(Download { site, result: rx, party });
+            self.tell(party, format!("Downloading the build from {site}..."), false);
+            return false;
         }
         // A link we can't import (e.g. a poe.ninja character page): explain instead of failing
         // to decode it as a build code.
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(hint) = pob_import::unsupported_link_hint(text) {
-            self.import_export.message = Some((hint, true));
-            return;
+            self.tell(party, hint, true);
+            return false;
         }
         #[cfg(target_arch = "wasm32")]
         if text.contains("pobb.in/") || text.contains("poe.ninja/") {
-            self.import_export.message = Some((
+            self.tell(
+                party,
                 "Importing from links isn't available in the browser version yet. Open the link, copy the build code, and paste it here.".into(),
                 true,
-            ));
-            return;
+            );
+            return false;
         }
-        self.import_code(text, "Build imported");
+        true
+    }
+
+    /// Takes what a party member's build gives to its party, as the Party tab's "Import" does.
+    fn import_party(&mut self, code: &str) {
+        let imported = pob_build::code::decode(code).and_then(|xml| self.build.party.import(&xml));
+        // PoB says nothing when there is nothing to import.
+        let nothing = "This code has nothing for its party. It must be made with \"Export Support\" ticked on the Import/Export tab.";
+        let (message, is_error) = match imported {
+            Ok(true) => ("Party member imported".to_string(), false),
+            Ok(false) => (nothing.to_string(), true),
+            Err(e) => (e.to_string(), true),
+        };
+        self.party_tab.effects_off = false;
+        self.tell(true, message, is_error);
     }
 
     /// Decodes a build code and loads it; `success` is the message shown when it works.
@@ -999,19 +1084,16 @@ impl App {
     /// the user doesn't move the mouse.
     #[cfg(not(target_arch = "wasm32"))]
     fn poll_download(&mut self, ctx: &egui::Context) {
-        let Some((site, rx)) = &self.download else { return };
-        match rx.try_recv() {
+        let Some(Download { site, result, party }) = &self.download else { return };
+        // Copies, so that the borrow of `self.download` ends and it can be cleared below.
+        let (site, party) = (*site, *party);
+        match result.try_recv() {
             Ok(result) => {
-                // Copy the `&'static str` out of `self.download` so the borrow of
-                // `self.download` ends and we can clear it on the next line.
-                let site = *site;
                 self.download = None;
                 match result {
+                    Ok(code) if party => self.import_party(&code),
                     Ok(code) => self.import_code(&code, &format!("Build imported from {site}")),
-                    Err(e) => {
-                        self.import_export.message =
-                            Some((format!("Couldn't import from {site}: {e}"), true))
-                    }
+                    Err(e) => self.tell(party, format!("Couldn't import from {site}: {e}"), true),
                 }
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => {
@@ -1019,8 +1101,7 @@ impl App {
             }
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                 self.download = None;
-                self.import_export.message =
-                    Some(("The download stopped unexpectedly".into(), true));
+                self.tell(party, "The download stopped unexpectedly".into(), true);
             }
         }
     }
@@ -1235,7 +1316,7 @@ impl App {
         let at = |x: f32, y: f32, width: f32, height: f32| {
             Rect::from_min_size(o + egui::vec2(x, y), egui::vec2(width, height))
         };
-        let modes: [(Tab, &str, Rect); 7] = [
+        let modes: [(Tab, &str, Rect); 8] = [
             (Tab::ImportExport, "Import/Export Build", at(0.0, 0.0, 134.0, 20.0)),
             (Tab::Notes, "Notes", at(138.0, 0.0, 58.0, 20.0)),
             (Tab::Config, "Configuration", at(200.0, 0.0, 100.0, 20.0)),
@@ -1243,14 +1324,13 @@ impl App {
             (Tab::Skills, "Skills", at(76.0, 26.0, 72.0, 20.0)),
             (Tab::Items, "Items", at(152.0, 26.0, 72.0, 20.0)),
             (Tab::Calcs, "Calcs", at(228.0, 26.0, 72.0, 20.0)),
+            (Tab::Party, "Party", at(0.0, 52.0, 72.0, 20.0)),
         ];
         for (tab, label, rect) in modes {
             if w::button(ui, rect, label, true, self.tab == tab).clicked() {
                 self.tab = tab;
             }
         }
-        w::button(ui, at(0.0, 52.0, 72.0, 20.0), "Party", false, false)
-            .on_disabled_hover_text("Party play isn't available yet.");
         w::button(ui, at(76.0, 52.0, 72.0, 20.0), "Compare", false, false)
             .on_disabled_hover_text("Build comparison isn't available yet.");
 
@@ -1504,7 +1584,7 @@ impl App {
                 build.custom_mods = custom_mods.clone();
                 self.file.restore_section("Config", section);
             }
-            Tab::Calcs | Tab::ImportExport | Tab::Notes => return,
+            Tab::Calcs | Tab::ImportExport | Tab::Notes | Tab::Party => return,
         }
         self.history.restored = Some(self.tab);
     }
@@ -1758,9 +1838,23 @@ impl App {
                 let has_passives =
                     tree_graph(&self.graphs, &self.clusters, &self.build.tree_version)
                         .is_some_and(|g| self.build.spec.count_alloc(g) != (0, 0));
-                let action = self.import_export.ui(ui, has_passives);
+                let export = &mut self.build.export_party;
+                let action = self.import_export.ui(ui, has_passives, export);
                 if let Some(a) = action {
                     self.handle_import_export(a, ui.ctx());
+                }
+            }
+            Tab::Party => {
+                use tabs::party::Action;
+                let skills = &self.load_ctx().skills;
+                match self.party_tab.ui(ui, &mut self.build.party, skills) {
+                    Some(Action::Import(text)) => {
+                        if self.is_code(&text, true) {
+                            self.import_party(&text);
+                        }
+                    }
+                    Some(Action::Rebuild) => self.calculated = None,
+                    None => {}
                 }
             }
             Tab::Config => {

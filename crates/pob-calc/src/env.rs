@@ -311,6 +311,10 @@ pub struct Env<'a> {
     /// What the party tab gives (PoB's `env.partyMembers` and the tab's enemy mods). The
     /// player's `party` points at it.
     pub party: std::rc::Rc<crate::party::Party>,
+    /// What the build gives to its party, collected by `perform` when this is set (PoB's
+    /// `buffExports`), and the texts it ends up as.
+    pub buff_exports: Option<crate::party_export::BuffExports>,
+    pub party_texts: Option<pob_build::party::PartyTexts>,
     /// The changes this calculation makes to the build (PoB's `env.override`).
     pub calc_override: std::rc::Rc<CalcOverride>,
     /// PoB's `CALCULATOR` cache: what the side calculations (mirages, full DPS, the misc

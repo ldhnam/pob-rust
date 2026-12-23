@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding>
+	<Build ascendClassName="None" bandit="None" characterLevelAutoMode="false" className="Witch" level="92" mainSocketGroup="1" targetVersion="3_0" viewMode="TREE"></Build>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1">
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemFireball" level="20" nameSpec="Fireball" quality="0" skillId="Fireball" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemHatred" level="20" nameSpec="Hatred" quality="0" skillId="Hatred" />
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemVaalHaste" level="20" nameSpec="Vaal Haste" quality="0" skillId="VaalHaste" />
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemVaalGrace" level="20" nameSpec="Vaal Grace" quality="0" skillId="VaalGrace" />
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemDetermination" level="20" nameSpec="Determination" quality="0" skillId="Determination" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemDespair" level="20" nameSpec="Despair" quality="0" skillId="Despair" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemAssassinsMark" level="20" nameSpec="Assassin&apos;s Mark" quality="0" skillId="AssassinsMark" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemTemporalChains" level="20" nameSpec="Temporal Chains" quality="0" skillId="TemporalChains" />
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemSupportBlasphemy" level="20" nameSpec="Blasphemy" quality="0" skillId="SupportBlasphemy" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemIntimidatingCry" level="20" nameSpec="Intimidating Cry" quality="0" skillId="IntimidatingCry" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemRallyingCry" level="20" nameSpec="Rallying Cry" quality="0" skillId="RallyingCry" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemEnduringCry" level="20" nameSpec="Enduring Cry" quality="0" skillId="EnduringCry" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemFlameLink" level="20" nameSpec="Flame Link" quality="0" skillId="FlameLink" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemProtectiveLink" level="20" nameSpec="Protective Link" quality="0" skillId="ProtectiveLink" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemDreadBanner" level="20" nameSpec="Dread Banner" quality="0" skillId="DreadBanner" />
+			</Skill>
+			<Skill enabled="true" label="" mainActiveSkill="1" mainActiveSkillCalcs="1">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemWither" level="20" nameSpec="Wither" quality="0" skillId="Wither" skillPart="1"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Tree activeSpec="1">
+		<Spec ascendClassId="0" classId="3" clusterHashFormatVersion="2" masteryEffects="" nodes="" treeVersion="3_30"/>
+	</Tree>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1">
+			<Input boolean="true" name="buffFortification"/>
+			<Input boolean="true" name="conditionEnemyShocked"/>
+			<Input name="conditionShockEffect" number="22"/>
+			<Input name="multiplierWarcryPower" number="20"/>
+			<Input boolean="true" name="bannerPlanted"/>
+			<Input boolean="true" name="conditionEnemyIntimidated"/>
+			<CustomModifierBlock enabled="true" title="Default">
+20% increased effect of Non-Curse Auras from your Skills
+15% increased Effect of your Curses
+25% increased Warcry Buff Effect
+Link Skills have 30% increased Buff Effect
+Auras from your Skills grant +1% Physical Damage Reduction to you and Allies
+Nearby Allies count as having Fortification equal to yours
+Your nearby party members maximum Endurance Charges is equal to yours
+Nearby Enemies have Fire Resistance equal to yours
+Non-Unique Utility Flasks you Use apply to Linked Targets
+You and Allies affected by your Aura Skills deal 12% increased Damage
+Nearby Enemies have -10% to Fire Resistance
+Nearby Enemies take 6% increased Elemental Damage
++3 to maximum Endurance Charges
+Banners also cause enemies to take 5% increased Damage
+30% increased Movement Speed
+Enemies you Curse have Malediction
+You can apply 2 additional Curses
+			</CustomModifierBlock>
+		</ConfigSet>
+	</Config>
+</PathOfBuilding>

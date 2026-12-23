@@ -491,3 +491,72 @@ fn rows_of_the_window_with_the_sets() {
     assert_eq!(titles(&w, SetKind::Skills), "Two Three [Default]");
     assert!(!w.app.build.skills.groups.is_empty());
 }
+
+/// A party member's build made with "Export Support" is pasted into the Party tab: the build gets
+/// its auras, and loses them with "Clear".
+#[test]
+fn a_party_member_changes_the_build() {
+    let mut w = Window::open();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let member = root.join("crates/pob-calc/tests/fixtures/party/01-party-support.xml");
+    let own = pob_build::code::encode(&w.saved().join("\n"));
+    let stats = |w: &Window| w.app.calculated.as_ref().unwrap().sidebar.lines.clone();
+    let copied = |w: &mut Window| {
+        w.app.handle_import_export(tabs::import_export::Action::GenerateCode, &w.ctx.clone());
+        w.app.import_export.generated.clone()
+    };
+
+    // The member's code, without and with "Export Support".
+    let xml = std::fs::read_to_string(member).unwrap();
+    w.app.import_code(&pob_build::code::encode(&xml), "");
+    w.run(vec![]);
+    let without = copied(&mut w);
+    w.app.build.export_party = true;
+    w.run(vec![]);
+    let with = copied(&mut w);
+    assert!(pob_build::code::decode(&with).unwrap().contains("<ExportedBuffs"));
+
+    w.app.import_code(&own, "");
+    w.app.tab = Tab::Party;
+    w.run(vec![]);
+    assert!(!w.app.build.export_party && w.app.build.party.texts.is_empty());
+    let alone = stats(&w);
+    w.app.import_party(&without);
+    w.run(vec![]);
+    assert!(w.app.party_tab.message.as_ref().unwrap().1, "it says that there is nothing");
+    assert_eq!(stats(&w), alone);
+
+    // Pasted into the box and confirmed with Enter, as a user does.
+    let click = |pressed| Event::PointerButton {
+        pos: pos2(400.0, 178.0),
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    w.run(vec![Event::PointerMoved(pos2(400.0, 178.0))]);
+    w.run(vec![click(true)]);
+    w.run(vec![click(false)]);
+    w.run(vec![Event::Paste(with)]);
+    w.press((Key::Enter, Modifiers::NONE));
+    w.run(vec![]);
+    assert_eq!(w.app.party_tab.message, Some(("Party member imported".into(), false)));
+    let in_party = stats(&w);
+    assert_ne!(in_party, alone);
+    reopen(&mut w);
+    assert_eq!(stats(&w), in_party, "saved with the build");
+
+    // "Disable Party Effects" keeps the texts, and they are saved.
+    w.app.party_tab.effects_off = true;
+    w.run(vec![]);
+    assert_eq!(stats(&w), alone);
+    assert!(w.app.saved_xml().contains("Determination"));
+    w.app.party_tab.effects_off = false;
+    w.app.build.party.show_advanced = true;
+    w.app.tab = Tab::Party;
+    w.run(vec![]);
+    assert_eq!(stats(&w), in_party);
+    w.app.build.party.show_advanced = false;
+    w.app.build.party.clear();
+    w.run(vec![]);
+    assert_eq!(stats(&w), alone);
+}

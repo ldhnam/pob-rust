@@ -11,6 +11,7 @@ pub mod code;
 pub mod config_mods;
 pub mod json;
 pub mod model;
+pub mod party;
 pub mod save;
 pub mod sets;
 pub mod sockets;
@@ -66,6 +67,10 @@ pub struct BuildData {
     pub custom_mods: Vec<model::CustomModBlock>,
     /// The timeless jewel search's settings; `None` leaves the file's as they are.
     pub timeless: Option<model::TimelessData>,
+    /// The party tab: what the party members give to this build.
+    pub party: party::PartyTab,
+    /// "Export Support": the file also holds what this build gives to its party.
+    pub export_party: bool,
 }
 
 /// The active passive tree spec.
@@ -208,12 +213,16 @@ impl BuildFile {
         out.config = config_inputs(config_set(root));
         out.custom_mods = custom_groups(config_set(root));
         out.timeless = build.child("TimelessData").map(model::TimelessData::read);
+        out.party = self.read_party();
+        out.export_party = self.exports_party();
         Ok(out)
     }
 
     /// Writes the editable parts into the document, updating existing elements in place so
     /// unknown attributes and children are kept.
     fn write(&mut self, build: &BuildData, data: &GameData) {
+        self.write_party(&build.party);
+        self.set_exports_party(build.export_party);
         let root = &mut self.root;
         let b = root.child_or_insert("Build");
         b.set_attr("level", build.level.to_string());

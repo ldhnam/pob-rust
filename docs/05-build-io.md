@@ -49,7 +49,7 @@ PoB saves a `PathOfBuilding` root element with children such as:
 **Built:**
 - `pob_build::xml` is a small document model on top of `quick-xml`. It keeps element order,
   attribute order and text. Saving writes the whole document back, so anything we don't model
-  (Calcs, Party, Import, the sets that aren't active, unknown attributes) survives
+  (Calcs, the import settings, the sets that aren't active, unknown attributes) survives
   unchanged.
 - `BuildData` is the part the app edits:
   - level, class, ascendancy, main socket group, and the tab the build was saved on (`viewMode`)
@@ -58,6 +58,8 @@ PoB saves a `PathOfBuilding` root element with children such as:
   - the items and the active item set
   - the active config set: its inputs and its groups of custom modifiers
   - the notes
+  - the party tab: the texts taken from party members and its settings (`pob_build::party`), and
+    whether the build exports its own buffs
 - `BuildFile` holds the document. `parse` and `from_code` read a build. `to_xml` and `to_code`
   write `BuildData` back into the document and return the result. `new_empty` makes a blank build.
 - `pob_build::sets` changes the lists of passive trees, skill sets, item sets and config sets in the
@@ -65,6 +67,9 @@ PoB saves a `PathOfBuilding` root element with children such as:
   another set is active, the app reads that part again. It also finds the items that other sets and
   trees use, and takes deleted ones out of them. The `sets` fixture makes the same 27 changes to three
   builds in PoB and here, and compares the build after each.
+- `pob_build::party` reads and writes `<Party>`. `PartyTab::import` takes `<ExportedBuffs>` from a
+  member's build into `<ImportedBuffs>`. `BuildFile::set_exported_buffs` puts this build's own in; the
+  app works them out when it saves or makes a code with "Export Support" ticked.
 - Gems are looked up the way PoB does it: by game id plus variant first, then by skill id.
 - `pob_build::model::load_build` loads the *whole* build the way PoB's loaders do, for the calc
   engine (the GUI still edits through `BuildData`). A `LoadContext` holds the prepared game data

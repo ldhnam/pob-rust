@@ -18,6 +18,7 @@ mod item_implicit;
 mod item_sorting;
 pub mod items;
 pub mod notes;
+pub mod party;
 pub mod sets;
 pub mod skills;
 pub mod tree;

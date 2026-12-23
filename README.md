@@ -29,9 +29,8 @@ Results are checked against the original PoB, which the project runs as a refere
 **Not yet:**
 - Searching the trade site.
 - Choosing tattoos and runegrafts on the tree.
-- More than one item set, skill set or tree in the GUI.
-- The Party and Compare tabs.
-- Importing a character from a Path of Exile account.
+- The Compare tab.
+- Signing in to import a character from a private Path of Exile profile.
 
 [TASKS.md](TASKS.md) has the details and what comes next.
 
