@@ -8,7 +8,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pob_build::FileSection;
-use pob_build::model::ConfigValue;
+use pob_build::model::{ConfigValue, CustomModBlock};
+use pob_build::sets::{SetChange, SetInfo};
 use pob_skills::SkillSet;
 
 use crate::app::Tab;
@@ -101,19 +102,69 @@ pub struct TreeState {
     pub mastery_effects: BTreeMap<u32, u32>,
 }
 
+/// The history of one of the build's passive trees.
+#[derive(Default)]
+pub struct TreeHistory {
+    /// Tells the trees apart: they have no id of their own, and their places change.
+    pub id: u32,
+    pub steps: History<TreeState, FileSection>,
+}
+
+/// What the Configuration tab's history keeps: the options and the custom modifiers.
+pub type ConfigState = (BTreeMap<String, ConfigValue>, Vec<CustomModBlock>);
+
 /// The history of each tab. With each step goes the tab's section of the build file, as it has
-/// things that the app doesn't show (a skill's chosen part, tattoos).
+/// things that the app doesn't show (a skill's chosen part, tattoos), and the sets that aren't
+/// active. Making, renaming or choosing a set is a step too; for passive trees it isn't, as in PoB:
+/// each tree has a history of its own.
 #[derive(Default)]
 pub struct Histories {
-    pub tree: History<TreeState, FileSection>,
+    /// In the order of the build's trees.
+    pub trees: Vec<TreeHistory>,
+    /// The id the last new tree got.
+    pub last_tree: u32,
     /// The main socket group comes along, but choosing another one is no step, as in PoB.
-    pub skills: History<SkillSet, (usize, FileSection)>,
-    pub items: History<BuildItems, FileSection>,
-    pub config: History<BTreeMap<String, ConfigValue>, FileSection>,
+    pub skills: History<(SkillSet, Vec<SetInfo>), (usize, FileSection)>,
+    /// With the id of the tree that the jewels were in.
+    pub items: History<(BuildItems, Vec<SetInfo>), (u32, FileSection)>,
+    pub config: History<(ConfigState, Vec<SetInfo>), FileSection>,
     /// The tab whose history went a step back or forward in this frame.
     pub restored: Option<Tab>,
+    /// Another passive tree was chosen in this frame.
+    pub other_tree: bool,
     /// Another build was opened in this frame.
     pub opened: bool,
+}
+
+impl Histories {
+    fn new_tree(&mut self) -> TreeHistory {
+        self.last_tree += 1;
+        TreeHistory { id: self.last_tree, ..Default::default() }
+    }
+
+    /// Makes sure that there is a history for each of the build's trees; after opening another build
+    /// (`new_build`) they all start again.
+    pub fn match_trees(&mut self, trees: usize, new_build: bool) {
+        self.trees.truncate(if new_build { 0 } else { trees });
+        while self.trees.len() < trees {
+            let tree = self.new_tree();
+            self.trees.push(tree);
+        }
+    }
+
+    /// Follows a change to the list of trees, which has `trees` of them now.
+    pub fn trees_changed(&mut self, change: &SetChange, trees: usize) {
+        match *change {
+            SetChange::Delete(i) if trees < self.trees.len() => drop(self.trees.remove(i)),
+            SetChange::Move { from, to } if from.max(to) < self.trees.len() => {
+                let tree = self.trees.remove(from);
+                self.trees.insert(to, tree);
+            }
+            _ => {}
+        }
+        // New trees are added at the end.
+        self.match_trees(trees, false);
+    }
 }
 
 #[cfg(test)]
@@ -148,6 +199,23 @@ mod tests {
         assert_eq!(undo(&mut h), Some(2));
         h.note(&9, String::new, Cause::Change);
         assert_eq!((redo(&mut h), undo(&mut h)), (None, Some(2)));
+    }
+
+    #[test]
+    fn a_history_stays_with_its_tree() {
+        let mut h = Histories::default();
+        let ids = |h: &Histories| h.trees.iter().map(|t| t.id).collect::<Vec<_>>();
+        h.match_trees(1, true);
+        h.trees_changed(&SetChange::New { title: "B".into() }, 2);
+        h.trees_changed(&SetChange::Copy { index: 0, title: "C".into() }, 3);
+        assert_eq!(ids(&h), [1, 2, 3]);
+        h.trees_changed(&SetChange::Move { from: 2, to: 0 }, 3);
+        assert_eq!(ids(&h), [3, 1, 2]);
+        h.trees_changed(&SetChange::Delete(1), 2);
+        h.trees_changed(&SetChange::Rename { index: 0, title: "D".into() }, 2);
+        assert_eq!(ids(&h), [3, 2]);
+        h.match_trees(2, true);
+        assert_eq!(ids(&h), [4, 5]);
     }
 
     #[test]

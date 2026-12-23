@@ -10,6 +10,8 @@
 use std::collections::BTreeMap;
 
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
+use pob_build::sets::{SetChange, SetInfo};
+use pob_calc::compare::BuildChange;
 use pob_data::GameData;
 use pob_data::raw::RawTree;
 use std::collections::HashSet;
@@ -20,6 +22,7 @@ use pob_tree::{
 };
 
 use super::items::item_tooltip;
+use super::sets::{SetAction, TreeInfo, tree_title};
 use super::tree_art::{Sprite, TreeArt};
 use super::tree_jewels::{
     SocketJewel, SocketJewels, draw_jewel, draw_ring, draw_sizes, outer_frame, radius_tint,
@@ -38,13 +41,19 @@ const ART_SCALE: f32 = 1.33;
 
 /// Something the Tree tab asks the app to do.
 pub enum TreeAction {
-    /// Convert the tree to another version (confirmed in the "Convert to Version" popup).
-    ConvertVersion(String),
+    /// Convert the tree to another version (confirmed in the "Convert to Version" popup), and
+    /// whether to keep the old tree as well.
+    ConvertVersion { version: String, keep_copy: bool },
+    /// Choose another of the build's trees, or open their list.
+    Trees(SetAction),
     /// Show a jewel socket's slot on the Items tab (a right click on the socket).
     OpenSocket(u32),
     /// Open the timeless jewel search.
     FindTimelessJewel,
 }
+
+/// The build's trees, and what the list shows about them once it is open.
+pub type Trees<'a> = (&'a [SetInfo], &'a [TreeInfo]);
 
 /// The Tree tab's state between frames.
 pub struct TreeView {
@@ -73,8 +82,8 @@ pub struct TreeView {
     search: String,
     /// A note drawn over the tree: (text, is it an error).
     message: Option<(String, bool)>,
-    /// Whether the "Manage Passive Trees" popup is open.
-    manage_open: bool,
+    /// Whether the drop-down with the build's trees is open, or the pointer is on it.
+    pub trees_open: bool,
     /// Tree version picked in the Version drop-down, waiting for the convert popup.
     convert_to: Option<String>,
     /// The mastery whose effect is being chosen in the popup.
@@ -195,7 +204,7 @@ impl TreeView {
             fitted: false,
             search: String::new(),
             message: None,
-            manage_open: false,
+            trees_open: false,
             convert_to: None,
             mastery_popup: None,
             covered: false,
@@ -267,6 +276,13 @@ impl TreeView {
     }
 
     /// Takes the note away, when what it told about was undone.
+    /// Another of the build's trees is shown; `message` is a warning about it.
+    pub fn tree_switched(&mut self, message: Option<String>) {
+        self.message = message.map(|text| (text, true));
+        self.mastery_popup = None;
+        self.convert_to = None;
+    }
+
     pub fn clear_message(&mut self) {
         self.message = None;
     }
@@ -300,13 +316,16 @@ impl TreeView {
     /// It uses one line when everything fits; otherwise the search and node power controls
     /// wrap onto more lines. The power report, when shown, opens a drawer under the controls
     /// (drawn by [`Self::power_report`]). Returns the bar's height and any action for the app.
+    #[allow(clippy::too_many_arguments)]
     fn bottom_bar(
         &mut self,
         ui: &mut egui::Ui,
         full: Rect,
         versions: &[String],
+        trees: Trees<'_>,
         graph: &TreeGraph,
         spec: &mut PassiveSpec,
+        compare: &mut Comparisons,
     ) -> (f32, Option<TreeAction>) {
         use crate::ui::{style, widgets as w};
         let mut action = None;
@@ -350,20 +369,13 @@ impl TreeView {
         };
 
         // Line 1: spec list, compare, reset, version.
-        let latest = versions.last().map(String::as_str).unwrap_or_default();
-        let spec_title = if self.version != latest {
-            format!("[{}] Default", self.version.replace('_', "."))
-        } else {
-            "Default".to_string()
-        };
-        let specs = [spec_title.as_str(), "Manage trees... (ctrl-m)"];
-        if w::dropdown(ui, at(0.0, y1, 190.0), "tree_spec", &specs, Some(0), true) == Some(1) {
-            self.manage_open = true;
+        if let Some(chosen) = self.tree_choice(ui, at(0.0, y1, 190.0), versions, trees, compare) {
+            action = Some(TreeAction::Trees(chosen));
         }
         // A throwaway value: the check box is disabled, so this just draws it unticked.
         let mut compare = false;
         w::checkbox(ui, at(264.0, y1, 20.0), "Compare:", &mut compare, false)
-            .on_disabled_hover_text("Comparing trees needs more than one tree in the build.");
+            .on_disabled_hover_text("Comparing with another tree on screen isn't available yet.");
         let reset_rect = at(292.0, y1, 145.0);
         if w::button(ui, reset_rect, "Reset Tree/Tattoos", true, false).clicked() {
             spec.reset_nodes(graph);
@@ -472,8 +484,44 @@ impl TreeView {
             }
         }
 
-        self.popups(ui, graph, spec, &mut action);
+        self.convert_popup(ui, &mut action);
         (bar_h + 4.0, action)
+    }
+
+    /// Draws the drop-down with the build's trees and PoB's tooltip about each.
+    fn tree_choice(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: Rect,
+        versions: &[String],
+        (trees, infos): Trees<'_>,
+        compare: &mut Comparisons,
+    ) -> Option<SetAction> {
+        use crate::ui::widgets as w;
+        let newest = versions.last().map(String::as_str).unwrap_or_default();
+        let mut titles: Vec<String> = trees.iter().map(|tree| tree_title(tree, newest)).collect();
+        titles.push("^7Manage trees... (ctrl-m)".into());
+        let active = trees.iter().position(|tree| tree.active);
+        let picked = w::dropdown_tips(ui, rect, "tree_spec", &titles, active, true, |i, row| {
+            let Some(info) = infos.get(i).filter(|_| row.hovered()) else { return };
+            let [mut text, after] = info.tooltip();
+            let mut lines = Vec::new();
+            if Some(i) != active {
+                lines = compare.get(CompareRequest::Change(BuildChange::Tree(i)));
+            }
+            lines.push(after);
+            for line in lines {
+                text.push('\n');
+                text.push_str(&line);
+            }
+            crate::compare::tooltip(row, &text, compare, None);
+        });
+        self.trees_open = w::dropdown_is_open(ui, "tree_spec") || ui.rect_contains_pointer(rect);
+        match picked? {
+            i if i == trees.len() => Some(SetAction::Manage),
+            i if Some(i) == active => None,
+            i => Some(SetAction::Change(SetChange::Select(i))),
+        }
     }
 
     /// The stat and depth limit chosen for the heat map.
@@ -630,60 +678,12 @@ impl TreeView {
         clicked.map(|r| r.id)
     }
 
-    /// Draws PoB's "Manage Passive Trees" and "Convert to Version" popups when they're open.
+    /// Draws PoB's "Convert to Version" popup while it's open.
     ///
     /// A confirmed conversion is written into `action`.
-    fn popups(
-        &mut self,
-        ui: &mut egui::Ui,
-        graph: &TreeGraph,
-        spec: &PassiveSpec,
-        action: &mut Option<TreeAction>,
-    ) {
+    fn convert_popup(&mut self, ui: &mut egui::Ui, action: &mut Option<TreeAction>) {
         use crate::ui::widgets as w;
         let ctx = ui.ctx().clone();
-        if self.manage_open {
-            // egui sets `open` to false when the window's close button is clicked.
-            let mut open = true;
-            egui::Window::new("Manage Passive Trees")
-                .collapsible(false)
-                .resizable(false)
-                .fixed_size(vec2(350.0, 250.0))
-                .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-                .open(&mut open)
-                .show(&ctx, |ui| {
-                    let (list, _) =
-                        ui.allocate_exact_size(vec2(350.0, 200.0), egui::Sense::hover());
-                    w::frame_box(ui, list, crate::ui::style::BORDER, Color32::BLACK);
-                    w::label(
-                        ui,
-                        list.min + vec2(4.0, 3.0),
-                        "^7Default",
-                        crate::ui::style::TEXT_SIZE,
-                    );
-                    let (row, _) = ui.allocate_exact_size(vec2(350.0, 28.0), egui::Sense::hover());
-                    let b = |dx: f32| {
-                        Rect::from_min_size(
-                            pos2(row.center().x + dx, row.top() + 8.0),
-                            vec2(90.0, 20.0),
-                        )
-                    };
-                    w::button(ui, b(-144.0), "Import Tree", false, false)
-                        .on_disabled_hover_text("Paste tree links on the Import/Export Build tab.");
-                    if w::button(ui, b(-45.0), "Export Tree", true, false).clicked() {
-                        let url = format!(
-                            "https://www.pathofexile.com/passive-skill-tree/{}",
-                            spec.encode_url(graph)
-                        );
-                        ui.ctx().copy_text(url);
-                        self.message = Some(("Tree link copied to the clipboard".into(), false));
-                    }
-                    if w::button(ui, b(54.0), "Done", true, false).clicked() {
-                        self.manage_open = false;
-                    }
-                });
-            self.manage_open &= open;
-        }
         // Clone so the window closure can set `self.convert_to` while we use `version`.
         if let Some(version) = self.convert_to.clone() {
             let display = version.replace('_', ".");
@@ -694,18 +694,22 @@ impl TreeView {
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(&ctx, |ui| {
                     ui.label(
-                        "Warning: some or all of the passives may be de-allocated due to changes in the tree.\n\nConvert will replace your current tree.",
+                        "Warning: some or all of the passives may be de-allocated due to changes in the tree.\n\nConvert will replace your current tree.\nCopy + Convert will backup your current tree.",
                     );
                     let (row, _) = ui.allocate_exact_size(vec2(550.0, 32.0), egui::Sense::hover());
                     let b = |dx: f32, width: f32| {
                         Rect::from_min_size(pos2(row.center().x + dx - width / 2.0, row.top() + 10.0), vec2(width, 20.0))
                     };
                     if w::button(ui, b(-125.0, 100.0), "Convert", true, false).clicked() {
-                        *action = Some(TreeAction::ConvertVersion(version.clone()));
+                        let version = version.clone();
+                        *action = Some(TreeAction::ConvertVersion { version, keep_copy: false });
                         self.convert_to = None;
                     }
-                    w::button(ui, b(0.0, 125.0), "Copy + Convert", false, false)
-                        .on_disabled_hover_text("Keeping several trees in one build isn't available yet.");
+                    if w::button(ui, b(0.0, 125.0), "Copy + Convert", true, false).clicked() {
+                        let version = version.clone();
+                        *action = Some(TreeAction::ConvertVersion { version, keep_copy: true });
+                        self.convert_to = None;
+                    }
                     if w::button(ui, b(125.0, 100.0), "Cancel", true, false).clicked() {
                         self.convert_to = None;
                     }
@@ -715,7 +719,8 @@ impl TreeView {
 
     /// Draws the tab: handles pan, zoom, hover and clicks, then paints the tree.
     ///
-    /// `version` is the build's tree version and `versions` lists all available ones. Clicks
+    /// `version` is the build's tree version and `versions` lists all available ones; `trees` are
+    /// the build's trees. Clicks
     /// change `spec` directly; a version change is returned as a [`TreeAction`].
     #[allow(clippy::too_many_arguments)]
     pub fn ui(
@@ -723,6 +728,7 @@ impl TreeView {
         ui: &mut egui::Ui,
         version: &str,
         versions: &[String],
+        trees: Trees<'_>,
         graph: &TreeGraph,
         spec: &mut PassiveSpec,
         jewels: &SocketJewels,
@@ -740,7 +746,7 @@ impl TreeView {
         }
         self.show_version(version);
         let full = ui.max_rect();
-        let (bar_h, mut action) = self.bottom_bar(ui, full, versions, graph, spec);
+        let (bar_h, mut action) = self.bottom_bar(ui, full, versions, trees, graph, spec, compare);
         if let Some(id) = self.power_report(ui, full, heat) {
             self.focus = Some(id);
         }

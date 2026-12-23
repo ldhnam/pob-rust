@@ -25,8 +25,9 @@
 //! - `POB_GUI_ITEM_SORT=<stat label>`: sort the item browser by a stat, e.g. `Combined DPS`.
 //! - `POB_GUI_POINTER=<x>,<y>[;<x>,<y>...]`: click each point in turn (in points from the
 //!   window's top left) but the last, where the pointer rests, to see a control's tooltip. An
-//!   `r` before a point makes it a right click, a `d` a double click. `undo` and `redo` in place of
-//!   a point press Ctrl+Z and Ctrl+Y. Use it with `POB_GUI_SCREENSHOT`.
+//!   `r` before a point makes it a right click, a `d` a double click, and a `w` turns the mouse
+//!   wheel there (down). `undo` and `redo` in place of a point press Ctrl+Z and Ctrl+Y. Use it with
+//!   `POB_GUI_SCREENSHOT`.
 //! - `POB_GUI_CONFIG=<name>=<value>[,<name>=<value>...]`: set Configuration tab inputs after
 //!   the build opens, as if typed (`true`/`false`, a number, or text).
 //!
@@ -87,17 +88,17 @@ impl DebugHooks {
             self.pointer_frame += 1;
             return;
         }
-        let points: Vec<(egui::Pos2, bool, bool)> = at
+        let points: Vec<(egui::Pos2, Option<char>)> = at
             .split(';')
             .filter_map(|p| {
                 let p = p.trim();
                 if p == "undo" || p == "redo" {
-                    return Some((egui::Pos2::ZERO, false, false)); // Never used.
+                    return Some((egui::Pos2::ZERO, None)); // Never used.
                 }
-                let (right, double) = (p.starts_with('r'), p.starts_with('d'));
-                let (x, y) = p.trim_start_matches(['r', 'd']).split_once(',')?;
+                let kind = p.chars().next().filter(|c| "rdw".contains(*c));
+                let (x, y) = p.trim_start_matches(['r', 'd', 'w']).split_once(',')?;
                 let pos = egui::pos2(x.trim().parse().ok()?, y.trim().parse().ok()?);
-                Some((pos, right, double))
+                Some((pos, kind))
             })
             .collect();
         raw.events
@@ -105,7 +106,8 @@ impl DebugHooks {
         // Each point gets 30 frames: move there, then (but for the last one) press and release.
         // The pointer rests otherwise, as tooltips wait for that.
         let (point, step) = (self.pointer_frame / 30, self.pointer_frame % 30);
-        let Some(&(pos, right, double)) = points.get(point) else { return };
+        let Some(&(pos, kind)) = points.get(point) else { return };
+        let (right, double) = (kind == Some('r'), kind == Some('d'));
         self.pointer_frame += 1;
         let button = |pressed| egui::Event::PointerButton {
             pos,
@@ -120,6 +122,14 @@ impl DebugHooks {
         let last = point + 1 == points.len();
         match step {
             0 => raw.events.push(egui::Event::PointerMoved(pos)),
+            10 if kind == Some('w') => raw.events.push(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -600.0),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Wheel,
+                modifiers: egui::Modifiers::NONE,
+            }),
+            12 if kind == Some('w') => {}
             10 if !last => raw.events.push(button(true)),
             12 if !last => raw.events.push(button(false)),
             14 if !last && double => raw.events.push(button(true)),

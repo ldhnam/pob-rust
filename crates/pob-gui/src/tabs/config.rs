@@ -7,10 +7,12 @@
 //! the column that is shortest so far, unless the section asks for a column. Editing a value
 //! writes it into the build's config inputs; the app recalculates on the next frame.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
-use eframe::egui::{self, Rect, pos2, vec2};
-use pob_build::model::ConfigValue;
+use eframe::egui::{self, Color32, FontId, Rect, pos2, text::LayoutJob, vec2};
+use pob_build::config_mods::custom_line_works;
+use pob_build::model::{ConfigValue, CustomModBlock};
 use pob_calc::compare::BuildChange;
 use pob_calc::config_view::{ConfigEntry, show_all_excluded};
 
@@ -24,7 +26,19 @@ pub struct ConfigTab {
     show_all: bool,
     /// How far the sections are scrolled, in pixels.
     scroll: f32,
+    /// The heights of the custom modifiers' text boxes that were resized, by group.
+    text_heights: HashMap<usize, f32>,
+    /// The mouse wheel scrolls such a text box: the pointer is on it, and its text is longer.
+    over_text: bool,
+    /// Whether each custom modifier line shown works.
+    lines: HashMap<String, bool>,
 }
+
+/// The section with the groups of custom modifiers. It has no options.
+const CUSTOM_SECTION: &str = "Custom Modifiers";
+/// A text box's height until it is resized, and the limits for that.
+const TEXT_HEIGHT: f32 = 80.0;
+const TEXT_HEIGHTS: std::ops::RangeInclusive<f32> = 40.0..=600.0;
 
 /// One control to draw: its entry's index and its height.
 struct Row {
@@ -66,6 +80,7 @@ impl ConfigTab {
         relevant: Option<&[bool]>,
         placeholders: Option<&BTreeMap<String, ConfigValue>>,
         config: &mut BTreeMap<String, ConfigValue>,
+        groups: &mut Vec<CustomModBlock>,
         compare: &mut Comparisons,
     ) {
         // Controls are placed at fixed pixel offsets from the tab's top-left corner `o`, as in
@@ -79,10 +94,10 @@ impl ConfigTab {
         // Sections first (scrolled, clipped below the header), then the header on top.
         let top = 60.0;
         let clip = Rect::from_min_max(o + vec2(0.0, top), area.max);
-        let layout = self.layout(entries, relevant, config, area.width());
+        let layout = self.layout(entries, relevant, config, groups.len(), area.width());
         let content = layout.iter().map(|s| s.2 + s.3).fold(0.0_f32, f32::max) + 40.0;
         let wheel = ui.interact(clip, ui.scope_id().with("config_scroll"), egui::Sense::hover());
-        if wheel.hovered() {
+        if wheel.contains_pointer() && !std::mem::take(&mut self.over_text) {
             self.scroll -= ui.input(|i| i.smooth_scroll_delta.y);
         }
         self.scroll = self.scroll.clamp(0.0, (content - clip.height()).max(0.0));
@@ -94,6 +109,10 @@ impl ConfigTab {
             let rect = Rect::from_min_size(pos2(sx, sy), vec2(360.0, *height));
             w::section(&sections_ui, rect, title);
             let mut cy = sy + 14.0;
+            if title == CUSTOM_SECTION {
+                self.custom_groups(&mut sections_ui, pos2(sx + 8.0, cy), groups, compare);
+                continue;
+            }
             for row in rows {
                 let entry = &entries[row.index];
                 let shown_inner = relevant.is_some_and(|r| r[row.index])
@@ -116,14 +135,7 @@ impl ConfigTab {
             }
         }
 
-        let ctx_label = |ui: &egui::Ui, x: f32, y: f32, text: &str| {
-            let width = w::text_width(ui, text, egui::FontId::proportional(style::TEXT_SIZE));
-            w::label(ui, o + vec2(x - width, y), &format!("^7{text}"), style::TEXT_SIZE);
-        };
-        ctx_label(ui, 74.0, 10.0, "Config set:");
-        w::dropdown(ui, at(76.0, 8.0, 210.0, 20.0), "config_set", &["Default"], Some(0), true);
-        w::button(ui, at(290.0, 8.0, 90.0, 20.0), "Manage...", false, false)
-            .on_disabled_hover_text("Several config sets per build aren't available yet.");
+        // The app draws the config set's drop-down above this.
         w::edit(ui, at(8.0, 35.0, 360.0, 20.0), "config_search", "Search", &mut self.search, "");
         let label = if self.show_all {
             "Hide Ineligible Configurations"
@@ -147,6 +159,7 @@ impl ConfigTab {
         entries: &[ConfigEntry],
         relevant: Option<&[bool]>,
         config: &BTreeMap<String, ConfigValue>,
+        groups: usize,
         width: f32,
     ) -> Vec<(String, Vec<Row>, f32, f32, f32)> {
         let search = self.search.trim().to_lowercase();
@@ -180,11 +193,15 @@ impl ConfigTab {
         let mut col_y = vec![0.0_f32; max_col];
         let mut out = Vec::new();
         for (title, col, rows) in sections {
-            if rows.is_empty() {
+            let custom = title == CUSTOM_SECTION;
+            if rows.is_empty() && !custom {
                 continue;
             }
-            let height =
-                (20.0 + rows.iter().map(|r| r.height.max(16.0) + 4.0).sum::<f32>()).max(32.0);
+            let mut height = 20.0 + rows.iter().map(|r| r.height.max(16.0) + 4.0).sum::<f32>();
+            if custom {
+                height += 24.0 + (0..groups).map(|i| self.group_height(i) + 4.0).sum::<f32>();
+            }
+            let height = height.max(32.0);
             // The section's own column if it fits, else the shortest column.
             let wanted = col.map(|c| c as usize).filter(|c| (1..=max_col).contains(c));
             let column = match wanted {
@@ -197,7 +214,131 @@ impl ConfigTab {
         }
         out
     }
+
+    /// The height of a group of custom modifiers: a row of controls and the text box.
+    fn group_height(&self, group: usize) -> f32 {
+        22.0 + self.text_heights.get(&group).unwrap_or(&TEXT_HEIGHT) + 4.0
+    }
+
+    /// Draws the groups of custom modifiers from `corner` down (PoB's `CustomModBlockControl`).
+    fn custom_groups(
+        &mut self,
+        ui: &mut egui::Ui,
+        corner: egui::Pos2,
+        groups: &mut Vec<CustomModBlock>,
+        compare: &mut Comparisons,
+    ) {
+        let add = Rect::from_min_size(corner, vec2(120.0, 20.0));
+        if w::button(ui, add, "^7Add Mod Group", true, false).clicked() {
+            let title = format!("Group {}", groups.len() + 1);
+            groups.push(CustomModBlock { title, enabled: true, text: String::new() });
+        }
+        let mut top = corner.y + 24.0;
+        let mut deleted = None;
+        for (i, group) in groups.iter_mut().enumerate() {
+            let at = |x: f32, y: f32, width: f32, height: f32| {
+                Rect::from_min_size(pos2(corner.x + x, top + y), vec2(width, height))
+            };
+            if w::button(ui, at(0.0, 0.0, 20.0, 18.0), "^1X", true, false)
+                .on_hover_text("Delete this group.")
+                .clicked()
+            {
+                deleted = Some(i);
+            }
+            let id = format!("mod_group_{i}");
+            w::edit(ui, at(26.0, 0.0, 222.0, 18.0), &id, "", &mut group.title, "");
+            w::button(ui, at(254.0, 0.0, 58.0, 18.0), "Add Mod", false, false)
+                .on_disabled_hover_text(
+                    "The list of modifiers isn't available yet. Type them below.",
+                );
+            let check = at(326.0, 0.0, 18.0, 18.0);
+            let resp =
+                ui.push_id(&id, |ui| w::checkbox(ui, check, "", &mut group.enabled, true)).inner;
+            let request = CompareRequest::Change(BuildChange::ToggleModGroup(i));
+            tooltip(&resp, "", compare, Some(request));
+
+            let height = self.group_height(i) - 26.0;
+            self.group_text(ui, at(0.0, 22.0, 344.0, height), i, &mut group.text);
+            top += height + 30.0;
+        }
+        if let Some(i) = deleted {
+            groups.remove(i);
+            // There is always a group to type in.
+            if groups.is_empty() {
+                groups.push(CustomModBlock::first(""));
+            }
+            self.text_heights.clear();
+        }
+    }
+
+    /// Draws a group's text box. While it isn't typed in, lines that work are blue and the others
+    /// red. Its corner can be dragged to make it taller.
+    fn group_text(&mut self, ui: &mut egui::Ui, rect: Rect, group: usize, text: &mut String) {
+        let id = egui::Id::unique(("mod_group_text", group));
+        let typing = ui.memory(|m| m.has_focus(id));
+        let hovered = ui.rect_contains_pointer(rect);
+        let border = if typing || hovered { style::BORDER_HOT } else { style::BORDER };
+        w::frame_box(ui, rect, border, style::FILL);
+        if self.lines.len() > 1000 {
+            self.lines.clear();
+        }
+        let lines = &mut self.lines;
+        // The text box calls this to lay out its text.
+        let mut layouter =
+            |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap: f32| -> Arc<egui::Galley> {
+                let mut job = LayoutJob::default();
+                job.wrap.max_width = wrap;
+                for line in text.as_str().split_inclusive('\n') {
+                    let colour = if typing {
+                        Color32::WHITE
+                    } else {
+                        let line = line.trim_end_matches('\n');
+                        let known = lines.get(line).copied();
+                        let works = known.unwrap_or_else(|| {
+                            let works = custom_line_works(line);
+                            lines.insert(line.to_string(), works);
+                            works
+                        });
+                        if works { WORKS } else { UNKNOWN }
+                    };
+                    let font = FontId::proportional(style::TEXT_SIZE);
+                    job.append(line, 0.0, egui::TextFormat::simple(font, colour));
+                }
+                ui.fonts_mut(|f| f.layout_job(job))
+            };
+        let inside = rect.shrink(2.0);
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inside));
+        child.set_clip_rect(inside.intersect(ui.clip_rect()));
+        let scroll = egui::ScrollArea::vertical().id_salt(id).auto_shrink(false);
+        let output = scroll.show(&mut child, |ui| {
+            let edit = egui::TextEdit::multiline(text).id(id).frame(egui::Frame::NONE);
+            ui.add_sized(ui.available_size(), edit.layouter(&mut layouter))
+        });
+        if output.inner.changed() {
+            text.retain(|c| !c.is_control() || matches!(c, '\t' | '\n'));
+        }
+        self.over_text |= hovered && output.content_size.y > inside.height() + 1.0;
+
+        let corner = Rect::from_min_max(rect.max - vec2(12.0, 12.0), rect.max);
+        let grip = ui.interact(corner, id.with("resize"), egui::Sense::drag());
+        for inset in [3.0, 7.0] {
+            let ends = [rect.max - vec2(inset, 2.0), rect.max - vec2(2.0, inset)];
+            ui.painter().line_segment(ends, (1.0, style::BORDER));
+        }
+        if grip.hovered() || grip.dragged() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+        }
+        if let Some(pointer) = grip.interact_pointer_pos().filter(|_| grip.dragged()) {
+            let height = pointer.y - rect.top();
+            let height = height.clamp(*TEXT_HEIGHTS.start(), *TEXT_HEIGHTS.end());
+            self.text_heights.insert(group, height);
+        }
+    }
 }
+
+/// PoB's colours for custom modifier lines that work and that don't.
+const WORKS: Color32 = Color32::from_rgb(0x88, 0x88, 0xFF);
+const UNKNOWN: Color32 = Color32::from_rgb(0xF0, 0x50, 0x50);
 
 /// Draws one option at `(sx, y)` (the section's left edge, the row's top), and applies an edit
 /// to `config`. `placeholder` is the grey value of an empty number box.

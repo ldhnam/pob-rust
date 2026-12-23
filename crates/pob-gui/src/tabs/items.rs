@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 
 use eframe::egui::{self, Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
+use pob_build::sets::SetKind;
 use pob_build::sockets::{jewel_fits, tree_sockets};
 use pob_data::GameData;
 use pob_data::raw::RawItemBase;
@@ -18,6 +19,7 @@ pub use super::item_browser::BrowserInput;
 use super::item_browser::{BrowserAction, ItemBrowser};
 use super::item_choices::ChoiceInput;
 use super::item_craft::{CraftPopup, ItemControls};
+use super::sets::{SetAction, set_choice};
 use super::tree::SocketInput;
 use crate::compare::{CompareRequest, Comparisons};
 
@@ -48,6 +50,14 @@ impl BuildItems {
         self.items.push(Item { id, text });
         id
     }
+}
+
+/// What the tab shows of the build's other sets.
+pub struct OtherSets {
+    /// The passive trees: their titles, and which one is open.
+    pub trees: Vec<(String, bool)>,
+    /// The items that sets and trees other than the open ones hold, with one's title.
+    pub used: BTreeMap<u32, String>,
 }
 
 /// The Items tab's state between frames.
@@ -117,7 +127,9 @@ impl ItemsTab {
 
     /// Draws the Items tab and edits `items` in place. `compare` holds the stat differences
     /// for tooltips and collects the ones still to work out. `browser` is for the item browser, and
-    /// has what reading an item in full needs (there from the first calculation on).
+    /// has what reading an item in full needs (there from the first calculation on). Returns what to
+    /// do with the passive trees.
+    #[allow(clippy::too_many_arguments)]
     pub fn ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -125,8 +137,9 @@ impl ItemsTab {
         browser: Option<BrowserInput<'_>>,
         items: &mut BuildItems,
         mut sockets: Option<SocketInput<'_>>,
+        others: &OtherSets,
         compare: &mut Comparisons,
-    ) {
+    ) -> Option<SetAction> {
         use crate::ui::{style, widgets as w};
         if crate::compare::toggle_pressed(ui) {
             self.show_differences = !self.show_differences;
@@ -147,11 +160,7 @@ impl ItemsTab {
             );
         };
 
-        // Item set and trade.
-        right_label(ui, 94.0, 8.0, "Item set:");
-        w::dropdown(ui, at(96.0, 8.0, 216.0, 20.0), "item_set", &["Default"], Some(0), true);
-        w::button(ui, at(316.0, 8.0, 90.0, 20.0), "Manage...", false, false)
-            .on_disabled_hover_text("Several item sets per build aren't available yet.");
+        // The app draws the item set's drop-down above this.
         w::button(ui, at(96.0, 32.0, 310.0, 20.0), "Trade for these items", false, false)
             .on_disabled_hover_text("Trade search isn't available.");
 
@@ -162,9 +171,10 @@ impl ItemsTab {
         w::button(ui, at(388.0, 56.0, 18.0, 18.0), "II", false, false)
             .on_disabled_hover_text("The second weapon set isn't available yet.");
         let slots = Rect::from_min_max(o + vec2(0.0, 76.0), pos2(o.x + 416.0, bottom));
-        self.slots(ui, slots, data, items, sockets.as_mut(), compare);
+        let action = self.slots(ui, slots, data, items, sockets.as_mut(), others, compare);
 
-        let deleted = self.item_list(ui, at(426.0, 28.0, 360.0, 308.0), data, items, compare);
+        let list = at(426.0, 28.0, 360.0, 308.0);
+        let deleted = self.item_list(ui, list, data, items, &others.used, compare);
         if let Some(id) = deleted {
             items.set.slots.retain(|_, v| *v != id);
             // PoB also unallocates the sockets it was in, with what depends on them.
@@ -206,9 +216,17 @@ impl ItemsTab {
             }
             self.display = Some((text, None));
         }
+        action
     }
 
-    /// Draws the equipment slots, then PoB's "Socket #n" for each allocated jewel socket.
+    /// An item's name in its rarity's colour (colour-coded text).
+    pub fn item_name(&self, text: &str) -> Option<String> {
+        self.header(text).map(|header| coded_name(&header))
+    }
+
+    /// Draws the equipment slots, then PoB's "Socket #n" for each allocated jewel socket and the
+    /// passive tree they are in. Returns what to do with the trees.
+    #[allow(clippy::too_many_arguments)]
     fn slots(
         &mut self,
         ui: &mut egui::Ui,
@@ -216,10 +234,12 @@ impl ItemsTab {
         data: &GameData,
         items: &mut BuildItems,
         mut sockets: Option<&mut SocketInput<'_>>,
+        others: &OtherSets,
         compare: &mut Comparisons,
-    ) {
+    ) -> Option<SetAction> {
         use crate::ui::widgets as w;
         const ROW: f32 = 22.0;
+        let mut action = None;
         // Each item with its base and its coloured name.
         let read: Vec<(u32, String, String)> = items
             .items
@@ -250,8 +270,8 @@ impl ItemsTab {
         // Many sockets don't fit in a small window.
         egui::ScrollArea::vertical().id_salt("slots").auto_shrink(false).show(&mut child, |ui| {
             let rows = (SLOTS.len() + shown.len()) as f32;
-            let (area, _) =
-                ui.allocate_exact_size(vec2(rect.width() - 12.0, rows * ROW), Sense::hover());
+            let (area, _) = ui
+                .allocate_exact_size(vec2(rect.width() - 12.0, rows * ROW + 28.0), Sense::hover());
             let at = |row: usize| {
                 let corner = area.min + vec2(96.0, row as f32 * ROW);
                 Rect::from_min_size(corner, vec2(310.0, 20.0))
@@ -304,9 +324,13 @@ impl ItemsTab {
                     sockets.draw(ui.ctx(), place, node);
                 }
             }
+            let pos = area.min + vec2(96.0, rows * ROW + 6.0);
+            let (kind, label) = (SetKind::Tree, "Passive tree:");
+            action = set_choice(ui, pos, 216.0, label, kind, &others.trees, |_| String::new());
         });
         // The socket isn't in the list (not allocated, or not on the newest tree).
         self.open_socket = None;
+        action
     }
 
     /// Draws a slot (`names`: its label and its name): a drop-down of the items that fit, with the
@@ -379,6 +403,7 @@ impl ItemsTab {
         rect: Rect,
         data: &GameData,
         items: &mut BuildItems,
+        used: &BTreeMap<u32, String>,
         compare: &mut Comparisons,
     ) -> Option<u32> {
         use crate::ui::widgets as w;
@@ -411,7 +436,7 @@ impl ItemsTab {
         }
         // Takes `items` as a parameter instead of capturing it, so `items` can still be
         // changed between calls.
-        let equipped = |id: u32, items: &BuildItems| items.in_use(id);
+        let equipped = |id: u32, items: &BuildItems| items.in_use(id) || used.contains_key(&id);
         let unused = items.items.iter().any(|i| !equipped(i.id, items));
         if w::button(
             ui,
@@ -420,7 +445,7 @@ impl ItemsTab {
             unused,
             false,
         )
-        .on_hover_text("Delete the items that aren't equipped.")
+        .on_hover_text("Delete the items that no item set or passive tree uses.")
         .clicked()
         {
             let keep: Vec<_> =
@@ -436,7 +461,11 @@ impl ItemsTab {
                 let name = self
                     .header(&item.text)
                     .map_or_else(|| "^8(unreadable item)".into(), |h| coded_name(&h));
-                let used = if equipped(item.id, items) { "" } else { "  ^9(Unused)" };
+                let used = match used.get(&item.id) {
+                    _ if items.in_use(item.id) => String::new(),
+                    Some(title) => format!("  ^9(Used in '{title}')"),
+                    None => "  ^9(Unused)".into(),
+                };
                 format!("{name}{used}")
             })
             .collect();

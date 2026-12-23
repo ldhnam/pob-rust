@@ -6,8 +6,11 @@ use std::io::Read;
 use eframe::App as _;
 use eframe::egui::{Event, Key, Modifiers, PointerButton, RawInput, pos2, vec2};
 use pob_build::character::{ItemImportOptions, TreeImportOptions};
+use pob_build::model::ConfigValue;
+use pob_build::sets::{SetChange, SetInfo};
 
 use super::*;
+use crate::tabs::sets::SetAction;
 
 /// The app with a way to run its frames.
 struct Window {
@@ -212,4 +215,279 @@ fn a_drag_is_one_step() {
     assert_eq!(level(&w), before);
     w.press((Key::Z, Modifiers::COMMAND | Modifiers::SHIFT));
     assert_eq!(level(&w), before + 3, "Ctrl+Shift+Z redoes as well");
+}
+
+/// Makes a change to the list of sets, as its window would.
+fn change(w: &mut Window, kind: SetKind, change: SetChange) {
+    w.app.change_sets(kind, &change);
+    w.run(vec![]);
+}
+
+fn titles(w: &Window, kind: SetKind) -> String {
+    let name = |s: SetInfo| if s.active { format!("[{}]", s.title) } else { s.title };
+    w.app.file.sets(kind).into_iter().map(name).collect::<Vec<_>>().join(" ")
+}
+
+/// The build saved and opened again.
+fn reopen(w: &mut Window) {
+    let code = pob_build::code::encode(&w.saved().join("\n"));
+    let before = w.saved();
+    w.app.import_code(&code, "");
+    w.run(vec![]);
+    w.assert_saved(&before, "saved and opened again");
+}
+
+#[test]
+fn skill_item_and_config_sets() {
+    let mut w = Window::open();
+    let full_life = || ("conditionFullLife".to_string(), ConfigValue::Bool(true));
+    w.app.build.config.extend([full_life()]);
+    w.run(vec![]);
+    let first = |w: &Window| {
+        let build = &w.app.build;
+        let (skills, slots) = (build.skills.groups.clone(), build.items.set.slots.clone());
+        (skills, slots, build.config.clone(), build.custom_mods.clone())
+    };
+    let before = first(&w);
+    for (kind, tab) in [
+        (SetKind::Skills, Tab::Skills),
+        (SetKind::Items, Tab::Items),
+        (SetKind::Config, Tab::Config),
+    ] {
+        w.app.tab = tab;
+        w.run(vec![]);
+        change(&mut w, kind, SetChange::New { title: "Two".into() });
+        assert_eq!(titles(&w, kind), "Default [Two]");
+        // The new set is empty; what changes in it stays there.
+        match kind {
+            SetKind::Skills => {
+                assert!(w.app.build.skills.groups.is_empty());
+                w.app.build.skills.groups.push(before.0[1].clone());
+            }
+            SetKind::Items => {
+                assert!(w.app.build.items.set.slots.is_empty());
+                w.app.build.items.set.slots.insert("Helmet".into(), before.1["Helmet"]);
+            }
+            _ => {
+                assert!(w.app.build.config.is_empty());
+                w.app.build.custom_mods[0].text = "+50 to maximum Life".into();
+            }
+        }
+        w.run(vec![]);
+        change(&mut w, kind, SetChange::Select(0));
+        assert_eq!(first(&w), before, "{kind:?}: the first set is as it was");
+        change(&mut w, kind, SetChange::Select(1));
+        change(&mut w, kind, SetChange::Copy { index: 1, title: "Three".into() });
+        change(&mut w, kind, SetChange::Rename { index: 0, title: "One".into() });
+        change(&mut w, kind, SetChange::Delete(1));
+        assert_eq!(titles(&w, kind), "One [Three]");
+        reopen(&mut w);
+        assert_eq!(titles(&w, kind), "One [Three]");
+        match kind {
+            SetKind::Skills => assert_eq!(w.app.build.skills.groups, before.0[1..2]),
+            SetKind::Items => assert_eq!(w.app.build.items.set.slots.len(), 1),
+            _ => assert_eq!(w.app.build.custom_mods[0].text, "+50 to maximum Life"),
+        }
+        change(&mut w, kind, SetChange::Select(0));
+        assert_eq!(first(&w), before);
+    }
+}
+
+/// Every change to the sets is a step, but for passive trees.
+#[test]
+fn undo_changes_to_sets() {
+    let mut w = Window::open();
+    let tabs = [
+        (SetKind::Skills, Tab::Skills),
+        (SetKind::Items, Tab::Items),
+        (SetKind::Config, Tab::Config),
+    ];
+    for (kind, tab) in tabs {
+        w.check(tab, "a new set", |app| {
+            app.change_sets(kind, &SetChange::New { title: "Two".into() });
+        });
+        w.press(REDO);
+        w.check(tab, "a set's name", |app| {
+            app.change_sets(kind, &SetChange::Rename { index: 0, title: "One".into() });
+        });
+        w.check(tab, "another set", |app| app.change_sets(kind, &SetChange::Select(0)));
+        w.check(tab, "a deleted set", |app| app.change_sets(kind, &SetChange::Delete(1)));
+    }
+    w.check(Tab::Config, "a group of modifiers", |app| {
+        app.build.custom_mods[0].text = "+50 to maximum Life".into();
+    });
+}
+
+#[test]
+fn several_trees() {
+    let mut w = Window::open();
+    let tree = |w: &Window| {
+        let build = &w.app.build;
+        let sockets: Vec<u32> = w.app.socket_jewels.keys().copied().collect();
+        (build.spec.alloc.clone(), build.items.jewels.clone(), sockets)
+    };
+    w.app.tab = Tab::Tree;
+    w.run(vec![]);
+    let first = tree(&w);
+    let rings = w.app.clusters.as_ref().unwrap().jewels.len();
+    change(&mut w, SetKind::Tree, SetChange::Copy { index: 0, title: "Copy".into() });
+    assert_eq!(titles(&w, SetKind::Tree), "[Default] Copy", "a new tree isn't opened");
+    w.press((Key::ArrowDown, Modifiers::NONE));
+    assert_eq!(titles(&w, SetKind::Tree), "Default [Copy]");
+    assert_eq!(tree(&w), first);
+
+    // Each tree has its own passives, jewels and history.
+    let graph = tree_graph(&w.app.graphs, &w.app.clusters, &w.app.build.tree_version).unwrap();
+    w.app.build.spec.reset_nodes(graph);
+    w.app.build.items.jewels.clear();
+    w.run(vec![]);
+    let second = tree(&w);
+    assert!(w.app.clusters.as_ref().is_none_or(|c| c.jewels.is_empty()));
+    w.press((Key::ArrowUp, Modifiers::NONE));
+    assert_eq!(tree(&w), first);
+    assert_eq!(w.app.clusters.as_ref().unwrap().jewels.len(), rings);
+    let shown = w.saved();
+    w.press(UNDO);
+    w.assert_saved(&shown, "the first tree has nothing to undo");
+    w.app.tab = Tab::Items;
+    w.press(UNDO);
+    assert_eq!(tree(&w), first, "undoing on the Items tab leaves this tree's jewels");
+    w.app.tab = Tab::Tree;
+    w.press((Key::ArrowDown, Modifiers::NONE));
+    assert_eq!(tree(&w), second);
+    w.press(UNDO);
+    assert!(w.app.build.spec.alloc.len() > second.0.len());
+    w.press(REDO);
+    assert_eq!(tree(&w), second);
+
+    reopen(&mut w);
+    assert_eq!(titles(&w, SetKind::Tree), "Default [Copy]");
+    assert_eq!(tree(&w), second);
+    change(&mut w, SetKind::Tree, SetChange::Delete(1));
+    assert_eq!(titles(&w, SetKind::Tree), "[Default]");
+    assert_eq!(tree(&w), first);
+}
+
+#[test]
+fn converting_a_copy_of_the_tree() {
+    let mut w = Window::open();
+    let (old, new) =
+        (w.app.graphs.keys().next().unwrap().clone(), w.app.build.tree_version.clone());
+    let passives = w.app.build.spec.alloc.clone();
+    w.app.convert(&old, true);
+    w.run(vec![]);
+    assert_eq!(titles(&w, SetKind::Tree), "Default [Default]");
+    assert_eq!(w.app.build.tree_version, old);
+    change(&mut w, SetKind::Tree, SetChange::Select(0));
+    assert_eq!((&w.app.build.tree_version, &w.app.build.spec.alloc), (&new, &passives));
+}
+
+/// What the list says about the trees, and what another one of the same class costs.
+#[test]
+fn what_the_tree_list_says() {
+    let mut w = Window::open();
+    change(&mut w, SetKind::Tree, SetChange::New { title: "New".into() });
+    w.app.read_tree_infos();
+    let infos = w.app.tree_infos.clone().unwrap().1;
+    let graph = tree_graph(&w.app.graphs, &w.app.clusters, &w.app.build.tree_version).unwrap();
+    let (used, ascendancy) = w.app.build.spec.count_alloc(graph);
+    assert_eq!((infos[0].used, infos[0].refund), (used, (0, 0)));
+    assert!(infos[0].sockets > 0);
+    assert_eq!((&infos[1].class, &infos[1].ascendancy), (&infos[0].class, &infos[0].ascendancy));
+    assert_eq!((infos[1].used, infos[1].sockets), (0, 0));
+    let (passives, refunded) = infos[1].refund;
+    // The passives of cluster jewels go with the jewel; bloodline passives can be free choices.
+    assert!(passives > 0 && passives < used && refunded >= ascendancy);
+    let prices = &w.app.data.tables["misc.json"]["goldRespecPrices"];
+    let price = prices[w.app.build.level as usize - 1].as_u64().unwrap();
+    assert_eq!(infos[1].gold, price * u64::from(passives + 5 * refunded));
+}
+
+/// An item deleted from the build leaves the other sets and trees too.
+#[test]
+fn items_of_other_sets() {
+    let mut w = Window::open();
+    w.app.tab = Tab::Items;
+    w.run(vec![]);
+    let helmet = w.app.build.items.set.slots["Helmet"];
+    let (&socket, &jewel) = w.app.build.items.jewels.iter().next().unwrap();
+    change(&mut w, SetKind::Items, SetChange::New { title: "Two".into() });
+    change(&mut w, SetKind::Tree, SetChange::New { title: "New".into() });
+    change(&mut w, SetKind::Tree, SetChange::Select(1));
+    let used = w.app.file.used_elsewhere();
+    assert_eq!((used[&helmet].as_str(), used[&jewel].as_str()), ("Default", "Default"));
+    w.app.build.items.items.retain(|item| ![helmet, jewel].contains(&item.id));
+    w.app.forget_items(&[helmet, jewel]);
+    w.run(vec![]);
+    change(&mut w, SetKind::Items, SetChange::Select(0));
+    change(&mut w, SetKind::Tree, SetChange::Select(0));
+    assert!(!w.app.build.items.set.slots.contains_key("Helmet"));
+    assert!(!w.app.build.items.jewels.contains_key(&socket));
+    assert!(!w.app.build.spec.alloc.contains(&socket), "PoB unallocates the socket as well");
+}
+
+/// The "Manage..." window with the keyboard alone: Ctrl+M, a row, F2, a name, Enter.
+#[test]
+fn the_window_with_the_trees() {
+    let mut w = Window::open();
+    let key = |key| (key, Modifiers::NONE);
+    w.app.tab = Tab::Tree;
+    w.run(vec![]);
+    w.press((Key::M, Modifiers::COMMAND));
+    w.press(key(Key::ArrowDown));
+    w.press(key(Key::F2));
+    for _ in 0..2 {
+        w.run(vec![]);
+    }
+    w.press(key(Key::Enter));
+    assert_eq!(titles(&w, SetKind::Tree), "[Default]", "saving needs an edit");
+    w.run(vec![]);
+    w.run(vec![Event::Text(" 2".into())]);
+    w.press(key(Key::Enter));
+    w.run(vec![]);
+    let title = titles(&w, SetKind::Tree);
+    assert!(title.contains(" 2") && title.contains("Default"), "{title}");
+    assert!(w.app.set_manager.is_some(), "the list is there again");
+    w.press(key(Key::Delete));
+    w.press(key(Key::Escape));
+    assert!(w.app.set_manager.is_none(), "the only tree can't be deleted");
+}
+
+/// The rows of the "Manage..." window with the mouse: one is dragged to another place, one
+/// double-clicked to open it.
+#[test]
+fn rows_of_the_window_with_the_sets() {
+    let mut w = Window::open();
+    w.app.tab = Tab::Skills;
+    for title in ["Two", "Three"] {
+        change(&mut w, SetKind::Skills, SetChange::New { title: title.into() });
+    }
+    assert_eq!(titles(&w, SetKind::Skills), "Default Two [Three]");
+    let ctx = w.ctx.clone();
+    w.app.set_action(SetKind::Skills, SetAction::Manage, &ctx);
+    for _ in 0..3 {
+        w.run(vec![]);
+    }
+    // The window is in the middle of the screen, with rows 16 points high.
+    let row = |i: usize| pos2(620.0, 399.0 + 16.0 * i as f32);
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    w.run(vec![Event::PointerMoved(row(0))]);
+    w.run(vec![button(row(0), true)]);
+    w.run(vec![Event::PointerMoved(row(1))]);
+    w.run(vec![Event::PointerMoved(row(2))]);
+    w.run(vec![button(row(2), false)]);
+    assert_eq!(titles(&w, SetKind::Skills), "Two [Three] Default");
+    for _ in 0..60 {
+        w.run(vec![]); // Long enough not to be a double click with the drag.
+    }
+    for pressed in [true, false, true, false] {
+        w.run(vec![Event::PointerMoved(row(2)), button(row(2), pressed)]);
+    }
+    assert_eq!(titles(&w, SetKind::Skills), "Two Three [Default]");
+    assert!(!w.app.build.skills.groups.is_empty());
 }

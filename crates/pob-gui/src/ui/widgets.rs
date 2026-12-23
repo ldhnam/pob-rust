@@ -129,8 +129,16 @@ pub fn dropdown_tips<S: AsRef<str>>(
         enabled,
         |ui| {
             let mut picked = None;
+            // The list grows as wide as its longest row, as in PoB.
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+            let size = egui::TextStyle::Button.resolve(ui.style()).size;
             for (i, item) in items.iter().enumerate() {
-                let row = ui.selectable_label(Some(i) == selected, item.as_ref());
+                let item = item.as_ref();
+                let text: egui::WidgetText = match item.contains('^') {
+                    true => crate::text::job(item, size).into(),
+                    false => item.into(),
+                };
+                let row = ui.selectable_label(Some(i) == selected, text);
                 tip(i, &row);
                 if row.clicked() {
                     picked = Some(i);

@@ -15,6 +15,7 @@ use web_time::{Duration, Instant};
 use std::collections::BTreeMap;
 
 use eframe::egui::{self, Color32, Rect};
+use pob_build::sets::SetKind;
 use pob_build::{BuildData, BuildFile, TreeSpecData};
 use pob_data::GameData;
 use pob_skills::SkillSet;
@@ -23,6 +24,8 @@ use pob_tree::{ClassChoice, ClusterJewelData, PassiveSpec, TreeGraph};
 use crate::debug::DebugHooks;
 use crate::undo::{Cause, Histories, TreeState};
 use crate::{compare, tabs};
+
+mod sets;
 
 /// The main tabs, in PoB's order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,6 +103,8 @@ pub struct Build {
     pub items: tabs::items::BuildItems,
     /// The Configuration tab's inputs (the active config set's).
     pub config: BTreeMap<String, pob_build::model::ConfigValue>,
+    /// The Configuration tab's groups of custom modifiers; there is always one.
+    pub custom_mods: Vec<pob_build::model::CustomModBlock>,
     /// The timeless jewel search's settings, once there are some.
     pub timeless: Option<pob_build::model::TimelessData>,
 }
@@ -118,6 +123,7 @@ impl Build {
             main_socket_group: 0,
             items: Default::default(),
             config: BTreeMap::new(),
+            custom_mods: vec![pob_build::model::CustomModBlock::first("")],
             timeless: None,
         }
     }
@@ -167,6 +173,10 @@ pub struct App {
     timeless: crate::timeless::TableDownloads,
     /// The timeless jewel search's window while it's open.
     jewel_search: Option<tabs::tree_timeless::JewelSearch>,
+    /// The window with the build's trees or sets while it's open.
+    set_manager: Option<tabs::sets::SetManager>,
+    /// What the tree lists show about each tree, and the build it was read for.
+    tree_infos: Option<(String, Vec<tabs::sets::TreeInfo>)>,
     /// The name shown in the top bar: the file name, or "Unnamed build".
     build_name: String,
     /// Where Save writes (the opened or last saved file).
@@ -315,6 +325,8 @@ impl App {
             download: None,
             timeless: Default::default(),
             jewel_search: None,
+            set_manager: None,
+            tree_infos: None,
             build_name: "Unnamed build".into(),
             save_path: None,
             level_text: String::new(),
@@ -367,63 +379,29 @@ impl App {
     }
 
     /// Replaces the open build with a loaded one.
-    ///
-    /// If the build's tree version isn't available, it keeps the current version, drops
-    /// unknown nodes and shows a warning.
     fn load_build(&mut self, file: BuildFile, data: BuildData) {
         self.jewel_search = None;
-        let version = if self.data.trees.contains_key(&data.tree.tree_version) {
-            data.tree.tree_version.clone()
-        } else {
-            self.import_export.message = Some((
-                format!(
-                    "This build uses tree version {}, which isn't available; showing tree {} instead.",
-                    data.tree.tree_version.replace('_', "."),
-                    self.build.tree_version.replace('_', ".")
-                ),
-                true,
-            ));
-            self.build.tree_version.clone()
-        };
+        self.set_manager = None;
         let ctx = self.load_ctx();
-        self.socket_jewels =
-            tabs::tree_jewels::read_jewels(ctx, &version, &data.tree.jewels, &data.items);
-        // Load the saved node list the way PoB does (`ImportFromNodeList`): masteries need a
-        // selected effect, and ids not in this tree are kept aside as cluster jewel nodes.
-        let mut spec = match self.graphs.get(&version) {
-            Some(graph) => PassiveSpec::from_node_list(
-                graph,
-                ClassChoice::Ids { class_id: data.tree.class_id, ascend_id: data.tree.ascend_id },
-                data.tree.secondary_ascend_id,
-                &data.tree.nodes,
-                &data.tree.mastery_effects,
-                self.socket_jewels.iter().map(|(s, j)| (*s, j.radius.clone())).collect(),
-            )
-            .unwrap_or_default(),
-            None => PassiveSpec::default(),
-        };
-        // Files of old PoB versions have other numbers for some sockets in cluster jewels' rings.
-        let mut jewels = data.tree.jewels;
-        if let (true, Some(graph), Some(tree)) = (
-            data.tree.old_cluster_numbers,
-            self.graphs.get(&version),
-            self.data.trees.get(&version),
-        ) {
-            let clusters = self.socket_jewels.iter();
-            let clusters = clusters.filter_map(|(s, j)| Some((*s, j.cluster.clone()?))).collect();
-            spec.convert_cluster_graphs(graph, tree, &ctx.clusters, &clusters, &mut jewels);
-            self.socket_jewels =
-                tabs::tree_jewels::read_jewels(ctx, &version, &jewels, &data.items);
+        let tree = self.read_tree(ctx, data.tree, &data.items);
+        if let Some(missing) = tree.missing {
+            self.import_export.message = Some((missing, true));
         }
+        self.socket_jewels = tree.socketed;
         self.build = Build {
-            tree_version: version,
-            spec,
+            tree_version: tree.version,
+            spec: tree.spec,
             level: data.level,
             notes: data.notes,
             skills: data.skills,
             main_socket_group: data.main_socket_group.saturating_sub(1),
-            items: tabs::items::BuildItems { items: data.items, set: data.item_set, jewels },
+            items: tabs::items::BuildItems {
+                items: data.items,
+                set: data.item_set,
+                jewels: tree.jewels,
+            },
             config: data.config,
+            custom_mods: data.custom_mods,
             timeless: data.timeless,
         };
         self.file = file;
@@ -471,23 +449,16 @@ impl App {
     /// of a jewel that is still there stay allocated (PoB's `BuildClusterJewelGraphs`).
     fn update_clusters(&mut self) {
         let spec = &self.build.spec;
-        // A socket in a ring that isn't built yet is among the passives kept aside.
-        let taken = |id: &u32| spec.alloc.contains(id) || spec.subgraph_nodes.contains(id);
-        let socketed = self.socket_jewels.iter().filter(|(socket, _)| taken(socket));
-        let wanted = || {
-            let jewels = socketed.clone().filter_map(|(s, j)| Some((s, j.cluster.as_ref()?)));
-            jewels.filter(|(_, cluster)| cluster.valid)
-        };
+        let jewels = sets::ring_jewels(spec, &self.socket_jewels);
         let version = &self.build.tree_version;
         let current = match &self.clusters {
-            Some(c) => c.version == *version && wanted().eq(&c.jewels),
-            None => wanted().next().is_none(),
+            Some(c) => c.version == *version && jewels == c.jewels,
+            None => jewels.is_empty(),
         };
         // Passives kept aside come from a build that was just loaded, or a converted tree.
         if current && spec.subgraph_nodes.is_empty() {
             return;
         }
-        let jewels: BTreeMap<_, _> = wanted().map(|(s, cluster)| (*s, cluster.clone())).collect();
         let version = version.clone();
         let ctx = self.load_ctx();
         let (Some(base), Some(tree)) = (self.graphs.get(&version), self.data.trees.get(&version))
@@ -509,41 +480,25 @@ impl App {
         let ascend = class.and_then(|c| {
             (self.build.spec.ascend_id as usize).checked_sub(1).and_then(|i| c.ascendancies.get(i))
         });
-        let url = tree_graph(&self.graphs, &self.clusters, &self.build.tree_version).map(|g| {
-            format!(
-                "https://www.pathofexile.com/passive-skill-tree/{}",
-                self.build.spec.encode_url(g)
-            )
-        });
+        let graph = tree_graph(&self.graphs, &self.clusters, &self.build.tree_version);
         BuildData {
             level: self.build.level,
             class_name: class.map_or_else(|| "Scion".into(), |c| c.name.clone()),
             ascend_class_name: ascend.map_or_else(|| "None".into(), |a| a.name.clone()),
             main_socket_group: self.build.main_socket_group + 1,
             view_mode: self.tab.view_mode().to_string(),
-            tree: TreeSpecData {
-                tree_version: self.build.tree_version.clone(),
-                class_id: self.build.spec.class_id,
-                ascend_id: self.build.spec.ascend_id,
-                secondary_ascend_id: self.build.spec.secondary_ascend_id,
-                nodes: self
-                    .build
-                    .spec
-                    .alloc
-                    .iter()
-                    .chain(&self.build.spec.subgraph_nodes)
-                    .copied()
-                    .collect(),
-                old_cluster_numbers: false,
-                mastery_effects: self.build.spec.mastery_effects.clone(),
-                jewels: self.build.items.jewels.clone(),
-                url,
-            },
+            tree: sets::tree_data(
+                &self.build.tree_version,
+                &self.build.spec,
+                &self.build.items.jewels,
+                graph,
+            ),
             skills: self.build.skills.clone(),
             items: self.build.items.items.clone(),
             item_set: self.build.items.set.clone(),
             notes: self.build.notes.clone(),
             config: self.build.config.clone(),
+            custom_mods: self.build.custom_mods.clone(),
             timeless: self.build.timeless.clone(),
         }
     }
@@ -1396,7 +1351,12 @@ impl eframe::App for App {
             }
         }
 
-        self.undo_keys(ui.ctx());
+        let ctx = ui.ctx().clone();
+        self.set_window(&ctx);
+        self.undo_keys(&ctx);
+        if self.tab == Tab::Tree {
+            self.tree_keys(&ctx);
+        }
 
         // Layout copied from PoB: tab contents right of a 312 px sidebar and below a 32 px top
         // bar (28 px plus a 4 px line). The tab is drawn first and clipped to its area; the
@@ -1471,7 +1431,7 @@ impl App {
     /// Ctrl+Shift+Z). A text box that is being typed in has its own undo.
     fn undo_keys(&mut self, ctx: &egui::Context) {
         use egui::{Key, KeyboardShortcut, Modifiers};
-        if ctx.egui_wants_keyboard_input() {
+        if ctx.egui_wants_keyboard_input() || self.set_manager.is_some() {
             return;
         }
         // Checked first, as Ctrl+Z alone would match with Shift held too.
@@ -1488,22 +1448,26 @@ impl App {
 
     /// Puts what the open tab edits back to the step before, or with `redo` to the one after.
     fn undo(&mut self, redo: bool) {
+        // Which tree is open: each has a history of its own.
+        let tree = self.file.active_set(SetKind::Tree);
         let build = &mut self.build;
         let history = &mut self.history;
         match self.tab {
             Tab::Tree => {
-                let h = &mut history.tree;
+                let Some(h) = history.trees.get_mut(tree).map(|tree| &mut tree.steps) else {
+                    return;
+                };
                 let Some((state, section)) = (if redo { h.redo() } else { h.undo() }) else {
                     return;
                 };
                 let state = state.clone();
-                self.file.restore_section("Tree", section);
+                self.file.restore_active_tree(section);
                 self.tree_view.clear_message();
                 self.restore_tree(state);
             }
             Tab::Skills => {
                 let h = &mut history.skills;
-                let Some((skills, (main, section))) = (if redo { h.redo() } else { h.undo() })
+                let Some(((skills, _), (main, section))) = (if redo { h.redo() } else { h.undo() })
                 else {
                     return;
                 };
@@ -1514,19 +1478,30 @@ impl App {
             }
             Tab::Items => {
                 let h = &mut history.items;
-                let Some((items, section)) = (if redo { h.redo() } else { h.undo() }) else {
+                let Some(((items, _), (of_tree, section))) =
+                    (if redo { h.redo() } else { h.undo() })
+                else {
                     return;
                 };
-                build.items = items.clone();
+                let mut items = items.clone();
+                // The jewels of another tree stay there; the open tree keeps its own.
+                if history.trees.get(tree).is_none_or(|tree| tree.id != *of_tree) {
+                    items.jewels = std::mem::take(&mut build.items.jewels);
+                    items.jewels.retain(|_, id| items.items.iter().any(|item| item.id == *id));
+                }
+                build.items = items;
                 self.file.restore_section("Items", section);
                 self.items_tab.items_restored();
             }
             Tab::Config => {
                 let h = &mut history.config;
-                let Some((config, section)) = (if redo { h.redo() } else { h.undo() }) else {
+                let Some((((config, custom_mods), _), section)) =
+                    (if redo { h.redo() } else { h.undo() })
+                else {
                     return;
                 };
                 build.config = config.clone();
+                build.custom_mods = custom_mods.clone();
                 self.file.restore_section("Config", section);
             }
             Tab::Calcs | Tab::ImportExport | Tab::Notes => return,
@@ -1538,23 +1513,18 @@ impl App {
     /// loaded.
     fn restore_tree(&mut self, state: TreeState) {
         let ctx = self.load_ctx();
-        let Some(graph) = self.graphs.get(&state.version) else { return };
-        let items = &self.build.items;
-        self.socket_jewels =
-            tabs::tree_jewels::read_jewels(ctx, &state.version, &items.jewels, &items.items);
-        let nodes: Vec<u32> = state.nodes.into_iter().collect();
-        self.build.spec = PassiveSpec::from_node_list(
-            graph,
-            ClassChoice::Ids { class_id: state.class_id, ascend_id: state.ascend_id },
-            state.secondary_ascend_id,
-            &nodes,
-            &state.mastery_effects,
-            self.socket_jewels.iter().map(|(s, j)| (*s, j.radius.clone())).collect(),
-        )
-        .unwrap_or_default();
-        self.build.tree_version = state.version;
-        // Before the tree is drawn, so the cluster jewels' passives don't blink.
-        self.update_clusters();
+        let tree = TreeSpecData {
+            tree_version: state.version,
+            class_id: state.class_id,
+            ascend_id: state.ascend_id,
+            secondary_ascend_id: state.secondary_ascend_id,
+            nodes: state.nodes.into_iter().collect(),
+            mastery_effects: state.mastery_effects,
+            jewels: self.build.items.jewels.clone(),
+            ..Default::default()
+        };
+        let tree = self.read_tree(ctx, tree, &self.build.items.items);
+        self.show_tree(tree);
     }
 
     /// Adds what the user changed to the histories. Call it after [`App::recalculate`], which
@@ -1566,15 +1536,20 @@ impl App {
         let busy = ctx.egui_wants_keyboard_input() || ctx.input(|i| i.pointer.any_down());
         let opened = std::mem::take(&mut self.history.opened);
         let restored = self.history.restored.take();
-        if busy && !opened && restored.is_none() {
+        let other_tree = std::mem::take(&mut self.history.other_tree);
+        if busy && !opened && !other_tree && restored.is_none() {
             return;
         }
         let cause = |tab| match restored {
             _ if opened => Cause::Opened,
             Some(restored) if restored == tab => Cause::Restored,
+            // Choosing a tree is no step. The jewels in it take the place of the other tree's.
+            _ if other_tree && matches!(tab, Tab::Tree | Tab::Items) => Cause::Restored,
             _ => Cause::Change,
         };
         let (build, file, history) = (&self.build, &self.file, &mut self.history);
+        history.match_trees(file.sets(SetKind::Tree).len(), opened);
+        let Some(of_tree) = history.trees.get_mut(file.active_set(SetKind::Tree)) else { return };
         let spec = &build.spec;
         let tree = TreeState {
             version: build.tree_version.clone(),
@@ -1584,12 +1559,16 @@ impl App {
             nodes: spec.alloc.iter().chain(&spec.subgraph_nodes).copied().collect(),
             mastery_effects: spec.mastery_effects.clone(),
         };
-        history.tree.note(&tree, || file.section("Tree"), cause(Tab::Tree));
+        of_tree.steps.note(&tree, || file.active_tree(), cause(Tab::Tree));
+        let tree = of_tree.id;
         let main = build.main_socket_group;
-        let skills = || (main, file.section("Skills"));
-        history.skills.note(&build.skills, skills, cause(Tab::Skills));
-        history.items.note(&build.items, || file.section("Items"), cause(Tab::Items));
-        history.config.note(&build.config, || file.section("Config"), cause(Tab::Config));
+        let skills = (build.skills.clone(), file.sets(SetKind::Skills));
+        history.skills.note(&skills, || (main, file.section("Skills")), cause(Tab::Skills));
+        let items = (build.items.clone(), file.sets(SetKind::Items));
+        history.items.note(&items, || (tree, file.section("Items")), cause(Tab::Items));
+        let config = (build.config.clone(), build.custom_mods.clone());
+        let config = (config, file.sets(SetKind::Config));
+        history.config.note(&config, || file.section("Config"), cause(Tab::Config));
     }
 
     /// Does what the user chose in the timeless jewel search, and keeps its settings.
@@ -1641,6 +1620,11 @@ impl App {
         match self.tab {
             Tab::Tree => {
                 self.heat_map(&ui.ctx().clone());
+                if self.tree_view.trees_open {
+                    self.read_tree_infos();
+                }
+                let trees = self.file.sets(SetKind::Tree);
+                let infos = self.tree_infos.as_ref().map_or(&[][..], |(_, infos)| infos);
                 let Some(graph) =
                     tree_graph(&self.graphs, &self.clusters, &self.build.tree_version)
                 else {
@@ -1654,11 +1638,12 @@ impl App {
                     None => (None, &mut none),
                 };
                 compare.start_frame();
-                self.tree_view.covered = self.jewel_search.is_some();
+                self.tree_view.covered = self.jewel_search.is_some() || self.set_manager.is_some();
                 let action = self.tree_view.ui(
                     ui,
                     &self.build.tree_version,
                     &versions,
+                    (&trees, infos),
                     graph,
                     &mut self.build.spec,
                     &self.socket_jewels,
@@ -1677,8 +1662,11 @@ impl App {
                 self.comparison(&ui.ctx().clone());
                 self.jewel_searched(found);
                 match action {
-                    Some(tabs::tree::TreeAction::ConvertVersion(version)) => {
-                        self.convert_tree(&version)
+                    Some(tabs::tree::TreeAction::ConvertVersion { version, keep_copy }) => {
+                        self.convert(&version, keep_copy)
+                    }
+                    Some(tabs::tree::TreeAction::Trees(action)) => {
+                        self.set_action(SetKind::Tree, action, &ui.ctx().clone());
                     }
                     Some(tabs::tree::TreeAction::OpenSocket(node)) => {
                         self.items_tab.open_socket(node);
@@ -1714,6 +1702,7 @@ impl App {
                     compare,
                 );
                 self.comparison(&ui.ctx().clone());
+                self.set_choice(ui, SetKind::Skills);
             }
             Tab::Items => {
                 // Before the first calculation there is nothing to compare with.
@@ -1742,8 +1731,27 @@ impl App {
                     spec: &mut self.build.spec,
                     jewels: &self.socket_jewels,
                 });
-                self.items_tab.ui(ui, &self.data, browser, &mut self.build.items, sockets, compare);
+                let newest = self.data.trees.keys().next_back().map_or("", String::as_str);
+                let trees = self.file.sets(SetKind::Tree);
+                let title = |t: &pob_build::sets::SetInfo| tabs::sets::tree_title(t, newest);
+                let others = tabs::items::OtherSets {
+                    trees: trees.iter().map(|tree| (title(tree), tree.active)).collect(),
+                    used: self.file.used_elsewhere(),
+                };
+                let before: Vec<u32> = self.build.items.items.iter().map(|item| item.id).collect();
+                let items = &mut self.build.items;
+                let action =
+                    self.items_tab.ui(ui, &self.data, browser, items, sockets, &others, compare);
+                let gone = |id: &u32| !self.build.items.items.iter().any(|item| item.id == *id);
+                let deleted: Vec<u32> = before.into_iter().filter(gone).collect();
+                if !deleted.is_empty() {
+                    self.forget_items(&deleted);
+                }
                 self.comparison(&ui.ctx().clone());
+                self.set_choice(ui, SetKind::Items);
+                if let Some(action) = action {
+                    self.set_action(SetKind::Tree, action, &ui.ctx().clone());
+                }
             }
             Tab::ImportExport => {
                 // The class's start is always allocated; it isn't a passive the user chose.
@@ -1774,9 +1782,11 @@ impl App {
                     relevant,
                     placeholders,
                     &mut self.build.config,
+                    &mut self.build.custom_mods,
                     compare,
                 );
                 self.comparison(&ui.ctx().clone());
+                self.set_choice(ui, SetKind::Config);
             }
             Tab::Calcs => {
                 self.calcs_view();

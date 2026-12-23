@@ -88,6 +88,12 @@ const DEFAULT_SORT_FIELD: usize = 1;
 const SUPPORT_TYPES: [&str; 3] = ["All", "Non-Exceptional", "Exceptional"];
 
 impl SkillsTab {
+    /// Shows the first socket group: another skill set was chosen.
+    pub fn set_switched(&mut self) {
+        self.gem_edit = None;
+        self.selected = 0;
+    }
+
     /// Closes the gem picker: the socket groups were put back to an earlier state, with this many
     /// of them. The same group stays selected, if it is still there.
     pub fn groups_restored(&mut self, groups: usize) {
@@ -224,13 +230,7 @@ impl SkillsTab {
             Rect::from_min_size(o + vec2(x, y), vec2(width, height))
         };
 
-        // Skill set selector (one set until skill sets are modelled).
-        let label_w = w::text_width(ui, "Skill set:", FontId::proportional(style::TEXT_SIZE));
-        w::label(ui, o + vec2(74.0 - label_w, 10.0), "^7Skill set:", style::TEXT_SIZE);
-        w::dropdown(ui, at(76.0, 8.0, 210.0, 20.0), "skill_set", &["Default"], Some(0), true);
-        w::button(ui, at(290.0, 8.0, 90.0, 20.0), "Manage...", false, false)
-            .on_disabled_hover_text("Several skill sets per build aren't available yet.");
-
+        // The app draws the skill set's drop-down above this.
         self.group_list(ui, at(20.0, 54.0, 360.0, 300.0), skills, main_socket_group);
 
         let tips = [
