@@ -10,6 +10,7 @@
 //! personal data.
 
 pub mod account;
+pub mod trade;
 
 use std::io::Read;
 use std::time::Duration;

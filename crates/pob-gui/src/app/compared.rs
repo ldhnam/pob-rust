@@ -56,6 +56,10 @@ impl App {
     /// Draws the Compare tab and does what the user asks for there.
     pub(super) fn compare_tab(&mut self, ui: &mut egui::Ui) {
         self.refresh_comparison(ui.ctx());
+        let ctx = self.load_ctx();
+        if let Some(files) = &self.compared {
+            self.compare_tab.refresh_report(ctx, files, ui.ctx());
+        }
         let titles = |kind| {
             let sets = self.file.sets(kind).into_iter();
             sets.map(|set| (set.title, set.active)).collect::<Vec<_>>()
@@ -107,12 +111,16 @@ impl App {
             Some(Action::Select(kind, i)) => self.change_sets(kind, &SetChange::Select(i)),
             Some(Action::CopyTree { and_use }) => self.copy_tree(and_use),
             Some(Action::CopyItem { text, slot }) => self.copy_item(&text, slot.as_deref()),
+            Some(Action::BuyItem { text, slot }) => {
+                self.buy_similar.open(&text, Some(&slot), ctx);
+            }
             Some(Action::OpenSocket(node)) => {
                 self.items_tab.open_socket(node);
                 self.tab = Tab::Items;
             }
             None => {}
         }
+        self.buy_similar.ui(ui.ctx());
     }
 
     /// Starts a new comparison when one of the builds changed, and takes a finished one. The last

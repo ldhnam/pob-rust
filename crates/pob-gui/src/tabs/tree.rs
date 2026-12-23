@@ -1180,6 +1180,14 @@ const ADDED: Color32 = Color32::from_rgb(0, 255, 0);
 const REMOVED: Color32 = Color32::from_rgb(255, 0, 0);
 const CHANGED: Color32 = Color32::from_rgb(0, 0, 255);
 
+impl TreeView {
+    /// What the tooltip of a passive of another build says.
+    pub fn other_tooltip(&self, other: &OtherTree, id: u32) -> Option<String> {
+        let node = other.layout(&self.layouts)?.nodes.iter().find(|n| n.id == id)?;
+        Some(tooltip(node, other.passives.get(&id)))
+    }
+}
+
 impl OtherTree {
     fn layout<'t>(&'t self, layouts: &'t BTreeMap<String, TreeLayout>) -> Option<&'t TreeLayout> {
         self.rings.as_ref().or_else(|| layouts.get(&self.version))

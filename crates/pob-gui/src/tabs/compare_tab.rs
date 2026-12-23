@@ -9,11 +9,12 @@
 //! pages (`compare_tab/pages.rs`) draw it. `ui` returns an [`Action`] for what needs the whole app.
 
 mod pages;
+mod report;
 
 use std::collections::BTreeMap;
 
 use eframe::egui::{self, Color32, Rect, pos2, vec2};
-use pob_build::model::ConfigValue;
+use pob_build::model::{ConfigValue, LoadContext};
 use pob_build::sets::{SetChange, SetKind};
 use pob_build::{BuildData, BuildFile};
 use pob_calc::build_compare::Comparison;
@@ -49,6 +50,8 @@ pub enum Action {
     CopyTree { and_use: bool },
     /// Add an item to the open build, and put it in `slot` if there is one.
     CopyItem { text: String, slot: Option<String> },
+    /// Search for an item like this one on the trade site; it is in `slot`.
+    BuyItem { text: String, slot: String },
     /// Show a jewel socket's slot on the Items tab.
     OpenSocket(u32),
 }
@@ -146,6 +149,8 @@ pub struct CompareTab {
     show_same: bool,
     config_search: String,
     show_all_options: bool,
+    /// The report below the stats.
+    report: report::PowerReport,
 }
 
 /// PoB's short form of a build's name: what comes after the first " - ".
@@ -163,6 +168,23 @@ impl CompareTab {
         self.popup = None;
         self.message = None;
         self.place = None;
+    }
+
+    /// Works on the power report while its page is open. `files` are the compared builds.
+    pub fn refresh_report(
+        &mut self,
+        ctx: &'static LoadContext<'static>,
+        files: &(String, String),
+        egui_ctx: &egui::Context,
+    ) {
+        if self.page == Page::Summary {
+            self.report.refresh(ctx, files, egui_ctx);
+        }
+    }
+
+    /// The power report below the stats.
+    pub fn report(&mut self) -> &mut report::PowerReport {
+        &mut self.report
     }
 
     /// The build that is compared with, if one is loaded.
@@ -210,7 +232,7 @@ impl CompareTab {
         child.set_clip_rect(area.intersect(ui.clip_rect()));
         let ui = &mut child;
         match self.page {
-            Page::Summary => self.summary(ui, open.name),
+            Page::Summary => self.summary(ui, open),
             Page::Skills => self.skills(ui, open.name),
             Page::Calcs => self.calcs(ui, open.name),
             Page::Items => return self.items(ui, open),

@@ -489,6 +489,10 @@ fn scroll_rows(
         let rows = (scroll_px / row_h) as isize;
         scroll_px -= rows as f32 * row_h;
         scroll = scroll.saturating_add_signed(rows);
+        // A page that scrolls itself stays where it is while the wheel turns this list.
+        if len > visible {
+            ui.input_mut(|i| i.smooth_scroll_delta.y = 0.0);
+        }
     }
     scroll = scroll.min(len.saturating_sub(visible));
     ui.data_mut(|d| d.insert_temp(id, (scroll, scroll_px)));

@@ -609,6 +609,42 @@ fn compare_with_another_build() {
     }
     w.assert_saved(&before, "looking changes nothing");
 
+    // "Buy" on the Items page. Enter would open the browser, so the window is only closed again.
+    click(&mut w, 580.0, 138.0);
+    w.app.compare_tab.report().choose("Life");
+    // The names of the build's slots decide how far right the button is.
+    for x in (1240..1480).step_by(20) {
+        if w.app.buy_similar.search().is_none() {
+            click(&mut w, x as f32, 340.0);
+        }
+    }
+    let search = w.app.buy_similar.search().expect("the window is open");
+    assert!(!search.unique && search.heading.contains("Helmet"), "{}", search.heading);
+    w.press((Key::Escape, Modifiers::NONE));
+    assert!(w.app.buy_similar.search().is_none());
+
+    // The power report starts when its page is open.
+    assert!(w.app.compare_tab.report().rows().is_none());
+    click(&mut w, 350.0, 138.0);
+    let mut report = |stat: &str| {
+        w.app.compare_tab.report().choose(stat);
+        w.run(vec![]);
+        for _ in 0..3000 {
+            w.run(vec![]);
+            if let Some(rows) = w.app.compare_tab.report().rows() {
+                return rows.len();
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("no report");
+    };
+    assert_eq!(report("Life"), 0, "nothing changes it with Chaos Inoculation");
+    assert!(report("Evasion") > 0, "another stat makes another report");
+    w.app.compare_tab.report().choose("");
+    w.run(vec![]);
+    assert!(w.app.compare_tab.report().rows().is_none(), "no stat, no report");
+    w.assert_saved(&before, "nor do the report and the search");
+
     // An item, put in its slot and then undone.
     let bow = "Rarity: RARE\nTest Bow\nImperial Bow\n+80 to maximum Life";
     w.app.copy_item(bow, Some("Weapon 1"));

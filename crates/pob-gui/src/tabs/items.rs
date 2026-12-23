@@ -84,6 +84,8 @@ pub struct ItemsTab {
     open_socket: Option<u32>,
     /// Item tooltips show stat differences (Ctrl+D switches them, as in PoB).
     show_differences: bool,
+    /// "Buy similar" was clicked: the item's text and the slot it's in, if any. The app takes it.
+    pub buy: Option<(String, Option<String>)>,
 }
 
 impl ItemsTab {
@@ -112,6 +114,7 @@ impl ItemsTab {
             sockets: None,
             open_socket: None,
             show_differences: true,
+            buy: None,
         }
     }
 
@@ -576,6 +579,17 @@ impl ItemsTab {
                 }
                 if w::button(ui, at(176.0, 0.0, 60.0), "Cancel", true, false).clicked() {
                     self.display = None;
+                }
+                let ready = item_data.is_some();
+                if w::button(ui, at(244.0, 0.0, 100.0), "Buy similar", ready, false)
+                    .on_hover_text("Searches for an item like this one on the trade site.")
+                    .clicked()
+                {
+                    let slots = items.set.slots.iter().find(|(_, item)| Some(**item) == id);
+                    let socket = items.jewels.iter().find(|(_, item)| Some(**item) == id);
+                    let slot = slots.map(|(name, _)| name.clone());
+                    let slot = slot.or_else(|| socket.map(|(node, _)| format!("Jewel {node}")));
+                    self.buy = Some((text.clone(), slot));
                 }
                 let (mut height, mut shown) = (0.0, None);
                 if let Some(input) = browser {

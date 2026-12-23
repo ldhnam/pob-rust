@@ -65,10 +65,10 @@ impl CompareTab {
     }
 
     /// The stats of both builds and the change from yours to the other.
-    pub(super) fn summary(&self, ui: &mut egui::Ui, open: &str) {
+    pub(super) fn summary(&mut self, ui: &mut egui::Ui, open: &OpenBuild<'_>) {
         let Some(result) = &self.result else { return };
         let o = ui.max_rect().min;
-        let names = self.names(open);
+        let names = self.names(open.name);
         let width = |ui: &egui::Ui, text: &str, size| w::coded_text_width(ui, text, size);
         // PoB's columns: the values end at these.
         let first = 440.0;
@@ -83,6 +83,11 @@ impl CompareTab {
             w::label(ui, o + vec2(x, 6.0), text, NAME_SIZE);
         }
         rule(ui, o.y + 28.0);
+        let tooltip = |id: u32| {
+            let ((view, _), (_, tree)) = (open.tree.as_ref()?, self.tree.as_ref()?);
+            view.other_tooltip(tree, id)
+        };
+        let report = &mut self.report;
         scrolled(ui, 32.0, "cmp_summary", |ui, o| {
             let mut y = 4.0;
             for row in &result.comparison.stats {
@@ -99,7 +104,11 @@ impl CompareTab {
                 }
                 y += 17.0;
             }
-            vec2(second + 180.0, y + 20.0)
+            y += 16.0;
+            rule(ui, o.y + y);
+            y += 10.0;
+            y += report.ui(ui, o + vec2(0.0, y), &tooltip);
+            vec2((second + 180.0).max(760.0), y + 20.0)
         });
     }
 
@@ -246,13 +255,20 @@ impl CompareTab {
                     continue;
                 }
                 let copy = |slot| Action::CopyItem { text: raw.text.clone(), slot };
-                if w::button(ui, button(0.0), "Copy", true, false)
+                if w::button(ui, button(0.0), "Buy", true, false)
+                    .on_hover_text("Searches for an item like this one on the trade site.")
+                    .clicked()
+                {
+                    action =
+                        Some(Action::BuyItem { text: raw.text.clone(), slot: row.slot.clone() });
+                }
+                if w::button(ui, button(1.0), "Copy", true, false)
                     .on_hover_text("Adds this item to your build.")
                     .clicked()
                 {
                     action = Some(copy(None));
                 }
-                let equip = w::button(ui, button(1.0), "Equip", !row.missing, false);
+                let equip = w::button(ui, button(2.0), "Equip", !row.missing, false);
                 if row.missing {
                     equip.on_disabled_hover_text("Your build doesn't have this slot.");
                     continue;
@@ -272,7 +288,7 @@ impl CompareTab {
                     action = Some(copy(Some(row.slot.clone())));
                 }
             }
-            vec2(column + 10.0 + BOX + 150.0, y + 20.0)
+            vec2(column + 10.0 + BOX + 214.0, y + 20.0)
         });
 
         let toggle = Rect::from_min_size(o + vec2(114.0, 6.0), vec2(20.0, 20.0));
@@ -455,15 +471,18 @@ fn item_box(ui: &mut egui::Ui, rect: Rect, item: Option<&SlotItem>, warning: &st
     let text = item.map_or("^8(empty)".into(), |item| format!("{}{warning}", item.name));
     w::coded_text(ui, pos2(rect.left() + 4.0, rect.center().y), &text, SMALL + 1.0, clip);
     if let Some(item) = item {
-        resp.on_hover_ui_at_pointer(|ui| {
-            ui.set_max_width(440.0);
-            for (i, group) in item.card.iter().enumerate() {
-                if i > 0 {
-                    ui.separator();
-                }
-                ui.label(crate::text::job(&group.join("\n"), TEXT));
-            }
-        });
+        resp.on_hover_ui_at_pointer(|ui| card_tooltip(ui, &item.card));
+    }
+}
+
+/// A whole item in a tooltip, with a line between its parts.
+pub(super) fn card_tooltip(ui: &mut egui::Ui, card: &[Vec<String>]) {
+    ui.set_max_width(440.0);
+    for (i, group) in card.iter().enumerate() {
+        if i > 0 {
+            ui.separator();
+        }
+        ui.label(crate::text::job(&group.join("\n"), TEXT));
     }
 }
 

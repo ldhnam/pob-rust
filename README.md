@@ -24,11 +24,13 @@ Results are checked against the original PoB, which the project runs as a refere
 - Node power, sorting gems by DPS, and the stat changes in the tooltips of items, passives, gems
   and config options.
 - The timeless jewel search: the seeds that give the passives you want.
-- The Compare tab: two builds side by side, with their differences.
+- The Compare tab: two builds side by side, with their differences, and what each part of the other
+  build would do for yours.
+- A trade site search for an item like one you have (it opens in your browser).
 - PoB build files and share codes, both ways, and a CLI for them.
 
 **Not yet:**
-- Searching the trade site.
+- Searching the trade site inside the app, and the weights for it.
 - Choosing tattoos and runegrafts on the tree.
 - Signing in to import a character from a private Path of Exile profile.
 

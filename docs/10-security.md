@@ -66,6 +66,14 @@ when the user types an account name and presses Start or an import button.
 - The answers are untrusted input: what doesn't fit is skipped, and the build limits hold
   (`odd_characters_are_harmless`, `odd_trees_are_harmless`).
 
+**Built** (the trade site's leagues, desktop only, `crates/pob-import/src/trade.rs`): one request
+when "Buy Similar" opens for the first time.
+- One fixed address on `www.pathofexile.com`, with the rules above and a 256 KB cap. It says nothing
+  about the build or the item. If the site refuses, the four permanent leagues are offered.
+- The search itself isn't sent by the app. "Open URL" gives the user's browser a link that holds the
+  ticked stats, only on that click (or Enter). The host is fixed; league and search are
+  percent-encoded.
+
 **Planned** (import with a sign-in, M10):
 
 | Threat | Mitigation |

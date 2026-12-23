@@ -188,6 +188,8 @@ pub struct App {
     compare_builds_job: Option<compared::Job>,
     /// The name the user gave the build that is being imported to compare with, or nothing.
     compared_name: String,
+    /// The "Buy Similar" window of the Compare and Items tabs.
+    buy_similar: tabs::buy_similar::BuySimilar,
     /// The build's XML document (keeps everything we don't edit).
     file: BuildFile,
     /// A build link being downloaded on a background thread.
@@ -371,6 +373,7 @@ impl App {
             #[cfg(not(target_arch = "wasm32"))]
             compare_builds_job: None,
             compared_name: String::new(),
+            buy_similar: Default::default(),
             file: BuildFile::new_empty(),
             #[cfg(not(target_arch = "wasm32"))]
             download: None,
@@ -410,6 +413,9 @@ impl App {
         // Debug hook (see debug.rs): a build to compare with.
         if let Ok(text) = std::env::var("POB_GUI_COMPARE") {
             app.import_comparison(&text, String::new());
+        }
+        if let Ok(stat) = std::env::var("POB_GUI_COMPARE_POWER") {
+            app.compare_tab.report().choose(&stat);
         }
         // Debug hook (see debug.rs): set config inputs, as if typed on the Configuration tab.
         if let Ok(pairs) = std::env::var("POB_GUI_CONFIG") {
@@ -1822,6 +1828,11 @@ impl App {
                 if let Some(action) = action {
                     self.set_action(SetKind::Tree, action, &ui.ctx().clone());
                 }
+                if let Some((text, slot)) = self.items_tab.buy.take() {
+                    let ctx = self.load_ctx();
+                    self.buy_similar.open(&text, slot.as_deref(), ctx);
+                }
+                self.buy_similar.ui(ui.ctx());
             }
             Tab::ImportExport => {
                 // The class's start is always allocated; it isn't a passive the user chose.
